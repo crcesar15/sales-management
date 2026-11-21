@@ -15,6 +15,13 @@
       "skillPath": "skills/prd/SKILL.md",
       "computedHash": "424b3e518d548708e4a2d3124ab9b7b57c0f0d9261bef6e7c91ad4dd7c9e0840"
     },
+    "spec-miner": {
+      "source": "Jeffallan/claude-skills",
+      "commit": "4b94d98605baf742b751bb82832ace5caf942271",
+      "sourceType": "github",
+      "skillPath": "skills/spec-miner/SKILL.md",
+      "computedHash": "37392b319f293dc204e1631f664d9825c07fd7dabf167c1a99d173b3081f88d0"
+    },
     "ui-ux-pro-max": {
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "commit": "2de1134dc4d1cfe112934611ae5803ae17a1bd7e",
