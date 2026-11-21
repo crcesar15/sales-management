@@ -255,6 +255,14 @@ GitHub issues.
    concurrency, and exhaustive API/UI security paths are not business-baselined
    by this interview.
 
+Subsequent [purchase-order discovery](../purchase-orders/discovery.md) approves
+guarded correction, original offer conditions, pre-discount catalog publication,
+no cancellation/removal price reversal, partial payments and separate early-close
+settlement. It resolves the purchasing business questions recorded in that module,
+not full receipt, inventory, cash or accounting behavior. CAT-06 is reused for
+publication/reference integration; unit and identity protections remain their
+existing outcomes.
+
 ## Approved step-7 backlog publication
 
 The owner approved the eleven outcomes and priorities in the conversation, then

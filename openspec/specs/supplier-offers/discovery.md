@@ -212,11 +212,14 @@ revisited during whole-system discovery. All execution remains on hold.
 
 ## Open questions and deferred coverage
 
-1. **Complete purchasing:** price before/after line and order discounts for catalog
-   publication, conflicting approved prices for one offer, opt-out/same-price
-   confirmation semantics, cancellation/reversal, idempotency, and concurrent
-   catalog edits. Approval timing and dual permissions are settled; these details
-   are not.
+1. **Purchasing refinement:** subsequent owner-approved
+   [purchase-order discovery](../purchase-orders/discovery.md) resolves publication
+   before discounts, one row per offer, checked same-price renewal versus
+   unchecked non-confirmation, no reversal on cancellation/removal, correction
+   publication, and express confirmation before intervening catalog overwrites.
+   Approval timing and dual permissions remain unchanged. Idempotency, retry
+   mechanics and concurrency guarantees still need investigation. The PO-01–PO-05
+   results own purchase-specific gaps; CAT-06 remains the shared publication outcome.
 2. **Time and alerts:** exact 60-day clock/boundary and timezone, process timing,
    alert/store visibility and lifecycle, existing offers lacking confirmation
    dates, and permission/audit presentation for explicit confirmation. The
@@ -225,11 +228,12 @@ revisited during whole-system discovery. All execution remains on hold.
    duplicate base-unit offers, actual foreign keys, and transition policies.
    MySQL nullable compound uniqueness requires review; no deployed-data
    inventory, backfill, deletion, or default assignment was authorized.
-4. **Remaining commercial/lifecycle edges:** MOQ negotiation exceptions and
-   preservation of saved order terms when catalog minima change; archive
-   reversal exceptions; unused-offer identity changes; detailed payment/credit
-   accounting and non-positive negotiated order prices. Do not infer these from
-   UI choices or incomplete validators.
+4. **Remaining commercial/lifecycle edges:** purchase discovery confirms original
+   saved MOQ/terms, no direct MOQ exception (change the supplier catalog first),
+   positive negotiated normal prices and zero net amounts through discounts.
+   Partial payments, erroneous-record voids and delivery settlement are now
+   bounded purchase requirements, not a full accounting baseline. Archive reversal,
+   unused-offer identity changes and detailed credit/accounting remain unresolved.
 5. **Other modules:** complete receipts, lots, stock, sales/POS, returns,
    accounting, reporting, integrations, and exhaustive security/performance/UI
    review remain deferred.
