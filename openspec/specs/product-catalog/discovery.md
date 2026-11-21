@@ -227,10 +227,14 @@ GitHub issues.
 1. **Label correction controls:** correcting text must update historical display,
    but an automatic or authorization-based distinction between spelling
    correction and semantic replacement has not been approved.
-2. **Pricing reference selection:** how to choose the initial eligible offer and
-   whether purchase approval may switch the selected supplier reference remain
-   unconfirmed. Whatever selection is used, the approved cost comes from catalog,
-   not an exceptional negotiated order price.
+2. **Pricing reference selection — resolved in supplier discovery:** initial
+   selection and subsequent switches are manual, even with one eligible offer;
+   approval does not switch suppliers. Retirement and 60-day price expiration
+   clear the current reference/cost and create an inventory alert without
+   substitution. The catalog-update option is now checked by default and applies
+   at approval, requiring approval and catalog-edit grants even if unchecked.
+   See [supplier-offers/spec.md](../supplier-offers/spec.md) and its discovery
+   record for the approved refinement and remaining purchasing details.
 3. **Calculation details:** the percentage formula is confirmed; fixed-amount
    margin modes, precision, and rounding policies are observed code behavior
    only, not newly approved requirements.
@@ -312,6 +316,11 @@ that remote baseline document links already exist.
   versions.
 
 ## Executed documentation/setup checks
+
+The checks in this section describe the original catalog publication. Subsequent
+supplier-offer publication and its reconciliation checks are recorded in
+[supplier-offers/discovery.md](../supplier-offers/discovery.md); the old one-spec
+count below is historical, not the current specification inventory.
 
 - Spec Miner was installed from `Jeffallan/claude-skills`, only the selected
   `spec-miner` skill, pinned by commit/hash in `skills-lock.json`.

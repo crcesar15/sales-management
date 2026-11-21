@@ -6,8 +6,9 @@ context: |
   Read AGENTS.md and .opencode/rules/*.md before planning or implementing.
   See .opencode/rules/product-workflow.md for tool responsibilities, mandatory
   skill selection, module-by-module discovery, and PrimeVue-first design.
-  Product catalog intent is owner-approved in openspec/specs/product-catalog/.
-  Its discovery record separates observed gaps, unexecuted checks, and deferred
+  Product catalog and supplier/offer intent are owner-approved in
+  openspec/specs/product-catalog/ and openspec/specs/supplier-offers/.
+  Their discovery records separate observed gaps, unexecuted checks, and deferred
   workflows; publication does not mean implementation is complete. Other modules
   are not yet baselined. Do not invent rules from module names or silently approve
   current code behavior. Cite evidence and obtain confirmation before publishing.
