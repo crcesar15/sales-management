@@ -15,6 +15,11 @@ the final decisions, not earlier alternatives superseded during the interview.
 Repository code and historic phase documents are supporting evidence, not the
 authority for these requirements.
 
+The subsequent owner-approved [supplier and offer baseline](../supplier-offers/spec.md)
+resolves manual reference selection and price freshness and revises the
+purchase catalog-update checkbox default to checked. These are bounded
+integration agreements, not approval of a complete purchasing workflow.
+
 Purchase, stock, and POS requirements below are integration contracts discovered
 through catalog configuration. They are not complete baselines for those
 modules. See [discovery.md](discovery.md) for evidence, deviations, verification
@@ -284,14 +289,23 @@ on a configured selling price.
 ### Requirement: Explicit supplier-catalog updates from negotiated purchases
 
 The system SHALL allow a negotiated purchase-order price different from the
-catalog price without automatically changing that catalog. Updating the catalog
-from the order SHALL require an explicitly selected checkbox, unchecked by
-default, and catalog-edit authorization. Catalog updates SHALL NOT rewrite
-previous orders.
+catalog price. Updating the catalog from the order SHALL require an explicit
+checkbox, checked by default and available to be unchecked, and SHALL occur on
+purchase-order approval. Approval SHALL require both purchase-order approval and
+catalog-edit permission, even when updating is unchecked. When unchecked, the
+negotiated price SHALL NOT update the catalog. Catalog updates SHALL NOT rewrite
+previous orders. The checked default deliberately replaces the earlier unchecked
+default approved during initial catalog discovery.
 
 #### Scenario: A one-off purchase discount
-- **WHEN** a catalog offer is 100 and an order negotiates 95 without selecting catalog update
+- **WHEN** a catalog offer is 100, an order negotiates 95, and catalog updating is unchecked
 - **THEN** the order may use 95 while the catalog remains at 100
+
+#### Scenario: Default catalog update at approval
+- **WHEN** the catalog-update checkbox remains checked and an authorized user approves the order
+- **THEN** the affected supplier catalog is updated at approval
+- **AND** approval requires both approval and catalog-edit permissions
+- **AND** no new reference supplier or selling price is selected automatically
 
 ### Requirement: Catalog-based replacement reference and manual selling prices
 

@@ -65,6 +65,15 @@ The owner requires whole-system discovery and cross-module plan review before im
 
 Catalog step 7 published eleven approved outcomes, `CAT-01` through `CAT-11`, as issues #2–#12. All started in Backlog with `execution:on-hold`; preparation and priority are separate fields. See `openspec/specs/product-catalog/discovery.md` for the issue-to-gap references. No implementation changes, task files, agents, commits or pushes were started by this publication.
 
+Supplier/offer discovery subsequently approved `openspec/specs/supplier-offers/`
+and four additional bounded outcomes, SUP-01–SUP-04 in issues #13–#16, with CAT-06
+reused for purchasing/reference integration rather than duplicated. Its discovery record owns the publication
+snapshot and evidence. The owner revised the purchase catalog-update option to
+checked by default, applied on approval with both approval and catalog-edit
+permissions; reference selection remains manual. These are approved requirements,
+not delivered application behavior. No implementation, commit, or push is
+authorized by backlog publication.
+
 The GitHub Project uses `Status` (Backlog, Planning, In progress, Review, Done), `Priority` (P1, P2), and `Preparation` (Needs discovery, Needs investigation, Ready for proposal, Needs review, Ready for implementation). Initial priorities were approved for Catálogo and remain subject to reassessment as other modules are discovered. No custom synchronization or workflow automation was configured.
 
 ### GitHub CLI on This Machine
@@ -107,7 +116,7 @@ npx --no-install openspec validate --all --strict --no-interactive
 
 Available commands: `/opsx-explore`, `/opsx-propose`, `/opsx-update`, `/opsx-apply`, `/opsx-sync`, and `/opsx-archive`.
 
-No business baseline was fabricated during setup. Subsequent owner-led discovery approved the product catalog baseline in `openspec/specs/product-catalog/spec.md`; its `discovery.md` records evidence, gaps, verification limits, and deferred workflows. This is approved intent, not a claim that the implementation conforms. Other modules remain unbaselined. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
+No business baseline was fabricated during setup. Subsequent owner-led discovery approved the product catalog baseline in `openspec/specs/product-catalog/spec.md` and supplier/offer baseline in `openspec/specs/supplier-offers/spec.md`; their `discovery.md` records retain evidence, gaps, verification limits, and deferred workflows. These are approved intent, not claims that the implementation conforms. Other modules remain unbaselined. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
 
 Spec Miner is installed project-locally from `Jeffallan/claude-skills`, selecting only `skills/spec-miner`, with its commit and hash pinned in `skills-lock.json`. It is restored by the existing frozen-lockfile setup step, without exposing project skills globally. Related skills mentioned by the vendor are not installed automatically. Its default `specs/*_reverse_spec.md` output and inferred requirements do not override project-owned OpenSpec conventions or owner approval. Keep adaptations in project guidance, not downloaded skill files.
 
