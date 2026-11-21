@@ -6,23 +6,36 @@
 - `AGENTS.md` and `.opencode/rules/*.md` define implementation conventions. Extension instructions and design presets must not replace them.
 - Confirmed business specifications live in `openspec/specs/`. Observed code behavior is evidence, not automatically an approved requirement.
 - OpenSpec changes contain requirements, design, and detailed tasks for substantial improvements.
-- Kanban holds the overall backlog and small tasks. A large task has one card referencing its OpenSpec change; do not duplicate all implementation tasks as cards.
+- GitHub Issues holds bounded improvement outcomes; GitHub Projects owns priority, preparation, and execution tracking. The project is `https://github.com/users/crcesar15/projects/1`; issues belong to `crcesar15/sales-management`. A substantial issue references its scoped OpenSpec change; do not copy all `tasks.md` checkboxes into issues.
 - Worktree Decisions records consequential choices, rejected alternatives, and reasons. Reference relevant specifications rather than duplicating them.
-- Do not assume these extensions synchronize their statuses.
+- The OpenSpec extension shows artifact/task progress, not business-priority or implementation authorization. Do not assume GitHub, OpenSpec, or extensions synchronize their statuses.
 
 ## Choosing a Workflow
 
-- Small, clear, low-risk changes can proceed from a Kanban card or direct user request without an OpenSpec change.
+- Small, clear, low-risk changes may proceed from a GitHub issue or direct user request without an OpenSpec change only after the implementation gate below has been lifted by the owner.
 - Use OpenSpec for business-sensitive, cross-module, ambiguous, or multi-session work, even when the eventual code change is small.
 - Group related visual adjustments under a bounded outcome, not a permanent miscellaneous bucket.
 - Review existing specifications and relevant worktree decisions before proposing a change.
-- A card entering Review or an agent becoming idle does not prove implementation correctness. Mark work Done only after verification and user acceptance.
-- Kanban currently deletes a task when its linked session is deleted. Archive sessions instead if the task must be retained.
+- A project item entering Review or an agent becoming idle does not prove implementation correctness. Close issues and mark work Done only after verification and user acceptance. Do not add automatic issue-closing PR keywords unless the owner has authorized that closure policy.
+- The local Kanban extension remains installed but is not the authoritative backlog. Do not duplicate the GitHub backlog in Kanban or OpenChamber Todos, or disable/remove extensions without authorization.
 - Do not archive OpenSpec changes or convert decisions into repository documentation without authorization.
+
+## Global Discovery and Implementation Gate
+
+- The owner requires discovery of the entire system and a cross-module review before improvements are implemented, followed by explicit implementation authorization.
+- After each approved module baseline, classify gaps into bounded issues with type, approved initial priority, acceptance criteria, evidence, dependencies, and preparation state.
+- Plan progressively. Prepare scoped OpenSpec changes when sufficiently understood; produce and review detailed `tasks.md` as dependencies stabilize. Do not invent unresolved business rules to complete a plan.
+- Keep execution `Status` separate from `Preparation`. `Ready for proposal`, `Ready for implementation`, or the OpenSpec extension's `Ready` stage does not authorize execution.
+- Initially keep catalog outcomes in `Backlog` with `execution:on-hold`. Do not start agents automatically or implement an issue merely because it is assigned.
+- Publishing backlog items does not authorize application changes, live-data access, cleanup, migrations, test database resets, commits, pushes, issue closure, or OpenSpec archive.
+- The repository is public even though its GitHub Project is private. Never publish credentials, identifiable operational data, or private transcripts in issues.
 
 ## Module-by-Module Discovery
 
-Spec Miner is the selected future discovery skill; do not assume it is installed.
+Spec Miner is a project skill pinned in `skills-lock.json` and restored by
+`npm run ai:setup`. Load `spec-miner` for evidence gathering; do not install its
+suggested related skills automatically or edit its downloaded files. Adapt its
+default output to OpenSpec and retain the approval gates below.
 
 1. Inventory modules, integrations, roles, and cross-module dependencies from the repository.
 2. Review one bounded module or end-to-end workflow at a time: routes, services, validation, permissions, database constraints, UI, and relevant tests.
