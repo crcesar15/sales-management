@@ -46,8 +46,10 @@ Project-specific guidance belongs in `AGENTS.md`, `.opencode/rules/`, `.opencode
 
 Read `.opencode/rules/product-workflow.md` for task routing, skill selection, discovery interviews, and browser/design safeguards.
 
-- **Kanban:** overall backlog and small improvements. Larger cards reference an OpenSpec change.
+- **GitHub Issues + Projects:** authoritative improvement backlog. Issues own bounded outcomes, acceptance and dependencies; [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1) owns priority, preparation and execution status. The Project is private, but its issues in `crcesar15/sales-management` are public.
 - **OpenSpec:** requirements, design, implementation tasks, and verification for substantial or risky changes.
+- **OpenSpec extension:** artifact and task progress; its Ready stage does not authorize implementation or synchronize GitHub fields.
+- **Kanban extension:** remains installed, but is no longer the authoritative backlog. No bridge, replacement installation or extension removal was performed.
 - **Worktree Decisions:** meaningful choices and their reasons; incorporate lasting rules into repository documentation only after review.
 - **Context:** read-only context usage diagnostics; category estimates are not exact measurements.
 - **Git Graph (MltStephane):** read-only history and commit diffs.
@@ -56,6 +58,20 @@ Read `.opencode/rules/product-workflow.md` for task routing, skill selection, di
 - **Skill Bundles:** project-scoped organizational groups, all enabled, with no skill-mode overrides applied.
 
 The extensions are user/instance installations, not npm dependencies of this application. Installing this repository on another device does not install them. Use **Settings → Extensions** to review permissions, enable/disable, and update them.
+
+### Discovery and Backlog Publication
+
+The owner requires whole-system discovery and cross-module plan review before implementation, then explicit authorization to execute. Classify gaps after each module baseline; prepare scoped OpenSpec changes progressively, keeping detailed implementation steps in `tasks.md` rather than copying them into issues.
+
+Catalog step 7 published eleven approved outcomes, `CAT-01` through `CAT-11`, as issues #2–#12. All started in Backlog with `execution:on-hold`; preparation and priority are separate fields. See `openspec/specs/product-catalog/discovery.md` for the issue-to-gap references. No implementation changes, task files, agents, commits or pushes were started by this publication.
+
+The GitHub Project uses `Status` (Backlog, Planning, In progress, Review, Done), `Priority` (P1, P2), and `Preparation` (Needs discovery, Needs investigation, Ready for proposal, Needs review, Ready for implementation). Initial priorities were approved for Catálogo and remain subject to reassessment as other modules are discovered. No custom synchronization or workflow automation was configured.
+
+### GitHub CLI on This Machine
+
+GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.
+
+The owner authenticated `crcesar15` through GitHub's device authorization flow, using the system keyring and retaining SSH for Git operations. Repository access and Projects permission were checked without publishing application code. Credentials and one-time codes are not stored in this repository. On another device, install and authenticate `gh` separately with the permissions required for the intended operations; never copy credentials from this machine.
 
 ### Installed Sources
 
@@ -91,7 +107,9 @@ npx --no-install openspec validate --all --strict --no-interactive
 
 Available commands: `/opsx-explore`, `/opsx-propose`, `/opsx-update`, `/opsx-apply`, `/opsx-sync`, and `/opsx-archive`.
 
-No business baseline was fabricated during setup. `openspec/specs/` starts empty. Spec Miner installation and module-by-module discovery are a separate next step. Existing `docs/PRD.md` and phase documentation should be reviewed as evidence, not assumed to match the current application.
+No business baseline was fabricated during setup. Subsequent owner-led discovery approved the product catalog baseline in `openspec/specs/product-catalog/spec.md`; its `discovery.md` records evidence, gaps, verification limits, and deferred workflows. This is approved intent, not a claim that the implementation conforms. Other modules remain unbaselined. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
+
+Spec Miner is installed project-locally from `Jeffallan/claude-skills`, selecting only `skills/spec-miner`, with its commit and hash pinned in `skills-lock.json`. It is restored by the existing frozen-lockfile setup step, without exposing project skills globally. Related skills mentioned by the vendor are not installed automatically. Its default `specs/*_reverse_spec.md` output and inferred requirements do not override project-owned OpenSpec conventions or owner approval. Keep adaptations in project guidance, not downloaded skill files.
 
 ### Browser Compatibility
 

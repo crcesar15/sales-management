@@ -6,11 +6,16 @@ context: |
   Read AGENTS.md and .opencode/rules/*.md before planning or implementing.
   See .opencode/rules/product-workflow.md for tool responsibilities, mandatory
   skill selection, module-by-module discovery, and PrimeVue-first design.
-  Business scope and rules are not yet baselined. Do not invent them from module
-  names or silently approve current code behavior. Cite evidence, interview the
-  user about intent, and obtain confirmation before publishing baseline specs.
-  Kanban is the overall backlog; OpenSpec owns substantial change artifacts;
-  Worktree Decisions retains reasons and rejected alternatives.
+  Product catalog intent is owner-approved in openspec/specs/product-catalog/.
+  Its discovery record separates observed gaps, unexecuted checks, and deferred
+  workflows; publication does not mean implementation is complete. Other modules
+  are not yet baselined. Do not invent rules from module names or silently approve
+  current code behavior. Cite evidence and obtain confirmation before publishing.
+  GitHub Issues and Projects own the overall backlog and business tracking;
+  OpenSpec owns baselines and scoped change artifacts. Worktree Decisions retains
+  reasons and rejected alternatives. Discover the entire system and review
+  cross-module plans before implementing; obtain later explicit authorization.
+  Ready artifacts or preparation fields alone never authorize implementation.
   Default UI locale is Spanish; use existing English translation keys and i18n.
 rules:
   proposal:
