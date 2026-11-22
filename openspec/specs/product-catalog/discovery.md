@@ -306,6 +306,15 @@ that remote baseline document links already exist.
 
 ## Follow-up and tool boundaries
 
+Subsequent owner-approved [purchase-reception discovery](../purchase-receptions/discovery.md)
+defines whole-piece partial deliveries, pending reservations, assigned-store
+access, immutable reception history, and strict receiving expiration dates.
+Receiving goods expiring today is prohibited; this deliberately does not change
+the catalog rule allowing sale of existing stock on its expiration date.
+CAT-02/CAT-03/CAT-10 retain identity, conversion, and global inventory-policy
+ownership; reception results coordinate those contracts without duplicating them.
+Full Inventory adjustment/transfer/return behavior remains deferred.
+
 - No implementation change, detailed task list, or archive was created.
 - A future scoped proposal should reference the applicable requirements and gap
   IDs rather than copy this entire discovery record.

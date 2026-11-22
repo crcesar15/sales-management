@@ -240,6 +240,17 @@ triggers apply. No implementation skill activation bypasses execution gates.
 
 ## Publication tracking
 
+Subsequent owner-approved [purchase-reception discovery](../purchase-receptions/discovery.md)
+resolves actual receipt in whole base pieces, incomplete packages and selected
+products, cross-store pending reservations, optional-reason cancellation,
+assigned-store access and terminal receipt preservation. PO-02 retains the
+cancelled-reception line-history integration; PO-05 retains final settlement and
+proportional original costs. Exact piece/monetary precision and concurrency still
+require investigation. Automatic full-receipt closure does not require the
+reception manager to hold purchase approval/catalog-edit grants; deliberate
+purchase closure/cancellation retains its separate approval authority.
+This refinement authorizes neither execution nor a duplicate purchase outcome.
+
 GitHub Issues owns outcomes/acceptance; the private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
 Project owns live priority/preparation/execution. Issues are public. Publication

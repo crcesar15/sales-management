@@ -240,6 +240,13 @@ revisited during whole-system discovery. All execution remains on hold.
 
 ## Backlog publication
 
+Subsequent owner-approved [purchase-reception discovery](../purchase-receptions/discovery.md)
+defines partial receiving, lot/date validation, store scope and terminal receipt
+history. It preserves original-condition completion after supplier/offer/unit
+retirement and introduces no catalog/reference publication on receipt. SUP-02
+retains historical offer/identity protections; no duplicate supplier outcome is
+created. Full stock adjustment, return and accounting workflows remain deferred.
+
 The owner approved four new bounded outcomes and the extension of CAT-06.
 GitHub Issues owns acceptance and dependencies; the private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)

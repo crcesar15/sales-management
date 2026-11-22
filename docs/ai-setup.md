@@ -84,6 +84,15 @@ Its discovery record owns the PO-01–PO-05 outcome mapping and CAT-06 refinemen
 Publication does not implement these capabilities or authorize application
 changes, operational-data access, commits, or pushes.
 
+Purchase-reception discovery subsequently approved
+`openspec/specs/purchase-receptions/`: whole-piece partial/selective deliveries,
+pending quantity reservations, strict receiving expiration, assigned-store
+authorization and immutable terminal history. Its discovery record owns REC-01
+through REC-04 and coordination with existing purchase/catalog outcomes.
+Publication remains documentation/backlog work, not implementation or permission
+to run stock-changing checks. The earlier catalog sale-on-expiration-day rule is
+unchanged by the stricter receiving boundary.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.
@@ -125,6 +134,11 @@ npx --no-install openspec validate --all --strict --no-interactive
 Available commands: `/opsx-explore`, `/opsx-propose`, `/opsx-update`, `/opsx-apply`, `/opsx-sync`, and `/opsx-archive`.
 
 No business baseline was fabricated during setup. Subsequent owner-led discovery approved the product catalog baseline in `openspec/specs/product-catalog/spec.md`, supplier/offer baseline in `openspec/specs/supplier-offers/spec.md`, and purchase-order baseline in `openspec/specs/purchase-orders/spec.md`; their `discovery.md` records retain evidence, gaps, verification limits, and deferred workflows. These are approved intent, not claims that the implementation conforms. Other modules remain unbaselined. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
+
+The owner-approved purchase-reception baseline additionally lives in
+`openspec/specs/purchase-receptions/spec.md`, with evidence, gaps and deferrals in
+its `discovery.md`. Receipt discovery does not baseline the complete Inventory
+module or establish that the implementation conforms.
 
 Spec Miner is installed project-locally from `Jeffallan/claude-skills`, selecting only `skills/spec-miner`, with its commit and hash pinned in `skills-lock.json`. It is restored by the existing frozen-lockfile setup step, without exposing project skills globally. Related skills mentioned by the vendor are not installed automatically. Its default `specs/*_reverse_spec.md` output and inferred requirements do not override project-owned OpenSpec conventions or owner approval. Keep adaptations in project guidance, not downloaded skill files.
 
