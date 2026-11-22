@@ -128,6 +128,19 @@ verified behavior. Publication does not authorize implementation, operational
 access, commit or push. Customers, complete Sales/POS, collections and Cash/Shifts
 remain separate discovery areas.
 
+Customers discovery subsequently approved `openspec/specs/customers/`: one global
+registry, identification plus name/business name as minimum registration,
+distinct leading-zero/separator representations, reserved identifiers, shared
+optional email and explicit identity corrections reflected in historical sales.
+Customer removal is exclusively recoverable archive, allowed with debt, with
+prior-state restoration. Retired customers cannot be selected for new sales,
+but saved sales and authorized existing-debt collections remain possible without
+recovery. Anonymous sales retain full-payment-before-handover and no-anonymous-debt
+boundaries. Its discovery record owns CUS-01–CUS-03; AUTH-01 and CAT-07 remain
+unchanged coordination references. Publication does not authorize implementation,
+operational access, commit or push. Complete Sales/POS, Collections and Cash/Shifts
+remain separate; global customers do not imply global operational history access.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.

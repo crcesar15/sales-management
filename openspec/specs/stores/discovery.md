@@ -241,6 +241,14 @@ Deferred areas:
    branding, exhaustive UI/accessibility/security/performance/API compatibility.
    Historical docs alone do not approve these capabilities.
 
+Subsequent owner-approved [Customers discovery](../customers/discovery.md) defines
+the same global customers for every store, not store-owned customer identities.
+Customer inactivation/archive may retain debt; saved sales and authorized
+existing-debt collections may continue without customer recovery. This does not
+approve new operations in inactive stores, expand operational sales-history
+scope or define complete Collections/Cash workflows. STO-02 retains store
+retirement ownership; no existing Store outcome is modified.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes/acceptance; the existing private
