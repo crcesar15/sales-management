@@ -355,6 +355,13 @@ synchronization, issue closure or OpenSpec archive was established.
 
 ## Publication tracking
 
+Subsequent owner-approved [Users/Roles discovery](../users-roles/discovery.md)
+confirms global cumulative roles, delegated administration, protected active
+administrator authority and next-request access changes. INV-01/#26 retains stock,
+lot, adjustment and transfer-endpoint scope enforcement without field/body changes.
+Global Users/Roles administration is not an ordinary-user global inventory grant.
+Complete Stores discovery remains separate.
+
 GitHub Issues owns bounded outcomes and acceptance; the existing private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
 Project owns live status, priority and preparation. Repository issues are public.

@@ -245,6 +245,13 @@ performance/API-consumer review. Do not infer legacy data or clean it.
 
 ## Publication tracking
 
+Subsequent owner-approved [Users/Roles discovery](../users-roles/discovery.md)
+confirms global administration separately from operational assignments, immediate
+account blocking and next-request assignment/authority changes. REC-03/#24 retains
+its reception-specific scope, eligibility and action-grant enforcement unchanged;
+AUTH-01 coordinates shared access lifecycle without duplicating that outcome.
+Complete Stores discovery remains separate.
+
 Subsequent owner-approved [Inventory discovery](../inventory-lots/discovery.md)
 defines explained independent adjustments for excess goods and completed-receipt
 errors, found-item new lots instead of reopening closed lots, and scoped movement
