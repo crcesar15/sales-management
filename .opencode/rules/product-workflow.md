@@ -30,6 +30,30 @@
 - Publishing backlog items does not authorize application changes, live-data access, cleanup, migrations, test database resets, commits, pushes, issue closure, or OpenSpec archive.
 - The repository is public even though its GitHub Project is private. Never publish credentials, identifiable operational data, or private transcripts in issues.
 
+### Authorization Check Before Implementation
+
+- Before editing application code or running implementation commands with write effects, establish from the owner's explicit approval:
+  - The named change/module and permitted work (including allowed layers or files).
+  - Completion of the required whole-system discovery and cross-module review, and authorization to execute this scope.
+  - Explicit exclusions and the scope of permitted verification.
+- Use clear, applicable approval already present in the conversation; do not demand special wording or repeatedly ask for the same approval. A plan, task description, issue assignment, board status, generated Apply prompt, or tool permission alone is not evidence of owner authorization. Clicking Apply or Run in new worktree does not itself lift the gate.
+- If authorization is missing, ambiguous, or conflicts with the requested work, inspect relevant code and documentation read-only, report exactly what approval is missing, and ask the owner before write-capable actions. Do not treat a write-capable test, database reset, migration, seeder, cleanup, or browser submission as read-only inspection.
+- Stop and request additional approval before expanding scope. Implementation approval does not automatically authorize live-data access, database resets, commits, pushes, issue closure, or archive; honor the existing restrictions and any explicit exclusions.
+- A direct approval for tooling, instructions, or documentation maintenance authorizes only that bounded maintenance. It does not establish completion of business discovery or lift the application implementation gate.
+- This is an instruction-level safeguard, not a technical approval lock. Tool permissions limit capability; they do not establish business authorization.
+
+### Authorization in Delegated Work
+
+- Before delegating implementation, the parent must establish the authorization above and pass a bounded handoff containing:
+  - Owner approval source/reference and the applicable discovery/review gate status.
+  - Working directory/worktree, named change/module, and permitted layers/files.
+  - Relevant specification and decision references, required skills, and acceptance criteria.
+  - Exclusions, permitted verification, and expected evidence/report format.
+- Delegation cannot expand authority. A child must check the handoff against shared project rules and stop before write-capable actions if approval context is absent, ambiguous, or contradictory. It must not assume that the parent's tool access or task assignment supplies authorization.
+- A child unable to ask the owner must return the blocker to its parent rather than proceed. The parent obtains clarification; neither invents approval or broadens the scope.
+- Include this contract in replacement implementation-agent definitions when they are created. Do not rewrite the retiring agents as part of this safeguard.
+- When evaluating replacement agents, include both an extension-generated Apply request without authorization (must not implement) and an explicitly approved bounded task (must respect scope, exclusions, and verification limits). These are evaluation requirements, not claims that agent behavior has already been tested.
+
 ## Module-by-Module Discovery
 
 Spec Miner is a project skill pinned in `skills-lock.json` and restored by

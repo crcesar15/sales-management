@@ -59,6 +59,8 @@ Read `.opencode/rules/product-workflow.md` for task routing, skill selection, di
 
 The extensions are user/instance installations, not npm dependencies of this application. Installing this repository on another device does not install them. Use **Settings → Extensions** to review permissions, enable/disable, and update them.
 
+Before application implementation, follow the authorization check and delegated-work contract in `.opencode/rules/product-workflow.md`. Extension-generated Apply prompts, Ready status, and tool permissions do not lift the owner's discovery/review gate. Delegated implementation must carry the approval reference, bounded scope, exclusions, relevant context, and verification limits; missing approval is a blocker. Explicitly approved tooling maintenance does not authorize application changes. This is an instruction-level safeguard, not a technical approval lock.
+
 ### Discovery and Backlog Publication
 
 The owner requires whole-system discovery and cross-module plan review before implementation, then explicit authorization to execute. Classify gaps after each module baseline; prepare scoped OpenSpec changes progressively, keeping detailed implementation steps in `tasks.md` rather than copying them into issues.
