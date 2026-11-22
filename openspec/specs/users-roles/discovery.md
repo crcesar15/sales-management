@@ -249,6 +249,15 @@ Technical research does not authorize operational-data access or cleanup.
 Discovery order remains Users/Roles, then Stores, then Customers, then Sales/POS,
 collections and Cash/Shifts. Store-scope agreements do not baseline complete Stores.
 
+Subsequent owner-approved [Stores discovery](../stores/discovery.md) confirms
+global store administration under applicable action grants, editor self-assignment,
+active/non-archived additions and closure of an employee's store shift before
+assignment removal. Store lifecycle actions preserve assignments, account states
+and global roles. STO-03 owns equivalent membership guards across store-list and
+user-side paths; AUTH-01/#35 retains next-request authority enforcement without
+changes. STO-02 owns store retirement/restoration, not user lifecycle or protected
+role redesign. Customers, Sales/POS, collections and Cash/Shifts remain separate.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes and acceptance. The existing private

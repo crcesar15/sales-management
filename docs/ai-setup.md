@@ -101,7 +101,8 @@ separate transfer reservation, dispatch, transit and reconciliation.
 Its discovery record owns INV-01–INV-05 and TRF-01–TRF-02, reusing CAT-10 and
 SUP-03 rather than duplicating their policy/reference work. Approval and publication
 do not verify implementation or authorize operational access, execution, commit
-or push. Complete Sales/POS, returns and in-flight store lifecycle remain deferred.
+or push. Complete Sales/POS and returns remain deferred; subsequent Stores
+discovery resolves retirement guards without defining post-dispatch returns.
 
 Users/Roles discovery subsequently approved `openspec/specs/users-roles/`:
 global cumulative roles and delegated management, protected administrator
@@ -112,7 +113,20 @@ both choices invalidate previous sessions. Its discovery record owns USR-01/02
 and AUTH-01–03, with credential audit exposure classified as research, not a
 reproduced incident. CAT-05, REC-03 and INV-01 retain their distinct interfaces.
 Publication does not authorize implementation, operational access, commit or push.
-Complete Stores, Customers and Sales/POS discovery remains separate.
+Complete Customers and Sales/POS discovery remains separate.
+
+Stores discovery subsequently approved `openspec/specs/stores/`: normalized
+reserved identities, corrections reflected in sales, global delegated store
+administration and self-assignment, eligible employee additions, and shift-safe
+assignment removal. Both inactivation and archiving require zero registered
+pieces, no pending receptions, no unresolved transfers at either endpoint and
+no open shifts. Restore the previous active/inactive state and preserve employees,
+history and opening finalization. Its discovery record owns STO-01–STO-03 and
+bounded refinements to REC-03, INV-01, TRF-02 and INV-05 without duplicating their
+operational scope or concurrency work. These are approved requirements, not
+verified behavior. Publication does not authorize implementation, operational
+access, commit or push. Customers, complete Sales/POS, collections and Cash/Shifts
+remain separate discovery areas.
 
 ### GitHub CLI on This Machine
 
