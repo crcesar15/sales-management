@@ -61,6 +61,12 @@ The extensions are user/instance installations, not npm dependencies of this app
 
 Before application implementation, follow the authorization check and delegated-work contract in `.opencode/rules/product-workflow.md`. Extension-generated Apply prompts, Ready status, and tool permissions do not lift the owner's discovery/review gate. Delegated implementation must carry the approval reference, bounded scope, exclusions, relevant context, and verification limits; missing approval is a blocker. Explicitly approved tooling maintenance does not authorize application changes. This is an instruction-level safeguard, not a technical approval lock.
 
+### Context Across Sessions and Worktrees
+
+Worktree Decisions logs are scoped to checkout directories and stored outside the repository. New worktrees normally receive committed repository files through Git at their selected starting ref; uncommitted OpenSpec planning may be absent. Do not assume the parent conversation, referenced decisions, or extension instructions automatically reach a child or new-worktree session; automatic delivery has not been behavior-tested.
+
+Use an explicit handoff with the expected directory and branch, specification and ADR file paths, approved scope and exclusions, acceptance criteria, and verification limits. The receiving agent must confirm its location, read the required sources, and report missing, inaccessible, stale, or conflicting context before implementation. Repository-relative paths belong to the named checkout; external decision-log paths must identify the originating directory. Do not automatically copy, commit, link, or synchronize planning or logs to repair gaps. Follow the context preflight in `.opencode/rules/product-workflow.md` and obtain approval for a bounded remedy.
+
 ### Discovery and Backlog Publication
 
 The owner requires whole-system discovery and cross-module plan review before implementation, then explicit authorization to execute. Classify gaps after each module baseline; prepare scoped OpenSpec changes progressively, keeping detailed implementation steps in `tasks.md` rather than copying them into issues.
