@@ -93,6 +93,16 @@ Publication remains documentation/backlog work, not implementation or permission
 to run stock-changing checks. The earlier catalog sale-on-expiration-day rule is
 unchanged by the stricter receiving boundary.
 
+Inventory/lot discovery subsequently approved `openspec/specs/inventory-lots/`:
+scoped stock and lot consultation, immutable closed lots, explained adjustments
+and independent found-item lots, definitive opening inventory, distinct
+registered/expired/reserved/free positions, alert/freshness refinements and
+separate transfer reservation, dispatch, transit and reconciliation.
+Its discovery record owns INV-01–INV-05 and TRF-01–TRF-02, reusing CAT-10 and
+SUP-03 rather than duplicating their policy/reference work. Approval and publication
+do not verify implementation or authorize operational access, execution, commit
+or push. Complete Sales/POS, returns and in-flight store lifecycle remain deferred.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.
@@ -139,6 +149,10 @@ The owner-approved purchase-reception baseline additionally lives in
 `openspec/specs/purchase-receptions/spec.md`, with evidence, gaps and deferrals in
 its `discovery.md`. Receipt discovery does not baseline the complete Inventory
 module or establish that the implementation conforms.
+
+The subsequent inventory/lot baseline records its bounded transfer and correction
+contracts, not a full sales/returns/accounting baseline. Read its `discovery.md`
+for remaining integration questions and unexecuted checks.
 
 Spec Miner is installed project-locally from `Jeffallan/claude-skills`, selecting only `skills/spec-miner`, with its commit and hash pinned in `skills-lock.json`. It is restored by the existing frozen-lockfile setup step, without exposing project skills globally. Related skills mentioned by the vendor are not installed automatically. Its default `specs/*_reverse_spec.md` output and inferred requirements do not override project-owned OpenSpec conventions or owner approval. Keep adaptations in project guidance, not downloaded skill files.
 

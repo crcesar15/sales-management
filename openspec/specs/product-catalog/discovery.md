@@ -306,6 +306,15 @@ that remote baseline document links already exist.
 
 ## Follow-up and tool boundaries
 
+Subsequent owner-approved [Inventory discovery](../inventory-lots/discovery.md)
+refines minimums to eligible quantities free of transfer reservations, limits
+minimum/stockout/reference alerts to active variants, and preserves expiration
+notices for retired variants with remnant. CAT-10/#11 retains policy/alert
+ownership; CAT-05/#6 and CAT-06/#7 retain cost-visibility and reference boundaries.
+Closed lots are immutable; explained found items use independent new lots.
+Opening/found entries may record past/today expiration without relaxing sale or
+strict supplier-reception boundaries. No duplicate catalog outcome is created.
+
 Subsequent owner-approved [purchase-reception discovery](../purchase-receptions/discovery.md)
 defines whole-piece partial deliveries, pending reservations, assigned-store
 access, immutable reception history, and strict receiving expiration dates.

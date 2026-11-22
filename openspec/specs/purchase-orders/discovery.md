@@ -240,6 +240,13 @@ triggers apply. No implementation skill activation bypasses execution gates.
 
 ## Publication tracking
 
+Subsequent owner-approved [Inventory discovery](../inventory-lots/discovery.md)
+defines independent adjustments for excess goods and post-receipt errors without
+rewriting the original purchase or its settlement. Opening and found lots remain
+separate from receipt provenance; transfers preserve historical lot costs.
+PO-05/#21 retains settlement precision ownership; no duplicate purchase outcome
+or automatic financial correction is introduced.
+
 Subsequent owner-approved [purchase-reception discovery](../purchase-receptions/discovery.md)
 resolves actual receipt in whole base pieces, incomplete packages and selected
 products, cross-store pending reservations, optional-reason cancellation,

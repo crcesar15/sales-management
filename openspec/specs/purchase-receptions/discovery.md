@@ -245,6 +245,15 @@ performance/API-consumer review. Do not infer legacy data or clean it.
 
 ## Publication tracking
 
+Subsequent owner-approved [Inventory discovery](../inventory-lots/discovery.md)
+defines explained independent adjustments for excess goods and completed-receipt
+errors, found-item new lots instead of reopening closed lots, and scoped movement
+authority. Found/opening stock may record past/today expiration; transfers may
+record goods expiring in transit. Neither exception relaxes strict supplier
+receiving eligibility or rewrites completed receipts or purchase settlement.
+INV-05 research coordinates cross-movement stock authority without duplicating
+REC-04/#25 purchase-reception concurrency research.
+
 GitHub Issues owns bounded outcomes/acceptance; the existing private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
 Project owns ongoing priority, preparation and execution. The repository and
