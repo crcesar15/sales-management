@@ -356,6 +356,17 @@ Explicit deferrals:
 Historical documents are not approved requirements. No automatic workflow-state
 synchronization, issue closure or OpenSpec archive was established.
 
+Subsequent owner-approved [Sales/POS discovery](../sales-pos/discovery.md) chooses
+no sale reservation at save, validation, advance or preview, while preserving
+transfer reservations. Sales require one complete handover using mandatory
+nearest-expiration-priority proposed lots; a stale list is regenerated/reviewed,
+not silently substituted. INV-05/#32 retains delivery-time competition and
+retirement concurrency research with unchanged fields. This Sales allocation
+choice does not replace transfer-lot confirmation or approve post-sale returns.
+Delivered-sale debt alone does not block store retirement; unhanded-over sales,
+including quotations, do. STO-02 owns that lifecycle refinement. No duplicate
+inventory or generic testing outcome is created.
+
 ## Publication tracking
 
 Subsequent owner-approved [Users/Roles discovery](../users-roles/discovery.md)

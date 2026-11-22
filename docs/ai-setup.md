@@ -149,6 +149,20 @@ unchanged coordination references. Publication does not authorize implementation
 operational access, commit or push. Complete Sales/POS, Collections and Cash/Shifts
 remain separate; global customers do not imply global operational history access.
 
+Sales/POS discovery subsequently approved `openspec/specs/sales-pos/`:
+same-sale administrative quotation drafts with later buyer choice and quantities
+beyond current stock; fixed stores; current scoped authority and administrative
+collaboration without bypassing original POS cashier/shift; guarded pre-handover
+corrections despite advances, with no refund and a final-total floor; retained
+prices/tax rates; ordered discounts and persisted below-cost exceptions without
+missing-reference clutter; no sales reservations; one complete mandatory-lot
+handover; and pending-sale versus delivered-debt store retirement boundaries.
+Its discovery record owns SAL-01–04 and bounded CAT-02/CAT-07/CUS-03/STO-02/INV-05
+refinements rather than duplicate lifecycle, pricing or concurrency outcomes.
+Publication does not verify implementation or authorize application changes,
+operational access, commit or push. Collections/Debt and Cash/Shifts remain next
+in the owner-led discovery order.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.

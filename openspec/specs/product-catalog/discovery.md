@@ -347,6 +347,17 @@ Full Inventory adjustment/transfer/return behavior remains deferred.
   Old descriptions of Inertia server v1 or Pest 3 are not evidence of the installed
   versions.
 
+Subsequent owner-approved [Sales/POS discovery](../sales-pos/discovery.md) resolves
+administrative as well as POS pricing exceptions, proportional general-discount
+allocation before additional tax, retained saved prices/rates, persisted
+sale-level justification and no selling-screen missing-reference notices.
+CAT-07/#8 retains this pricing outcome, advancing only preparation to Needs
+investigation. CAT-02/#3 refines saved-sale retirement continuity: retain/reduce
+saved retired lines, not increase or newly select them, under remaining guards.
+Its P1 / Needs discovery stays unchanged. CAT-03/CAT-04/CAT-05 retain unit,
+state-model and cost-authority ownership without body/field changes. This is
+approved intent, not verified implementation or execution permission.
+
 ## Executed documentation/setup checks
 
 The checks in this section describe the original catalog publication. Subsequent
