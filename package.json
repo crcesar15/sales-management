@@ -9,6 +9,8 @@
     "lint:fix": "eslint resources/js --ext .js,.ts,.vue --fix",
     "format": "prettier --write \"resources/js/**/*.{js,ts,vue}\"",
     "ai:setup": "node scripts/ai/setup.mjs",
+    "ai:setup:openspec": "node scripts/ai/setup-openspec.mjs",
+    "ai:test:openspec": "node --test scripts/ai/setup-openspec.test.mjs",
     "ai:doctor": "node scripts/ai/doctor.mjs"
   },
   "devDependencies": {
