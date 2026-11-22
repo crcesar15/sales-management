@@ -266,6 +266,16 @@ CUS-02/CUS-03 retain customer lifecycle and eligibility enforcement; AUTH-01/#35
 keeps shared next-request actor authority without body or field changes.
 Complete Sales/Collections/Cash discovery remains separate.
 
+Subsequent owner-approved [Sales/POS discovery](../sales-pos/discovery.md) confirms
+current assigned-store administrative operations, the eligible superadministrator
+exception, separate `sales.view_all` consultation including colleagues' POS
+drafts, and administrative collaboration with retained creator/action actors.
+POS-origin continuation retains its original cashier/current original shift
+through all entry points. SAL-01 owns sale-specific enforcement; AUTH-01/#35
+retains shared next-request actor authority unchanged. No global administrative
+role becomes an ordinary-user global sales grant. Complete collection authority
+and cash attribution remain for Collections/Cash discovery.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes and acceptance. The existing private

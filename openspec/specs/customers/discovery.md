@@ -238,6 +238,16 @@ Deferred:
 5. Exhaustive security, UI/accessibility and performance review, audit presentation
    and retention. Historical documents do not independently approve capabilities.
 
+Subsequent owner-approved [Sales/POS discovery](../sales-pos/discovery.md) resolves
+retaining versus newly binding a customer during correction: preserve an original
+retired buyer without recovery, require eligibility for new/replacement selection,
+and keep customer fixed once payments exist. Administrative quotations may leave
+buyer choice pending until validation; POS requires explicit choice before save.
+Undecided buyer is not silently anonymous. CUS-03/#43 receives this bounded
+refinement with unchanged fields; SAL-02/SAL-03 own quotation/correction behavior.
+CUS-02 keeps global archive/history ownership. Anonymous handover remains fully
+paid; credit is administrative. Complete Collections/Cash policy stays separate.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes and acceptance; the existing private

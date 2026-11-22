@@ -249,6 +249,17 @@ approve new operations in inactive stores, expand operational sales-history
 scope or define complete Collections/Cash workflows. STO-02 retains store
 retirement ownership; no existing Store outcome is modified.
 
+Subsequent owner-approved [Sales/POS discovery](../sales-pos/discovery.md) resolves
+the deferred pending-sale boundary: both inactivation and archive additionally
+require resolution of every unhanded-over, uncancelled sale, including quotation
+drafts and validated sales. Retirement does not cancel them or refund advances.
+Delivered-sale debt alone does not block retirement and remains linked to
+sale/customer/store without settlement. STO-02/#39 receives this bounded
+refinement with unchanged priority/preparation/status; INV-05/#32 coordinates
+competition with delivery. The sale store is fixed from first save. Later
+collection routing remains for Collections/Cash and does not authorize opening
+shifts or moving stock in inactive stores.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes/acceptance; the existing private
