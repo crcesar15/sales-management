@@ -240,6 +240,15 @@ revisited during whole-system discovery. All execution remains on hold.
 
 ## Backlog publication
 
+Subsequent owner-approved [Inventory discovery](../inventory-lots/discovery.md)
+resolves the sixty-day boundary as the start of confirmation-date-plus-sixty-days
+in the business timezone, and missing-reference scope as active historically
+stocked variants in assigned stores, with new active variants additionally visible
+to administrators. Missing references persist until manual valid selection;
+Reviewed is only for cost-change notices. SUP-03/#15 retains ownership, with
+legacy confirmation dates and process/authorization mechanics still requiring
+investigation. Renewing a cleared offer does not reselect it automatically.
+
 Subsequent owner-approved [purchase-reception discovery](../purchase-receptions/discovery.md)
 defines partial receiving, lot/date validation, store scope and terminal receipt
 history. It preserves original-condition completion after supplier/offer/unit

@@ -6,10 +6,10 @@ context: |
   Read AGENTS.md and .opencode/rules/*.md before planning or implementing.
   See .opencode/rules/product-workflow.md for tool responsibilities, mandatory
   skill selection, module-by-module discovery, and PrimeVue-first design.
-  Product catalog, supplier/offer, purchase-order, and purchase-reception intent
+  Product catalog, supplier/offer, purchase-order, purchase-reception, and inventory/lot intent
   are owner-approved in openspec/specs/product-catalog/,
-  openspec/specs/supplier-offers/, openspec/specs/purchase-orders/, and
-  openspec/specs/purchase-receptions/.
+  openspec/specs/supplier-offers/, openspec/specs/purchase-orders/,
+  openspec/specs/purchase-receptions/, and openspec/specs/inventory-lots/.
   Their discovery records separate observed gaps, unexecuted checks, and deferred
   workflows; publication does not mean implementation is complete. Other modules
   are not yet baselined. Do not invent rules from module names or silently approve
