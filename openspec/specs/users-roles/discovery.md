@@ -258,6 +258,14 @@ user-side paths; AUTH-01/#35 retains next-request authority enforcement without
 changes. STO-02 owns store retirement/restoration, not user lifecycle or protected
 role redesign. Customers, Sales/POS, collections and Cash/Shifts remain separate.
 
+Subsequent owner-approved [Customers discovery](../customers/discovery.md) defines
+one global customer registry without store ownership, with separate consultation,
+creation, editing and archive grants; editing includes status changes and
+restoration. This does not extend ordinary-user operational sales/history scope.
+CUS-02/CUS-03 retain customer lifecycle and eligibility enforcement; AUTH-01/#35
+keeps shared next-request actor authority without body or field changes.
+Complete Sales/Collections/Cash discovery remains separate.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes and acceptance. The existing private
