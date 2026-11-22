@@ -252,6 +252,15 @@ its reception-specific scope, eligibility and action-grant enforcement unchanged
 AUTH-01 coordinates shared access lifecycle without duplicating that outcome.
 Complete Stores discovery remains separate.
 
+Subsequent owner-approved [Stores discovery](../stores/discovery.md) requires
+every pending reception to be completed, cancelled or redirected by an authorized
+actor before either store inactivation or archiving. STO-02 owns the retirement
+guard; REC-03/#24 retains reception scope and defensive active/non-deleted
+destination checks, including completion revalidation. The earlier inactive-
+destination scenario remains a defensive rule for legacy or otherwise inconsistent
+state, not permission to retire a store with pending receptions. This bounded
+refinement does not duplicate reception authorization or authorize implementation.
+
 Subsequent owner-approved [Inventory discovery](../inventory-lots/discovery.md)
 defines explained independent adjustments for excess goods and completed-receipt
 errors, found-item new lots instead of reopening closed lots, and scoped movement

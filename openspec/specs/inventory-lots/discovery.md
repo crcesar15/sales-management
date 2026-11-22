@@ -339,8 +339,11 @@ Explicit deferrals:
 
 1. Full Sales/POS reservation, fulfillment and allocation strategy; do not infer
    universal FIFO or FEFO from code. Cross-movement authority is INV-05 research.
-2. Return-after-dispatch procedures and disposition of goods if either store
-   becomes inactive/deleted while in transit. Do not invent a stock restoration.
+2. Return-after-dispatch procedures remain deferred. Subsequent
+   [Stores discovery](../stores/discovery.md) resolves normal retirement in
+   flight: both endpoints must remain eligible until transfers are reconciled
+   or validly cancelled. Legacy/inconsistent retired endpoints still require
+   investigation; do not invent a stock restoration.
 3. Detailed compensation representation for exhausted history and historical-cost
    entry/correction authorization; no blanket catalog/movement/report grant.
 4. Exact internal/displayed cost precision, cent allocation and profitability
@@ -361,6 +364,18 @@ administrator authority and next-request access changes. INV-01/#26 retains stoc
 lot, adjustment and transfer-endpoint scope enforcement without field/body changes.
 Global Users/Roles administration is not an ordinary-user global inventory grant.
 Complete Stores discovery remains separate.
+
+Subsequent owner-approved [Stores discovery](../stores/discovery.md) requires
+zero registered pieces of every kind, no pending receptions, no unresolved
+transfers and no open shifts before either inactivation or archive. STO-02 owns
+those retirement guards and state-preserving restoration. INV-01/#26 retains
+active-store movement enforcement: reactivate the store first, not commercially
+retired variants. TRF-02/#31 refines its deferred store-lifecycle boundary to
+block either endpoint's retirement until reconciliation or valid cancellation,
+without automatic post-dispatch stock restoration. INV-05/#32 includes the
+retirement/movement concurrency boundary in its existing research, not a new
+generic testing outcome. Post-dispatch returns remain deferred; assignments,
+history and definitive opening finalization are preserved.
 
 GitHub Issues owns bounded outcomes and acceptance; the existing private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
