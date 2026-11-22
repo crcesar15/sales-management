@@ -46,13 +46,22 @@
 
 - Before delegating implementation, the parent must establish the authorization above and pass a bounded handoff containing:
   - Owner approval source/reference and the applicable discovery/review gate status.
-  - Working directory/worktree, named change/module, and permitted layers/files.
-  - Relevant specification and decision references, required skills, and acceptance criteria.
+  - Expected working directory/worktree and branch, named change/module, and permitted layers/files.
+  - Explicit specification and ADR file paths (not titles alone), required skills, and acceptance criteria.
   - Exclusions, permitted verification, and expected evidence/report format.
 - Delegation cannot expand authority. A child must check the handoff against shared project rules and stop before write-capable actions if approval context is absent, ambiguous, or contradictory. It must not assume that the parent's tool access or task assignment supplies authorization.
 - A child unable to ask the owner must return the blocker to its parent rather than proceed. The parent obtains clarification; neither invents approval or broadens the scope.
 - Include this contract in replacement implementation-agent definitions when they are created. Do not rewrite the retiring agents as part of this safeguard.
 - When evaluating replacement agents, include both an extension-generated Apply request without authorization (must not implement) and an explicitly approved bounded task (must respect scope, exclusions, and verification limits). These are evaluation requirements, not claims that agent behavior has already been tested.
+
+### Context Preflight for Receiving Agents
+
+- Treat parent conversation and extension-injected context as potentially incomplete; do not assume they are inherited. Explicit handoffs supplement, rather than replace, applicable project instructions and relevant decisions.
+- Before relying on a handoff, confirm the actual working directory/worktree and branch against the expected location. Read applicable project instructions and the referenced specifications and ADRs; a title list or parent summary alone is not a substitute for required source context.
+- Resolve repository-relative paths against the named checkout. Use explicit absolute paths for external decision logs and identify their originating directory; do not silently substitute the receiving worktree's log for a referenced log from another checkout. Read only the decisions relevant to the task.
+- Identify the intended revision or known uncommitted planning in the handoff when relevant. If required context is missing, inaccessible, stale relative to that reference, or contradictory, report the affected paths and discrepancy and stop before implementation. Ask the owner, or return the blocker to the parent if the child cannot ask. Do not invent requirements or choose a conflicting version without clarification.
+- A new worktree normally receives committed repository files from its selected starting ref; uncommitted OpenSpec artifacts may be absent. Do not automatically copy, commit, link, or synchronize planning files or decision logs between worktrees. Obtain approval for the specific remedy before making write-capable changes.
+- Include this preflight in replacement-agent definitions when they are created. Evaluate same-checkout child and new-worktree context delivery in controlled sessions, including missing planning and conflicting location/reference cases. Automatic delivery remains unverified until those checks are executed; creating worktrees or launching evaluation agents requires its own applicable authorization.
 
 ## Module-by-Module Discovery
 
