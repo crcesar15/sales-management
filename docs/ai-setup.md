@@ -13,7 +13,7 @@ npm run ai:doctor
 
 OpenCode V2 reloads configuration and skills automatically. Reload the client if its command picker is stale; do not restart a healthy server just to apply configuration.
 
-`npm run ai:setup` restores the project skills pinned in `skills-lock.json`, installs the pinned Impeccable package, generates Laravel Boost skills for the installed PHP packages, and explicitly generates the OpenCode integration with the pinned OpenSpec CLI and core profile. It works on fresh checkouts without existing generated files and preserves `openspec/config.yaml`. It does not update dependencies, change global OpenCode settings, or require provider credentials. OpenSpec's global delivery setting should remain `both` (the default) to generate both skills and slash commands.
+`npm run ai:setup` restores the project skills pinned in `skills-lock.json`, installs the pinned Impeccable package, generates Laravel Boost skills for the installed PHP packages, and explicitly generates the OpenCode integration with the pinned OpenSpec CLI. The project selects the six core actions plus Verify, delivered as both skills and slash commands. It works on fresh checkouts without existing generated files and preserves `openspec/config.yaml`. It does not update dependencies, change global OpenCode or OpenSpec settings, or require provider credentials.
 
 Sign in to providers separately on each device through OpenCode. Desktop installations may have a different `PATH` than a terminal session; launch `npm run ai:doctor` from the same environment if Laravel Boost is unavailable.
 
@@ -179,7 +179,13 @@ npx --no-install openspec list --specs --json
 npx --no-install openspec validate --all --strict --no-interactive
 ```
 
-Available commands: `/opsx-explore`, `/opsx-propose`, `/opsx-update`, `/opsx-apply`, `/opsx-sync`, and `/opsx-archive`.
+Available commands: `/opsx-explore`, `/opsx-propose`, `/opsx-update`, `/opsx-apply`, `/opsx-sync`, `/opsx-archive`, and `/opsx-verify`.
+
+`scripts/ai/openspec-profile.json` owns the project's action selection and delivery mode. Because OpenSpec 1.13.1 reads custom selections from global configuration, `scripts/ai/setup-openspec.mjs` supplies this profile through a temporary `XDG_CONFIG_HOME` for that invocation only, then removes the temporary configuration. Existing machine-global preferences are neither read for this selection nor overwritten.
+
+Run `npm run ai:setup:openspec` to regenerate only the OpenSpec integration, and `npm run ai:test:openspec` to check generation, repeatability, cleanup, and configuration preservation in a disposable fixture. `npm run ai:doctor` checks that the verification skill and command are present. Generated integration files remain ignored; do not edit them in place. Running a bare `openspec update` uses machine-global preferences instead, so prefer the project setup command to restore this selection.
+
+Verify reviews completeness, correctness, and coherence against change artifacts. Its report does not prove tests were executed or replace independent review, user acceptance, implementation authorization, or explicit archive approval.
 
 No business baseline was fabricated during setup. Subsequent owner-led discovery approved the product catalog baseline in `openspec/specs/product-catalog/spec.md`, supplier/offer baseline in `openspec/specs/supplier-offers/spec.md`, and purchase-order baseline in `openspec/specs/purchase-orders/spec.md`; their `discovery.md` records retain evidence, gaps, verification limits, and deferred workflows. These are approved intent, not claims that the implementation conforms. Other modules remain unbaselined. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
 

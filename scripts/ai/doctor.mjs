@@ -28,6 +28,8 @@ requirePath("node_modules/.bin/openspec");
 requirePath("openspec/config.yaml");
 requirePath(".opencode/commands/opsx-explore.md");
 requirePath(".opencode/skills/openspec-explore/SKILL.md");
+requirePath(".opencode/commands/opsx-verify.md");
+requirePath(".opencode/skills/openspec-verify-change/SKILL.md");
 requirePath("vendor/autoload.php");
 
 if (existsSync("opencode.json")) {
