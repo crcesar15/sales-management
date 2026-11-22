@@ -219,7 +219,19 @@ These changes are outside the repository, under `~/.config/openchamber/extension
 
 Design Studio 0.1.0 does not implement every browser action exposed by the host (for example, `browser.close`). Use its own Stop control to close its window.
 
-Design Mode remains off; no project harness, new design preset, or replacement application was generated. Review the harness before first enabling it and keep existing PrimeVue configuration authoritative.
+Design Mode was not enabled during this setup; no project harness, new design preset, or replacement application was generated. Browser-provider use is separate from Design Mode activation.
+
+#### Design Harness Compatibility Review
+
+Static review of installed Design Studio 0.1.0 identified unresolved activation conflicts:
+
+- `shared/harness-text.ts` declares every session a Design Studio session, with mandatory designer rules for every edit and reply. It assumes `DESIGN.md`/`tokens.css`, prescribes palette/typography choices, and references `browser.capture`/`browser.open`.
+- `service/harness-plugin.ts` generates `.opencode/plugin/design-studio-harness.ts` with an unconditional project-wide context hook and verification reminders after edits. It is not scoped to a particular visual task. Generated files can be rewritten when a design session starts.
+- No generated harness plugin was present in this checkout at review. This is a filesystem/source check, not a runtime test of Design Mode isolation or toggle-off cleanup.
+
+Keep Design Mode off until explicitly authorized and these conflicts are resolved. Preserve existing PrimeVue themes, shared styles, project rules, and required skills; do not create a replacement token system or apply new fonts/palettes merely to satisfy the harness. If task isolation cannot be established, continue using the browser provider without installing the project-wide harness. Turning the toggle off is not evidence that a previously generated plugin has been removed or unloaded.
+
+Use the actual exposed OpenChamber browser tool and supported provider actions for approved UI checks. Report the viewports and checks actually executed, provider findings versus manual observations, and unavailable checks. Do not broaden scope to fix unrelated findings or treat a gate score as acceptance. See `.opencode/rules/product-workflow.md` for the shared harness boundary. No installed extension files were changed by this review; these are instruction-level safeguards, not a technical block on extension actions.
 
 ### Skill Bundles Safety
 
