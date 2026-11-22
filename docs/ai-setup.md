@@ -49,7 +49,7 @@ Read `.opencode/rules/product-workflow.md` for task routing, skill selection, di
 - **GitHub Issues + Projects:** authoritative improvement backlog. Issues own bounded outcomes, acceptance and dependencies; [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1) owns priority, preparation and execution status. The Project is private, but its issues in `crcesar15/sales-management` are public.
 - **OpenSpec:** requirements, design, implementation tasks, and verification for substantial or risky changes.
 - **OpenSpec extension:** artifact and task progress; its Ready stage does not authorize implementation or synchronize GitHub fields.
-- **Kanban extension:** remains installed, but is no longer the authoritative backlog. No bridge, replacement installation or extension removal was performed.
+- **Kanban extension:** removed with the owner's approval on 2026-11-22 because GitHub Issues and Projects own the backlog. No replacement tracker or synchronization bridge was installed.
 - **Worktree Decisions:** meaningful choices and their reasons; incorporate lasting rules into repository documentation only after review.
 - **Context:** read-only context usage diagnostics; category estimates are not exact measurements.
 - **Git Graph (MltStephane):** read-only history and commit diffs.
@@ -155,11 +155,13 @@ GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable 
 
 The owner authenticated `crcesar15` through GitHub's device authorization flow, using the system keyring and retaining SSH for Git operations. Repository access and Projects permission were checked without publishing application code. Credentials and one-time codes are not stored in this repository. On another device, install and authenticate `gh` separately with the permissions required for the intended operations; never copy credentials from this machine.
 
-### Installed Sources
+### Extension Sources
+
+Kanban is retained below for provenance only; it is no longer installed. It was uninstalled through the running OpenChamber host's extension-removal API, and the resulting host catalog retained all seven other extensions. A private backup of its installed package, any existing local storage, and the pre-removal extension registry is under `~/.config/openchamber/extension-backups/kanban-board-*`. The removal did not request deletion of linked sessions, worktrees, GitHub issues, or OpenSpec planning. This is an instance-level change; repository setup neither installs nor removes OpenChamber extensions.
 
 | Extension | Git source | Version at setup |
 | --- | --- | --- |
-| Kanban | `https://github.com/mannu150/openchamber-kanban.git` | 0.11.0 |
+| Kanban (removed) | `https://github.com/mannu150/openchamber-kanban.git` | 0.11.0 |
 | OpenSpec | `https://github.com/jaythomasonprojects/openchamber-openspec.git` | 1.2.1 |
 | Worktree Decisions | `https://github.com/btriapitsyn/openchamber-extension-worktree-decisions.git` | 1.0.0 |
 | Context | `https://github.com/MltStephane/openchamber-context.git` | 1.0.1 |

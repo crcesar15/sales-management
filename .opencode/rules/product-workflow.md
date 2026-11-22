@@ -17,7 +17,7 @@
 - Group related visual adjustments under a bounded outcome, not a permanent miscellaneous bucket.
 - Review existing specifications and relevant worktree decisions before proposing a change.
 - A project item entering Review or an agent becoming idle does not prove implementation correctness. Close issues and mark work Done only after verification and user acceptance. Do not add automatic issue-closing PR keywords unless the owner has authorized that closure policy.
-- The local Kanban extension remains installed but is not the authoritative backlog. Do not duplicate the GitHub backlog in Kanban or OpenChamber Todos, or disable/remove extensions without authorization.
+- The local Kanban extension was removed with the owner's approval; GitHub Issues and Projects own the improvement backlog. Do not recreate a local Kanban backlog, duplicate the GitHub backlog in OpenChamber Todos, or install a replacement tracker without authorization. Other extension changes still require approval.
 - Do not archive OpenSpec changes or convert decisions into repository documentation without authorization.
 
 ## Global Discovery and Implementation Gate
