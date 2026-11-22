@@ -103,6 +103,17 @@ SUP-03 rather than duplicating their policy/reference work. Approval and publica
 do not verify implementation or authorize operational access, execution, commit
 or push. Complete Sales/POS, returns and in-flight store lifecycle remain deferred.
 
+Users/Roles discovery subsequently approved `openspec/specs/users-roles/`:
+global cumulative roles and delegated management, protected administrator
+authority, preserved archive/restoration state, inactive roleless accounts,
+next-request access changes and initial temporary passwords. Administrative
+replacement on editing has an explicit default-unchecked forced-change option;
+both choices invalidate previous sessions. Its discovery record owns USR-01/02
+and AUTH-01–03, with credential audit exposure classified as research, not a
+reproduced incident. CAT-05, REC-03 and INV-01 retain their distinct interfaces.
+Publication does not authorize implementation, operational access, commit or push.
+Complete Stores, Customers and Sales/POS discovery remains separate.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.

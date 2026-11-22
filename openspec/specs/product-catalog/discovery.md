@@ -306,6 +306,12 @@ that remote baseline document links already exist.
 
 ## Follow-up and tool boundaries
 
+Subsequent owner-approved [Users/Roles discovery](../users-roles/discovery.md)
+retains multiple global roles and broad delegated administration with protected
+administrator authority and next-request changes. CAT-05/#6 retains the unified
+catalog permission/cost boundary and its existing priority/preparation; no generic
+Users outcome duplicates that redesign or grants ordinary users global stock access.
+
 Subsequent owner-approved [Inventory discovery](../inventory-lots/discovery.md)
 refines minimums to eligible quantities free of transfer reservations, limits
 minimum/stockout/reference alerts to active variants, and preserves expiration
