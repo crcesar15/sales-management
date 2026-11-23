@@ -260,6 +260,17 @@ competition with delivery. The sale store is fixed from first save. Later
 collection routing remains for Collections/Cash and does not authorize opening
 shifts or moving stock in inactive stores.
 
+Subsequent owner-approved [Collections/Debt discovery](../collections-debt/discovery.md)
+resolves later routing: collect existing delivered debt through another
+authorized active receiving store and the collector's current open shift,
+without restoring the retired origin store or relocating its sale. Preserve
+original-store and receiving-store identification, customer links and closed
+history; no retirement-triggered settlement. STO-02/#39 receives this bounded
+addition with unchanged fields. SAL-01 and COL outcomes own collection action
+scope and financial records. Existing zero-stock/reception/transfer/shift/
+unfinished-sale retirement guards remain unchanged; complete Cash discovery
+is still separate.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes/acceptance; the existing private
