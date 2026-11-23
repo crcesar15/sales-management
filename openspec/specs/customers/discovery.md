@@ -248,6 +248,17 @@ refinement with unchanged fields; SAL-02/SAL-03 own quotation/correction behavio
 CUS-02 keeps global archive/history ownership. Anonymous handover remains fully
 paid; credit is administrative. Complete Collections/Cash policy stays separate.
 
+Subsequent owner-approved [Collections/Debt discovery](../collections-debt/discovery.md)
+uses one-sale collections through administrative Sales, with no new customer
+account, separate receipt, due-date/overdue policy, credit limit or forgiveness.
+Retired customers remain collectible without recovery under action/shift guards.
+The owner explicitly permits an aggregate company-wide debt warning when
+selecting a customer in both sales channels, even for other-store debt; this
+does not grant access to underlying out-of-scope sales or collection authority.
+COL-04 owns that visibility exception; CUS-02/#42 and CUS-03/#43 retain their
+existing lifecycle/binding scope and unchanged bodies/fields. Global identity
+still does not imply global detailed operational history. Full Cash remains next.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes and acceptance; the existing private

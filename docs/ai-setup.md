@@ -163,6 +163,18 @@ Publication does not verify implementation or authorize application changes,
 operational access, commit or push. Collections/Debt and Cash/Shifts remain next
 in the owner-led discovery order.
 
+Collections/Debt discovery subsequently approved
+`openspec/specs/collections-debt/`: residual debt only at handover, one-sale
+collections under current collector shifts for every method, authorized
+cross-store/retired-origin collection, effective dates/evidence/cash change,
+reasoned annulments and retained-close corrections, explained real differences,
+separate electronic-excess returns and nonblocking company-wide aggregate
+customer warnings. Its discovery record owns COL-01–04 and bounded SAL-01/STO-02
+refinements. No due-date/credit-limit/write-off/customer-account/receipt feature
+is introduced. Complete Cash/Shifts and detailed reconciliation remain next;
+publication does not verify application behavior or authorize implementation,
+operational access, commit or push.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.

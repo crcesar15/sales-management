@@ -419,6 +419,19 @@ the execution gate.
 Next owner-led discovery remains Collections/Debt, then Cash/Shifts, followed
 by remaining system areas and the cross-module review before execution.
 
+Subsequent owner-approved [Collections/Debt discovery](../collections-debt/discovery.md)
+resolves administrative collection authority as `sales.manage` plus applicable
+consultation/scope and the collector's own current open shift for every method.
+Authorized colleagues and another active receiving store are permitted while
+preserving original sale store/creator and receiving/payment actors. SAL-01/#44
+receives only this bounded refinement, retaining its fields and POS-origin
+continuation safeguards. COL-01–04 own dates/evidence/change, auditable
+annulments, electronic excess returns and debt visibility; no payment error
+automatically creates POS debt or unlocks commercial correction. Company-wide
+customer debt warnings in both channels are aggregate-only and nonblocking,
+not unrestricted sale access. Cash/Shift integration and product returns remain
+separate. Publication is not implementation or behavioral verification.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes/acceptance; the existing private

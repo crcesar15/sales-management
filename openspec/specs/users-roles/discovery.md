@@ -276,6 +276,17 @@ retains shared next-request actor authority unchanged. No global administrative
 role becomes an ordinary-user global sales grant. Complete collection authority
 and cash attribution remain for Collections/Cash discovery.
 
+Subsequent owner-approved [Collections/Debt discovery](../collections-debt/discovery.md)
+retains `sales.manage` for administrative advances/collections plus current
+consultation, store scope and collector shift for all methods. Additional
+annulment and excess-return authorities are distinct from collection and each
+other, without a fixed administrator-role requirement. SAL-01/#44 receives the
+bounded collection interface; COL-02/COL-03 own new financial action grants.
+The company-wide debt warning is aggregate-only, not global sale consultation
+or mutation authority. AUTH-01/#35 keeps shared next-request enforcement
+unchanged. Exact new permission identifiers and complete Cash rules remain
+investigation, not authorization to alter accounts or application code.
+
 ## Publication tracking
 
 GitHub Issues owns bounded outcomes and acceptance. The existing private
