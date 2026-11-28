@@ -365,3 +365,35 @@ follow-up notes in catalog/reception/inventory discovery records, AI setup conte
 and the descriptive capability list in `openspec/config.yaml`. Workflow rules and
 application configuration/code are unchanged. External ADRs 0030–0034 are not
 repository commit content. Repository edits remain uncommitted and unpushed.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Users/Roles/Authentication
+agreements (Puntos 35–38) and Audit interfaces without altering prior
+specifications or execution status:
+
+- **Confirmed Users/Roles/Authentication scope:** Delegated role and member
+  management with protection of the superadministrator role, the last active
+  non-archived superadministrator on every path, and occupied-role deletion
+  rejection (Punto 36, `USR-01/#33`); preserved user lifecycle state and
+  inactivation without automatic reactivation on final-role loss (Punto 36,
+  `USR-02/#34`); next-request enforcement of account status, roles, permissions,
+  store assignments, and administrative password replacement without erasing
+  open-shift responsibilities (Punto 35, `AUTH-01/#35`); mandatory initial
+  temporary password replacement and unchecked-by-default forced change on edit
+  (Punto 37, `AUTH-02/#36`); and reuse of `AUTH-03/#37` for `AUD-01/#37`
+  (Punto 38, P0).
+- **Audit interface (`AUD-01/#37`–`AUD-04/#68`):** `AUD-01/#37` closes secret
+  recording in `UserService::update()` (`UserService.php:119–137`) and scrubs
+  secrets on historical reads. `AUD-02/#66` (Punto 39) audits role, permission,
+  and user-role membership changes (`RoleService.php`) plus login, failed-login
+  (identifier only, unverified), logout, and password-reset/change events with
+  client IP. `AUD-03/#67` (Punto 40) preserves event-time causer/subject labels
+  for archived or renamed users instead of falling back to "System".
+  `AUD-04/#68` (Punto 41) removes redundant manual `activity('users')` CRUD
+  duplicates.
+
+All Users/Roles/Auth outcomes remain `Backlog` with `execution:on-hold`; this
+review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

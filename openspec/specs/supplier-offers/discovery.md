@@ -295,3 +295,26 @@ commit, push, or archive is created by this publication.
   Needs discovery and contains the revised checkbox/selection/authorization rules.
 - These checks establish document/backlog publication, not application conformity.
   No application tests, browser transactions, migrations, or data access were run.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Supplier/Offer agreements and
+Audit interfaces without altering prior specifications or execution status:
+
+- **Confirmed Supplier/Offer scope and boundaries:** Normalized supplier
+  identity and corrected historical display (`SUP-01/#13`); action-specific
+  offer authorization across create, edit, and sync paths and protected offer
+  history (Punto 30, `SUP-02/#14`); 60-day offer freshness in business timezone
+  and invalid-reference clearing (`SUP-03/#15`, coordinated with `CFG-05/#62` and
+  `CAT-06/#7`); and mandatory supplier default payment condition for new offers
+  (`SUP-04/#16`).
+- **Audit interface (`AUD-01/#37`–`AUD-04/#68`):** Auditors with
+  `activity_log.view` retain visibility of recorded purchase-price/cost changes
+  without separate cost masking, while new entries retain event-time supplier
+  and offer labels (`AUD-03/#67`) and deduplicated CRUD/action recording
+  (`AUD-04/#68`) without changing supplier permissions or workflows.
+
+All Supplier/Offer outcomes remain `Backlog` with `execution:on-hold`; this
+review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

@@ -414,3 +414,26 @@ aggregate/list/link coverage and no independent sale access.
 RPT-01 consumes financial sources; CSH-03/04/05 retain closure/clarification/
 serialization, without duplicate outcomes. No implementation, application tests,
 operational access, commit or push. Audit and cross-module review remain pending.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Cash Registers/Shifts/QR
+agreements and Audit interfaces without altering prior specifications or
+execution status:
+
+- **Confirmed Cash/Shifts/QR scope and boundaries:** Protected register
+  lifecycle without a default flag (`CSH-01/#52`); scoped shift access and
+  explicit colleague consultation applied across Shifts and Dashboard
+  (`CSH-02/#53`); daily ordinary and explained exceptional closure under
+  `shift.manage` with zero tolerance (`CSH-03/#54`); opening and movement
+  corrections preserving original close snapshots (`CSH-04/#55`);
+  shift/financial concurrency research coordinated with currency lock
+  (`CSH-05/#56`, `CFG-03/#60`); and fixed-amount QR feasibility (`QR-01/#57`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** Audit logs retain
+  event-time cashier and closer identities, exceptional-close and correction
+  reasons, and independent shift-consultation authority on audit subject links.
+
+All Cash/Shifts/QR outcomes remain `Backlog` with `execution:on-hold`; this
+review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

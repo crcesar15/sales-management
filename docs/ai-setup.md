@@ -248,6 +248,30 @@ any implementation gate is lifted. Publication does not authorize application
 implementation, operational access, mutating tests, integrations, commit/push,
 closure or archive.
 
+On 2026-11-28, the owner completed and approved the 49-point cross-module review
+across all 14 baselined modules (`openspec/specs/*/`) and all 67 backlog outcomes
+(`#2`–`#68`), resolving all open cross-module boundaries without code, test, or
+GitHub changes:
+
+- **Catalog, Suppliers, and Purchasing:** Variant-only operational state (`CAT-04/#5`), unified product/variant management and stock-cost visibility separate from stock movements, offer editing, auxiliary catalog creation, and profitability reporting (`CAT-05/#6`, `INV-01/#26`, `RPT-01/#63`–`RPT-03/#65`, `AUD-04/#68`), protected used units/conversions (`CAT-03/#4`), manual catalog replacement-cost references (`CAT-06/#7`), and sale-level below-cost justifications (`CAT-07/#8`). Supplier/offer actual-action grants and historical protection across create, edit, and sync paths (`SUP-02/#14`), 60-day offer freshness (`SUP-03/#15`), and purchase-order agreed conditions, guarded corrections, partial supplier payments/voids independent of sales cash shifts, and early-close receipt settlement (`PO-01/#17`–`PO-05/#21`).
+- **Receptions and Inventory:** Piece-level partial/selective receptions, strict post-today supplier receiving expiration, assigned-store active destinations, and lot/transfer reservation, transit reconciliation, reasoned adjustments, and concurrency boundaries (`REC-01/#22`–`REC-04/#25`, `INV-01/#26`–`INV-05/#32`, `TRF-01/#30`–`TRF-02/#31`).
+- **Stores and Customers:** Store retirement requiring zero stock, no pending receptions/transfers, no open shifts, and no unfinished sales while preserving delivered-sale debt for cross-store collection (`STO-02/#39`), and closing an employee's open shift before removing store assignment while keeping assignments, roles, and permissions separate (`STO-03/#40`). Shared global customers with recoverable archive, optional shared email/names, and unique exact identifiers (`CUS-01/#41`, `CUS-02/#42`); active customers with debt remain eligible for new sales under the nonblocking company-wide debt warning and authorized seller decision (full payment in POS, credit allowed in administrative sales), whereas explicitly inactive or archived customers are blocked only from new sales while remaining collectible for existing debt and able to finish previously saved sales (`CUS-03/#43`, `COL-04/#51`).
+- **Users, Roles, and Authentication:** Next-request enforcement of account state, permissions, store assignments, and administrative password replacement without erasing open-shift responsibilities (`AUTH-01/#35`), delegated role management with last-active-superadministrator and occupied-role deletion guards plus roleless-account inactivation without automatic reactivation (`USR-01/#33`, `USR-02/#34`), and mandatory initial temporary password replacement with an unchecked-by-default forced-change option on edits (`AUTH-02/#36`).
+- **Audit and Activity Logs:** Secret-safe activity logging and historical reads (`AUD-01/#37`, P0), role/permission and authentication lifecycle auditing with client IP and unverified failed-attempt attribution (`AUD-02/#66`), global read-only audit consultation with event-time labels, stable references, explicit missing legacy labels, structured filters, and business timezone formatting (`AUD-03/#67`), and deduplicated business recording covering child/bulk/pivot paths and future lot/allocation costs (`AUD-04/#68`).
+- **Settings and Dashboard/Reports:** Single-permission four-group settings with Bolivia initial defaults without overwriting existing configuration (`CFG-01/#58`), coherent web/API validation and cache invalidation (`CFG-02/#59`), initial BOB with automatic symbol and post-monetary-use lock (`CFG-03/#60`), configurable decimal precision applied to new calculations/collections with upward collection rounding and identifiable settlement differences (`CFG-04/#61`), and safe business-timezone transition research (`CFG-05/#62`). Effective-date collection reporting attributed to receiving store and original collector with separated applied, received, rounding, QR excess, period return, and current pending return figures (`RPT-01/#63`), separate net-amount and base-piece variant rankings using saved sale conversions (`RPT-02/#64`), and current collected administrative sales awaiting handover (`RPT-03/#65`).
+
+All 67 outcomes remain `Backlog` with `execution:on-hold`. Subsequent
+owner-authorized traceability also appended `## Audit interface and cross-module
+review — 2026-11-28` to all 13 sibling module `discovery.md` records and to the
+34 cross-module/Audit-interfacing GitHub issues (`#3`–`#6`, `#10`, `#14`, `#22`,
+`#27`–`#28`, `#30`–`#31`, `#33`–`#37`, `#39`–`#44`, `#51`, `#58`–`#68`), verified
+by readback with the remaining 33 issues and all Project fields/labels intact.
+Any scoped proposal, investigation, or implementation still requires explicit
+per-task owner authorization under `.opencode/rules/product-workflow.md`;
+recording this review does not authorize application edits, operational data/log
+access, mutating tests, migrations, commits, pushes, issue closure, or OpenSpec
+archive.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.
@@ -296,16 +320,7 @@ Run `npm run ai:setup:openspec` to regenerate only the OpenSpec integration, and
 
 Verify reviews completeness, correctness, and coherence against change artifacts. Its report does not prove tests were executed or replace independent review, user acceptance, implementation authorization, or explicit archive approval.
 
-No business baseline was fabricated during setup. Subsequent owner-led discovery approved the product catalog baseline in `openspec/specs/product-catalog/spec.md`, supplier/offer baseline in `openspec/specs/supplier-offers/spec.md`, and purchase-order baseline in `openspec/specs/purchase-orders/spec.md`; their `discovery.md` records retain evidence, gaps, verification limits, and deferred workflows. These are approved intent, not claims that the implementation conforms. Other modules remain unbaselined. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
-
-The owner-approved purchase-reception baseline additionally lives in
-`openspec/specs/purchase-receptions/spec.md`, with evidence, gaps and deferrals in
-its `discovery.md`. Receipt discovery does not baseline the complete Inventory
-module or establish that the implementation conforms.
-
-The subsequent inventory/lot baseline records its bounded transfer and correction
-contracts, not a full sales/returns/accounting baseline. Read its `discovery.md`
-for remaining integration questions and unexecuted checks.
+No business baseline was fabricated during setup. Subsequent owner-led discovery approved baselines across all 14 system modules under `openspec/specs/*/spec.md` (`product-catalog`, `supplier-offers`, `purchase-orders`, `purchase-receptions`, `inventory-lots`, `users-roles`, `stores`, `customers`, `sales-pos`, `collections-debt`, `cash-registers-shifts`, `settings`, `dashboard-reports`, and `audit-activity-logs`); their `discovery.md` records retain evidence, gaps, verification limits, and deferred workflows. These specifications are approved intent, not claims that the implementation conforms. The 49-point cross-module review across all 14 baselined modules and 67 backlog outcomes (`#2`–`#68`) is complete, while all outcomes remain `Backlog` with `execution:on-hold` and still require explicit per-task owner authorization under `.opencode/rules/product-workflow.md`. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
 
 Spec Miner is installed project-locally from `Jeffallan/claude-skills`, selecting only `skills/spec-miner`, with its commit and hash pinned in `skills-lock.json`. It is restored by the existing frozen-lockfile setup step, without exposing project skills globally. Related skills mentioned by the vendor are not installed automatically. Its default `specs/*_reverse_spec.md` output and inferred requirements do not override project-owned OpenSpec conventions or owner approval. Keep adaptations in project guidance, not downloaded skill files.
 

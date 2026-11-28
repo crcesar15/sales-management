@@ -332,3 +332,26 @@ Documentation remains local, uncommitted and unpushed. ADRs remain external to G
 No application tests, browser transactions, operational data/log reads,
 integrations, migrations or account/stock/payment operations were performed.
 Audit discovery and cross-module review remain next; implementation is still on hold.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Dashboard/Reports agreements
+(Puntos 47–49) and Audit interfaces without altering prior specifications or
+execution status:
+
+- **Confirmed Dashboard/Reports scope and boundaries:** Effective-date,
+  receiving-store, and original-collector collection reporting with separated
+  applied, received, rounding, QR excess, period return, and current pending
+  return figures (Punto 47, `RPT-01/#63`); distinct net-amount and base-piece
+  variant rankings using saved sale conversions (Punto 48, `RPT-02/#64`); and
+  current collected administrative sales awaiting handover (Punto 49,
+  `RPT-03/#65`).
+- **Audit interface (`AUD-01/#37`–`AUD-04/#68`):** `activity_log.view` keeps
+  `/activity-logs` global without granting Dashboard profitability or operational
+  module access, and `AUD-03/#67`/`AUD-04/#68` remain independent of Dashboard
+  reporting queries.
+
+All Dashboard/Reports outcomes remain `Backlog` with `execution:on-hold`; this
+review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

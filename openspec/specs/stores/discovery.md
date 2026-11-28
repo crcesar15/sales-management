@@ -357,3 +357,26 @@ reception/inventory/Users discovery records, AI setup context and the descriptiv
 OpenSpec capability list. No workflow-rule or application-code/configuration
 changes were made. ADRs 0035–0038 remain external to the repository. Repository
 changes remain uncommitted and unpushed; implementation stays on hold.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Store agreements (Puntos 31–32)
+and Audit interfaces without altering prior specifications or execution status:
+
+- **Confirmed Store scope and boundaries:** Normalized store identity
+  (`STO-01/#38`); store retirement requiring zero stock (including expired and
+  damaged), no pending receptions, no unresolved transfers at either endpoint, no
+  open shifts, and no unfinished sales or quotations while preserving
+  delivered-sale debt for cross-store collection (Punto 31, `STO-02/#39`); and
+  closing an employee's open shift before removing store assignment across both
+  store and user paths while keeping assignments, roles, and permissions separate
+  and allowing immediate account blocking (Punto 32, `STO-03/#40`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** New audit entries retain
+  event-time store and employee labels (`AUD-03/#67`) and deduplicated
+  membership/lifecycle recording (`AUD-04/#68`) without modifying store
+  permissions or workflows.
+
+All Store outcomes remain `Backlog` with `execution:on-hold`; this review does
+not authorize application edits, operational data/log access, mutating tests,
+migrations, commits, pushes, issue closure, or OpenSpec archive.

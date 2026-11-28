@@ -313,3 +313,26 @@ Repository publication consists of the two purchase baseline files, reconciled
 catalog/supplier discovery references, and documentation/OpenSpec context.
 Decisions 0014–0018 remain in external Worktree Decisions storage. All repository
 edits remain uncommitted and unpushed; no application implementation occurred.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Purchase Order agreements and Audit
+interfaces without altering prior specifications or execution status:
+
+- **Confirmed Purchase Order scope and boundaries:** Preserved agreed purchase
+  conditions and positive-price offer eligibility (`PO-01/#17`); guarded direct
+  corrections of approved purchases retaining cancelled reception history
+  (`PO-02/#18`); terminal non-deletable history and approval authority for
+  close/cancel (`PO-03/#19`); partial supplier payments and reasoned voids
+  independent of sales cash shifts (`PO-04/#20`); early-close settlement against
+  actual receipts with proportional original discounts (`PO-05/#21`); and
+  pre-discount catalog publication at approval (`CAT-06/#7`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** Unified audit recording
+  retains purchase action context (cancellation, close, and void reasons)
+  alongside field diffs without redundant manual CRUD duplicates, while keeping
+  purchase workflows and permissions unchanged.
+
+All Purchase Order outcomes remain `Backlog` with `execution:on-hold`; this
+review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

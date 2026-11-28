@@ -330,3 +330,29 @@ capability list in `openspec/config.yaml`. No workflow rule or application
 code/configuration was changed. External ADRs 0039–0041 are not repository
 commit content. Repository edits remain uncommitted and unpushed;
 implementation remains on hold.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Customer agreements (Puntos 33–34)
+and Audit interfaces without altering prior specifications or execution status:
+
+- **Confirmed Customer scope and Punto 33 clarification:** Shared optional
+  customer emails and names with exact unique identification (`001234`, `1234`,
+  `12-34` distinct) and authorized identity correction without merging accounts
+  or altering debt (Punto 34, `CUS-01/#41`, `CUS-02/#42`); recoverable archive
+  without physical deletion (`CUS-02/#42`); and explicit confirmation of Punto 33
+  (`CUS-02/#42`, `CUS-03/#43`, `COL-04/#51`): carrying debt never automatically
+  inactivates a customer or blocks a new sale when the customer is active (the
+  nonblocking company-wide debt warning is shown and an authorized seller
+  decides, requiring full payment in POS and allowing credit in administrative
+  sales), whereas an explicitly inactive or archived customer is blocked only
+  from new sales while remaining collectible for existing debt and able to
+  complete previously saved sales.
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** New audit entries retain
+  event-time customer labels and stable references (`AUD-03/#67`) and
+  deduplicated customer lifecycle/edit recording (`AUD-04/#68`).
+
+All Customer outcomes remain `Backlog` with `execution:on-hold`; this review
+does not authorize application edits, operational data/log access, mutating
+tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

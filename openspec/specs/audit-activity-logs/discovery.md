@@ -327,3 +327,82 @@ was published. No automatic blocking relationships or execution order were added
 
 Publication and readback verify backlog representation, not implementation.
 Cross-module review remains pending; all implementation remains on hold.
+
+## Cross-module review completion — 2026-11-28
+
+On 2026-11-28, the owner reviewed and confirmed completion of the 49-point
+cross-module review across all 14 baselined modules (`openspec/specs/*/`) and all
+67 published backlog outcomes (`#2`–`#68`), with no unresolved cross-module
+contradictions or open discovery questions remaining:
+
+- **Catalog, Suppliers, and Purchasing:** Variant-only operational state
+  (`CAT-04/#5`), unified catalog and stock-cost visibility separate from stock
+  movements, offer edits, auxiliary catalogs, and profitability reporting
+  (`CAT-05/#6`, `INV-01/#26`, `RPT-01/#63`–`RPT-03/#65`, `AUD-04/#68`), protected
+  used units/conversions (`CAT-03/#4`), manual replacement-cost references
+  (`CAT-06/#7`), sale-level below-cost justifications (`CAT-07/#8`),
+  actual-action supplier/offer permissions and historical protection
+  (`SUP-02/#14`), 60-day offer freshness (`SUP-03/#15`), and purchase-order
+  preserved conditions, guarded corrections, partial supplier payments/voids
+  independent of sales cash shifts, and early-close receipt settlement
+  (`PO-01/#17`–`PO-05/#21`).
+- **Receptions and Inventory:** Piece-level partial/selective receipts, strict
+  post-today supplier receiving expiration, assigned-store active destinations,
+  and lot/transfer reservation, transit reconciliation, reasoned adjustments, and
+  concurrency boundaries (`REC-01/#22`–`REC-04/#25`, `INV-01/#26`–`INV-05/#32`,
+  `TRF-01/#30`–`TRF-02/#31`).
+- **Stores and Customers:** Store retirement requiring zero stock, no pending
+  receptions/transfers, no open shifts, and no unfinished sales while preserving
+  delivered-sale debt for cross-store collection (`STO-02/#39`); closing an
+  employee's open shift before removing store assignment while keeping
+  assignments, roles, and permissions separate (`STO-03/#40`); shared global
+  customers with recoverable archive, optional shared email/names, and exact
+  unique identifiers (`CUS-01/#41`, `CUS-02/#42`); and explicit clarification of
+  Punto 33 (`CUS-03/#43`, `COL-04/#51`): carrying debt never automatically
+  inactivates a customer or blocks new sales for an active customer (the
+  nonblocking company-wide debt warning is shown and an authorized seller decides,
+  with full payment required in POS and credit permitted in administrative sales),
+  whereas explicitly inactive or archived customers are excluded only from new
+  sales while remaining collectible for existing debt and able to complete
+  previously saved sales.
+- **Users, Roles, and Authentication:** Next-request enforcement of account
+  state, permissions, store assignments, and administrative password replacement
+  without erasing pending open-shift responsibilities (`AUTH-01/#35`), delegated
+  role administration with last-active-superadministrator and occupied-role
+  deletion guards plus roleless-account inactivation without automatic
+  reactivation (`USR-01/#33`, `USR-02/#34`), and mandatory initial temporary
+  password replacement with an unchecked-by-default forced-change option on edits
+  (`AUTH-02/#36`).
+- **Audit and Activity Logs:** Secret-safe activity logging and historical reads
+  (`AUD-01/#37`, P0), role/permission and authentication lifecycle auditing with
+  client IP and explicit unverified failed-attempt attribution (`AUD-02/#66`),
+  global read-only audit consultation with event-time labels, stable identity
+  references, explicit missing legacy labels, structured filters, and business
+  timezone formatting (`AUD-03/#67`), and deduplicated business recording covering
+  child/bulk/pivot paths and future lot/allocation costs (`AUD-04/#68`).
+- **Settings and Dashboard/Reports:** Single-permission four-group settings with
+  Bolivia initial defaults without overwriting existing configuration
+  (`CFG-01/#58`), consistent web/API validation and cache invalidation
+  (`CFG-02/#59`), initial BOB with automatic symbol and post-monetary-use lock
+  (`CFG-03/#60`), configurable decimal precision applied to new calculations and
+  collections with upward collection rounding and identifiable settlement
+  differences (`CFG-04/#61`), safe business-timezone transition research
+  (`CFG-05/#62`), effective-date collection reporting by receiving store and
+  original collector (`RPT-01/#63`), distinct net-amount and base-piece variant
+  rankings using saved sale conversions (`RPT-02/#64`), and current collected
+  administrative sales awaiting handover (`RPT-03/#65`).
+
+All 67 backlog outcomes remain `Backlog` with `execution:on-hold`. Following the
+owner's explicit option-2 authorization, the 13 sibling `discovery.md` records
+and the 34 cross-module/Audit-interfacing GitHub issues (`#3`, `#4`, `#5`, `#6`,
+`#10`, `#14`, `#22`, `#27`, `#28`, `#30`, `#31`, `#33`–`#37`, `#39`–`#44`, `#51`,
+`#58`–`#68`) received the append-only `## Audit interface and cross-module
+review — 2026-11-28` traceability section, verified by GitHub readback
+(`/tmp/opencode/cross-module-review-2026-11-28/after.json`) with all 33
+non-targeted issues and all 67 Project items (`Backlog`, `execution:on-hold`,
+`Priority`, `Preparation`, labels, and titles) preserved. Recording this review
+does not verify application behavior or authorize application code edits,
+operational data/log access, mutating tests, migrations, GitHub mutations,
+commits, pushes, issue closure, or OpenSpec archive; each scoped proposal,
+investigation, or implementation still requires explicit owner authorization
+under `.opencode/rules/product-workflow.md`.

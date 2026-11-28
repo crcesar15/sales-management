@@ -333,3 +333,24 @@ Application configuration and code are unchanged; `openspec/config.yaml` only
 adds the approved capability to its descriptive context, not workflow rules.
 External ADRs 0019–0022 are not repository commit content. All repository changes
 remain uncommitted and unpushed.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Purchase Reception agreements and
+Audit interfaces without altering prior specifications or execution status:
+
+- **Confirmed Purchase Reception scope and boundaries:** Piece-level partial and
+  selective receipts (`REC-01/#22`); strict post-today supplier receiving
+  expiration and effective-date rules (`REC-02/#23`); assigned-store access and
+  active destination requirements (`REC-03/#24`, coordinated with `STO-02/#39`
+  and `AUTH-01/#35`); and concurrent receipt/retry research (`REC-04/#25`).
+- **Audit interface (`AUD-04/#68`):** `AUD-04/#68` owns audit coverage of
+  `ReceptionOrderProduct` creation, replacement, and bulk line deletion
+  (`ReceptionOrderService.php:84`) plus future received-lot `unit_cost` recording
+  (`Batch.php:142`) through actual reception paths, without changing reception
+  permissions or workflows.
+
+All Purchase Reception outcomes remain `Backlog` with `execution:on-hold`; this
+review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.
