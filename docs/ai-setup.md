@@ -219,6 +219,35 @@ pending; previous deferrals survive. Publication does not authorize application
 implementation, operational access, mutating tests, integrations, commit/push,
 closure or archive.
 
+Audit/Activity Logs discovery subsequently approved `openspec/specs/audit-activity-logs/`:
+global read-only `activity_log.view` access without store scoping; strict exclusion
+of passwords, hashes, and tokens while keeping recorded cost/price changes visible
+to auditors; unified business-action context and deduplicated field-level diffs;
+Role/Permission and Authentication lifecycle auditing (including failed logins
+without passwords and client IP); coverage of the 5 business child models while
+excluding `PendingMediaUpload`; preservation of soft-deleted actor and subject
+identities; append-only indefinite retention without automatic cleanup; and
+centralized in-app `/activity-logs` consultation with expandable/modal details,
+structured filters, authorized subject links, and business timezone/date formatting.
+Review corrections additionally require secret-safe historical responses,
+explicit unauthenticated actors, actual bulk/pivot-operation audit coverage,
+future lot/allocation cost recording, and event-time names with stable identity
+references. Missing historical names remain explicit; no cost/name backfill or
+historical cleanup is authorized. Its discovery record separates AUD-01 secret
+protection, AUD-02 Role/Auth recording, AUD-03 safe consultation/identities, and
+AUD-04 business recording/deduplication. AUD-03/04 remain Needs investigation;
+all execution remains on hold. Subsequent authorized publication reused
+AUTH-03/#37 for AUD-01 (P0 / Ready for proposal), preserving its research body,
+and created AUD-02/#66 (P1 / Ready for proposal), AUD-03/#67 and AUD-04/#68
+(both P1 / Needs investigation). All remain Backlog with `execution:on-hold`.
+The Project now additionally supports P0; prior P1/P2 IDs and unrelated values
+were preserved. `module:audit` is the only new label. The discovery record
+retains verified mappings and publication limits; no execution was authorized.
+All 14 modules are now baselined; cross-module review remains next before
+any implementation gate is lifted. Publication does not authorize application
+implementation, operational access, mutating tests, integrations, commit/push,
+closure or archive.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.

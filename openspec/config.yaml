@@ -8,18 +8,19 @@ context: |
   skill selection, module-by-module discovery, and PrimeVue-first design.
   Product catalog, supplier/offer, purchase-order, purchase-reception, inventory/lot,
   Users/Roles, Stores, Customers, Sales/POS, Collections/Debt, Cash/Shifts, Settings,
-  and Dashboard/Reports intent
+  Dashboard/Reports, and Audit/Activity Logs intent
   are owner-approved in openspec/specs/product-catalog/,
   openspec/specs/supplier-offers/, openspec/specs/purchase-orders/,
   openspec/specs/purchase-receptions/, openspec/specs/inventory-lots/,
   openspec/specs/users-roles/, openspec/specs/stores/, openspec/specs/customers/,
   openspec/specs/sales-pos/, openspec/specs/collections-debt/,
   openspec/specs/cash-registers-shifts/, openspec/specs/settings/,
-  and openspec/specs/dashboard-reports/.
+  openspec/specs/dashboard-reports/, and openspec/specs/audit-activity-logs/.
   Their discovery records separate observed gaps, unexecuted checks, and deferred
-  workflows; publication does not mean implementation is complete. Other modules
-  are not yet baselined. Do not invent rules from module names or silently approve
-  current code behavior. Cite evidence and obtain confirmation before publishing.
+  workflows; publication does not mean implementation is complete. All 14 modules
+  are baselined; cross-module review remains next before any implementation gate
+  is lifted. Do not invent rules from module names or silently approve current
+  code behavior. Cite evidence and obtain confirmation before publishing.
   GitHub Issues and Projects own the overall backlog and business tracking;
   OpenSpec owns baselines and scoped change artifacts. Worktree Decisions retains
   reasons and rejected alternatives. Discover the entire system and review
