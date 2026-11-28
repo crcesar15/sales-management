@@ -137,9 +137,22 @@ open shift. These restrictions SHALL apply across entry points. Administrative
 authority SHALL NOT silently take over the draft or bypass its POS origin.
 Authorized read-only consultation SHALL remain distinct from continuation.
 
+Subsequent [Cash/Shift rules](../cash-registers-shifts/spec.md) permit a limited
+exceptional discard, not checkout continuation: an actor with `shift.manage`
+and required store/shift/sale consultation access MAY expressly cancel an absent
+cashier's unpaid, undelivered POS drafts with mandatory reason and retained
+original/action actors before exceptional closure. This SHALL NOT authorize
+collection, delivery, credit conversion, paid/delivered-sale discard, automatic
+cancellation on Close or relocation to another cashier/shift.
+
 #### Scenario: Another cashier uses an administrative URL
 - **WHEN** Bruno cannot resume Ana's POS draft and attempts to continue it through administration
 - **THEN** the administrative entry point does not bypass cashier and original-shift restrictions
+
+#### Scenario: An absent cashier left unpaid drafts at daily close
+- **WHEN** an authorized responsible actor expressly cancels those unpaid, undelivered drafts under the Cash/Shift exception with a reason
+- **THEN** their cancelled records and original/action actors remain identifiable
+- **AND** no ordinary checkout takeover, new collection or delivery is authorized
 
 ### Requirement: Apply current authority on subsequent sale requests
 

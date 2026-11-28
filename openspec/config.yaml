@@ -7,12 +7,13 @@ context: |
   See .opencode/rules/product-workflow.md for tool responsibilities, mandatory
   skill selection, module-by-module discovery, and PrimeVue-first design.
   Product catalog, supplier/offer, purchase-order, purchase-reception, inventory/lot,
-  Users/Roles, Stores, Customers, Sales/POS, and Collections/Debt intent
+  Users/Roles, Stores, Customers, Sales/POS, Collections/Debt, and Cash/Shifts intent
   are owner-approved in openspec/specs/product-catalog/,
   openspec/specs/supplier-offers/, openspec/specs/purchase-orders/,
   openspec/specs/purchase-receptions/, openspec/specs/inventory-lots/,
   openspec/specs/users-roles/, openspec/specs/stores/, openspec/specs/customers/,
-  openspec/specs/sales-pos/, and openspec/specs/collections-debt/.
+  openspec/specs/sales-pos/, openspec/specs/collections-debt/,
+  and openspec/specs/cash-registers-shifts/.
   Their discovery records separate observed gaps, unexecuted checks, and deferred
   workflows; publication does not mean implementation is complete. Other modules
   are not yet baselined. Do not invent rules from module names or silently approve

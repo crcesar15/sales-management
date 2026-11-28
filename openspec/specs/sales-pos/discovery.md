@@ -434,6 +434,18 @@ separate. Publication is not implementation or behavioral verification.
 
 ## Publication tracking
 
+Subsequent owner-approved [Cash/Shift discovery](../cash-registers-shifts/discovery.md)
+adds only a limited absent-cashier unpaid/undelivered POS-draft discard exception
+under `shift.manage`, applicable consultation/scope, explicit reason and retained
+actors, before exceptional daily closure. SAL-01/#44 receives this append-only
+refinement without field changes; ordinary POS continuation still requires its
+original cashier/current original shift. No takeover, credit conversion,
+paid/delivered discard, relocation or automatic cancellation is authorized.
+New Sales/POS collections use cash/QR only; Purchases are unaffected. COL-01–03
+own method/historical correction/QR-return refinements, QR-01 owns fixed-amount
+provider feasibility and CSH outcomes own register/shift behavior. SAL-02–04
+remain unchanged. Publication does not verify behavior or authorize execution.
+
 GitHub Issues owns bounded outcomes/acceptance; the existing private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
 Project owns live priority, preparation and execution. Repository issues are public.

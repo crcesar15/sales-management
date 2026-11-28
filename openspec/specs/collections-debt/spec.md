@@ -28,7 +28,28 @@ not a complete baseline for that next module. Complete product returns, fiscal
 documents and bank integration are not introduced.
 See [discovery.md](discovery.md) for evidence, gaps and explicit deferrals.
 
+Subsequent owner-approved [Cash/Shift discovery](../cash-registers-shifts/spec.md)
+narrows new Sales/POS collections to cash/QR, resolves historical correction and
+omitted-cash attribution, requires exceptional closure for any unresolved cash
+difference or QR incident without a tolerance, and requires complete QR-only
+excess returns. These bounded refinements do not change Purchases or establish
+provider feasibility, automatic confirmation or implementation approval.
+
 ## Requirements
+
+### Requirement: Cash and QR eligibility is independent from Purchases
+
+New administrative Sales/POS collections SHALL support cash and QR only, not bank
+transfer or debit/credit-card options. Purchase payments SHALL retain their
+independent policy. Preserve historical financial evidence rather than deleting
+old-method records to enforce new eligibility. The desired payer-noneditable
+per-operation QR requires provider feasibility investigation; confirmation SHALL
+remain manual unless separately revised.
+
+#### Scenario: A direct collection request selects a removed method
+- **WHEN** a new Sales collection submits transfer or card instead of cash/QR
+- **THEN** new collection eligibility rejects it without deleting historical payments
+- **AND** this restriction does not redefine supplier-payment methods
 
 ### Requirement: Distinguish undelivered balances from delivered debt
 
@@ -101,13 +122,15 @@ bypass. Administrative collection SHALL NOT bypass POS-origin continuation rules
 
 ### Requirement: Current collector shift for every collection method
 
-Every new collection SHALL require the collector's own current open shift,
-including cash, QR, transfer and card. It SHALL use the actual receiving shift,
-not require the original sale shift to remain open. Electronic amounts SHALL
-belong to payment history without increasing physical cash.
+Every ordinary new cash or QR collection SHALL require the collector's own
+current open shift. It SHALL use the actual receiving shift, not require the
+original sale shift to remain open. QR amounts SHALL belong to payment history
+without increasing physical cash. The explicitly authorized historical
+documentary-correction and omitted-cash regularization rules below SHALL remain
+distinct from a new physical receipt.
 
-#### Scenario: A later transfer is registered after the original sale shift closed
-- **WHEN** Bruno records a confirmed transfer against an eligible administrative sale
+#### Scenario: A later QR collection follows the original sale shift
+- **WHEN** Bruno records a confirmed QR collection against an eligible administrative sale
 - **THEN** Bruno needs his own current open shift
 - **AND** the original sale shift is not reopened or silently modified
 - **AND** the electronic amount does not become physical cash
@@ -181,8 +204,8 @@ Preserve the registering actor and current shift without inserting movements
 into a prior closed shift. This SHALL NOT authorize receiving cash outside a
 shift; omitted historical cash needs separate reconciliation treatment.
 
-#### Scenario: An earlier electronic receipt is manually registered today
-- **WHEN** a Monday transfer is verified and manually registered on Tuesday
+#### Scenario: An earlier QR receipt is manually registered today
+- **WHEN** a Monday QR receipt is verified and manually registered on Tuesday
 - **THEN** its effective date may be Monday while registration remains Tuesday
 - **AND** the registering actor and current shift remain identified
 - **AND** Monday's closed shift is not rewritten
@@ -199,14 +222,14 @@ provided without treating an attachment alone as payment confirmation.
 
 ### Requirement: Manual electronic confirmation
 
-Before a collection is recorded as confirmed, electronic payments SHALL require manual
+Before a collection is recorded as confirmed, QR payments SHALL require manual
 verification of the actual amount and successful receipt or approval through the
 relevant account or provider. A customer assertion or screenshot alone SHALL
 NOT suffice. No bank connection, automatic import or automatic bank transfer is
 assumed.
 
-#### Scenario: The customer's claimed transfer cannot be confirmed
-- **WHEN** the customer claims a transfer but the operator cannot verify its actual receipt
+#### Scenario: The customer's claimed QR receipt cannot be confirmed
+- **WHEN** the customer claims a QR payment but the operator cannot verify its actual receipt
 - **THEN** the claim alone does not authorize registering it as confirmed payment
 
 ### Requirement: Existing administrative Sales consultation path
@@ -336,6 +359,14 @@ allocation. Do not charge the customer again or manufacture a new physical
 receipt or refund. Same-customer examples SHALL NOT authorize unrestricted
 reassignment between customers.
 
+For a purely documentary correction of a real historical receipt applied to the
+wrong sale of the same customer, preserve the original receiving shift/custody
+and link the visibly annulled application and correct replacement. Identify
+original collector/date separately from correcting actor/actual date. Require
+additional annulment authority and access to both sales and the affected record.
+This correction SHALL NOT require a current personal shift or count as fresh
+physical cash today.
+
 #### Scenario: Balanced cash was applied to the wrong sale
 - **WHEN** yesterday's real 40 payment was recorded against B instead of A for the same customer
 - **THEN** authorized correction may restore the correct sale balances after closure
@@ -353,6 +384,24 @@ under existing Sales rules.
 - **WHEN** an authorized payment correction is recorded after a close
 - **THEN** the original close remains identifiable with its original figures
 - **AND** the correction is explicitly linked rather than silently replacing history
+
+### Requirement: Verified omitted historical cash uses explicit regularization
+
+An omitted historical cash collection SHALL require confirmation of actual
+receipt and inclusion in its historical count, application to the correct sale,
+effective date distinct from actual registration, and links to the affected
+receiving shift/close. Require `sales.manage`, additional financial-correction
+authority and applicable sale/shift access. The registering actor SHALL have
+their own current open shift as registration context, without adding fresh cash.
+Preserve original close figures plus later clarification; do not insert ordinary
+movements into the closed shift or infer that yesterday's funds belong to today's
+independent opening. Owner pickup remains external, not verified by the system.
+
+#### Scenario: A historical five-unit overage is identified as an omitted payment
+- **WHEN** the real payment and its inclusion in yesterday's count are confirmed and today's actual opening is thirty
+- **THEN** authorized regularization reduces the correct sale's balance by five
+- **AND** today's drawer does not receive a fictitious five or become thirty-five
+- **AND** yesterday's original close remains with a linked clarification
 
 ### Requirement: Net cash reconciliation interface
 
@@ -380,13 +429,16 @@ through the authorized mechanism; do not invent their cause.
 
 ### Requirement: Explained real differences may remain at close
 
-If a genuine shortage or overage persists after review, the system SHALL permit closing with the
-actual count, expected amount, difference and mandatory explanation of the
-review. Do not invent movements or false counts to force zero.
+If a genuine shortage or overage persists after review, the system SHALL permit
+only explicit exceptional closure under `shift.manage` and applicable access,
+with actual count, expected amount, difference and mandatory explanation of
+review and closure decision. No cash tolerance remains: even a small unresolved
+difference blocks ordinary closure. Do not invent movements or false counts to
+force zero. Close in the day under the Cash/Shift operating agreement.
 
 #### Scenario: Review does not identify the missing cash
 - **WHEN** 180 is expected, 160 is actually present and review cannot identify the cause
-- **THEN** closure may retain the actual 160, expected 180 and shortage of 20 with an explanation
+- **THEN** authorized exceptional closure may retain the actual 160, expected 180 and shortage of 20 with an explanation
 - **AND** the explanation does not erase the shortage
 
 ### Requirement: A drawer difference does not establish client debt or fault
@@ -402,10 +454,13 @@ paid POS sales to credit.
 
 ### Requirement: Review electronic collections separately
 
-Review QR, transfers and cards separately against their account/provider
-confirmations. Physical cash equality SHALL NOT verify electronic collections.
-This baseline does not introduce an automatic close block for every electronic
-discrepancy or a new supervisor-approval workflow.
+Review QR separately against actual account/provider confirmation. Physical cash
+equality SHALL NOT verify QR. An unresolved QR incident SHALL block ordinary
+closure and require explicit explained exceptional closure under `shift.manage`
+and applicable access in that day. That close SHALL NOT establish successful
+payment confirmation or resolve the incident automatically. A responsible actor
+may exceptionally close their own turn without a mandatory second approver.
+This deliberately refines the earlier absence of an electronic close gate.
 
 #### Scenario: Cash matches but an electronic amount differs
 - **WHEN** physical cash matches while a recorded QR of 100 has confirmed receipt of only 80
@@ -414,22 +469,29 @@ discrepancy or a new supervisor-approval workflow.
 
 ### Requirement: Preserve electronic receipt excess separately
 
-When an electronic receipt exceeds sale debt, the system SHALL preserve actual receipt, amount
+When a QR receipt exceeds sale debt, the system SHALL preserve actual receipt, amount
 applied and excess separately. Settle the sale independently of the pending
 return. Do not discard the excess, create automatic customer credit, allocate
 it to another sale or annul the valid applied amount.
 
-#### Scenario: Transfer exceeds the outstanding debt
+Two distinct actual successful QR receipts SHALL remain distinct from repeated
+notices of one transaction. A real second receipt beyond the balance SHALL
+remain excess pending return; repeated notices alone SHALL NOT fabricate excess.
+
+#### Scenario: A QR receipt exceeds the outstanding debt
 - **WHEN** confirmed receipt is 100 against debt of 90
 - **THEN** 90 settles the sale and 10 remains identified as pending return
 - **AND** the full 100 receipt and its disposition remain traceable
 
 ### Requirement: Separate real return of an electronic excess
 
-Return an excess through a separate traceable real operation, preferably through
-the original method. The excess SHALL remain pending until the actual return
-is performed and recorded. A request alone SHALL NOT complete it. No automatic
-bank transfer or product-return workflow is introduced.
+Return the complete outstanding QR excess through one separate traceable actual
+confirmed QR operation. The flow SHALL NOT offer voluntary partial returns or a
+cash alternative. The excess SHALL remain pending until actual repayment is
+verified and recorded. A request, failed or pending attempt SHALL NOT establish
+completed return; verify the previous attempt before retry to avoid duplication.
+No automatic bank execution or product-return workflow is introduced. Provider
+anomalies and erroneous-return-record correction remain investigation.
 
 #### Scenario: A return is requested but has not occurred
 - **WHEN** return of the 10 excess is requested but no actual repayment has been recorded
@@ -440,9 +502,9 @@ bank transfer or product-return workflow is introduced.
 
 Require specific excess-return authority independent of collection and annulment
 authority. The responsible actor SHALL have access to the original transaction
-and their own open shift in an authorized active store, including for electronic
-returns. Link the return to original receipt/excess and current shift; preserve
-previous closes. Electronic returns SHALL NOT be physical cash exits.
+and their own open shift in an authorized active store for the actual QR return.
+Link it to original receipt/excess and current shift; preserve previous closes.
+QR returns SHALL NOT be physical cash exits or a second reduction of sale debt.
 
 #### Scenario: A later responsible actor returns an excess
 - **WHEN** Carla has return authority, original transaction access and her own eligible open shift after yesterday's receiving shift closed
