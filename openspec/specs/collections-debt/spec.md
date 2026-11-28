@@ -178,17 +178,46 @@ automatic allocation across sales or an unallocated customer credit account.
 Amounts applied to a sale SHALL be positive and SHALL NOT exceed its remaining
 balance. Multiple partial collections SHALL be permitted. Valid paid totals
 SHALL exclude annulled records and unapplied electronic excess amounts.
+Approved collection-rounding differences SHALL be distinguished from sale
+application and actual electronic excess under the requirement below.
 
 #### Scenario: A partial payment reduces a genuine debt
 - **WHEN** a sale has debt of 90 and receives a valid applied payment of 40
 - **THEN** 50 remains outstanding
 - **AND** zero, negative or excessive applied amounts are not accepted
 
+### Requirement: Current collection precision and separate rounding settlement
+
+New collections SHALL use current configured precision without recalculating
+previous sale prices, costs or totals merely because payment is registered.
+Collection amounts SHALL round upward when discarded fractional digits remain,
+not add an increment to an exact amount. Collecting 10.13 against an older
+10.125 balance at two decimals SHALL settle the debt with an identifiable 0.005
+rounding difference, not excess pending return. Preserve actual receipt and
+application evidence, historical amounts and original closes; do not treat
+rounding as cash-close tolerance. Real QR excess SHALL retain its separate
+complete QR-only return rules. Representation and partial-payment arithmetic
+remain investigation rather than an invented storage/accounting algorithm.
+
+#### Scenario: A new collection uses more decimals than the saved sale
+- **WHEN** an unchanged 10.12 balance is collected at three-decimal precision
+- **THEN** it can be collected as 10.120 without repricing the old sale
+
+#### Scenario: A fraction below half a cent remains
+- **WHEN** a collection calculation is 10.121 at two-decimal precision
+- **THEN** collect 10.13, while an exact 10.120 remains 10.12
+
+#### Scenario: Reduced precision settles an older balance
+- **WHEN** the debt is 10.125 and collection at two decimals is 10.13
+- **THEN** the debt is settled and the distinct rounding difference is 0.005
+- **AND** that difference is not an actual QR excess awaiting return
+
 ### Requirement: Retained cash tender and calculated change
 
 Cash collections SHALL retain applied amount, cash tendered and calculated
-change. Only the net amount retained SHALL increase physical cash and reduce
-the sale debt. Ordinary change SHALL NOT be treated as a payment refund,
+change. Net cash actually retained SHALL increase physical cash; distinguish
+the sale application from any approved identifiable rounding difference.
+Ordinary change SHALL NOT be treated as a payment refund,
 unallocated credit or another receipt.
 
 #### Scenario: A customer tenders more cash than the debt

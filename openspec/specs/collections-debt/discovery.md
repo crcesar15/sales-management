@@ -468,3 +468,27 @@ and the descriptive capability list in `openspec/config.yaml`. No workflow rule
 or application code/configuration was changed. External ADRs 0054–0060 are not
 repository commit content. Repository edits remain uncommitted and unpushed;
 implementation remains on hold. The next owner-led module is Cash/Shifts.
+
+## Settings discovery refinement — 2026-11-28
+
+Owner-approved `../settings/spec.md` and its discovery record establish current
+precision for new collections without repricing old sale amounts. Collection
+rounding is upward whenever discarded fractional digits remain: 10.121 becomes
+10.13 at two decimals, while exact 10.120 stays 10.12. An old 10.125 debt
+collected as 10.13 is settled with an identifiable 0.005 rounding difference,
+not actual QR excess awaiting return. Preserve actual receipt/application evidence
+and original closes; this is not closure tolerance or a general supplier-payment/
+internal-cost rule. Partial-payment representation and reconciliation remain
+investigation, not an inferred amount-allocation algorithm.
+
+COL-01/#48 remains P2 / Needs investigation; COL-03/#50 remains P1 /
+Needs investigation. Both receive append-only refinements without title, label
+or Project field changes. CFG-04 owns shared precision/rounding investigation;
+COL-02 retains payment corrections and historical attribution, CSH-03 closure,
+CSH-05 shared serialization and QR-01 provider capability.
+Regress new collection after precision increase/reduction, exact/fractional values,
+settled old balance with retained difference and a distinct true excess subject
+to complete QR-only return. No ordinary application above debt is thereby
+approved; distinguish application, rounding and actual excess.
+Audit, complete Dashboard and cross-module review remain separate discovery.
+No application behavior was executed or verified by this publication.

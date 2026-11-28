@@ -453,3 +453,20 @@ references in four earlier discovery records, `docs/ai-setup.md` and the
 descriptive capability list in `openspec/config.yaml` (no workflow-rule change).
 External ADRs 0023–0029 are not repository commit content. Repository changes
 remain uncommitted and unpushed.
+
+## Settings discovery refinement — 2026-11-28
+
+Owner-approved `../settings/spec.md` and its discovery record place global
+expiration anticipation in Inventory alerts under one settings-management
+permission. Initially thirty days, it accepts whole days from zero without a
+business-defined maximum. Zero still preserves today/past remnant notices and
+never posts loss or closes lots. The fixed sixty-day offer clock is unchanged.
+
+CAT-10/#11 retains field/behavior ownership with a bounded append-only refinement,
+P2 / Needs investigation / Backlog / execution:on-hold and unchanged title,
+labels and fields. CFG-01 supplies grouping, CFG-02 consistent writes/reads and
+CFG-05 common-timezone transition research; SUP-03/#15 keeps offer-clock ownership.
+Regress nonnegative integers, larger windows, invalid fractional/negative input,
+zero/today/past boundaries and current settings authority. Technical numeric/date
+limits require investigation without inventing a business cap. No operational
+inspection, alert tests or mutations were executed.

@@ -530,3 +530,21 @@ follow-up paragraphs in five existing discovery records, AI setup context and
 the descriptive capability list in `openspec/config.yaml`. No workflow-rule or
 application-code/configuration changes were made. ADRs 0047–0053 remain external
 to the repository. These repository edits remain uncommitted and unpushed.
+
+## Settings discovery refinement — 2026-11-28
+
+Owner-approved `../settings/spec.md` and `../settings/discovery.md` refine only
+the precision interface. A precision change alone does not recalculate saved
+sales; a permitted element modification requiring recalculation uses current
+precision, preserving unchanged prices, retained tax rate, advance floor and
+lifecycle. A new collection uses current precision without repricing old amounts.
+This does not authorize delivered commercial edits or refresh saved tax.
+
+SAL-03/#46 (P2) and SAL-04/#47 (P1) receive bounded append-only refinements, both
+remaining Needs investigation / Backlog / execution:on-hold with title, labels
+and Project fields preserved. CFG-04 owns shared precision/rounding investigation;
+COL-01 keeps collection records and COL-03 real QR excess. Regress settings-only
+change, permitted correction, retained-rate/current-precision combination,
+unchanged prices, preview parity and advance-floor/state guards.
+Representation, stages and legacy compatibility remain investigation.
+No application tests, operational access or implementation were authorized.

@@ -1,0 +1,219 @@
+# Settings Specification
+
+## Purpose
+
+Define the owner-approved Configuration baseline for the existing product:
+business-wide parameters, management authority, functional organization,
+currency protection, monetary precision, collection rounding and business dates.
+This is intended behavior, not a claim of implemented or executed conformance.
+
+## Approval and scope
+
+The owner approved English baseline content after a Spanish interview, separately
+approved classification/priority/preparation, then explicitly authorized bounded
+documentation, external ADR and GitHub publication on 2026-11-28.
+Publication does not authorize implementation, operational-data/log access,
+mutating tests, migrations, integrations, commit, push, closure or archive.
+Whole-system discovery and cross-module review remain incomplete.
+
+Use [discovery.md](discovery.md) for evidence, ownership, gaps and deferrals.
+Existing Sales/POS, Collections, Cash/Shifts, Inventory and Purchase guards remain
+applicable. Settings does not baseline Dashboard/Reports or Audit, introduce a
+conversion system or establish statutory compliance.
+
+## Requirements
+
+### Requirement: One business-wide configuration management authority
+
+Configuration SHALL use one business-wide management permission, not separate
+grants per group or field. It SHALL NOT independently grant Sales, Collections,
+Shift or unrelated operational authority. Current account/action eligibility
+remains applicable; consumption of parameters by operational screens is not
+equivalent to settings-management authority.
+
+#### Scenario: A delegated role receives configuration management
+- **WHEN** an eligible user has the configuration-management permission
+- **THEN** that permission covers all configuration groups
+- **AND** it does not independently permit collecting money or closing shifts
+
+### Requirement: Four functional configuration groups
+
+The system SHALL organize Configuration into Business details; Dates and times;
+Currency, precision and tax; Inventory alerts. This grouping SHALL NOT introduce
+additional permissions or require an application-wide visual redesign.
+
+#### Scenario: An authorized manager locates expiration anticipation
+- **WHEN** the manager opens Configuration
+- **THEN** anticipation belongs in Inventory alerts, distinct from offer validity
+- **AND** monetary precision and tax belong in Currency, precision and tax
+
+### Requirement: Required business name and optional contact details
+
+Business name SHALL be required. Business address and telephone SHALL remain
+optional and SHALL NOT substitute for the individual stores' own details.
+
+#### Scenario: A business has no contact details configured
+- **WHEN** an authorized manager saves a valid business name without address or phone
+- **THEN** omission of those contact details does not independently reject the save
+
+### Requirement: Personal preferences remain independent
+
+Personal language and theme choices SHALL remain separate from business-wide
+Configuration and SHALL NOT require configuration-management authority.
+
+#### Scenario: A user cannot manage business settings
+- **WHEN** an authenticated eligible user changes their own language or theme
+- **THEN** lacking configuration-management permission does not independently prohibit it
+- **AND** other users' preferences and business parameters are not thereby changed
+
+### Requirement: Initial reference currency without conversion
+
+The initial currency SHALL be BOB. Other supported currencies SHALL remain
+available for selection before monetary use. Currency is a reference, not an
+exchange-rate, conversion or simultaneous multi-currency feature. Selecting a
+reference SHALL NOT convert amounts.
+
+#### Scenario: Correcting currency before monetary operations
+- **WHEN** the initial reference was chosen incorrectly and no monetary operations exist
+- **THEN** an authorized manager may select another supported reference
+- **AND** the selection does not perform an amount conversion
+
+### Requirement: Automatic currency symbol and post-use protection
+
+The symbol SHALL follow the selected currency automatically. Once monetary
+operations exist, currency and symbol SHALL be protected against routine changes,
+including by configuration managers. A genuine currency transition SHALL remain
+separate discovery rather than an ordinary edit that relabels old amounts.
+The exact usage trigger and initial-operation compatibility remain investigation.
+
+#### Scenario: A manager attempts to change a used currency
+- **WHEN** monetary operations exist and a manager submits a currency or symbol change
+- **THEN** the ordinary configuration change is rejected
+- **AND** old amounts are not converted or relabelled through that edit
+
+### Requirement: Configurable monetary precision with two initial decimals
+
+Monetary precision SHALL initially be two decimal places and remain configurable.
+It SHALL affect new calculations and collections, not merely formatting.
+Supported technical limits and internal allocation/cost precision remain
+investigation, not an approved universal rounding algorithm.
+
+#### Scenario: A later requirement calls for three decimals
+- **WHEN** the configured precision becomes three
+- **THEN** new applicable calculations and collections can use three decimals
+- **AND** the setting is not merely a three-decimal label over two-decimal charging
+
+### Requirement: Setting changes alone do not recalculate existing operations
+
+A precision-setting change SHALL NOT itself recalculate existing operations.
+A permitted element modification requiring recalculation SHALL use the current
+precision without bypassing lifecycle, collected-amount-floor or historical
+protections. Retained prices SHALL NOT silently refresh; the original saved
+sales-tax rate SHALL remain independent of current precision.
+
+#### Scenario: A saved quotation is modified after a precision change
+- **WHEN** an authorized permitted quantity correction requires recalculation
+- **THEN** the recalculation uses current precision and the retained tax rate
+- **AND** it does not silently substitute current catalog prices or unlock a delivered sale
+
+#### Scenario: Configuration changes without an operation modification
+- **WHEN** precision changes but an existing operation is merely consulted
+- **THEN** the setting alone does not recalculate its stored amounts
+
+### Requirement: Current precision for new collections without repricing
+
+New collections SHALL use current precision without recalculating the previous
+sale's prices, costs or totals merely because a collection is recorded.
+
+#### Scenario: Collecting an older two-decimal balance at three decimals
+- **WHEN** an unchanged balance is 10.12 and a new collection uses three decimals
+- **THEN** it may be collected as 10.120 without changing its numeric value
+- **AND** the collection does not independently recalculate historical commercial amounts
+
+### Requirement: Upward collection rounding and identifiable settlement differences
+
+Collection amounts SHALL round upward whenever discarded fractional digits
+remain at current precision; exact amounts SHALL NOT receive an extra increment.
+Collecting 10.13 against an older 10.125 balance at two decimals SHALL settle that
+debt with an identifiable 0.005 rounding difference, not excess awaiting return.
+Preserve actual receipt/application evidence and original closes. This SHALL NOT
+be treated as cash-close tolerance or automatically applied to internal costs,
+supplier payments or proportional allocations.
+
+#### Scenario: A fraction remains below half a cent
+- **WHEN** a collection calculation yields 10.121 at two-decimal precision
+- **THEN** the amount to collect is 10.13 rather than 10.12
+
+#### Scenario: The value is already exact
+- **WHEN** the value is 10.120 at two-decimal precision
+- **THEN** the amount remains 10.12 without an extra cent
+
+#### Scenario: Reduced precision settles an existing balance
+- **WHEN** an old 10.125 balance is collected as 10.13 at two decimals
+- **THEN** the debt is settled and the 0.005 rounding difference remains identifiable
+- **AND** that difference is not classified as an actual QR excess pending return
+
+### Requirement: Configurable additional sales tax with zero initial rate
+
+The additional sales-tax rate SHALL initially be zero and remain configurable
+under the single settings-management permission. Apply the existing discount-then-
+additional-tax order and retain the first-save rate on saved sales. Tax-rate
+changes SHALL affect new sales, not silently refresh saved ones.
+
+#### Scenario: A quotation predates a rate change
+- **WHEN** a quotation saved at ten percent is corrected after the setting becomes thirteen
+- **THEN** it retains ten percent while a new sale uses thirteen
+- **AND** permitted current-precision recalculation does not refresh the saved rate
+
+### Requirement: Configurable common business timezone
+
+The business SHALL use one common timezone, initially America/La_Paz, independently
+of the user's connection location. The timezone SHALL remain configurable.
+Safe change handling across business dates and ongoing operations remains
+investigation; this permission SHALL NOT imply automatic/backdated closure or
+rewriting historical evidence.
+
+#### Scenario: A user connects from another country
+- **WHEN** the business timezone is Bolivia and the user's browser is elsewhere
+- **THEN** operational business-date rules use the common business timezone
+
+#### Scenario: Preparing a later timezone change
+- **WHEN** an authorized manager needs to change the business timezone
+- **THEN** the parameter remains configurable rather than permanently fixed to Bolivia
+- **AND** operational transition mechanics require the bounded cross-module investigation
+
+### Requirement: Configurable date and time presentation
+
+Initial date presentation SHALL be DD/MM/YYYY, and initial date/time presentation
+SHALL be DD/MM/YYYY HH:mm with 24-hour time. Formats SHALL remain configurable
+independently of timezone. A presentation-format change SHALL NOT change recorded
+moments.
+
+#### Scenario: Changing the visual date format
+- **WHEN** an authorized manager selects another supported presentation format
+- **THEN** display changes without modifying the recorded moment or business timezone
+
+### Requirement: Nonnegative whole-day expiration anticipation
+
+Inventory alerts SHALL expose one global anticipation window, initially thirty
+whole days and editable under the configuration-management permission. Accept
+whole days from zero without a business-defined maximum. Zero SHALL disable only
+advance warnings; today-expiring and expired remnants retain distinguishable
+notices. Notices SHALL NOT automatically post losses or close lots.
+
+#### Scenario: A manager disables anticipation
+- **WHEN** anticipation is set to zero
+- **THEN** future expiration does not generate an advance warning
+- **AND** today's and already expired remaining stock retain the applicable notices
+
+### Requirement: Fixed operational rules are not configuration switches
+
+The fixed sixty-day supplier-offer validity, saved-rate protection, no ordinary
+cash tolerance and actual QR-excess return rules SHALL remain governed by their
+approved module baselines, not new settings switches. An approved collection
+rounding difference SHALL remain distinct from real QR excess.
+
+#### Scenario: A separate real QR excess occurs
+- **WHEN** actual QR receipts exceed the valid application and approved rounding
+- **THEN** the real excess retains its separate full QR-only return requirements
+- **AND** rounding configuration does not erase it or permit cash conversion
