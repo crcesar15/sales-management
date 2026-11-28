@@ -548,3 +548,21 @@ change, permitted correction, retained-rate/current-precision combination,
 unchanged prices, preview parity and advance-floor/state guards.
 Representation, stages and legacy compatibility remain investigation.
 No application tests, operational access or implementation were authorized.
+
+## Dashboard/Reports discovery interface — 2026-11-28
+
+Owner-approved [Dashboard/Reports](../dashboard-reports/spec.md) and its
+[discovery record](../dashboard-reports/discovery.md) recognize net sales once
+at complete handover and retain original-creator personal attribution, independently
+of later delivery/collection actors. Historical gross profit uses actual lot cost,
+not replacement cost; incomplete totals remain distinguishable.
+
+RPT-02 owns separate identifiable-variant net-value/base-piece rankings using
+saved conversions. RPT-03 owns the current administrative collected-but-undelivered
+count/applied-amount summary, including permitted reopened correction, not unpaid
+quotations, POS, delivered sales, debt or reservation. SAL-01/#44 retains
+origin/access representation and SAL-03/#46 paid correction; neither is duplicated
+or modified in GitHub by this interface. Do not infer channel from a linked shift.
+Preserve saved prices/rates and current authority. No implementation, application
+tests, operational access, commit or push is authorized. Audit and cross-module
+review, including earlier deferrals, remain pending.

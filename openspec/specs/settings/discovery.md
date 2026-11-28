@@ -306,3 +306,28 @@ No application tests, operational queries/log reads, browser submissions,
 integrations, migrations or financial/stock/account changes were executed.
 Dashboard/Reports, Audit and the cross-module review remain pending before later
 explicit implementation authorization.
+
+## Dashboard/Reports discovery interface — 2026-11-28
+
+Owner-approved [Dashboard/Reports](../dashboard-reports/spec.md) and its
+[discovery record](../dashboard-reports/discovery.md) retain one common business
+timezone, preserved moments and historical monetary evidence. They distinguish
+net sales, applied collections, actual receipts, settlement rounding and actual
+QR excess without repricing transactions or universally rounding profit/cost upward.
+
+CFG-04/#61 receives an append-only report aggregation/presentation interface:
+include historical cost fractions and reconciled subtotal/total display.
+Evidence: `DashboardService.php:105–129,300–303` and declared two-/twelve-decimal
+scales. Regress precision increase/reduction, unknown/zero costs, incomplete profit,
+historical amounts and distinct 10.125/10.13/0.005 evidence.
+
+CFG-05/#62 receives an append-only period/comparison interface to safe timezone
+change research. Evidence: `ReportingPeriodService.php`, custom-range validation
+and Sales/Shift detail cutoffs. Regress midnight, shorter prior month, yearly
+query boundaries, effective/registration dates, ongoing operations and format-only
+changes. No transition cutoff, automatic/backdated closure or historical rewrite.
+Both retain P1 / Needs investigation / Backlog / execution:on-hold, title, labels
+and every Project field. RPT-01 consumes collection sources; existing financial/
+alert/closure outcomes retain delivery ownership. No application tests, operational
+access, implementation, commit or push. Audit and cross-module review remain
+pending; legacy representation and prior deferrals are not eliminated.

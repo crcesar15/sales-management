@@ -204,6 +204,21 @@ legacy compatibility remain investigation. Dashboard/Reports, Audit and the
 cross-module review remain pending. Publication does not authorize implementation,
 operational access, tests with writes, integrations, commit/push, closure or archive.
 
+Dashboard/Reports discovery subsequently approved `openspec/specs/dashboard-reports/`:
+net sales at complete handover with original-creator attribution; historical
+gross profit and explicit incomplete costs; separate variant value/volume rankings;
+applied collections by effective date, receiving store and original collector;
+current pending QR return and collected administrative sales awaiting handover;
+module-scoped sections with independent profitability authority; bounded comparable
+periods and five-minute/manual refresh. Consultation stays in app and delivered
+debt stays in Sales, without exports or a Dashboard debt total. Its discovery
+record owns RPT-01–03 and bounded CAT-10/CSH-02/COL-03/CFG-04/CFG-05 refinements.
+Historical representation, exact precision/calendar compatibility and source
+authority remain investigation. Audit and the cross-module review are still
+pending; previous deferrals survive. Publication does not authorize application
+implementation, operational access, mutating tests, integrations, commit/push,
+closure or archive.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.

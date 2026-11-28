@@ -492,3 +492,25 @@ to complete QR-only return. No ordinary application above debt is thereby
 approved; distinguish application, rounding and actual excess.
 Audit, complete Dashboard and cross-module review remain separate discovery.
 No application behavior was executed or verified by this publication.
+
+## Dashboard/Reports discovery interface — 2026-11-28
+
+Owner-approved [Dashboard/Reports](../dashboard-reports/spec.md) and its
+[discovery record](../dashboard-reports/discovery.md) select valid applied amounts
+as the principal collection measure, effective date for periods, receiving store
+and original collector for attribution. Preserve actual receipt, registration/
+correction actors, rounding, excess and confirmed returns independently; no
+new cash from documentary correction or replacement of original close snapshots.
+
+RPT-01 owns report consumption, not duplicate COL-01/#48 or COL-02/#49 workflows.
+COL-03/#50 receives only an append-only current-pending interface refinement:
+older unresolved QR excess remains visible independently of the selected period,
+not erased by a pending/failed return or confused with settlement rounding.
+Keep P1 / Needs investigation / Backlog / execution:on-hold, title, labels and
+all Project fields. COL-04/#51 retains debt consultation in Sales; the owner chose
+no Dashboard debt total and no new customer account or downloads. Regress
+effective-versus-registration periods, cross-store/collector attribution,
+100/90/10, older pending, return state, rounding and retained closes.
+Representation and return-date evidence remain investigation. No application
+tests, operational access, implementation, commit or push. Audit and cross-module
+review remain pending; other deferrals survive.
