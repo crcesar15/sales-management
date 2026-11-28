@@ -273,6 +273,18 @@ is still separate.
 
 ## Publication tracking
 
+Subsequent owner-approved [Cash/Shift discovery](../cash-registers-shifts/discovery.md)
+requires one open shift per register/cashier, prior closure before register
+deactivation, fixed register store from its first shift and retained used-register
+history. Independent cashier-entered openings do not inherit prior counts;
+post-close owner pickup remains external, not a verified handover record.
+Daily exceptional closure resolves absent/blocked cashiers without account
+recovery, under current scope and authority. STO-02/#39 and STO-03/#40 retain
+their existing retirement/membership guards and unchanged bodies/fields; CSH
+outcomes implement their register/shift side and coordinate lifecycle concurrency.
+This does not alter employee roles, make configuration access global financial
+access or authorize operational-data access/implementation.
+
 GitHub Issues owns bounded outcomes/acceptance; the existing private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
 Project owns live priority, preparation and execution. Repository issues are public.

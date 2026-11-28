@@ -171,9 +171,23 @@ reasoned annulments and retained-close corrections, explained real differences,
 separate electronic-excess returns and nonblocking company-wide aggregate
 customer warnings. Its discovery record owns COL-01–04 and bounded SAL-01/STO-02
 refinements. No due-date/credit-limit/write-off/customer-account/receipt feature
-is introduced. Complete Cash/Shifts and detailed reconciliation remain next;
+is introduced. Its Cash/Shifts deferral is refined by the subsequent baseline below;
 publication does not verify application behavior or authorize implementation,
 operational access, commit or push.
+
+Cash Registers/Shifts discovery subsequently approved
+`openspec/specs/cash-registers-shifts/`: global configuration versus scoped
+financial authority and explicit colleague consultation; exclusive shifts,
+independent cashier-entered openings and relief; protected register/store
+history without a default flag; reasoned cash corrections and preserved closes;
+same-day ordinary/exceptional closure without cash tolerance; historical
+regularization without duplicate cash; cash/QR-only sales, fixed-amount QR
+feasibility and complete QR-only excess returns. Purchases remain independent
+and owner pickup stays external, not a verified system handover. Its discovery
+record owns CSH-01–05, QR-01 and bounded SAL-01/COL-01–03 refinements. Provider
+contracts, concurrency and legacy compatibility remain investigation, not
+execution readiness. Publication never authorizes application implementation,
+operational access, integrations, mutating tests, commit or push.
 
 ### GitHub CLI on This Machine
 

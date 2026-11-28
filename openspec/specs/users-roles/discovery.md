@@ -289,6 +289,19 @@ investigation, not authorization to alter accounts or application code.
 
 ## Publication tracking
 
+Subsequent owner-approved [Cash/Shift discovery](../cash-registers-shifts/discovery.md)
+separates global register configuration from scoped financial operations and
+own-shift reading from explicit additional colleague consultation authority.
+`shift.manage` governs explicit explained exceptional closure, including a
+responsible actor's own turn without mandatory second approval; another cashier's
+cash movements also require `cash_movement.create`. Blocked accounts do not
+automatically close drawers or require recovery before authorized same-day
+resolution. Current permissions still govern the next affected request.
+CSH-02 owns module-specific enforcement; AUTH-01/#35 and Store membership
+outcomes retain unchanged bodies/fields. Exact new permission identifiers remain
+design work. This does not broaden ordinary operational scope or authorize code,
+account changes, live-data access or implementation.
+
 GitHub Issues owns bounded outcomes and acceptance. The existing private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
 Project owns live priority/preparation/status. Repository issues are public.

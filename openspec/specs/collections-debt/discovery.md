@@ -362,6 +362,30 @@ those from this bounded flow. Independent future discovery may revisit scope.
 
 ## Publication tracking
 
+Subsequent owner-approved [Cash/Shift discovery](../cash-registers-shifts/discovery.md)
+resolves the bounded integrations above. New Sales/POS collections are cash/QR
+only, not transfers/cards; Purchases and old financial evidence remain independent.
+Pure documentary same-customer application correction retains original receiving
+custody without a current personal shift; verified omitted cash instead requires
+additional correction authority and a current personal registration shift, without
+fresh cash or an assumed opening carryover. Preserve original closes and show
+later clarification separately. COL-01/#48 and COL-02/#49 retain their fields.
+
+The final Cash decision removes the initially discussed Bs 5 tolerance: any
+unresolved cash difference or QR incident requires explicit explained
+`shift.manage` exceptional closure in the day, including one's own turn without
+a mandatory second approver. This refines the earlier no-electronic-gate boundary.
+COL-02 retains financial correction ownership; CSH-03 owns closure implementation.
+
+COL-03/#50 is narrowed to real QR excess, including a distinct second receipt
+rather than a duplicate notice, and complete confirmed QR-only repayment, with
+no voluntary partial/cash alternative. Pending/failed attempts do not complete
+repayment; verify before retry. Specific authority/current personal shift and
+no physical-cash/second-debt effect remain. QR-01 owns fixed-amount per-operation
+QR feasibility; no provider/integration, anomalous-result handling or
+return-record correction is fabricated. These are approved intent, not verified
+behavior. Only #48/#49/#50 receive bounded append-only refinements; #51 is unchanged.
+
 GitHub Issues owns bounded outcomes/acceptance; the existing private
 [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1)
 Project owns live priority, preparation and execution. The repository and issues
