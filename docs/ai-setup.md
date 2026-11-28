@@ -189,6 +189,21 @@ contracts, concurrency and legacy compatibility remain investigation, not
 execution readiness. Publication never authorizes application implementation,
 operational access, integrations, mutating tests, commit or push.
 
+Settings discovery subsequently approved `openspec/specs/settings/`: one
+business-wide management permission and four functional groups; required business
+name/optional contact; initial BOB with automatic symbol and post-monetary-use
+currency lock; configurable two-decimal initial precision affecting calculations
+and collections; current precision for permitted recalculation without automatic
+historical repricing or saved-tax refresh; upward collection rounding and distinct
+settlement differences; initial zero additional sales tax; configurable common
+Bolivia timezone/local formats; and nonnegative whole-day expiration anticipation
+without a business maximum. Its discovery record owns CFG-01–05 and bounded
+CAT-10/SAL-03/SAL-04/COL-01/COL-03 refinements, not duplicate alert/tax/payment
+outcomes. Internal costs, supplier rounding, exact transition/representation and
+legacy compatibility remain investigation. Dashboard/Reports, Audit and the
+cross-module review remain pending. Publication does not authorize implementation,
+operational access, tests with writes, integrations, commit/push, closure or archive.
+
 ### GitHub CLI on This Machine
 
 GitHub CLI 2.105.0 was installed as the official Linux amd64 release executable at `~/.local/bin/gh`, already on the user's PATH. The archive and checksum manifest were checked against the official release digests. No system package, SSH key, application dependency or Git remote was changed. This is a user-level installation, not a dependency restored by `npm run ai:setup`.

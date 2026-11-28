@@ -376,3 +376,20 @@ source content; it does not claim hidden GitHub settings or deployed behavior.
 No application behavior tests, operational queries, provider checks or
 implementation were executed. Whole-system discovery and cross-module review
 remain incomplete; execution stays on hold.
+
+## Settings discovery interface — 2026-11-28
+
+Owner-approved `../settings/spec.md` and its discovery record establish configurable
+precision and common timezone, initially two decimals and Bolivia. CFG-05 studies
+safe timezone changes; CSH-03 retains same-day close and the unresolved transition
+mechanics. No automatic/backdated close, prior-close rewrite or currency conversion.
+
+CFG-04/COL-01 coordinate current-precision upward collection rounding, including
+settlement of 10.125 with 10.13 and a distinct 0.005 rounding difference.
+That difference is not actual QR excess or ordinary cash-close tolerance;
+real unexplained physical differences and QR incidents keep all closure guards.
+Cash/QR/application/rounding representation and frozen-close compatibility remain
+investigation. COL-03 retains true excess return, CSH-05 shared serialization.
+No Cash issue or Project field is changed by this interface reference.
+Full Dashboard/Reports, Audit and cross-module review remain next discovery work;
+no application tests, data access or implementation were authorized.

@@ -321,9 +321,9 @@ independent.
 
 Tax SHALL be calculated after all discounts and added to the discounted amount.
 The sale SHALL retain the rate held at first save. Later configuration changes
-SHALL affect new sales, not silently refresh saved ones. Quantity correction
-SHALL recalculate tax using the retained rate; delivered transactions SHALL NOT
-be rewritten. This defines application behavior, not statutory tax compliance.
+to the tax rate SHALL affect new sales, not silently refresh saved ones. Quantity
+correction SHALL recalculate tax using the retained rate; delivered transactions
+SHALL NOT be rewritten. This defines application behavior, not statutory tax compliance.
 
 #### Scenario: A discounted sale has additional tax
 - **WHEN** 100 less a discount of 20 uses an illustrative ten-percent rate
@@ -332,6 +332,24 @@ be rewritten. This defines application behavior, not statutory tax compliance.
 #### Scenario: Settings change before a quotation is corrected
 - **WHEN** a quotation saved at ten percent is corrected after settings become thirteen percent
 - **THEN** it retains ten percent while a new sale uses the new configured rate
+
+### Requirement: Current precision for permitted commercial recalculation
+
+A precision-setting change SHALL NOT alone recalculate saved sale amounts.
+A permitted element modification requiring recalculation SHALL use current
+precision while retaining the original tax rate, unchanged prices and all
+advance-floor, authority and lifecycle guards. Registering a new collection
+SHALL NOT independently reprice the sale; its current-precision and rounding
+rules follow Settings and Collections.
+
+#### Scenario: Precision changes before a quantity correction
+- **WHEN** precision changes from two to three and a permitted quotation quantity correction requires recalculation
+- **THEN** the recalculation uses three decimals and the saved tax rate
+- **AND** unrelated catalog-price changes are not silently adopted
+
+#### Scenario: Only precision configuration changes
+- **WHEN** the manager changes precision without a sale modification
+- **THEN** saved commercial amounts are not recalculated by that change alone
 
 ### Requirement: Valid replacement-cost exceptions in both sales channels
 

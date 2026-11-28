@@ -257,6 +257,9 @@ separate lots and purchase provenance rather than becoming opening entries.
 
 The system SHALL use one global expiration advance-warning window, initially
 thirty days and editable in system settings by authorized settings managers.
+The setting SHALL accept whole days from zero without a business-defined maximum
+and belong in the Inventory alerts configuration group. Technical representability
+remains investigation, not an additional approved business cap.
 Zero SHALL disable advance warnings only. Lots expiring today or already expired
 SHALL still generate distinguishable notices while quantities remain. Notices
 SHALL NOT automatically post losses or close lots.
@@ -265,6 +268,11 @@ SHALL NOT automatically post losses or close lots.
 - **WHEN** anticipation is zero and a lot has a positive remnant
 - **THEN** future expiration does not produce an advance warning
 - **AND** expiration today or in the past still produces the applicable notice
+
+#### Scenario: A manager chooses a larger anticipation window
+- **WHEN** an authorized settings manager enters a nonnegative whole number of days
+- **THEN** no arbitrary business maximum is imposed
+- **AND** the fixed sixty-day offer-validity rule remains independent
 
 ### Requirement: Variant-state-sensitive alert purposes
 
