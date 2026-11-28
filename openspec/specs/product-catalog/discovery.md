@@ -375,3 +375,33 @@ count below is historical, not the current specification inventory.
 - `npx --no-install openspec list --specs --json` recognized `product-catalog`
   with 30 requirements. `git diff --check` reported no tracked-diff errors.
 - These checks validate tooling/document structure, not the business behavior.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Catalog agreements and Audit
+interfaces without altering prior specifications or execution status:
+
+- **Confirmed Catalog scope and boundaries:** Normalized registration and
+  read-only compatibility assessment (`CAT-01/#2`, `CAT-11/#12`); historical
+  reference and saved-sale retirement protection (`CAT-02/#3`); used-unit
+  conversion protection and atomic replication (`CAT-03/#4`); variant-only
+  operational state without parent-product state contradiction or automatic
+  reactivation (Punto 28, `CAT-04/#5`); unified product/variant management and
+  stock-cost visibility distinct from stock movements, offer editing, auxiliary
+  catalog creation, profitability reporting, and `activity_log.view` (Punto 29,
+  `CAT-05/#6`); manual replacement-cost references (`CAT-06/#7`); sale-level
+  below-cost justifications (`CAT-07/#8`); single-variant image inheritance
+  (`CAT-08/#9`); option/value label correction (`CAT-09/#10`); and per-store
+  minimum stock and expiration anticipation alerts (`CAT-10/#11`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** `AUD-04/#68` owns audit
+  coverage for `ProductOption`, `ProductOptionValue`, and
+  `ProductVariantOptionValue` across actual bulk/pivot paths
+  (`ProductVariantService.php:85,96,148,188`; `ProductVariant.php:104–112`),
+  exclusion of temporary `PendingMediaUpload` staging, and deduplication of
+  redundant manual CRUD copies without changing Catalog permissions or
+  workflows. `AUD-03/#67` retains event-time labels on new audit entries.
+
+All Catalog outcomes remain `Backlog` with `execution:on-hold`; this review
+does not authorize application edits, operational data/log access, mutating
+tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

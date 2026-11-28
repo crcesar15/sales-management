@@ -491,3 +491,28 @@ fields unchanged. Regress reservations, zero/today/past, state/scope and current
 versus period labels. CFG-04 owns exact report/cost precision investigation.
 No application tests, operational access, implementation, commit or push.
 Audit and cross-module review remain pending; previous deferrals survive.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Inventory/Lot/Transfer agreements
+and Audit interfaces without altering prior specifications or execution status:
+
+- **Confirmed Inventory/Transfer scope and boundaries:** Scoped stock/lot access
+  and active-store movement authority (`INV-01/#26`); auditable lot metadata and
+  depletion-only closure (`INV-02/#27`); reasoned adjustments, independent found
+  lots, and linked compensations (`INV-03/#28`); distinct registered, expired,
+  reserved, and free stock positions (`INV-04/#29`); source-lot reservation and
+  dispatch into transit (`TRF-01/#30`); partial arrival and reasoned
+  transit-loss reconciliation blocking endpoint store retirement (`TRF-02/#31`,
+  `STO-02/#39`); and cross-movement concurrency research (`INV-05/#32`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** `AUD-04/#68` owns audit
+  coverage of `StockTransferItem` mutations and future `Batch` `unit_cost`
+  recording (`Batch.php:142`) under `activity_log.view`, distinct from
+  `CAT-05/#6` operational stock-cost visibility and Dashboard profitability
+  authority. `AUD-03/#67` retains event-time identities and independent
+  permission rechecks on audit subject links.
+
+All Inventory and Transfer outcomes remain `Backlog` with `execution:on-hold`;
+this review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

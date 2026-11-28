@@ -331,3 +331,27 @@ and every Project field. RPT-01 consumes collection sources; existing financial/
 alert/closure outcomes retain delivery ownership. No application tests, operational
 access, implementation, commit or push. Audit and cross-module review remain
 pending; legacy representation and prior deferrals are not eliminated.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Settings agreements (Puntos 42–46)
+and Audit interfaces without altering prior specifications or execution status:
+
+- **Confirmed Settings scope and boundaries:** Four functional groups under one
+  `setting.manage` permission and Bolivia initial defaults without overwriting
+  existing settings (Punto 42, `CFG-01/#58`); consistent web/API validation and
+  shared-cache invalidation (Punto 43, `CFG-02/#59`); initial BOB with automatic
+  symbol and post-monetary-use lock (Punto 44, `CFG-03/#60`); configurable
+  decimal precision (initial 2, preserving 0) and upward collection rounding
+  with identifiable settlement differences (Punto 45, `CFG-04/#61`); and safe
+  common-business-timezone transition research (Punto 46, `CFG-05/#62`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** `CFG-02/#59` coordinates with
+  `AUD-04/#68` so bulk/group settings updates (`SettingsService::updateGroup()`)
+  produce coherent audit evidence. `CFG-05/#62` coordinates with `AUD-03/#67`
+  so `/activity-logs` formats timestamps in the configured business timezone and
+  date/time format.
+
+All Settings outcomes remain `Backlog` with `execution:on-hold`; this review
+does not authorize application edits, operational data/log access, mutating
+tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

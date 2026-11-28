@@ -514,3 +514,27 @@ effective-versus-registration periods, cross-store/collector attribution,
 Representation and return-date evidence remain investigation. No application
 tests, operational access, implementation, commit or push. Audit and cross-module
 review remain pending; other deferrals survive.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Collections/Debt agreements and
+Audit interfaces without altering prior specifications or execution status:
+
+- **Confirmed Collections/Debt scope and Punto 33 alignment:** Per-sale cash/QR
+  collections under the collector's open shift with effective date, receiving
+  store, cash tendered/change, current precision, and upward rounding
+  (`COL-01/#48`, `CFG-04/#61`); reasoned annulments and post-close documentary
+  corrections preserving original close snapshots (`COL-02/#49`, `CSH-04/#55`);
+  electronic QR excess retention and complete QR-only returns distinct from
+  settlement rounding (`COL-03/#50`); and scoped debt positions with the
+  nonblocking company-wide aggregate debt warning for active customers
+  (Punto 33, `COL-04/#51`, `CUS-03/#43`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** Audit logs retain
+  event-time actor, customer, and sale labels, collection/annulment/return
+  reasons, and independent authority rechecks on audit subject links without
+  duplicating collection workflows.
+
+All Collections/Debt outcomes remain `Backlog` with `execution:on-hold`; this
+review does not authorize application edits, operational data/log access,
+mutating tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

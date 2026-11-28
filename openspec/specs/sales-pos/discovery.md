@@ -566,3 +566,27 @@ or modified in GitHub by this interface. Do not infer channel from a linked shif
 Preserve saved prices/rates and current authority. No implementation, application
 tests, operational access, commit or push is authorized. Audit and cross-module
 review, including earlier deferrals, remain pending.
+
+## Audit interface and cross-module review — 2026-11-28
+
+On 2026-11-28, the owner completed the 49-point cross-module review across all
+14 baselined modules (`#2`–`#68`), confirming Sales/POS agreements and Audit
+interfaces without altering prior specifications or execution status:
+
+- **Confirmed Sales/POS scope and boundaries:** Assigned-store access,
+  administrative collaboration, separate `sales.view_all`, and POS-origin
+  continuation by original cashier/open shift with limited absent-cashier
+  unpaid draft cancellation under `shift.manage` (`SAL-01/#44`); administrative
+  quotations beyond current stock without reservation (`SAL-02/#45`); reasoned
+  pre-handover corrections with advances above the collected-amount floor using
+  current precision (`SAL-03/#46`, `CFG-04/#61`); and retained first-save tax
+  rate and saved prices (`SAL-04/#47`).
+- **Audit interface (`AUD-03/#67`, `AUD-04/#68`):** `AUD-04/#68` owns recording
+  future `SalesOrderStockAllocation` `unit_cost` (`SalesOrderStockAllocation.php:41`)
+  under `activity_log.view` without cost backfill, and deduplicates manual/model
+  sale CRUD duplicates while preserving cancellation and reopening reasons.
+  `AUD-03/#67` enforces independent sales permissions on audit subject links.
+
+All Sales/POS outcomes remain `Backlog` with `execution:on-hold`; this review
+does not authorize application edits, operational data/log access, mutating
+tests, migrations, commits, pushes, issue closure, or OpenSpec archive.

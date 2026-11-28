@@ -18,14 +18,16 @@ context: |
   openspec/specs/dashboard-reports/, and openspec/specs/audit-activity-logs/.
   Their discovery records separate observed gaps, unexecuted checks, and deferred
   workflows; publication does not mean implementation is complete. All 14 modules
-  are baselined; cross-module review remains next before any implementation gate
-  is lifted. Do not invent rules from module names or silently approve current
-  code behavior. Cite evidence and obtain confirmation before publishing.
+  are baselined and the owner-approved 49-point cross-module review across all 67
+  backlog outcomes (#2-#68) is complete; all outcomes remain Backlog with
+  execution:on-hold and still require explicit per-scope owner authorization before
+  preparing proposals, investigations, or implementation. Do not invent rules from
+  module names or silently approve current code behavior. Cite evidence and obtain
+  confirmation before publishing.
   GitHub Issues and Projects own the overall backlog and business tracking;
   OpenSpec owns baselines and scoped change artifacts. Worktree Decisions retains
-  reasons and rejected alternatives. Discover the entire system and review
-  cross-module plans before implementing; obtain later explicit authorization.
-  Ready artifacts or preparation fields alone never authorize implementation.
+  reasons and rejected alternatives. Ready artifacts or preparation fields alone
+  never authorize implementation.
   Default UI locale is Spanish; use existing English translation keys and i18n.
 rules:
   proposal:
