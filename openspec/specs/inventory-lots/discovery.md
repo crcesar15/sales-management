@@ -470,3 +470,24 @@ Regress nonnegative integers, larger windows, invalid fractional/negative input,
 zero/today/past boundaries and current settings authority. Technical numeric/date
 limits require investigation without inventing a business cap. No operational
 inspection, alert tests or mutations were executed.
+
+## Dashboard/Reports discovery interface — 2026-11-28
+
+Owner-approved [Dashboard/Reports](../dashboard-reports/spec.md) and its
+[discovery record](../dashboard-reports/discovery.md) retain current inventory
+alerts independently of the reporting period, not reconstructed historical stock.
+Historical gross profit consumes actual delivered lot costs, with unknown versus
+zero and incomplete total coverage retained. RPT-02 uses historical saved
+conversions in distinct variant value/volume rankings.
+
+CAT-10/#11 receives only an append-only Dashboard-consumer refinement: reuse
+free/reservation-aware scoped alert rules, active-only replenishment conditions
+and persistent retired-remnant expiration notices, including today/past at zero.
+Evidence: `DashboardService.php:206–231` and `StockAlertService.php:22–37,89–109`;
+the zero path excludes today and reservations are not subtracted. Do not create
+a second alert engine or duplicate INV-04/TRF-01 scope. Keep P2 /
+Needs investigation / Backlog / execution:on-hold, title, labels and all Project
+fields unchanged. Regress reservations, zero/today/past, state/scope and current
+versus period labels. CFG-04 owns exact report/cost precision investigation.
+No application tests, operational access, implementation, commit or push.
+Audit and cross-module review remain pending; previous deferrals survive.

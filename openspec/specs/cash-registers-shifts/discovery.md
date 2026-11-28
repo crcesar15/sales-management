@@ -393,3 +393,24 @@ investigation. COL-03 retains true excess return, CSH-05 shared serialization.
 No Cash issue or Project field is changed by this interface reference.
 Full Dashboard/Reports, Audit and cross-module review remain next discovery work;
 no application tests, data access or implementation were authorized.
+
+## Dashboard/Reports discovery interface — 2026-11-28
+
+Owner-approved [Dashboard/Reports](../dashboard-reports/spec.md) and its
+[discovery record](../dashboard-reports/discovery.md) keep open shifts current
+and closed-shift results period-based, with original shortages/overages separate
+from later corrected evidence. Collection reporting follows effective date,
+receiving store and original collector without fresh cash from historical correction.
+Pending QR return is current and is not automatically a QR-receipt incident.
+
+CSH-02/#53 receives only an append-only Dashboard-consumer refinement: apply
+own/explicit-colleague consultation and current store authority to aggregates,
+amounts/names, truncated lists and detail links, not just the shift page. Neither
+Dashboard entry nor register configuration grants global finance. Evidence:
+`DashboardService.php:38–39,256–276` lacks the own/colleague distinction.
+Keep P1 / Needs investigation / Backlog / execution:on-hold and all existing
+title/label/Project fields. Regress isolated authority, revocation, no assignments,
+aggregate/list/link coverage and no independent sale access.
+RPT-01 consumes financial sources; CSH-03/04/05 retain closure/clarification/
+serialization, without duplicate outcomes. No implementation, application tests,
+operational access, commit or push. Audit and cross-module review remain pending.
