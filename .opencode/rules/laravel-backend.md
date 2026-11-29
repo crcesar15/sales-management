@@ -334,6 +334,7 @@ Models contain business query methods:
 
 ## Migrations
 
+- **Production Immutability**: Existing committed migrations are deployed in production and must **never** be modified, renamed, or deleted. All schema changes must be created as new, forward-only incremental migrations (`php artisan make:migration ... --no-interaction`) that preserve compatibility with existing production records. Never run `migrate:fresh`, `migrate:refresh`, or `db:wipe` on operational databases.
 - Anonymous class format: `return new class extends Migration`
 - Foreign keys: `$table->foreignId('column')->constrained()->cascadeOnDelete()` or `->nullOnDelete()`
 - Nullable foreign keys: `$table->foreignId('column')->nullable()->constrained()->nullOnDelete()`

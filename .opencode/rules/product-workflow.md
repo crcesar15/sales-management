@@ -20,9 +20,9 @@
 - The local Kanban extension was removed with the owner's approval; GitHub Issues and Projects own the improvement backlog. Do not recreate a local Kanban backlog, duplicate the GitHub backlog in OpenChamber Todos, or install a replacement tracker without authorization. Other extension changes still require approval.
 - Do not archive OpenSpec changes or convert decisions into repository documentation without authorization.
 
-### Progressive Module Standardization (Option A)
+### Progressive Module Standardization
 
-- Design and architecture standardization is executed **progressively by module** inside each scoped OpenSpec change (Option A), not as an isolated global rewrite across untouched modules.
+- Design and architecture standardization is executed **progressively by module** inside each scoped OpenSpec change, not as an isolated global rewrite across untouched modules.
 - Every scoped OpenSpec change (`proposal`, `design`, `tasks`, and `verify`) must include as an explicit acceptance requirement the visual (`DESIGN.md`, `PRODUCT.md`) and structural (`.opencode/rules/vue-frontend.md`, `.opencode/rules/laravel-backend.md`) homologation of the screens and backend layers of the module it touches:
   - **UI / Frontend**: Canonical `Index.vue` list blueprint (data via Inertia `ResourceCollection`, one visible module title + `uppercase raised` primary `Button`, flat `Card` holding a lazy `DataTable` or stacked rows by task, `DataTable` `#header` with an accessibly named `Filters` `Button` + `Badge` + labeled `Popover` with draft values, **Apply**, and **Clear** + right-aligned `IconField` search with an accessible name, distinct no-records / no-matches / failure states, and the usual authorized row action visible — accessibly named icon `Button` `text rounded size="large"` in tables, visible text in stacked rows), Modal (`Dialog` for simple 1–4 field catalog/auxiliary CRUD) vs. `Create/Index.vue` / `Edit/Index.vue` / `Show/Index.vue` pages (one column by default, 8+4 only when the summary helps during the task and fits, **Save** after the last section in the page flow, **Back** only when there is a return destination), flat `Card` containers (no resting shadows, no nested cards), forms exclusively with `VeeValidate + Yup`, and strict semantic `surface-*` / `.app-dark` tokens (eliminating `gray-*`).
   - **Backend**: `final` Web and API controllers delegating to `app/Services/{Module}Service.php`, aligned Web/API Form Requests with `PermissionsEnum` authorization and array rules, and `ResourceCollection` `{ data, meta }` contract for both Inertia list props and API responses.
@@ -46,7 +46,7 @@
   - Explicit exclusions and the scope of permitted verification.
 - Use clear, applicable approval already present in the conversation; do not demand special wording or repeatedly ask for the same approval. A plan, task description, issue assignment, board status, generated Apply prompt, or tool permission alone is not evidence of owner authorization. Clicking Apply or Run in new worktree does not itself lift the gate.
 - If authorization is missing, ambiguous, or conflicts with the requested work, inspect relevant code and documentation read-only, report exactly what approval is missing, and ask the owner before write-capable actions. Do not treat a write-capable test, database reset, migration, seeder, cleanup, or browser submission as read-only inspection.
-- Stop and request additional approval before expanding scope. Implementation approval does not automatically authorize live-data access, database resets, commits, pushes, issue closure, or archive; honor the existing restrictions and any explicit exclusions.
+- Stop and request additional approval before expanding scope. Implementation approval authorizes local feature-branch checkpoint commits between subagent phases (see Automatic Commit Checkpoints below), but does not automatically authorize live-data access, database resets, `git push`, branch merges, issue closure, or OpenSpec archive; honor the existing restrictions and any explicit exclusions.
 - A direct approval for tooling, instructions, or documentation maintenance authorizes only that bounded maintenance. It does not establish completion of business discovery or lift the application implementation gate.
 - This is an instruction-level safeguard, not a technical approval lock. Tool permissions limit capability; they do not establish business authorization.
 
@@ -70,6 +70,16 @@
 - Identify the intended revision or known uncommitted planning in the handoff when relevant. If required context is missing, inaccessible, stale relative to that reference, or contradictory, report the affected paths and discrepancy and stop before implementation. Ask the owner, or return the blocker to the parent if the child cannot ask. Do not invent requirements or choose a conflicting version without clarification.
 - A new worktree normally receives committed repository files from its selected starting ref; uncommitted OpenSpec artifacts may be absent. Do not automatically copy, commit, link, or synchronize planning files or decision logs between worktrees. Obtain approval for the specific remedy before making write-capable changes.
 - Include this preflight in replacement-agent definitions when they are created. Evaluate same-checkout child and new-worktree context delivery in controlled sessions, including missing planning and conflicting location/reference cases. Automatic delivery remains unverified until those checks are executed; creating worktrees or launching evaluation agents requires its own applicable authorization.
+
+### Automatic Feature-Branch Commit Checkpoints & Test Tampering Guard
+
+When executing an owner-authorized scope on a feature branch or dedicated worktree (never directly on `main`/`master` unless explicitly instructed), the orchestrator (`master`) automatically creates local Git commits using the `commit` skill at four stage boundaries:
+1. **Checkpoint 1 — Specification Seal (`docs: ...`)**: After `@napoleon-planner` completes `openspec/changes/<change>/` artifacts and the owner approves the plan.
+2. **Checkpoint 2 — Test Contract Seal (`test: ...`)**: Immediately after `@murphy-tester` writes or updates Pest 4 tests in `tests/`. Once committed, implementation subagents (`@edgar-codd-db`, `@alan-turing-backend`, `@picasso-frontend`) are **strictly forbidden** from modifying `tests/`. The orchestrator and `@dr-house-verifier` check `git diff HEAD -- tests/` after implementation stages and reject/revert any silent test modifications.
+3. **Checkpoint 3 — Layer Implementation Seals (`feat: ...` / `fix: ...` / `refactor: ...`)**: After each implementation layer (`@edgar-codd-db`, `@alan-turing-backend`, `@picasso-frontend`) finishes its scoped tasks, passes its static checks, and leaves `tests/` untouched.
+4. **Checkpoint 4 — Final Verification Seal (`chore: ...`)**: After `@anton-ego-critic` and `@dr-house-verifier` report `PASS` and completed tasks in `tasks.md` are marked `- [x]`.
+
+Subagents do not commit their own changes; `master` verifies `git status` and permitted file boundaries before committing each checkpoint. Remote pushes (`git push`), merges, issue closure, and OpenSpec archive still require explicit owner approval.
 
 ## Module-by-Module Discovery
 
@@ -95,11 +105,11 @@ default output to OpenSpec and retain the approval gates below.
 - Laravel PHP: `laravel-best-practices`.
 - Vue / TypeScript components: `vue-best-practices`; add `inertia-vue-development` for Inertia pages, forms, and navigation.
 - Tailwind styling: `tailwindcss-development`.
-- UI design and review: `impeccable` and `ui-ux-pro-max` when their activation rules apply.
+- UI design and review: `impeccable`, `ui-ux-pro-max`, `sap-fiori-guidelines`, and `web-design-guidelines` when their activation rules apply.
 - Dashboard work: `creating-dashboards` when applicable.
 - Pest tests: `pest-testing`.
 - Spatie media features: `medialibrary-development`.
-- Commits: `commit`, only when a commit is requested.
+- Commits: `commit`, when a commit is requested by the owner or at an authorized feature-branch checkpoint executed by `master`.
 - When Spec Miner is installed, use it for evidence gathering together with this discovery interview loop. Adapt its default output to OpenSpec rather than creating a competing specifications tree.
 - Task descriptions should name explicitly required skills and acceptance criteria. Selecting one skill does not waive other mandatory triggers.
 - Skill Bundles must not disable required skills or edit downloaded skill metadata behind `ai:setup`. Review changes before applying a bundle.

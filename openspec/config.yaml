@@ -5,12 +5,12 @@ context: |
   TypeScript, PrimeVue 4, Tailwind CSS 3, Pest, and Spatie packages.
   Read AGENTS.md, DESIGN.md, PRODUCT.md, and .opencode/rules/*.md before planning or implementing.
   See .opencode/rules/product-workflow.md for tool responsibilities, mandatory
-  skill selection, module-by-module discovery, progressive module standardization
-  (Option A), and PrimeVue-first design.
-  Under Option A, every scoped OpenSpec change (proposal, design, tasks, verify)
-  must include visual (DESIGN.md, PRODUCT.md) and structural (vue-frontend.md,
-  laravel-backend.md) homologation of the screens and backend layers of the module
-  it touches as an explicit acceptance requirement.
+  skill selection, module-by-module discovery, progressive module standardization,
+  and PrimeVue-first design.
+  Under Progressive Module Standardization, every scoped OpenSpec change (proposal,
+  design, tasks, verify) must include visual (DESIGN.md, PRODUCT.md) and structural
+  (vue-frontend.md, laravel-backend.md) homologation of the screens and backend
+  layers of the module it touches as an explicit acceptance requirement.
   Product catalog, supplier/offer, purchase-order, purchase-reception, inventory/lot,
   Users/Roles, Stores, Customers, Sales/POS, Collections/Debt, Cash/Shifts, Settings,
   Dashboard/Reports, and Audit/Activity Logs intent
@@ -37,7 +37,7 @@ context: |
 rules:
   proposal:
     - State the outcome, scope, non-goals, and affected workflows.
-    - Declare the progressive standardization scope (Option A) for every screen and backend layer touched by the change (visual alignment to DESIGN.md / PRODUCT.md and structural alignment to vue-frontend.md / laravel-backend.md), bounded strictly to the scoped module.
+    - Declare the progressive module standardization scope for every screen and backend layer touched by the change (visual alignment to DESIGN.md / PRODUCT.md and structural alignment to vue-frontend.md / laravel-backend.md), bounded strictly to the scoped module.
     - Separate code observations, user-confirmed requirements, and open questions.
     - Do not turn discovery into an implementation request.
   specs:
@@ -52,15 +52,15 @@ rules:
     - Explain business-sensitive trade-offs and reference relevant decision records.
   tasks:
     - Name required skills when a task needs explicit routing; preserve mandatory triggers.
-    - Include progressive visual (DESIGN.md) and structural (vue-frontend.md / laravel-backend.md) homologation tasks and verify acceptance checks for every touched screen and module layer (Option A).
+    - Include progressive visual (DESIGN.md) and structural (vue-frontend.md / laravel-backend.md) homologation tasks and verify acceptance checks for every touched screen and module layer.
     - Include focused regression checks and applicable project lint/type checks.
     - Do not mark tasks complete based only on an agent report or an idle session.
 operations:
   apply:
     guidance:
       - Load relevant implementation skills in addition to the OpenSpec workflow skill.
-      - Enforce Option A progressive homologation (DESIGN.md, PRODUCT.md, vue-frontend.md, laravel-backend.md) on every screen and backend layer touched within the authorized scope.
+      - Enforce Progressive Module Standardization (DESIGN.md, PRODUCT.md, vue-frontend.md, laravel-backend.md) on every screen and backend layer touched within the authorized scope.
       - Do not reset databases, change production data, or expand scope without authorization.
   archive:
     guidance:
-      - Require user acceptance before archiving; verify that Option A visual/structural homologation criteria for touched screens and layers were checked, and summarize verification and remaining gaps.
+      - Require user acceptance before archiving; verify that Progressive Module Standardization visual/structural homologation criteria for touched screens and layers were checked, and summarize verification and remaining gaps.

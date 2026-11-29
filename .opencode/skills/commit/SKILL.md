@@ -14,6 +14,7 @@ Activate this skill when:
 - The user asks to commit changes
 - The user runs `/commit`
 - The user says "commit this", "make a commit", "let's commit"
+- The orchestrator (`master`) reaches an automatic feature-branch commit checkpoint (Checkpoints 1–4: OpenSpec plan seal, Pest test contract seal, layer implementation seal, or final verification seal) within an owner-authorized scope
 
 ## Commit Rules
 
