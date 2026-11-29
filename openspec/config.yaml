@@ -3,9 +3,14 @@ context: |
   Existing sales management product, undergoing incremental improvements.
   Laravel 13 with Laravel 10 directory structure, PHP, MySQL, Inertia, Vue 3,
   TypeScript, PrimeVue 4, Tailwind CSS 3, Pest, and Spatie packages.
-  Read AGENTS.md and .opencode/rules/*.md before planning or implementing.
+  Read AGENTS.md, DESIGN.md, PRODUCT.md, and .opencode/rules/*.md before planning or implementing.
   See .opencode/rules/product-workflow.md for tool responsibilities, mandatory
-  skill selection, module-by-module discovery, and PrimeVue-first design.
+  skill selection, module-by-module discovery, progressive module standardization
+  (Option A), and PrimeVue-first design.
+  Under Option A, every scoped OpenSpec change (proposal, design, tasks, verify)
+  must include visual (DESIGN.md, PRODUCT.md) and structural (vue-frontend.md,
+  laravel-backend.md) homologation of the screens and backend layers of the module
+  it touches as an explicit acceptance requirement.
   Product catalog, supplier/offer, purchase-order, purchase-reception, inventory/lot,
   Users/Roles, Stores, Customers, Sales/POS, Collections/Debt, Cash/Shifts, Settings,
   Dashboard/Reports, and Audit/Activity Logs intent
@@ -32,6 +37,7 @@ context: |
 rules:
   proposal:
     - State the outcome, scope, non-goals, and affected workflows.
+    - Declare the progressive standardization scope (Option A) for every screen and backend layer touched by the change (visual alignment to DESIGN.md / PRODUCT.md and structural alignment to vue-frontend.md / laravel-backend.md), bounded strictly to the scoped module.
     - Separate code observations, user-confirmed requirements, and open questions.
     - Do not turn discovery into an implementation request.
   specs:
@@ -40,17 +46,21 @@ rules:
     - Clearly separate intended behavior from known deviations.
   design:
     - Follow the existing architecture, validation, authorization, and form conventions.
+    - Enforce the canonical UI blueprint from DESIGN.md and .opencode/rules/vue-frontend.md on touched screens (Index.vue with Inertia ResourceCollection, flat Card with DataTable or stacked rows by task, DataTable #header with accessibly named Filters Button + Badge + labeled Popover with Apply/Clear + right-aligned IconField search, distinct no-records / no-matches / failure states, usual authorized row action visible, Modal vs. Create/Edit/Show pages criteria, one column by default with Save after the last section, flat un-nested Cards, VeeValidate + Yup forms, and semantic surface-* / .app-dark tokens instead of gray-*).
+    - Enforce Web/API controller, Form Request, app/Services/{Module}Service.php, and ResourceCollection parity from .opencode/rules/laravel-backend.md on touched backend layers.
     - Prefer PrimeVue configuration and existing components over custom wrappers.
     - Explain business-sensitive trade-offs and reference relevant decision records.
   tasks:
     - Name required skills when a task needs explicit routing; preserve mandatory triggers.
+    - Include progressive visual (DESIGN.md) and structural (vue-frontend.md / laravel-backend.md) homologation tasks and verify acceptance checks for every touched screen and module layer (Option A).
     - Include focused regression checks and applicable project lint/type checks.
     - Do not mark tasks complete based only on an agent report or an idle session.
 operations:
   apply:
     guidance:
       - Load relevant implementation skills in addition to the OpenSpec workflow skill.
+      - Enforce Option A progressive homologation (DESIGN.md, PRODUCT.md, vue-frontend.md, laravel-backend.md) on every screen and backend layer touched within the authorized scope.
       - Do not reset databases, change production data, or expand scope without authorization.
   archive:
     guidance:
-      - Require user acceptance before archiving; summarize verification and remaining gaps.
+      - Require user acceptance before archiving; verify that Option A visual/structural homologation criteria for touched screens and layers were checked, and summarize verification and remaining gaps.

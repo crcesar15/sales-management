@@ -95,9 +95,10 @@ For a module named `{Module}` (e.g., `Product`, `Customer`, `Order`):
 - Export all interfaces
 
 ### 9. Vue Pages — `resources/js/Pages/{Modules}/`
-- `Index.vue` — list view with DataTable, filters, search, pagination
-- `Create.vue` — creation form
-- `Edit.vue` — edit form pre-filled with model data
+- Follow `.opencode/rules/vue-frontend.md`, `DESIGN.md`, and the templates in `.opencode/agent/vue-page-builder.md`
+- `Index.vue` — canonical list blueprint (Inertia `ResourceCollection`, flat `Card`, `DataTable` or stacked rows by task, filters popover with **Apply** / **Clear**, separate search, distinct result states)
+- `Create/Index.vue` / `Edit/Index.vue` — dedicated forms (one column by default, **Save** after the last section), or `List/ItemEditor.vue` `Dialog` for simple 1–4 field catalogs
+- `Show/Index.vue` — detail view when inspection needs its own page
 
 ### 10. Permissions — update existing files
 - Add permissions to `PermissionsEnum`
@@ -108,7 +109,7 @@ For a module named `{Module}` (e.g., `Product`, `Customer`, `Order`):
 
 - Always use `declare(strict_types=1)` in PHP files
 - Always use `<script setup lang="ts">` in Vue files
-- Use `useForm` from Inertia for form handling
+- Use VeeValidate + Yup (`useForm` from `vee-validate`) for forms; Inertia `useForm` only for empty-body delete/restore
 - Use PrimeVue components (DataTable, Button, InputText, Dropdown, etc.)
 - Use Tailwind CSS for layout and spacing
 - Use `useI18n` for translatable strings

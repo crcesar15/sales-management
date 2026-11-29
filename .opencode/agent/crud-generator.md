@@ -142,25 +142,23 @@ Create `resources/js/Types/{module}-types.ts`:
 
 ### Step 9: Vue Pages
 
+Follow `.opencode/rules/vue-frontend.md`, `DESIGN.md`, and the templates in `.opencode/agent/vue-page-builder.md`. Apply the Modal vs. Dedicated Pages rule: simple 1–4 field catalog CRUD uses `List/ItemEditor.vue` (`Dialog`); otherwise use `Create/Index.vue`, `Edit/Index.vue`, and `Show/Index.vue`.
+
 **Index.vue** (`resources/js/Pages/{Modules}/Index.vue`):
 - `defineOptions({ layout: AppLayout })`
-- DataTable with columns, sorting, global filter
-- Action column with Edit/Delete buttons
+- Canonical list blueprint: Inertia `ResourceCollection` prop, flat `Card`, lazy `DataTable` (or stacked rows when the task fits), server-backed sorting and pagination
+- `#header` toolbar: accessibly named **Filters** button + `Badge` + `Popover` with **Apply** / **Clear**, and a separate search field with an accessible name
+- Distinct no-records, no-matches, and failure states
+- Usual authorized row action visible (accessibly named icon in tables), `v-can` on actions
 - Create button with `v-can` directive
-- Pagination handling
-- Filter state synced with URL query params
 
-**Create.vue** (`resources/js/Pages/{Modules}/Create.vue`):
+**Create/Index.vue** and **Edit/Index.vue** (or `List/ItemEditor.vue` for simple catalogs):
 - `defineOptions({ layout: AppLayout })`
-- Form using `useForm` from Inertia
-- Form fields matching the model's fillable attributes
-- Submit via `form.post(route('{modules}.store'))`
-- Cancel link back to index
-- Error display for each field
-
-**Edit.vue** (`resources/js/Pages/{Modules}/Edit.vue`):
-- Same as Create but pre-filled with model data
-- Submit via `form.put(route('{modules}.update', {module}.id))`
+- VeeValidate + Yup (`useForm` from `vee-validate`, `toTypedSchema`), submitting via `router.post()` / `router.put()` — never Inertia's `useForm` for payloads
+- One visible task title, **Back** only when there is a return destination
+- One column by default; **Save** after the last section in the page flow, disabled with **Saving…** while submitting
+- Field errors next to each field, input preserved, focus moved to the first invalid control
+- Edit pre-fills model data and submits via `router.put(route('{modules}.update', {module}.id))`
 
 ### Step 10: Permissions
 

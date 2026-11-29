@@ -1,28 +1,83 @@
 # Vue Frontend Rules
 
+## Design System & Product Alignment
+
+- Follow `DESIGN.md` ("The Shop Floor Instrument") and `PRODUCT.md` as authoritative specifications alongside these rules:
+  - **Two registers**: `AppLayout` serves admin density (tables, filters, multi-card forms); `PosLayout` serves POS counter speed (large hit targets, cart-first compact workflow, instant/crossfade motion budget, `prefers-reduced-motion`).
+  - **The One Instrument & No-Wash Rules**: Operational Navy (`#00539b`, hover `#003d74`, active `#002d57`, active sidebar fill Instrument 50 `#edf3fa`) covers ≤10% of any screen — primary actions, active states, and key status only, never section washes or gradients.
+  - **The Status-Pairs Rule**: Status colors (`success`, `warn`, `danger`) are never the sole carrier of state; always pair color with a text label or icon.
+  - **The One-Family & No-Kicker Rules**: `Lato` only, using weight and size for hierarchy. Use sentence-case 14px/500 labels (`text-sm font-medium`); never add uppercase tracked eyebrow kickers.
+  - **The Flat-By-Default & Tonal-Layering Rules**: Resting `Card` surfaces have no shadow and rely on surface tokens plus a 1px border (`border-surface-200 dark:border-surface-700`). Shadows belong only to elevated overlays (`Dialog`, `Popover`, dropdowns). Never nest a `Card` inside another `Card`.
+
 ## Page Structure
 
 - Every page uses `<script setup lang="ts">` with Composition API
-- Set layout via `defineOptions({ layout: AppLayout })`
+- Set layout via `defineOptions({ layout: AppLayout })` (or `PosLayout`)
 - Module pages follow this directory structure:
-  ```
+  ```text
   resources/js/Pages/{Module}/
-  ├── Index.vue              # List view with DataTable
+  ├── Index.vue               # Canonical list view (flat Card; DataTable or stacked rows by task)
+  ├── List/
+  │   └── ItemEditor.vue      # Dialog modal for simple 1–4 field catalog/auxiliary CRUD
   ├── Create/
-  │   └── Index.vue          # Create form
+  │   └── Index.vue           # Dedicated create form (multi-section/complex entities)
   ├── Edit/
-  │   └── Index.vue          # Edit form
+  │   └── Index.vue           # Dedicated edit form (multi-section/complex entities)
   ├── Show/
-  │   └── Index.vue          # Detail/show view
+  │   └── Index.vue           # Detail/show view
   └── Components/
       └── ModuleComponent.vue # Page-local components
   ```
-- Page-local components live alongside their pages under `Pages/{Module}/Components/` — there is no shared `Components/` directory
+- Page-local components live alongside their pages under `Pages/{Module}/Components/` (or `Pages/{Module}/List/`) — there is no shared `Components/` directory.
+
+### Modal (`Dialog`) vs. Dedicated Pages Rule
+
+- **Use a `Dialog` modal** (`Pages/{Module}/List/ItemEditor.vue` or `Pages/{Module}/Components/*Dialog.vue`) **only** for:
+  - Simple single-entity catalog/auxiliary CRUD with 1–4 inputs, no nested line-item tables, no multi-card layout, and no multi-step workflow (e.g., `Brands`, `Categories`, `MeasurementUnits`), OR
+  - Focused contextual action dialogs inside a detail workflow (e.g., recording a payment or stock adjustment).
+  - Modals must still use `VeeValidate + Yup` (`useForm` from `vee-validate` + `toTypedSchema`), reset state on open/hide, focus the primary field on open, and submit via `router.post()` / `router.put()`.
+  - In the one-field Brands editor, explicit **Cancel** discards the change without a second confirmation. This does not define Escape or cancellation in longer forms.
+- **Use dedicated pages** (`Create/Index.vue`, `Edit/Index.vue`, `Show/Index.vue`) whenever creating, editing, or inspecting an entity involves:
+  - Multiple logical sections (`Card` blocks arranged in a `grid grid-cols-12 gap-4` layout),
+  - Master-detail / child line-item tables,
+  - Two-phase media uploads, complex cross-field validation, or stateful workflow transitions (e.g., `Products`, `PurchaseOrders`, `PurchaseReceptions`, `SalesOrders`, `Stores`, `Users`, `Roles`, `Suppliers`, `Transfers`).
+- **Dedicated Form & Detail Header Pattern**:
+  - Use a single visible task title. Put a flat, accessibly named **Back** button beside it when there is a return destination. On compact admin screens, the contextual header takes the place of the page heading; preserve heading semantics.
+  - Arrange sections as flat sibling `<Card>` blocks. Start with one column; use 8+4 only when the summary helps during the task and both columns fit. On long forms, put **Save** after the last section, including any stacked summary. Do not fix it to the viewport or duplicate it in the header.
+
+## Canonical List View Blueprint (`Index.vue`)
+
+Admin list pages (`Index.vue`) follow this blueprint. `Brands/Index.vue` and `SalesOrders/Index.vue` show the existing Inertia and PrimeVue structure; their current interactions do not supersede this blueprint.
+
+1. **Data Delivery via Inertia `ResourceCollection`**:
+   - Web controllers deliver `{ data: T[], meta: { current_page, last_page, per_page, total } }` plus `filters`.
+   - Search, applied filters, sorting, and pagination use `router.visit(route("..."), { data: { ... }, preserveState: true, replace: true })` with a 300ms debounce on text search. The URL and controls reflect the applied query; verify that the server uses the indicated sort.
+   - Do not load primary list table rows via client-side Axios on mount on an Inertia page.
+2. **Page Header**:
+   - Show one visible module title, in the page header or the compact contextual header. Keep the authorized primary create action in the page, styled `raised` and `uppercase`.
+3. **Flat `Card` + Responsive Results**:
+   - Include `<ConfirmDialog />` when row delete/restore confirmations are used.
+   - Use a flat `<Card>` for the results. Use a lazy `DataTable` when aligned columns support comparison; use stacked rows when they meet the same task needs at the available width.
+   - For `DataTable`, keep server-backed sorting and pagination wired to the controls. Both presentations consume the same results and keep essential data, query controls, pagination, and permission checks consistent.
+4. **Toolbar (`<template #header>` for `DataTable`)**:
+   - Use `<div class="flex items-center gap-2">` containing:
+     - Filter toggle button: keep an accessible **Filters** name even if only the icon is visible. Use outlined styling and primary severity when filters are applied.
+     - Active count badge: `<Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />`
+     - Right-aligned search input where space permits: use `IconField` with a search icon and give `InputText` an accessible name independent of its placeholder.
+   - Place all structured table filters in a labeled `Popover` with **Apply** and **Clear**. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. Exact **Clear** and unapplied-dismissal behavior are still open.
+   - Do not place inline `SelectButton` or `Select` filter grids directly in `<template #header>`.
+5. **Result States**:
+   - Distinguish loading, initial empty, no matches, and failure. Use icon and text for initial empty, with **Create** only if appropriate and authorized. Use text and a query adjustment action for no matches. Replace failed results with an error and **Retry**; honor any approved module-specific exception, such as Dashboard stale results.
+6. **Row Actions**:
+   - Keep the usual authorized action visible in both presentations. In tables, an unambiguous icon action uses `text`, `rounded`, `size="large"`, and an accessible name; a tooltip can supplement it. Use visible text for the usual action in stacked rows. Move secondary actions to a labeled menu as needed. Apply `v-can` and record-state guards in either presentation.
 
 ## Layouts
 
 - Two layouts: `AppLayout` (admin, sidebar-based) from `resources/js/Layouts/admin.vue` and `PosLayout` (POS, shift bar) from `resources/js/Layouts/pos.vue`
 - Set layout via `defineOptions({ layout: AppLayout })` or `defineOptions({ layout: PosLayout })`
+- Follow the three admin navigation modes in `DESIGN.md`. Expanding the intermediate sidebar must not resize or reset the task underneath. In compact mode, the same contextual header serves lists, forms, and details; show **Back** only when there is a return destination.
+- **Back** returns to a relevant internal origin with its context. Use an explicit in-flow fallback for direct or external entry rather than relying only on browser history. A named flow action such as **Back to sale** keeps its own destination. Within the same record, keep unsaved edits across tabs and indicate where they are pending. Warn before leaving or switching records if edits would be lost.
+- **Escape** closes overlays subject to the task's protection for unsaved work. Outside clicks close only non-modal overlays. On close, restore focus to the opener when it still exists.
 - Login pages use a **separate Vue app** (`resources/js/login/index.js`) with Noir (zinc-based) theme, Options API, no i18n/Inertia/Pinia
 - `HandleInertiaRequests` middleware shares `auth.user` (with roles, permissions), `auth.settings` (grouped by category), and `alertsSummary` (stock alert counts)
 
@@ -86,14 +141,10 @@ const [firstName, firstNameAttrs] = defineField("first_name");
 ```
 
 - Submit via Inertia `router.post()` or `router.put()` with `onSuccess`/`onError` callbacks
-- On error, show toast notification and call `setErrors()` to display field errors, then focus first invalid field:
-  ```typescript
-  onError: (errs) => {
-    setErrors(errs);
-    toast.add({ severity: "error", summary: t("Error"), detail: t("Please review the errors in the form"), life: 3000 });
-    nextTick(() => document.querySelector<HTMLInputElement>(".p-invalid")?.focus());
-  },
-  ```
+- During submission, disable **Save**, show a spinner beside **Saving…**, and prevent duplicate submissions. Pause only actions that interfere with the request; keep reading and scrolling available.
+- On validation errors, preserve input and use `setErrors()` for server field errors. Show the message next to its field. For errors across sections, focus a summary that links to the affected fields; for an isolated error, focus the first invalid control. A toast does not replace either message.
+- Allow typing dates as well as selecting them in a calendar. Use associated labels and show the expected format. Explain invalid ranges without clearing the input. Allow direct input of quantities and amounts; add increment/decrement controls for frequent adjustments. Show units and applicable precision and limits.
+- A normal product search requires explicit selection. Only an explicitly enabled scan mode may add an exact match automatically when the product and unit are unambiguous; otherwise prompt for selection. Announce or show what was added.
 - Inertia `useForm` is ONLY used for delete/restore operations with an empty body:
   ```typescript
   const form = useForm({});
@@ -166,6 +217,8 @@ toast.add({ severity: "success", summary: t("Success"), detail: t("Brand deleted
 
 Severity values: `"success"`, `"error"`, `"warn"`, `"info"`. Life defaults to 3000ms.
 
+Use the shared position for the screen size, not a per-form position. Verify that the toast and any fixed bar leave the focused control and primary actions unobstructed, including with an on-screen keyboard.
+
 ### Confirm Dialog
 
 ```typescript
@@ -174,9 +227,13 @@ confirm.require({
   message: t("Are you sure?"),
   header: t("Confirmation"),
   icon: "fa fa-triangle-exclamation",
+  rejectLabel: t("Cancel"),
+  acceptLabel: t("Delete Brand"),
   accept: () => { /* action */ },
 });
 ```
+
+Use visible text on both buttons by default. Reserve button icons for cases where they add meaning; the warning icon may accompany the message instead.
 
 ## v-can Directive
 
@@ -217,6 +274,8 @@ confirm.require({
 
 ## Image Uploads
 
+- Distinguish preview, upload, and saved state. Offer file selection without drag-and-drop. If the upload fails, keep the available crop, say that the image is not yet saved, and offer **Retry**.
+
 - Two-phase upload pattern:
   1. Upload to `PendingMediaUpload` via `useMediaClient` composable (returns temp ID)
   2. Commit to product via `PendingMediaService::commit()` when form is saved
@@ -227,7 +286,7 @@ confirm.require({
 
 - Dual trigger: `["class", ".app-dark"]` — toggles via both class and CSS selector
 - PrimeVue Aura theme with custom blue primary palette (`#00539b`)
-- Login app uses Noir (zinc-based) theme
+- Login app uses Noir (zinc-based) theme (`resources/js/login/`) — do not mix Noir/zinc tokens into the admin/POS app surface or Operational Navy into login
 
 ## Styling
 
@@ -236,7 +295,16 @@ confirm.require({
 - `moment-timezone` for date handling (via `useDatetimeFormatter`)
 - Grid layout: `grid grid-cols-12 gap-4` with responsive columns (`md:col-span-6 lg:col-span-4`)
 - Validation errors: `text-red-400 dark:text-red-300`, `p-invalid` class on inputs
-- Secondary text: `text-surface-500 dark:text-surface-400`
-- Backgrounds: `bg-surface-50 dark:bg-surface-950`
-- Borders: `border-surface-200 dark:border-surface-700`
-- Primary buttons: `uppercase` class and `raised` attribute
+- Semantic surface tokens ONLY (paired with `.app-dark` / `dark:` variants) — **never** use hardcoded `gray-*`, `slate-*`, or `zinc-*` classes on the admin or POS surfaces:
+  - Muted / empty-state icon & copy: `text-surface-400` or `text-surface-500 dark:text-surface-400`
+  - Secondary body text: `text-surface-600 dark:text-surface-300` or `text-surface-700 dark:text-surface-200`
+  - Page ground: `bg-surface-100 dark:bg-surface-950` (cards use PrimeVue `surface-card` / `surface-800` in dark)
+  - Borders & dividers: `border-surface-200 dark:border-surface-700` (1px only; never add side-stripe accent borders)
+- Flat resting cards (`DESIGN.md`): no resting `shadow-*` on `Card`, no `hover:shadow-*` on buttons/icons, and **never** nest a `Card` inside another `Card`
+- Typography: `Lato` only; sentence-case labels (`text-sm font-medium`), no uppercase tracked eyebrow kickers
+- Primary buttons: `uppercase` class and `raised` attribute. Check visible focus, accessible names, keyboard and touch operation, and contrast in both themes across desktop, tablet, and phone. Essential actions must work without hover.
+
+## Scoped Verification
+
+- Under Option A, apply these patterns only to the screens and layers authorized by the change. In a future scoped OpenSpec change, describe applicable patterns and exceptions in `design.md` and put executable checks in `tasks.md`.
+- Check representative working widths, including a landscape tablet when relevant. Record what was observed in source separately from what was reproduced in the browser. Unverified thresholds and positions in `DESIGN.md` are not defaults.

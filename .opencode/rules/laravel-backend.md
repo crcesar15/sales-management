@@ -20,6 +20,13 @@ try {
 }
 ```
 
+### Web/API Controller, Form Request, and `ResourceCollection` Consistency
+
+- **Thin `final` Controllers + Shared Service**: Both Web (`app/Http/Controllers/{Module}/`) and API (`app/Http/Controllers/Api/{Module}/`) controllers must be `final`, contain zero inline Eloquent queries or business logic, and delegate all reads and mutations to `app/Services/{Module}Service.php`.
+- **Authorization Parity**: Web controllers authorize via `$this->authorize(PermissionsEnum::MODULE_ACTION)` (plus Form Request `authorize()` on mutations); API controllers authorize via `$this->authorize(PermissionsEnum::MODULE_ACTION->value, auth()->user())`.
+- **Canonical List Delivery (`ResourceCollection`)**: Web `index()` methods must deliver paginated rows to `Inertia::render('{Module}/Index', [...])` wrapped in the module's `ResourceCollection` (`new {Module}Collection($paginator)`) alongside the `filters` array extracted with `request()->string(...)->value()` and `request()->integer(...)`. Never pass raw Eloquent paginators or unformatted arrays to Inertia list pages, and do not return an empty shell page that loads its primary table over a client-side API call on mount. API `index()` endpoints return the same `new {Module}Collection($paginator)` so Web props and API responses share the exact `{ data: [...], meta: { current_page, last_page, per_page, total } }` contract.
+- **Form Request Parity**: Every Web (`app/Http/Requests/{Module}/`) and API (`app/Http/Requests/Api/{Module}/`) mutation (`store`, `update`, state transitions, child movements) must use a dedicated Form Request class with `PermissionsEnum` authorization, array-format validation rules, and `withValidator()` for cross-field checks — never inline validation in controllers. When both Web and API expose the same operation, validation rules and authorization must stay aligned.
+
 ### Web Controller Pattern
 
 ```php
@@ -74,7 +81,7 @@ final class UserController extends Controller
 ```php
 final class UserService
 {
-    public function __construct(private readonly UserService $userService) {}
+    public function __construct() {}
 
     public function create(array $data): User
     {
@@ -185,12 +192,14 @@ public function authorize(): bool
 - Use `withValidator()` for cross-field validation (not `after()`)
 - Web requests: `app/Http/Requests/{Module}/`
 - API requests: `app/Http/Requests/Api/{Module}/`
+- Keep Web and API Form Requests aligned on authorization (`PermissionsEnum`), validation rules, and `withValidator()` business-boundary checks whenever both entry points expose the same operation.
 
 ## Eloquent Resources
 
 - Single resources extend `JsonResource`, collections extend `ResourceCollection`
 - Organized in subdirectories by module: `Resources/SalesOrder/SalesOrderResource.php`
 - Use `whenLoaded()` for conditional relationship inclusion
+- Both Web `index()` Inertia props and API `index()` JSON responses must use the module's `{Module}Collection` (`ResourceCollection`), sharing one canonical `{ data, meta }` contract
 - Collections include pagination metadata by overriding `paginationInformation()` to return empty array, then manually including `meta`:
 
 ```php

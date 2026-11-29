@@ -17,11 +17,19 @@ OpenCode V2 reloads configuration and skills automatically. Reload the client if
 
 Sign in to providers separately on each device through OpenCode. Desktop installations may have a different `PATH` than a terminal session; launch `npm run ai:doctor` from the same environment if Laravel Boost is unavailable.
 
+### PrimeVue MCP (UI work)
+
+`npm ci` installs `@primevue/mcp` from the project lockfile. Its version is pinned to match the project's PrimeVue version; check both when upgrading PrimeVue. The server provides component API, theming, and usage references.
+
+The project configures the server with `disabled: true` in `opencode.json`, so OpenCode does not connect to it by default. In OpenCode, use `/mcps` to connect `primevue` when you need it and disconnect it when finished. For persistent activation, set `mcp.servers.primevue.disabled` to `false` locally and restore `true` when done. The [PrimeVue 4 docs](https://v4.primevue.org/) and installed component types remain available with the server disconnected.
+
+PrimeVue MCP 4.5.5 fails during startup with SDK 1.28.0 or later because its composable tool registers an incompatible schema. The `package.json` override pins the SDK for `@primeuix/mcp` only. Component lookups work; use the v4 docs for composable lookups. Keep this integration on local stdio and revisit the override when upgrading the MCP.
+
 ## Ownership
 
 | Asset | Owner | Tracked |
 | --- | --- | --- |
-| `AGENTS.md`, `.opencode/rules/`, `.opencode/agent/` | This project | Yes |
+| `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/`, `.opencode/agent/` | This project | Yes |
 | `.opencode/skills/commit/` | This project | Yes |
 | `opencode.json` | This project | Yes |
 | Laravel Boost | Composer | `composer.json` and `composer.lock` |
@@ -40,11 +48,13 @@ Some `skillPath` values in `skills-lock.json` describe the upstream repository l
 
 Run `npx --no-install skills check` to inspect third-party skill updates. Run `npx --no-install impeccable check` to inspect Impeccable updates. Neither command updates the project automatically.
 
-Project-specific guidance belongs in `AGENTS.md`, `.opencode/rules/`, `.opencode/agent/`, or a tracked project skill under `.opencode/skills/`.
+Project-specific guidance belongs in `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/`, `.opencode/agent/`, or a tracked project skill under `.opencode/skills/`.
 
 ## Product Improvement Workflow
 
-Read `.opencode/rules/product-workflow.md` for task routing, skill selection, discovery interviews, and browser/design safeguards.
+Read `.opencode/rules/product-workflow.md` for task routing, skill selection, discovery interviews, progressive standardization (Option A), and browser/design safeguards.
+
+- **Design and Architecture Standardization (Option A):** Level 1 standardization establishes the canonical UI blueprint (`DESIGN.md`, `PRODUCT.md`, `.opencode/rules/vue-frontend.md`) and backend module parity (`.opencode/rules/laravel-backend.md`). Under Option A, standardization is applied progressively by module rather than as a global rewrite: every scoped OpenSpec change (`proposal`, `design`, `tasks`, `verify`) must include visual and structural homologation of the screens and layers it touches as an explicit acceptance requirement (Inertia `ResourceCollection` list delivery, canonical `Index.vue` with `DataTable` or stacked rows by task, `Filters` + `Badge` + `Popover` with **Apply** / **Clear** + right-aligned `IconField` search, distinct no-records / no-matches / failure states, usual authorized row action visible, Modal vs. `Create`/`Edit`/`Show` pages with one column by default and **Save** after the last section, flat un-nested `Card`s, `VeeValidate + Yup` forms, `surface-*` / `.app-dark` tokens instead of `gray-*`, and aligned Web/API Controllers, Form Requests, and Services).
 
 - **GitHub Issues + Projects:** authoritative improvement backlog. Issues own bounded outcomes, acceptance and dependencies; [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1) owns priority, preparation and execution status. The Project is private, but its issues in `crcesar15/sales-management` are public.
 - **OpenSpec:** requirements, design, implementation tasks, and verification for substantial or risky changes.
@@ -345,7 +355,7 @@ Static review of installed Design Studio 0.1.0 identified unresolved activation 
 - `service/harness-plugin.ts` generates `.opencode/plugin/design-studio-harness.ts` with an unconditional project-wide context hook and verification reminders after edits. It is not scoped to a particular visual task. Generated files can be rewritten when a design session starts.
 - No generated harness plugin was present in this checkout at review. This is a filesystem/source check, not a runtime test of Design Mode isolation or toggle-off cleanup.
 
-Keep Design Mode off until explicitly authorized and these conflicts are resolved. Preserve existing PrimeVue themes, shared styles, project rules, and required skills; do not create a replacement token system or apply new fonts/palettes merely to satisfy the harness. If task isolation cannot be established, continue using the browser provider without installing the project-wide harness. Turning the toggle off is not evidence that a previously generated plugin has been removed or unloaded.
+Keep Design Mode off until explicitly authorized and these conflicts are resolved. Preserve existing PrimeVue themes, shared styles, `DESIGN.md`, `PRODUCT.md`, project rules, and required skills; do not create a replacement `tokens.css` system or apply new fonts/palettes merely to satisfy the harness. Note that `DESIGN.md` and `PRODUCT.md` are committed project-owned files documenting the existing PrimeVue 4 Aura / Operational Navy system (and Noir login exception) alongside `.opencode/rules/vue-frontend.md`. If task isolation cannot be established, continue using the browser provider without installing the project-wide harness. Turning the toggle off is not evidence that a previously generated plugin has been removed or unloaded.
 
 Use the actual exposed OpenChamber browser tool and supported provider actions for approved UI checks. Report the viewports and checks actually executed, provider findings versus manual observations, and unavailable checks. Do not broaden scope to fix unrelated findings or treat a gate score as acceptance. See `.opencode/rules/product-workflow.md` for the shared harness boundary. No installed extension files were changed by this review; these are instruction-level safeguards, not a technical block on extension actions.
 
