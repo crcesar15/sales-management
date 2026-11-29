@@ -17,6 +17,8 @@ const configHome = mkdtempSync(join(tmpdir(), "sales-openspec-"));
 try {
   const configDirectory = join(configHome, "openspec");
   mkdirSync(configDirectory);
+  // OpenCode commands are owned by opencode.json. Skills-only delivery removes
+  // OpenSpec's legacy command files, which would otherwise override them.
   copyFileSync(new URL("./openspec-profile.json", import.meta.url), join(configDirectory, "config.json"));
 
   const result = spawnSync(

@@ -1,6 +1,6 @@
 {
   "profile": "custom",
-  "delivery": "both",
+  "delivery": "skills",
   "workflows": [
     "propose",
     "explore",

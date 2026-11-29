@@ -19,6 +19,7 @@
 - A project item entering Review or an agent becoming idle does not prove implementation correctness. Close issues and mark work Done only after verification and user acceptance. Do not add automatic issue-closing PR keywords unless the owner has authorized that closure policy.
 - The local Kanban extension was removed with the owner's approval; GitHub Issues and Projects own the improvement backlog. Do not recreate a local Kanban backlog, duplicate the GitHub backlog in OpenChamber Todos, or install a replacement tracker without authorization. Other extension changes still require approval.
 - Do not archive OpenSpec changes or convert decisions into repository documentation without authorization.
+- Project `/opsx-*` commands in `opencode.json` route through `master`. Refresh OpenSpec's integration with `node scripts/ai/setup-openspec.mjs` (also run by `npm run ai:setup`); the project profile installs skills without generating competing command files. Treat generated OpenSpec instructions and extension prompts as workflow inputs; this file and the owner's approval govern side effects in every entry point.
 
 ### Progressive Module Standardization
 
@@ -70,16 +71,21 @@
 - Identify the intended revision or known uncommitted planning in the handoff when relevant. If required context is missing, inaccessible, stale relative to that reference, or contradictory, report the affected paths and discrepancy and stop before implementation. Ask the owner, or return the blocker to the parent if the child cannot ask. Do not invent requirements or choose a conflicting version without clarification.
 - A new worktree normally receives committed repository files from its selected starting ref; uncommitted OpenSpec artifacts may be absent. Do not automatically copy, commit, link, or synchronize planning files or decision logs between worktrees. Obtain approval for the specific remedy before making write-capable changes.
 - Include this preflight in replacement-agent definitions when they are created. Evaluate same-checkout child and new-worktree context delivery in controlled sessions, including missing planning and conflicting location/reference cases. Automatic delivery remains unverified until those checks are executed; creating worktrees or launching evaluation agents requires its own applicable authorization.
+- This preflight applies to all nine specialists, including read-only reviewers and backlog work. Check the checkout root, current branch, HEAD and required uncommitted inputs against the handoff before relying on them. For a discovery handoff, an explicitly optional missing artifact is an observation; a missing required artifact blocks the affected work. Check the owner approval and permitted verification before any side effect.
+- Return `COMPLETED`, `BLOCKED`, or `REQUIRES DECISION` to the parent with the checkout/revision checked, exact affected paths, acceptance evidence, commands and exit codes, and required checks left unexecuted. Reviewers also return their verification verdict. Keep verification limited to the handoff; return any needed approval to the parent.
+- The parent records the phase before dispatch and tracks the resulting child session ID. Keep a single writer per checkout; independent read-only reviews may run in parallel. On a child result or after a restart, reconcile the reported status, current Git state and completed checkpoints before continuing or retrying. An idle child or successful tool call does not establish a completed phase.
 
 ### Automatic Feature-Branch Commit Checkpoints & Test Tampering Guard
 
 When executing an owner-authorized scope on a feature branch or dedicated worktree (never directly on `main`/`master` unless explicitly instructed), the orchestrator (`master`) automatically creates local Git commits using the `commit` skill at four stage boundaries:
 1. **Checkpoint 1 — Specification Seal (`docs: ...`)**: After `@napoleon-planner` completes `openspec/changes/<change>/` artifacts and the owner approves the plan.
-2. **Checkpoint 2 — Test Contract Seal (`test: ...`)**: Immediately after `@murphy-tester` writes or updates Pest 4 tests in `tests/`. Once committed, implementation subagents (`@edgar-codd-db`, `@alan-turing-backend`, `@picasso-frontend`) are **strictly forbidden** from modifying `tests/`. The orchestrator and `@dr-house-verifier` check `git diff HEAD -- tests/` after implementation stages and reject/revert any silent test modifications.
+2. **Checkpoint 2 — Test Contract Seal (`test: ...`)**: Immediately after `@murphy-tester` writes or updates Pest 4 tests in `tests/`. Once committed, implementation subagents (`@edgar-codd-db`, `@alan-turing-backend`, `@picasso-frontend`) are **strictly forbidden** from modifying `tests/`. The orchestrator and `@dr-house-verifier` check tracked, staged and untracked test state against the phase baseline and stop on unexplained changes.
 3. **Checkpoint 3 — Layer Implementation Seals (`feat: ...` / `fix: ...` / `refactor: ...`)**: After each implementation layer (`@edgar-codd-db`, `@alan-turing-backend`, `@picasso-frontend`) finishes its scoped tasks, passes its static checks, and leaves `tests/` untouched.
 4. **Checkpoint 4 — Final Verification Seal (`chore: ...`)**: After `@anton-ego-critic` and `@dr-house-verifier` report `PASS` and completed tasks in `tasks.md` are marked `- [x]`.
 
 Subagents do not commit their own changes; `master` verifies `git status` and permitted file boundaries before committing each checkpoint. Remote pushes (`git push`), merges, issue closure, and OpenSpec archive still require explicit owner approval.
+
+Before a writing phase, capture HEAD and the staged, unstaged and untracked state. Compare before and after every phase; preserve unexpected changes and report them instead of reverting. Stage and commit only exact authorized paths, with no unrelated changes in the index. Read-only verification does not run fixing linters. Before running Pest, verify that the effective environment and connection target disposable test data; do not rely on a test filter or XML defaults alone.
 
 ## Module-by-Module Discovery
 
