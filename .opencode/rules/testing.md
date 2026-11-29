@@ -2,7 +2,7 @@
 
 ## Framework
 
-- Pest 3 with Laravel plugin — never PHPUnit-style tests
+- Pest 4 with Laravel plugin — never PHPUnit-style tests
 - Create tests with `php artisan make:test --pest {name}` (feature test by default)
 - Add `--unit` for unit tests — most tests should be feature tests
 
