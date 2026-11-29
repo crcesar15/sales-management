@@ -25,6 +25,7 @@ requirePath(".opencode/skills/commit/SKILL.md");
 requirePath(".opencode/skills/impeccable/SKILL.md");
 requirePath("node_modules/.bin/skills");
 requirePath("node_modules/.bin/openspec");
+requirePath("node_modules/@primevue/mcp/package.json");
 requirePath("openspec/config.yaml");
 requirePath(".opencode/commands/opsx-explore.md");
 requirePath(".opencode/skills/openspec-explore/SKILL.md");
@@ -37,6 +38,10 @@ if (existsSync("opencode.json")) {
 
   if (!config.mcp?.["laravel-boost"]) {
     failures.push("opencode.json does not configure the laravel-boost MCP server.");
+  }
+
+  if (!config.mcp?.servers?.primevue) {
+    failures.push("opencode.json does not configure the PrimeVue MCP server.");
   }
 }
 

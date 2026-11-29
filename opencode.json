@@ -8,6 +8,14 @@
     "laravel-boost": {
       "type": "local",
       "command": ["php", "artisan", "boost:mcp"]
+    },
+    "servers": {
+      "primevue": {
+        "type": "local",
+        "command": ["npm", "exec", "--no", "--", "primevue-mcp"],
+        "protocol": "legacy",
+        "disabled": true
+      }
     }
   },
   "permission": {
