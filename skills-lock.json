@@ -15,6 +15,14 @@
       "skillPath": "skills/prd/SKILL.md",
       "computedHash": "424b3e518d548708e4a2d3124ab9b7b57c0f0d9261bef6e7c91ad4dd7c9e0840"
     },
+    "sap-fiori-guidelines": {
+      "source": "SAP/ai-skills-library",
+      "ref": "34999d15a5eccef0e56b285093c343ab0de564ed",
+      "commit": "34999d15a5eccef0e56b285093c343ab0de564ed",
+      "sourceType": "github",
+      "skillPath": "skills/sap-fiori-guidelines/SKILL.md",
+      "computedHash": "43f007506ea9bfeeaa3f1d58d1c9f9f90a4cd178b4ca515f633dc6bc2c32f320"
+    },
     "spec-miner": {
       "source": "Jeffallan/claude-skills",
       "commit": "4b94d98605baf742b751bb82832ace5caf942271",
@@ -35,6 +43,13 @@
       "sourceType": "github",
       "skillPath": "skills/vue-best-practices/SKILL.md",
       "computedHash": "2b4ee45c8b9d77d99896c510ca1c0ecb56914b7bdda84dcbd872f3941d3b9f54"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71"
     }
   }
 }
