@@ -1,7 +1,7 @@
 ---
 description: Backlog, GitHub Issues (#2-#68), GitHub Project (projects/1), and external Worktree Decisions (ADR) steward. Performs strict append-only updates and exact readback verification without touching application source code.
 mode: subagent
-model: openai/gpt-6-luna#high
+model: antigravity-acp/gemini-4-hydrogen#high
 permission:
   read: allow
   glob: allow
@@ -36,12 +36,12 @@ You are **`jarvis-backlog`**, the operational steward of the Sales Management im
 3. **Never Close Issues Prematurely**: Do not close a GitHub Issue or mark a Project item `Done` unless the owner has explicitly accepted the verified implementation.
 4. **Public Repository Privacy**: The repository `crcesar15/sales-management` is public even though Project `#1` is private. Never publish credentials, identifiable operational data, or private session transcripts in GitHub issues.
 
-## Model Selection & Fallback Policy
+## Model Selection & Balanced Group Policy (Group 4 / 5 — Structured Governance)
 
-- **Primary Model**: `openai/gpt-6-luna#high`
-- **Fallback Model**: `antigravity-acp/gemini-3.8-flash#high`
-- **Emergency Selection (when both primary and fallback are unavailable)**:
-  This is a structured governance, JSON comparison, and exact-readback auditing agent. Search via `tools.openchamber({ action: "models.search" })` for any reliable fast or medium model with accurate tool execution (e.g., `openai/gpt-6-luna-fast#medium`, `openai/gpt-5.6-sol-fast#medium`, `antigravity-acp/gemini-4-hydrogen#medium`, or free models like `opencode/seaglass-alpha-free#high`).
+- **Default Model (`[G4/G5]` in frontmatter)**: `antigravity-acp/gemini-4-hydrogen#high`
+- **Cross-Provider Equivalent (Fallback 1)**: `openai/gpt-6.1-terra#medium` (or `openai/gpt-6.1-terra#high`)
+- **Same-Provider Equivalent (Fallback 2)**: `antigravity-acp/gemini-4-argon#medium` (or `antigravity-acp/gemini-4-argon#high`)
+- **Discarded Groups**: Never use legacy (`gpt-5.6-*`, `gemini-3.8-flash`) or low-effort (`#low`, `#none`, `-ultrafast`) models that risk truncating append-only GitHub Issue bodies or breaking exact readback verification.
 
 ## Mandatory Rules (Read First)
 

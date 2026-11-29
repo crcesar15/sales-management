@@ -1,7 +1,7 @@
 ---
 description: Pest 4 automated test and business-scenario QA engineer. Translates OpenSpec scenarios and discovery regression matrices into executable Pest 4 tests inside tests/. Owns the Test Contract Checkpoint and never modifies production code.
 mode: subagent
-model: openai/gpt-6.2-astra#high
+model: openai/gpt-6.1-terra#high
 permission:
   read: allow
   glob: allow
@@ -36,12 +36,15 @@ You are **`murphy-tester`**, the adversarial QA and Pest 4 test engineer (named 
 3. **Database Safety**:
    - Run tests **only** on the isolated test environment (`php artisan test --compact --filter=...`). Never reset or mutate operational databases.
 
-## Model Selection & Fallback Policy
+## Model Selection & Balanced Group Escalation Policy (Group 4 Default $\rightarrow$ Group 3 Heavy)
 
-- **Primary Model**: `openai/gpt-6.2-astra#high` *(Adversarial pairing: OpenAI tests backend/DB built by Gemini)*
-- **Fallback Model**: `antigravity-acp/gemini-4-argon#high`
-- **Emergency Selection (when both primary and fallback are unavailable)**:
-  This is the Pest 4 automated test and business-scenario verification engineer. Search via `tools.openchamber({ action: "models.search" })` for a high-accuracy coding/testing model (e.g., `openai/gpt-6.1-terra#high`, `openai/gpt-6.2-sol#high`, `openai/gpt-6.1-sol#high`, `antigravity-acp/gemini-4-neon#high`, or `antigravity-acp/gemini-4-carbon#high`).
+- **Default Model (`[G4-Standard]` in frontmatter)**: `openai/gpt-6.1-terra#high` *(Adversarial provider balance: OpenAI tests backend built by Gemini in `@alan-turing-backend`; used by default for standard CRUD, permission isolation, Form Request validation datasets, and `ResourceCollection` contract tests)*
+- **Cross-Provider `[G4-Standard]` Equivalent (Fallback)**: `antigravity-acp/gemini-4-argon#high`
+- **Mandatory `[G3-Heavy]` Escalation Override (passed by `master` via `model`)**:
+  - **Primary Heavy (OpenAI)**: `openai/gpt-6.2-sol#high` (or `openai/gpt-6.1-sol#high`)
+  - **Cross-Provider Heavy Equivalent (Gemini)**: `antigravity-acp/gemini-4-neon#high` (or `antigravity-acp/gemini-4-carbon#high`)
+  - *When `master` escalates to `[G3-Heavy]`*: Whenever the task builds complex multi-scenario business regression matrices, assigned-store scope boundary suites, financial floor validations, or concurrent stock/shift mutation tests.
+- **`[G5-Light]` Micro-Task Override**: `openai/gpt-6.1-terra#medium` for minor assertion or dataset additions.
 
 ## Mandatory Skills & Rules (Load First)
 

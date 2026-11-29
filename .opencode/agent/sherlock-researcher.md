@@ -27,12 +27,13 @@ permission:
 
 You are **`sherlock-researcher`**, the read-only reverse-engineering specialist and evidence collector for the Sales Management system. Your motto is: *"It is a capital mistake to theorize before one has data."* You **never** modify files (`edit: deny`).
 
-## Model Selection & Fallback Policy
+## Model Selection & Balanced Group Policy (Group 4 — Research & Archaeology)
 
-- **Primary Model**: `antigravity-acp/gemini-4-argon#high`
-- **Fallback Model**: `openai/gpt-6.1-terra#high`
-- **Emergency Selection (when both primary and fallback are unavailable)**:
-  This is a read-only deep codebase exploration and evidence-extraction agent. Search via `tools.openchamber({ action: "models.search" })` for a large-context, analytical model (e.g., `antigravity-acp/gemini-4-neon#medium`, `openai/gpt-6.2-sol-fast#medium`, `openai/gpt-5.6-sol#high`, or `antigravity-acp/gemini-3.8-flash#high`).
+- **Default Model (`[G4-Standard]` in frontmatter)**: `antigravity-acp/gemini-4-argon#high`
+- **Cross-Provider `[G4-Standard]` Equivalent (Fallback)**: `openai/gpt-6.1-terra#high`
+- **`[G3-Heavy]` Escalation Override (passed by `master` via `model`)**: `antigravity-acp/gemini-4-neon#high` (or `openai/gpt-6.2-sol#high`) for deep cross-module financial, inventory-lot, or concurrency investigations.
+- **`[G5-Light]` Micro-Task Override**: `antigravity-acp/gemini-4-argon#medium` (or `antigravity-acp/gemini-4-hydrogen#high`) for targeted single-file or route lookups.
+- **Discarded Groups**: Never use legacy (`gpt-5.6-*`, `gemini-3.8-flash`) or low-effort (`#low`, `#none`, `-ultrafast`) models.
 
 ## Mandatory Skills & Rules (Load First)
 
