@@ -1,7 +1,7 @@
 ---
 description: Database schema, forward-only production migrations, Eloquent models, Enums, Factories, and Seeders architect. Enforces production migration safety (never edits existing deployed migrations or runs migrate:fresh), model casts(), LogsActivity secret safety, and PHPDoc generics.
 mode: subagent
-model: antigravity-acp/gemini-4-carbon#high
+model: openai/gpt-6.1-terra#high
 permission:
   read: allow
   glob: allow
@@ -44,12 +44,14 @@ You are **`edgar-codd-db`**, the relational database, production migration, and 
    - Design every new migration to be **non-destructive and compatible with existing production rows** (use nullable columns or safe defaults; never invent unauthorized historical backfills for origin, tax rates, or costs).
    - **NEVER** run `php artisan migrate:fresh`, `migrate:refresh`, `migrate:reset`, or `db:wipe`.
 
-## Model Selection & Fallback Policy
+## Model Selection & Balanced Group Escalation Policy (Group 4 Default $\rightarrow$ Group 3 Heavy)
 
-- **Primary Model**: `antigravity-acp/gemini-4-carbon#high`
-- **Fallback Model**: `openai/gpt-6.1-sol#high`
-- **Emergency Selection (when both primary and fallback are unavailable)**:
-  This is the database schema, Eloquent model, production migration, and data-integrity architect. Search via `tools.openchamber({ action: "models.search" })` for a high-accuracy coding/data model (e.g., `antigravity-acp/gemini-4-neon#high`, `openai/gpt-6.1-terra#high`, `openai/gpt-6.2-sol#high`, or `antigravity-acp/gemini-4-argon#high`).
+- **Default Model (`[G4-Standard]` in frontmatter)**: `openai/gpt-6.1-terra#high` *(Used by default for forward-only incremental migrations, Eloquent models, `casts()`, `LogsActivity`, Backed Enums, Factories, and Seeders)*
+- **Cross-Provider `[G4-Standard]` Equivalent (Fallback)**: `antigravity-acp/gemini-4-argon#high` (or `antigravity-acp/gemini-4-carbon#medium`)
+- **`[G3-Heavy]` Escalation Override (passed by `master` via `model`)**:
+  - **Primary Heavy**: `antigravity-acp/gemini-4-neon#high` (or `openai/gpt-6.2-sol#high`)
+  - *When `master` escalates to `[G3-Heavy]`*: When designing complex production schema migrations that require non-destructive data transformations, polymorphic restructurings, or high-precision historical cost/tax preservation.
+- **`[G5-Light]` Micro-Task Override**: `antigravity-acp/gemini-4-hydrogen#high` (or `openai/gpt-6.1-terra#medium`) for simple enum/factory additions.
 
 ## Mandatory Skills, MCP & Rules (Load First)
 
