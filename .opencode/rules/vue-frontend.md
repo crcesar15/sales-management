@@ -306,5 +306,5 @@ Use visible text on both buttons by default. Reserve button icons for cases wher
 
 ## Scoped Verification
 
-- Under Option A, apply these patterns only to the screens and layers authorized by the change. In a future scoped OpenSpec change, describe applicable patterns and exceptions in `design.md` and put executable checks in `tasks.md`.
+- Under Progressive Module Standardization, apply these patterns only to the screens and layers authorized by the change. In a future scoped OpenSpec change, describe applicable patterns and exceptions in `design.md` and put executable checks in `tasks.md`.
 - Check representative working widths, including a landscape tablet when relevant. Record what was observed in source separately from what was reproduced in the browser. Unverified thresholds and positions in `DESIGN.md` are not defaults.

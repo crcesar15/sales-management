@@ -48,15 +48,15 @@ Every module follows the same full-stack pattern. When working on a feature, che
 - Follow the Modal vs. Dedicated Pages rule: use a `Dialog` modal (`List/ItemEditor.vue` or `Components/`) only for simple, single-entity catalog/auxiliary CRUD (1–4 fields, no nested tables or multi-step lifecycle); use dedicated `Create/Index.vue`, `Edit/Index.vue`, and `Show/Index.vue` pages for multi-section forms, master-detail/line-item workflows, media uploads, stateful transitions, or rich inspection views.
 - Keep resting `Card` surfaces flat (1px border, no resting shadow, never nest a `Card` inside another `Card`).
 - Use semantic `surface-*` tokens paired with `.app-dark` (`dark:` variants); never use `gray-*` utilities on the app surface (Noir/zinc is isolated to `resources/js/login/`).
-- Follow **Progressive Refactoring (Option A)**: every scoped OpenSpec change (`proposal`, `design`, `tasks`, `verify`) must include as an acceptance requirement the visual (`DESIGN.md`, `PRODUCT.md`) and structural (`.opencode/rules/vue-frontend.md`, `.opencode/rules/laravel-backend.md`) homologation of the screens and backend layers of the module it touches.
+- Follow **Progressive Module Standardization**: every scoped OpenSpec change (`proposal`, `design`, `tasks`, `verify`) must include as an acceptance requirement the visual (`DESIGN.md`, `PRODUCT.md`) and structural (`.opencode/rules/vue-frontend.md`, `.opencode/rules/laravel-backend.md`) homologation of the screens and backend layers of the module it touches.
 - Run `composer lint` (Pint + PHPStan) after all PHP changes are complete — not mid-implementation.
 - Run `npm run lint` / `npm run type-check` after frontend changes.
-- Do not add extra migrations for modifications; modify existing migrations during development and use `migrate:fresh`.
+- **Production Migration Safety**: Existing committed migrations are deployed in production and must **never** be modified or deleted. Always create a new forward-only incremental migration for schema changes and ensure compatibility with existing data; never run `migrate:fresh` or `db:wipe` on operational databases.
 
 ## Documentation
 
 - Read `DESIGN.md` (Operational Navy palette, typography, flat elevation, component treatments, layout shells, do's and don'ts) and `PRODUCT.md` (personas, brand personality, anti-references, design principles, accessibility) as root UI/UX specifications.
-- Read `.opencode/rules/product-workflow.md` for the GitHub backlog, OpenSpec, decision records, skill selection, progressive module standardization (Option A), and existing-product discovery.
+- Read `.opencode/rules/product-workflow.md` for the GitHub backlog, OpenSpec, decision records, skill selection, progressive module standardization, automatic commit checkpoints, and existing-product discovery.
 - Read `.opencode/rules/*.md` for the detailed, per-layer conventions:
   - `laravel-backend.md` — controllers, services, form requests, resources, models, migrations, factories, policies, enums
   - `vue-frontend.md` — page structure, Inertia props, forms, composables, PrimeVue, i18n, TypeScript, styling
@@ -69,14 +69,18 @@ Every module follows the same full-stack pattern. When working on a feature, che
 
 OpenCode discovers project-specific agents from `.opencode/agent/`. Downloaded skills are restored to `.agents/skills/` by `npm run ai:setup`; they are dependencies and must not be committed.
 
-Use the matching project-specific subagent when delegation is available:
+Use the matching project-specific agent/subagent when orchestrating or delegating work:
 
-- `crud-generator` — scaffold a full CRUD stack for a model
-- `module-scaffold` — scaffold a complete Inertia module from scratch
-- `permission-setup` — wire up permissions, roles, and menu for a module
-- `refactoring` — align an existing module with project patterns
-- `test-writer` — write Pest 3 feature tests for a module
-- `vue-page-builder` — build Inertia Vue 3 pages with PrimeVue + Tailwind
+- `master` (`mode: all`) — Chief of Staff orchestrator, authorization gatekeeper, bounded-handoff builder, and automatic feature-branch commit checkpointer
+- `sherlock-researcher` — read-only Spec Miner archaeologist and evidence collector (`edit: deny`)
+- `napoleon-planner` — OpenSpec strategist and change architect (`openspec/changes/` only; embeds Progressive Module Standardization)
+- `jarvis-backlog` — GitHub Issues (`#2`–`#68`), GitHub Project (`projects/1`), and external ADR steward with append-only exact readback
+- `edgar-codd-db` — database schema, forward-only production migrations, Eloquent models (`casts()`, `LogsActivity`), Enums, Factories, and Seeders
+- `alan-turing-backend` — domain Services, thin `final` Web/API Controllers, Form Requests, Eloquent Resources (`ResourceCollection`), Policies, and Routes
+- `picasso-frontend` — Inertia Vue 3 pages, PrimeVue 4, Tailwind CSS 3, `VeeValidate + Yup`, `surface-*` tokens, i18n, and TypeScript types under `DESIGN.md` and `PRODUCT.md`
+- `murphy-tester` — Pest 4 scenario and edge-case QA engineer (`tests/` directory only; sealed by Checkpoint 2 anti-tampering commit)
+- `anton-ego-critic` — read-only Design System (`DESIGN.md`, `PRODUCT.md`), UX, and WCAG accessibility critic
+- `dr-house-verifier` — read-only OpenSpec final verifier (`/opsx-verify`), git/test-tampering inspector, and empirical execution gatekeeper
 
 ## MCP
 

@@ -29,10 +29,12 @@ npm run type-check                         # TypeScript check (vue-tsc --noEmit)
 ## Database
 
 ```bash
-php artisan migrate                        # Run pending migrations
-php artisan migrate:rollback               # Rollback last batch
+php artisan migrate                        # Run pending forward-only incremental migrations
+php artisan migrate:rollback               # Rollback last batch (local dev only)
 php artisan db:seed --class=PermissionSeeder  # Re-seed permissions after enum changes
 ```
+
+- **Production Safety**: Existing committed migrations are in production and must never be edited. Create a new migration for every schema modification, and never run `migrate:fresh`, `migrate:refresh`, or `db:wipe` against operational databases.
 
 ## Config & Tooling
 
