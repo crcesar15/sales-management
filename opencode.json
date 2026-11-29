@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "default_agent": "master",
   "instructions": [
     "AGENTS.md",
     ".opencode/rules/*.md"
@@ -18,52 +19,80 @@
       }
     }
   },
-  "permission": {
-    "read": "allow",
-    "edit": "allow",
-    "glob": "allow",
-    "grep": "allow",
-    "list": "allow",
-    "todowrite": "allow",
-    "task": "allow",
-    "skill": "allow",
-    "webfetch": "allow",
-    "websearch": "allow",
-    "bash": {
-      "*": "ask",
-      "php artisan *": "allow",
-      "php *": "allow",
-      "composer *": "allow",
-      "composer run *": "allow",
-      "npm run *": "allow",
-      "npm *": "allow",
-      "npx *": "allow",
-      "vendor/bin/pint *": "allow",
-      "vendor/bin/pint": "allow",
-      "vendor/bin/phpstan *": "allow",
-      "vendor/bin/phpstan analyse *": "allow",
-      "vendor/bin/pest *": "allow",
-      "./vendor/bin/pint *": "allow",
-      "./vendor/bin/pest *": "allow",
-      "git status *": "allow",
-      "git status": "allow",
-      "git diff *": "allow",
-      "git diff": "allow",
-      "git log *": "allow",
-      "git log": "allow",
-      "git add *": "allow",
-      "git commit *": "allow",
-      "git branch *": "allow",
-      "git checkout *": "allow",
-      "git show *": "allow",
-      "ls *": "allow",
-      "ls": "allow",
-      "grep *": "allow",
-      "find *": "allow",
-      "cat *": "allow",
-      "mkdir *": "allow",
-      "chmod *": "allow",
-      "node *": "allow"
+  "commands": {
+    "opsx-explore": {
+      "description": "Explore an OpenSpec change through the project workflow",
+      "agent": "master",
+      "template": "Explore $ARGUMENTS. Load openspec-explore and follow .opencode/rules/product-workflow.md. Keep discovery read-only and use the project handoff when delegating."
+    },
+    "opsx-propose": {
+      "description": "Prepare a new OpenSpec change",
+      "agent": "master",
+      "template": "Prepare an OpenSpec proposal for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and delegate the authorized planning scope to napoleon-planner. Stop after presenting the planning artifacts; implementation requires separate owner approval."
+    },
+    "opsx-update": {
+      "description": "Update the planning artifacts of an OpenSpec change",
+      "agent": "master",
+      "template": "Update the OpenSpec planning artifacts for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and delegate the authorized artifact changes to napoleon-planner with openspec-update-change. Do not implement application changes."
+    },
+    "opsx-apply": {
+      "description": "Implement an owner-authorized OpenSpec change through project checkpoints",
+      "agent": "master",
+      "subagent": false,
+      "template": "Handle OpenSpec Apply for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and your checkpoint protocol. Apply itself is not authorization: stop before delegating writes, editing files or running write-capable checks unless the owner has approved the named scope, discovery/review gate, exclusions and verification. Use the openspec-apply-change skill for read-only change selection and artifact context; execute implementation through the project's bounded handoffs and checkpoints."
+    },
+    "opsx-verify": {
+      "description": "Verify an OpenSpec change through the project reviewers",
+      "agent": "master",
+      "subagent": false,
+      "template": "Verify OpenSpec change $ARGUMENTS. Follow .opencode/rules/product-workflow.md. Delegate the bounded review to dr-house-verifier and, for UI, anton-ego-critic. Review is read-only unless specific verification writes were separately authorized. Report missing or blocked evidence; do not infer approval to fix, commit, sync or archive from this command."
+    },
+    "opsx-sync": {
+      "description": "Sync OpenSpec deltas after explicit owner approval",
+      "agent": "master",
+      "subagent": false,
+      "template": "Handle OpenSpec sync for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and check explicit owner approval for this operation before any write. This command alone is not approval. When approved, load openspec-sync-specs and run the workflow inline, without delegating the main-spec update."
+    },
+    "opsx-archive": {
+      "description": "Archive a verified OpenSpec change after explicit owner approval",
+      "agent": "master",
+      "subagent": false,
+      "template": "Handle OpenSpec archive for $ARGUMENTS. Follow .opencode/rules/product-workflow.md. Require verified completion, owner acceptance and explicit archive authorization before any write. This command alone is not approval. If the archive needs a spec sync, confirm that the authorization covers the sync too. When approved, load openspec-archive-change and run the workflow inline."
+    }
+  },
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git rev-parse --show-toplevel", "effect": "allow" },
+    { "action": "shell", "resource": "git rev-parse HEAD", "effect": "allow" },
+    { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "read", "resource": "*.env", "effect": "ask" },
+    { "action": "read", "resource": "*.env.*", "effect": "ask" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+    { "action": "laravel-boost_database-*", "resource": "*", "effect": "ask" },
+    { "action": "laravel-boost_tinker", "resource": "*", "effect": "ask" }
+  ],
+  "agents": {
+    "plan": {
+      "permissions": [
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff --no-ext-diff --no-textconv *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse --show-toplevel", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse HEAD", "effect": "allow" }
+      ]
+    },
+    "explore": {
+      "permissions": [
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff --no-ext-diff --no-textconv *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse --show-toplevel", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse HEAD", "effect": "allow" }
+      ]
     }
   }
 }

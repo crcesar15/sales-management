@@ -71,7 +71,7 @@ OpenCode discovers project-specific agents from `.opencode/agent/`. Downloaded s
 
 Use the matching project-specific agent/subagent when orchestrating or delegating work:
 
-- `master` (`mode: all`) — Chief of Staff orchestrator, authorization gatekeeper, bounded-handoff builder, and automatic feature-branch commit checkpointer
+- `master` (`mode: primary`) — Chief of Staff orchestrator, authorization gatekeeper, bounded-handoff builder, and automatic feature-branch commit checkpointer
 - `sherlock-researcher` — read-only Spec Miner archaeologist and evidence collector (`edit: deny`)
 - `napoleon-planner` — OpenSpec strategist and change architect (`openspec/changes/` only; embeds Progressive Module Standardization)
 - `jarvis-backlog` — GitHub Issues (`#2`–`#68`), GitHub Project (`projects/1`), and external ADR steward with append-only exact readback
