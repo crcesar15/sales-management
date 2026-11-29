@@ -42,13 +42,21 @@ Every module follows the same full-stack pattern. When working on a feature, che
 - PrimeVue components are imported directly from `primevue`.
 - Use Ziggy's `route()` helper; never hardcode URLs.
 - TypeScript types mirror API resources and use named exports.
+- Follow `DESIGN.md` ("The Shop Floor Instrument") and `PRODUCT.md` (two layout registers: `AppLayout` for admin density and `PosLayout` for POS speed, large hit targets, and reduced motion).
+- Enforce the canonical admin list blueprint (`Index.vue`): paginated data delivered via Inertia `ResourceCollection` prop (not client-side Axios on mount), one visible module title + primary `Button` (`uppercase raised`), flat `Card` holding the results — a `lazy` `DataTable` (`paginator`, `resizable-columns`) when aligned columns support comparison, or stacked rows when they keep the essential data and authorized actions at the available width — a `DataTable` `#header` toolbar with an accessibly named `Filters` `Button` (`outlined`, primary when filters are applied) + `Badge` + labeled `Popover` (draft values, **Apply**, **Clear**) + right-aligned `IconField` search (`fa-search`, accessible name, 300ms debounce via `router.visit`), distinct no-records / no-matches / failure states, and the usual authorized row action visible (accessibly named icon `Button` `text rounded size="large"` in tables, visible text in stacked rows) with `v-can`. Details in `.opencode/rules/vue-frontend.md`.
+- On dedicated form pages, put **Save** after the last section in the page flow (not in the header, not fixed), start with one column and use 8+4 only when the summary helps during the task and both columns fit, and show **Back** only when there is a return destination.
+- Follow the Modal vs. Dedicated Pages rule: use a `Dialog` modal (`List/ItemEditor.vue` or `Components/`) only for simple, single-entity catalog/auxiliary CRUD (1–4 fields, no nested tables or multi-step lifecycle); use dedicated `Create/Index.vue`, `Edit/Index.vue`, and `Show/Index.vue` pages for multi-section forms, master-detail/line-item workflows, media uploads, stateful transitions, or rich inspection views.
+- Keep resting `Card` surfaces flat (1px border, no resting shadow, never nest a `Card` inside another `Card`).
+- Use semantic `surface-*` tokens paired with `.app-dark` (`dark:` variants); never use `gray-*` utilities on the app surface (Noir/zinc is isolated to `resources/js/login/`).
+- Follow **Progressive Refactoring (Option A)**: every scoped OpenSpec change (`proposal`, `design`, `tasks`, `verify`) must include as an acceptance requirement the visual (`DESIGN.md`, `PRODUCT.md`) and structural (`.opencode/rules/vue-frontend.md`, `.opencode/rules/laravel-backend.md`) homologation of the screens and backend layers of the module it touches.
 - Run `composer lint` (Pint + PHPStan) after all PHP changes are complete — not mid-implementation.
 - Run `npm run lint` / `npm run type-check` after frontend changes.
 - Do not add extra migrations for modifications; modify existing migrations during development and use `migrate:fresh`.
 
 ## Documentation
 
-- Read `.opencode/rules/product-workflow.md` for the GitHub backlog, OpenSpec, decision records, skill selection, and existing-product discovery.
+- Read `DESIGN.md` (Operational Navy palette, typography, flat elevation, component treatments, layout shells, do's and don'ts) and `PRODUCT.md` (personas, brand personality, anti-references, design principles, accessibility) as root UI/UX specifications.
+- Read `.opencode/rules/product-workflow.md` for the GitHub backlog, OpenSpec, decision records, skill selection, progressive module standardization (Option A), and existing-product discovery.
 - Read `.opencode/rules/*.md` for the detailed, per-layer conventions:
   - `laravel-backend.md` — controllers, services, form requests, resources, models, migrations, factories, policies, enums
   - `vue-frontend.md` — page structure, Inertia props, forms, composables, PrimeVue, i18n, TypeScript, styling

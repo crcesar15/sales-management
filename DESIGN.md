@@ -204,7 +204,7 @@ Component-level styling is owned by PrimeVue 4 (Aura preset). This section docum
 - **Shape:** Aura control radius (`6px`). Primary action buttons use the `raised` attribute.
 - **Primary:** Operational Navy fill, white text, `10px 18px` padding, `uppercase` class on the primary page action (e.g. "Add Brand"). Hover darkens to Trust Blue 600, active to Trust Blue 700 — controls depress, never glow.
 - **Secondary / Outlined:** transparent ground, ink text, outlined severity. Used for filter toggles and secondary actions. Switches to primary severity when a filter is active (the badge count reinforces).
-- **Icon row actions:** `text` + `rounded` + `size="large"`, muted icon color. Edit / delete / restore actions in table rows. Tactile but restrained — clear hit target, no chrome.
+- **Row actions:** Keep the usual authorized action visible. In a table, use an icon-only button (`text`, `rounded`, `size="large"`) only when the action is recognizable without a tooltip. In stacked rows, use a visible text label for the usual action. Group secondary actions in a labeled menu when needed. Use visible text or a labeled menu for ambiguous or consequential actions.
 - **Focus:** PrimeVue focus ring (Operational Navy). Never remove.
 - **States carry the doctrine:** hover darkens, active darkens further, focus rings stay. No scale transforms, no glow, no shadow bloom on buttons.
 
@@ -213,7 +213,7 @@ Component-level styling is owned by PrimeVue 4 (Aura preset). This section docum
 - **Style:** PrimeVue `outlined` input style (set globally in `app.ts`). Surface-card background, 1px border, control radius.
 - **Search field:** `IconField` + `InputIcon` (Font Awesome `fa-search`) + `InputText`. The icon leads, the field fills. This is the canonical list-page search pattern.
 - **Focus:** border shifts to Operational Navy, focus ring. No glow.
-- **Error:** PrimeVue `p-invalid` class — red border + red helper text. Pair with a toast on submit; never rely on color alone.
+- **Error:** PrimeVue invalid state and an explanation next to the field. Preserve the input; never rely on color or a toast alone. For errors across several sections, provide a navigable summary as well.
 - **Disabled:** PrimeVue disabled treatment. Never use a custom muted style.
 
 ### Cards / Containers
@@ -226,26 +226,41 @@ Component-level styling is owned by PrimeVue 4 (Aura preset). This section docum
 
 ### Navigation (Sidebar)
 
-- **Shell:** fixed left sidebar, collapsible (icon-only mode via `toggleSidebar`), overlay on mobile. `PanelMenu` with custom `pt` overrides removing borders and backgrounds — the menu reads as a list of controls, not a styled accordion.
+- **Wide:** persistent sidebar with labels and the regular page heading; no global top bar. Use `PanelMenu` with custom `pt` overrides removing borders and backgrounds.
+- **Intermediate:** persistent collapsed sidebar with an option to see the labels. Expand it temporarily as an overlay so the table or form keeps its width. Closing without navigating preserves the work context.
+- **Compact:** hide the sidebar and use one contextual header. Show **Menu** and the module title in a list, or the task title in a form or detail. Include **Back** where the task has a return destination. Do not repeat the visible title below the header. The user menu can move into the navigation overlay when space is tight.
+- Select the mode by available working width, not device or orientation alone. Validate it with real task content across desktop, tablet, and phone.
 - **Item:** transparent background, ink text, `10px 14px` padding, control radius. Icon (`menu-icon`) + label (`menu-label`).
 - **Active route:** Instrument 50 background, Trust Blue 700 text. The only place a primary tint is used as a fill.
 - **User section:** avatar initial in a circle, name, popup `Menu` for profile / dark-mode toggle / logout.
-- **Mobile:** slide-in overlay with mask; outside-click closes. Toggle button is `mobile-menu-toggle`.
 
 ### Signature: The Two Layout Shells
 
 - **AppLayout** (`resources/js/Layouts/admin.vue` → `Components/AppLayout.vue`): admin density. Sidebar + main + footer. Tables, filters, forms. Dense by default; breathing room comes from the card padding, not from oversized controls.
 - **PosLayout** (`resources/js/Layouts/Components/PosLayout.vue`): POS speed. Fixed `PosShiftBar` at top (`pt-14` main), dynamic viewport height, and responsive navigation. On compact screens the sidebar becomes an overlay and the sale is cart-first: full-screen product search returns to the current sale after a successful add. Wider screens retain the split search/cart workspace. Includes a keyboard skip-link (`#pos-main`) and `sr-only` utilities. Toasts clear the safe-area-aware shift bar. Hit targets are larger; motion budget is tighter (instant or crossfade only).
 
+### Forms, Details, and Lists
+
+- **One column by default.** Use an 8+4 layout when a summary supports decisions during the task and both columns have enough room. When stacked, put the complete summary before **Save** in forms; a brief live total by the line items can help when editing amounts. Keep **Save** after the final section in long forms at all sizes, in the flow of the page.
+- **Dialog or page:** a dialog fits a brief edit or focused contextual action; use a dedicated page for a task with multiple sections, line items, or steps. Adapt the dialog to available space rather than changing the task solely because the device is smaller.
+- **Compare or locate:** use aligned columns when comparison depends on them. Use stacked rows when they preserve what people need to identify, compare, or act on. In both presentations, keep essential information and authorized actions available.
+- **Result states:** distinguish loading, no records yet, no matches, and failure. Use an icon and text for an initial empty list, with **Create** when appropriate and authorized. For no matches, use text and an action to adjust or clear the query, without an icon. On query failure, replace the results with a distinct error and **Retry**. Dashboard follows its [approved stale-results behavior](openspec/specs/dashboard-reports/spec.md) for the same authorized query.
+
 ### Chips / Tags
 
 - **Tag** (PrimeVue): `rounded` + `severity="secondary"` for counts (e.g. products-per-brand). Small, tonal, never decorative.
 - **Badge** (PrimeVue): severity `primary` for active filter counts on list pages.
+- **Workflow status:** show the current state as text at every size, including cancelled. Show the sequence of stages only when it helps and fits; distinguish an informational sequence from interactive steps.
 
 ### Toast / Confirm
 
-- **Toast:** `life: 3000` default. Severity `success` / `error` / `warn` / `info`. POS surface uses a dedicated `group="pos"` with the offset hack above.
-- **ConfirmDialog:** standard. `fa-exclamation-triangle` icon, reject `secondary`, accept inherits severity from action (delete = danger, restore = success).
+- **Toast:** `life: 3000` default. Use a consistent location for each screen size rather than positioning it per form. It must leave the focused control, **Save**, and the POS checkout action unobstructed, including with the on-screen keyboard open. Field errors stay next to the field. POS retains its own notification group.
+- **ConfirmDialog:** use specific text on both buttons by default, such as **Delete brand** and **Cancel**. The message may include a warning icon; add an icon to a button only if it contributes meaning. The confirm button's severity reflects the action; cancel stays secondary.
+
+### Open Verification
+
+- Navigation and list transition widths are not specified yet. The Sales Orders check with synthetic rows showed that the agreed comparison columns fit at 1280 px with the sidebar collapsed, while the current table loses some of those columns from view at 768 px and 390 px. That does not validate the proposed compact table or stacked rows. Landscape tablet still needs checking.
+- Keep exact toast positions open until overlap is checked across a long form, dialog, and POS. Menu focus return and Escape still need browser verification.
 
 ## 6. Do's and Don'ts
 

@@ -12,35 +12,41 @@ permission:
 
 # Refactoring Agent
 
-You refactor existing modules to align with the project's established Inertia patterns. You identify inconsistencies and bring code up to the current conventions without changing behavior.
+You refactor existing modules to align with the project's established Inertia, backend, and design patterns. You identify inconsistencies and bring code up to the current conventions without changing behavior unless explicitly authorized by a scoped OpenSpec change.
 
 ## Project Rules (read before starting)
 
 Read these rule files to understand the target conventions you're refactoring toward:
-1. `.opencode/rules/laravel-backend.md` — controller, service, form request, resource, and model patterns
-2. `.opencode/rules/vue-frontend.md` — Vue page structure, forms (VeeValidate + Yup), PrimeVue, i18n, TypeScript types
+1. `AGENTS.md` — non-negotiable project conventions and module layout
+2. `DESIGN.md` and `PRODUCT.md` — Operational Navy design system, layout registers (`AppLayout` / `PosLayout`), typography, flat elevation, component treatments, and anti-references
+3. `.opencode/rules/product-workflow.md` — authorization gate, context preflight, skill selection, and progressive module standardization (Option A)
+4. `.opencode/rules/laravel-backend.md` — controller, service, form request, resource, and model patterns
+5. `.opencode/rules/vue-frontend.md` — canonical list blueprint, Modal vs. Dedicated Pages rule, forms (`VeeValidate + Yup`), PrimeVue, i18n, semantic `surface-*` / `.app-dark` tokens, and TypeScript types
 
 ## Before Refactoring
 
-1. **Identify the target module** — ask the user which module to refactor or identify it from context.
+1. **Verify authorization** — under `.opencode/rules/product-workflow.md`, confirm explicit owner authorization for the named module/change, allowed layers, exclusions, and permitted verification before making any write-capable change.
+2. **Identify the target module** — ask the user which module to refactor or confirm it from the approved handoff.
 
-2. **Read the reference implementation** — examine the best-maintained module (usually the most recently created one) as the canonical pattern:
-   - Controller structure and method signatures
-   - Service class organization
-   - Form request patterns
-   - Vue page organization
-   - TypeScript type definitions
+3. **Read the reference implementation** — examine the canonical implementations (`Brands/Index.vue`, `Brands/List/ItemEditor.vue`, `SalesOrders/Index.vue`, `SalesOrders/Show/Index.vue`, and sibling modules) as the target pattern:
+   - Controller structure and method signatures (Web + API)
+   - Service class organization (`app/Services/{Module}Service.php`)
+   - Form request patterns (Web + API)
+   - `Resource` and `ResourceCollection` shapes
+   - Vue page organization (`Index.vue`, `List/ItemEditor.vue`, `Create/Index.vue`, `Edit/Index.vue`, `Show/Index.vue`)
+   - TypeScript type definitions (`resources/js/Types/{module}-types.ts`)
 
-3. **Read the target module** — read all files for the module being refactored:
-   - Controller(s)
+4. **Read the target module** — read all files for the module being refactored:
+   - Web and API Controller(s)
    - Service class
-   - Form Requests
+   - Web and API Form Requests
+   - Resources / ResourceCollection
    - Model
-   - Vue pages
-   - TypeScript types
-   - Routes
+   - Vue pages and page-local components
+   - TypeScript types and composables
+   - Routes (`routes/web.php`, `routes/api.php`)
 
-4. **Identify deviations** — compare the target against the reference and list all inconsistencies.
+5. **Identify deviations** — compare the target against `DESIGN.md`, `.opencode/rules/vue-frontend.md`, `.opencode/rules/laravel-backend.md`, and the reference implementation, and list all visual and structural inconsistencies.
 
 ## Common Refactoring Areas
 
@@ -61,92 +67,117 @@ public function index()
 }
 ```
 
-After:
+After (Web Controller):
 ```php
 public function index(): InertiaResponse
 {
-    $this->authorize(PermissionsEnum::ITEMS_VIEW, auth()->user());
+    $this->authorize(PermissionsEnum::ITEMS_VIEW);
+
+    $status = request()->string('status', 'all')->value();
+    $filter = request()->string('filter')->value() ?: null;
+    $orderBy = request()->string('order_by', 'name')->value();
+    $orderDirection = request()->string('order_direction', 'asc')->value();
+    $perPage = request()->integer('per_page', 20);
 
     $items = $this->itemService->list(
-        filter: request()->string('filter')->value(),
+        status: $status,
+        filter: $filter,
+        orderBy: $orderBy,
+        orderDirection: $orderDirection,
+        perPage: $perPage,
     );
 
     return Inertia::render('Items/Index', [
         'items' => new ItemCollection($items),
         'filters' => [
-            'filter' => request()->string('filter')->value(),
+            'status' => $status,
+            'filter' => $filter,
+            'order_by' => $orderBy,
+            'order_direction' => $orderDirection,
+            'per_page' => $perPage,
         ],
     ]);
 }
 ```
 
 Key changes:
-- Add return type declarations
-- Add authorization checks
-- Extract query logic to service
-- Use API Resources for consistent data formatting
-- Pass filter state as props
-- Use `request()->string()` for type-safe input
+- Mark Web and API controllers `final` and add return type declarations
+- Add authorization checks (`$this->authorize(PermissionsEnum::...)` in Web controllers; `$this->authorize(PermissionsEnum::...->value, auth()->user())` in API controllers)
+- Extract all query and business logic to `app/Services/{Module}Service.php`
+- Deliver paginated data through `{Module}Collection` (`ResourceCollection`) on both Web `index()` Inertia props and API `index()` responses (never pass raw paginators or leave primary Inertia lists empty to fetch via Axios on mount)
+- Pass `filters` state as props using `request()->string()` / `request()->integer()`
 
 ### Service Extraction
 
 If business logic lives in controllers, extract it to a service class:
-- Create `app/Services/{Module}/{Module}Service.php`
-- Move query building, filtering, sorting logic
-- Wrap mutations in DB transactions
-- Inject service into controller via constructor
+- Create `app/Services/{Module}Service.php` (`final class`, directly under `app/Services/`, not a module subdirectory)
+- Move query building, filtering, sorting logic (`list()` convention)
+- Wrap critical mutations in `DB::transaction()`
+- Throw `InvalidArgumentException` for business rule violations
+- Inject service into Web and API controllers via constructor property promotion
 
 ### Type Declarations
 
 Add missing type hints:
-- Return types on all controller methods
+- Return types on all controller and service methods
 - Parameter types on service methods
-- `declare(strict_types=1)` at the top of PHP files
-- Form Request `authorize()` return type
+- Form Request `authorize(): bool` and `rules(): array` return types
 
 ### Model Improvements
 
 - Replace `$casts` property with `casts()` method
-- Add missing relationship methods with return types
+- Add missing relationship methods with PHPDoc generic return types
 - Use Laravel `Attribute` class for accessors/mutators
-- Add `LogsActivity` with proper options if audit logging is needed
+- Add `LogsActivity` with standardized `getActivitylogOptions()`
 
-### Vue Page Improvements
+### Vue Page Improvements (Validated against `DESIGN.md` & `vue-frontend.md`)
 
 - Migrate to `<script setup lang="ts">` if using Options API
-- Add `defineOptions({ layout: AppLayout })`
-- Replace manual forms with `useForm` from Inertia
-- Add TypeScript prop definitions
-- Use `v-can` directive for permission checks
-- Extract reusable logic into composables
-- Use PrimeVue components consistently
-- Add i18n with `useI18n()`
+- Add `defineOptions({ layout: AppLayout })` (or `PosLayout` for POS)
+- Replace manual forms or Inertia `useForm` form payloads with **VeeValidate + Yup** (`useForm` from `vee-validate`, `toTypedSchema` from `@vee-validate/yup`, `defineField`, `setErrors`) submitting via `router.post()` / `router.put()`. Keep Inertia's `useForm({})` strictly for empty-body `delete` and `restore` actions.
+- Homologate `Index.vue` list views to the Canonical List View Blueprint:
+  - Receive `{ data, meta }` from the Inertia `ResourceCollection` prop and navigate filter/sort/page state via `router.visit(..., { preserveState: true, replace: true })` (300ms search debounce)
+  - One visible module title (page heading or compact contextual header) + authorized primary `Button` with `raised` and `uppercase`
+  - Single flat `Card` for results: lazy `DataTable` when aligned columns support comparison, stacked rows when they keep the essential data and authorized actions at the available width
+  - `DataTable` `<template #header>`: **Filters** `Button` with an accessible name even when icon-only (`outlined`, primary severity when filters are applied) + `Badge` (applied count) + labeled `Popover` with draft values, **Apply**, and **Clear** + right-aligned `IconField` search (`fa-search`) with an accessible name independent of its placeholder — replacing inline `SelectButton` / `Select` filter bars and apply-on-change filters
+  - Result states: no records yet (icon + text + authorized **Create**), no matches (text + adjust/clear action, no icon), failure (error + **Retry**), honoring approved module exceptions such as Dashboard stale results
+  - Row actions: usual authorized action visible; unambiguous icon `Button` (`text rounded size="large"`) with an accessible name in tables (`v-tooltip.top` only supplements it), visible text in stacked rows, secondary actions in a labeled menu; `v-can` and record-state guards in both presentations
+- Homologate dedicated form and detail pages:
+  - One visible task title; accessibly named **Back** only when there is a return destination, restoring the internal origin and its context with an in-flow fallback for direct entry
+  - One column by default; keep or introduce 8+4 only when the summary is consulted during the task and both columns fit. When stacked, the complete summary goes before **Save**
+  - Move **Save** out of the header to after the last section, in the page flow (not fixed, not duplicated). While submitting, disable it with a spinner and **Saving…**, preventing duplicate submissions
+  - On errors, preserve input and show messages next to fields; focus the first invalid control, or a summary when errors span sections. A toast never replaces field messages
+  - Keep unsaved edits across tabs of the same record and warn before leaving or switching records
+- Homologate feedback: `ConfirmDialog` with specific text on both buttons (warning icon on the message); toasts at the shared position for the screen size, never covering the focused control, **Save**, or the POS checkout action
+- Enforce the Modal vs. Dedicated Pages rule: `Dialog` modal (`List/ItemEditor.vue` or `Components/`) only for simple 1–4 field catalog/auxiliary CRUD; dedicated `Create/Index.vue`, `Edit/Index.vue`, and `Show/Index.vue` pages for multi-section, relational, media, or stateful entities.
+- Enforce flat `Card` layout (`DESIGN.md`): remove resting shadows (`shadow-*`), remove `hover:shadow-*` on buttons, and eliminate nested `Card` inside `Card`.
+- Replace hardcoded `gray-*` / `slate-*` / `zinc-*` classes with semantic `surface-*` tokens and `.app-dark` (`dark:` variants), keep labels sentence-case at `text-sm font-medium` (no all-caps kickers), and pair every status color with text/icon.
+- Add TypeScript prop definitions mirroring `@/Types/{module}-types` and i18n with `useI18n()`.
 
 ### Form Request Alignment
 
-- Ensure authorization uses `PermissionsEnum`
-- Match validation rule format (array vs string) with existing conventions
-- Add custom error messages if other form requests use them
+- Ensure Web and API Form Requests authorize via `PermissionsEnum` (`$this->user()?->can(PermissionsEnum::...->value) ?? false`)
+- Use array-format validation rules and `withValidator()` for cross-field checks
+- Keep validation rules aligned between Web and API Form Requests for the same operation
 
 ### TypeScript Type Alignment
 
-- Create proper type files in `resources/js/Types/`
-- Base interface + Response interface + Payload interface pattern
-- Ensure Vue page props match TypeScript types
+- Create/align type files in `resources/js/Types/{module}-types.ts`
+- Base interface + Response interface + Payload interface pattern (named exports)
+- Ensure Vue page props match TypeScript types and `ResourceCollection` shape
 
-## Refactoring Process
+## Refactoring Process (Option A — Progressive per OpenSpec Change)
 
-1. **List all changes** — before making any changes, present the list of refactoring items to the user for review.
-2. **Make changes incrementally** — one area at a time, verify each step.
-3. **Run tests after each area** — `php artisan test --compact --filter={Module}`
-4. **Run Pint after all changes** — `vendor/bin/pint --dirty`
-5. **Verify no behavioral changes** — all existing tests must still pass.
+1. **List all deviations** — before editing, present the visual (`DESIGN.md`) and structural (`vue-frontend.md`, `laravel-backend.md`) deviations for the scoped module to the user for review. Separate what was observed in source from what was reproduced in the browser, and do not treat unverified thresholds or positions in `DESIGN.md` (navigation/list transition widths, toast position) as defaults.
+2. **Make changes incrementally** — stay strictly within the authorized module screens and layers for the active OpenSpec change; the change's `design.md` lists applicable patterns and exceptions and its `tasks.md` holds the executable checks.
+3. **Run permitted verification** — execute authorized targeted tests (`php artisan test --compact --filter={Module}` when authorized), `composer lint`, and `npm run lint` / `npm run type-check`.
+4. **Verify no unintended behavioral changes** — confirm all scoped checks and visual criteria pass, including visible focus, accessible names, keyboard and touch operation, and both themes at representative working widths (landscape tablet when relevant).
 
 ## Rules
 
-- Do NOT change behavior — only structure and consistency
-- Do NOT delete existing tests — update them if signatures change
-- Do NOT change database schema — that requires a migration
+- Do NOT expand scope to unrelated modules; follow Option A and `.opencode/rules/product-workflow.md` authorization boundaries
+- Do NOT delete existing tests — update them only if authorized signatures change
+- Do NOT change database schema without an approved plan/migration rule
 - Do NOT change route names without updating all references (controllers, Vue, Ziggy)
-- Do NOT remove features — only reorganize them
+- Do NOT remove features — only reorganize and homologate them
 - If tests fail after refactoring, fix the refactoring, not the tests
