@@ -63,21 +63,15 @@ export function useDashboard(snapshot: () => DashboardData) {
     }
   }
 
-  const offInvalid = router.on("invalid", (event) => {
+  const offInvalid = router.on("httpException", (event) => {
     if (!loading.value) return;
     event.preventDefault();
     stale.value = true;
-    if (event.detail.response.status === 401 || event.detail.response.status === 403) accessLost.value = true;
-    const request: unknown = event.detail.response.request;
-    if (
-      request instanceof XMLHttpRequest &&
-      request.responseURL &&
-      new URL(request.responseURL).pathname !== new URL(route("home")).pathname
-    ) {
+    if ([200, 401, 403].includes(event.detail.response.status)) {
       accessLost.value = true;
     }
   });
-  const offException = router.on("exception", (event) => {
+  const offException = router.on("networkError", (event) => {
     if (!loading.value) return;
     event.preventDefault();
     stale.value = true;
