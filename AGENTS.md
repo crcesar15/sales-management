@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This is a sales management application. OpenCode loads this file automatically as project instructions. Read `.opencode/rules/*.md` before making changes.
+This is a sales management application. OpenCode loads this file and the shared product workflow and communication rules automatically. Before making changes, read the rules for the layers and actions in scope; do not reload shared instructions already in context.
 
 ## Stack
 

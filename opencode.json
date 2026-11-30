@@ -2,15 +2,25 @@
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "master",
   "instructions": [
-    "AGENTS.md",
-    ".opencode/rules/*.md"
+    ".opencode/rules/product-workflow.md",
+    ".opencode/rules/agent-communication.md"
+  ],
+  "plugins": [
+    {
+      "package": "opencode-headroom-plugin@1.0.0",
+      "options": {
+        "proxyUrl": "http://127.0.0.1:18787"
+      }
+    }
   ],
   "mcp": {
-    "laravel-boost": {
-      "type": "local",
-      "command": ["php", "artisan", "boost:mcp"]
-    },
     "servers": {
+      "laravel-boost": {
+        "type": "local",
+        "command": ["php", "artisan", "boost:mcp"],
+        "protocol": "legacy",
+        "codemode": true
+      },
       "primevue": {
         "type": "local",
         "command": ["npm", "exec", "--no", "--", "primevue-mcp"],
@@ -20,6 +30,18 @@
     }
   },
   "commands": {
+    "issue": {
+      "description": "Review a GitHub issue or request its next preparation phase",
+      "agent": "master",
+      "subagent": false,
+      "template": "Use the GitHub issue entry point in .opencode/rules/product-workflow.md for: $ARGUMENTS. Accept only <number> or <number> advance. No advance means brief read-only review without delegation. Advance requests one phase; it does not replace owner authorization. Reuse any matching attached issue context without repeating it."
+    },
+    "requirement": {
+      "description": "Clarify a new requirement before creating a GitHub issue",
+      "agent": "master",
+      "subagent": false,
+      "template": "Use the requirement intake entry point in .opencode/rules/product-workflow.md for: $ARGUMENTS. Check for duplicates narrowly and return the first material question, a matching issue, or a concise English draft. Do not delegate, write files, publish, or scaffold OpenSpec."
+    },
     "opsx-explore": {
       "description": "Explore an OpenSpec change through the project workflow",
       "agent": "master",
@@ -70,8 +92,7 @@
     { "action": "read", "resource": "*.env", "effect": "ask" },
     { "action": "read", "resource": "*.env.*", "effect": "ask" },
     { "action": "read", "resource": "*.env.example", "effect": "allow" },
-    { "action": "laravel-boost_database-*", "resource": "*", "effect": "ask" },
-    { "action": "laravel-boost_tinker", "resource": "*", "effect": "ask" }
+    { "action": "laravel-boost_*", "resource": "*", "effect": "deny" }
   ],
   "agents": {
     "plan": {

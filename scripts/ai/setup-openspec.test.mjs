@@ -18,7 +18,7 @@ const skills = [
   "openspec-verify-change",
 ];
 
-test("OpenSpec setup generates all seven actions without changing user or project configuration", () => {
+test("OpenSpec setup restores seven skills without shadowing project-owned commands", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sales-openspec-test-"));
 
   try {
@@ -26,6 +26,7 @@ test("OpenSpec setup generates all seven actions without changing user or projec
     const globalHome = join(fixture, "user-config");
     const globalDirectory = join(globalHome, "openspec");
     mkdirSync(join(project, "openspec"), { recursive: true });
+    mkdirSync(join(project, ".opencode/commands"), { recursive: true });
     mkdirSync(globalDirectory, { recursive: true });
 
     // Deliberately incompatible user preferences must not affect project setup.
@@ -35,6 +36,14 @@ test("OpenSpec setup generates all seven actions without changing user or projec
     const projectPath = join(project, "openspec/config.yaml");
     writeFileSync(globalPath, globalConfig);
     writeFileSync(projectPath, projectConfig);
+    const opencodeConfig = readFileSync(new URL("../../opencode.json", import.meta.url), "utf8");
+    const configuredCommands = JSON.parse(opencodeConfig).commands;
+    const opencodePath = join(project, "opencode.json");
+    writeFileSync(opencodePath, opencodeConfig);
+    for (const name of commands) {
+      writeFileSync(join(project, `.opencode/commands/opsx-${name}.md`), "Legacy generated command");
+    }
+    writeFileSync(join(project, ".opencode/commands/custom.md"), "Unrelated command");
 
     const snapshots = [];
 
@@ -56,14 +65,14 @@ test("OpenSpec setup generates all seven actions without changing user or projec
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
       assert.equal(readFileSync(globalPath, "utf8"), globalConfig);
       assert.equal(readFileSync(projectPath, "utf8"), projectConfig);
-      assert.deepEqual(readdirSync(join(project, ".opencode/commands")).sort(), commands.map((name) => `opsx-${name}.md`));
+      assert.equal(readFileSync(opencodePath, "utf8"), opencodeConfig);
+      assert.deepEqual(readdirSync(join(project, ".opencode/commands")), ["custom.md"]);
+      assert.ok(commands.every((name) => configuredCommands[`opsx-${name}`]?.agent === "master"));
+      assert.equal(readFileSync(join(project, ".opencode/commands/custom.md"), "utf8"), "Unrelated command");
       assert.deepEqual(readdirSync(join(project, ".opencode/skills")).sort(), skills);
       assert.equal(readdirSync(fixture).some((name) => name.startsWith("sales-openspec-")), false);
 
-      snapshots.push([
-        ...commands.map((name) => readFileSync(join(project, `.opencode/commands/opsx-${name}.md`), "utf8")),
-        ...skills.map((name) => readFileSync(join(project, `.opencode/skills/${name}/SKILL.md`), "utf8")),
-      ]);
+      snapshots.push(skills.map((name) => readFileSync(join(project, `.opencode/skills/${name}/SKILL.md`), "utf8")));
     }
 
     assert.deepEqual(snapshots[1], snapshots[0], "Repeated setup should generate identical integration files.");
