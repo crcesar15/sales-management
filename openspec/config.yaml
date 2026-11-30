@@ -3,7 +3,8 @@ context: |
   Existing sales management product, undergoing incremental improvements.
   Laravel 13 with Laravel 10 directory structure, PHP, MySQL, Inertia, Vue 3,
   TypeScript, PrimeVue 4, Tailwind CSS 3, Pest, and Spatie packages.
-  Read AGENTS.md, DESIGN.md, PRODUCT.md, and .opencode/rules/*.md before planning or implementing.
+  Use the approved issue and exact affected requirement pointers. Read technical rules
+  for affected layers only; load DESIGN.md and PRODUCT.md for UI scope.
   See .opencode/rules/product-workflow.md for tool responsibilities, mandatory
   skill selection, module-by-module discovery, progressive module standardization,
   and PrimeVue-first design.

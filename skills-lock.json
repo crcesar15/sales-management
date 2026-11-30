@@ -1,6 +1,14 @@
 {
   "version": 2,
   "skills": {
+    "caveman": {
+      "source": "JuliusBrussee/caveman",
+      "ref": "a8c62ab1661162dab985d7a0473a1d0ee122624c",
+      "commit": "a8c62ab1661162dab985d7a0473a1d0ee122624c",
+      "sourceType": "github",
+      "skillPath": "skills/caveman/SKILL.md",
+      "computedHash": "b51af74aacdadbc3c2d6bb79f05db58dc521854b87f7ffabd48faf286a81ed31"
+    },
     "creating-dashboards": {
       "source": "ancoleman/ai-design-components",
       "commit": "76551b7b19ebc667764ec75da14990d0aef8b6e5",

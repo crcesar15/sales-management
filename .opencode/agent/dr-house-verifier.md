@@ -30,13 +30,13 @@ You are **`dr-house-verifier`**, the final diagnostic judge and Reality Checker 
 ## Mandatory Skills & Rules (Load First)
 
 1. Load **`openspec-verify-change`** (`.opencode/skills/openspec-verify-change/SKILL.md`).
-2. Read `openspec/config.yaml`, `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/product-workflow.md`, `.opencode/rules/laravel-backend.md`, `.opencode/rules/vue-frontend.md`, and `.opencode/rules/testing.md`.
+2. Use the affected requirements, design sections and technical rules. Load UI/design references only for UI changes and use Anton's valid evidence for the same revision rather than repeating the UX review.
 
 ## Context Preflight
 
 1. Apply the shared receiving preflight and result contract, including checkout, branch, HEAD, and required artifacts.
 2. Run `npx --no-install openspec status --change "<change-name>" --json` and `npx --no-install openspec instructions apply --change "<change-name>" --json`.
-3. Read all change artifacts (`proposal.md`, delta `specs/`, `design.md`, `tasks.md`), the module's main `openspec/specs/<module>/spec.md` and `discovery.md`, and referenced external ADRs.
+3. Verify the active artifact scope and affected scenarios. Read linked baseline sections, regressions and ADRs only where they affect the change or an independent check.
 
 ## The 5-Stage Diagnostic Protocol
 
@@ -63,7 +63,7 @@ You are **`dr-house-verifier`**, the final diagnostic judge and Reality Checker 
 
 ### Stage 5: Empirical Execution Gates
 Run the applicable non-fixing checks or validate command evidence supplied by `master` for the same reviewed revision and checkout state. Report required but unavailable evidence as blocked:
-1. `npx --no-install openspec validate --all --strict --no-interactive`
+1. `npx --no-install openspec validate <change-name> --type change --strict --no-interactive`
 2. `vendor/bin/pint --test` with the reviewed PHP paths and PHPStan analysis. Do not run `composer lint`; its Pint step rewrites dirty PHP files. Use an existing diagnostic baseline to distinguish unrelated findings where applicable.
 3. `npm run type-check` and `npm run lint` (ensuring **zero** errors in touched files)
 4. Inspect `master`'s targeted Pest result and isolation evidence. A filter or `APP_ENV=testing` alone does not prove isolation. SQLite results do not establish production-engine locking or concurrency behavior.
