@@ -33,6 +33,11 @@
   - **`Ready for implementation`**: confirm the approved plan, explicit execution authorization and verification limits. Follow the existing checkpoint protocol and delegate only affected layers.
 - To avoid a large duplicated attachment when entering from OpenChamber, use `/issue <number>` directly without adding the same issue again as a composer attachment. If it is already attached, reuse it once and use the GitHub helper only for missing fields or freshness.
 
+### Parallel issue work
+
+- When working on multiple issues in parallel, start each active issue in its own Git worktree and branch based on `development`, even when the issues appear to touch different files. In OpenChamber, use **Run in new worktree** and select `development` as the starting ref. Reserve `development` for integration.
+- A strictly read-only consultation may use the existing checkout if it will not continue into implementation in that session. Creating a worktree does not authorize implementation or lift an execution hold.
+
 ### Progressive Module Standardization
 
 - Design and architecture standardization is executed **progressively by module** inside each scoped OpenSpec change, not as an isolated global rewrite across untouched modules.
