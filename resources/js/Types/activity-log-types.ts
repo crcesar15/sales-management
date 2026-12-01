@@ -4,8 +4,8 @@ export interface ActivityLogProperties {
 }
 
 export interface ActivityLogCauser {
-  id: number;
-  full_name: string;
+  id: number | null;
+  full_name: string | null;
 }
 
 export interface ActivityLog {
