@@ -219,7 +219,9 @@ function displayValue(value: unknown) {
             <template #body="{ data }">{{ data.subject_type ? `${t(data.subject_type)} #${data.subject_id}` : "—" }}</template>
           </Column>
           <Column field="causer" :header="t('Caused By')">
-            <template #body="{ data }">{{ data.causer?.full_name ?? t("System") }}</template>
+            <template #body="{ data }">
+              {{ data.causer?.full_name ?? (data.causer?.id != null ? `${t("User")} #${data.causer.id}` : t("System")) }}
+            </template>
           </Column>
           <Column field="properties" :header="t('Changes')">
             <template #body="{ data }">
