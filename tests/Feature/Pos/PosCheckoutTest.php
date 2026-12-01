@@ -2,6 +2,16 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\User $cashier
+ * @pest-property \App\Models\CashRegister $register
+ * @pest-property \App\Models\CashRegisterShift $shift
+ * @pest-property \App\Models\ProductVariant $variant
+ * @pest-property \App\Models\Batch $batch
+ * @pest-property \Closure(): array<string, mixed> $draftPayload
+ * @pest-property \Closure(\App\Models\SalesOrder): string $handoverToken
+ */
+
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderPaymentStatus;
@@ -150,8 +160,8 @@ it('preserves a discount when a draft update omits the line discount', function 
     $order = SalesOrder::query()->sole();
     unset($payload['items'][0]['line_discount']);
     $this->actingAs($this->cashier)->put(route('pos.sales.update', $order), $payload)->assertSessionHasNoErrors();
-    expect((float) $order->fresh()->items()->sole()->line_discount)->toBe(5.0)
-        ->and((float) $order->fresh()->total)->toBe(195.0);
+    expect((float) $order->refresh()->items()->sole()->line_discount)->toBe(5.0)
+        ->and((float) $order->refresh()->total)->toBe(195.0);
 });
 
 it('collects the discounted total when completing a sale', function (): void {
@@ -168,7 +178,7 @@ it('collects the discounted total when completing a sale', function (): void {
         'cash_received' => 200,
     ])->assertRedirect(route('pos.sales.completed'));
 
-    expect((float) $order->fresh()->total)->toBe(185.0)
+    expect((float) $order->refresh()->total)->toBe(185.0)
         ->and((float) $order->payments()->sole()->amount)->toBe(185.0)
         ->and((float) $order->payments()->sole()->change_amount)->toBe(15.0);
 });
@@ -196,9 +206,9 @@ it('preserves line and percentage order discounts when an admin updates a POS dr
         ]],
     ])->assertSessionHasNoErrors();
 
-    expect((float) $order->fresh()->items()->sole()->line_discount)->toBe(5.0)
-        ->and((float) $order->fresh()->total)->toBe(175.5)
-        ->and($order->fresh()->discount_type->value)->toBe('percentage');
+    expect((float) $order->refresh()->items()->sole()->line_discount)->toBe(5.0)
+        ->and((float) $order->refresh()->total)->toBe(175.5)
+        ->and($order->refresh()->discount_type->value)->toBe('percentage');
 });
 
 it('rejects a negative manual unit price', function (): void {
@@ -337,12 +347,14 @@ it('splits payment between cash and the automatically calculated QR remainder', 
         ->assertRedirect(route('pos.sales.completed'));
 
     $payments = $order->payments()->orderBy('id')->get();
-    expect($payments)->toHaveCount(2)
-        ->and($payments[0]->payment_method->value)->toBe('cash')
-        ->and((float) $payments[0]->amount)->toBe(80.0)
-        ->and($payments[1]->payment_method->value)->toBe('qr')
-        ->and((float) $payments[1]->amount)->toBe(120.0)
-        ->and($payments[1]->reference)->toBe('QR-123');
+    expect($payments)->toHaveCount(2);
+    $cash = $payments->get(0) ?? throw new LogicException('Cash payment was not found.');
+    $qr = $payments->get(1) ?? throw new LogicException('QR payment was not found.');
+    expect($cash->payment_method->value)->toBe('cash')
+        ->and((float) $cash->amount)->toBe(80.0)
+        ->and($qr->payment_method->value)->toBe('qr')
+        ->and((float) $qr->amount)->toBe(120.0)
+        ->and($qr->reference)->toBe('QR-123');
 });
 
 it('rolls the full checkout back when stock is no longer available', function (): void {

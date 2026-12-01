@@ -33,7 +33,7 @@ final class MeasurementUnitService
         ?string $filter = null,
     ): LengthAwarePaginator {
         $sortColumn = self::SORT_COLUMN_MAP[$orderBy] ?? 'created_at';
-        $direction = in_array(mb_strtolower($orderDirection), ['asc', 'desc'], true) ? mb_strtolower($orderDirection) : 'asc';
+        $direction = mb_strtolower($orderDirection) === 'desc' ? 'desc' : 'asc';
 
         return MeasurementUnit::query()
             ->when(

@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\ProductVariant $variant
+ * @pest-property \App\Models\ReceptionOrder $receptionOrder
+ */
+
 use App\Models\Batch;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -65,11 +70,13 @@ it('scopeAvailable returns active batches ordered by created_at', function () {
     $old = makeBatch($this->variant, $this->store, $this->receptionOrder, [
         'status' => 'active',
         'remaining_quantity' => 10,
+        'expiry_date' => null,
         'created_at' => now()->subDay(),
     ]);
     $new = makeBatch($this->variant, $this->store, $this->receptionOrder, [
         'status' => 'active',
         'remaining_quantity' => 20,
+        'expiry_date' => null,
         'created_at' => now(),
     ]);
     makeBatch($this->variant, $this->store, $this->receptionOrder, [

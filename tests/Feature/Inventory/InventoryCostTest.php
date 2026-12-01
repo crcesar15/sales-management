@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $admin
+ * @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\ProductVariant $variant
+ */
+
 use App\Enums\PermissionsEnum;
 use App\Enums\RolesEnum;
 use App\Http\Resources\Batches\BatchResource;
@@ -51,7 +56,7 @@ it('freezes discounted purchase-pack costs across partial receipts', function ()
     }
     $this->variant->update(['purchase_price' => 200]);
     $unit->update(['conversion_factor' => 24]);
-    expect($batches->first()->fresh()->unit_cost)->toBe('5.000000000000');
+    expect($batches->firstOrFail()->refresh()->unit_cost)->toBe('5.000000000000');
 });
 
 it('carries cost and lineage through repeated transfers', function () {
@@ -85,8 +90,8 @@ it('snapshots the actual multi-batch costs and discounted revenue at fulfillment
         'cash_register_shift_id' => $shift->id, 'discount_type' => 'flat', 'discount_value' => 10,
         'items' => [['product_variant_id' => $this->variant->id, 'quantity' => 10, 'unit_price' => 10]]], $this->admin);
     $service->validate($order, $this->admin);
-    $preview = $service->previewFulfillment($order->fresh(), $this->admin);
-    $fulfilled = $service->fulfill($order->fresh(), $preview['token'], $this->admin);
+    $preview = $service->previewFulfillment($order->refresh(), $this->admin);
+    $fulfilled = $service->fulfill($order->refresh(), $preview['token'], $this->admin);
     $item = $fulfilled->items->sole();
     expect($item->net_sales_amount)->toBe('90.00')
         ->and($item->stockAllocations->pluck('unit_cost')->all())->toBe(['6.000000000000', '8.000000000000']);
@@ -95,7 +100,7 @@ it('snapshots the actual multi-batch costs and discounted revenue at fulfillment
     expect($snapshot['sales']['profitability']['gross_profit'])->toBe(18.0);
     expect(fn () => $service->fulfill($fulfilled, $preview['token'], $this->admin))->toThrow(InvalidArgumentException::class);
     expect($item->stockAllocations()->count())->toBe(2);
-    expect($item->stockAllocations->first()->toArray())->not->toHaveKey('unit_cost');
+    expect($item->stockAllocations->firstOrFail()->toArray())->not->toHaveKey('unit_cost');
     expect(Activity::where('log_name', 'sales_order_stock_allocation')->get()->pluck('properties')->toJson())->not->toContain('unit_cost');
 });
 
@@ -105,7 +110,7 @@ it('allows zero opening cost, keeps absent costs unknown and rejects unauthorize
     $this->actingAs($this->admin)->post(route('stock-adjustments.store'), [...$payload, 'unit_cost' => '0'])->assertRedirect();
     expect(Batch::where('store_id', $this->store->id)->sole()->unit_cost)->toBe('0.000000000000');
     $this->post(route('stock-adjustments.store'), $payload)->assertRedirect();
-    expect(Batch::where('store_id', $this->store->id)->latest('id')->first()->unit_cost)->toBeNull();
+    expect(Batch::where('store_id', $this->store->id)->latest('id')->firstOrFail()->unit_cost)->toBeNull();
     $user = User::factory()->create();
     $user->givePermissionTo(PermissionsEnum::STOCK_ADJUST);
     $this->actingAs($user)->postJson(route('stock-adjustments.store'), [...$payload, 'unit_cost' => 5])->assertUnprocessable();

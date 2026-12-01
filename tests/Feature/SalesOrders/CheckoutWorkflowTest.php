@@ -2,6 +2,15 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\User $actor
+ * @pest-property \App\Models\CashRegisterShift $shift
+ * @pest-property \App\Models\ProductVariant $variant
+ * @pest-property \App\Models\Batch $batch
+ * @pest-property \App\Services\SalesOrderService $service
+ * @pest-property \Closure(?\App\Models\Customer=): \App\Models\SalesOrder $createDraft
+ */
+
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderPaymentStatus;

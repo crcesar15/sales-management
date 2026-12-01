@@ -11,6 +11,7 @@ use App\Http\Requests\Api\Categories\StoreCategoryRequest;
 use App\Http\Requests\Api\Categories\UpdateCategoryRequest;
 use App\Http\Resources\ApiCollection;
 use App\Models\Category;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,7 @@ final class CategoryController extends Controller
 
         $query->orderBy(
             $request->string('order_by')->value(),
-            $request->string('order_direction')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction')->value())
         );
 
         $response = $query->paginate($request->integer('per_page'));

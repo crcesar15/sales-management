@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Services\StockAlertService $service
+ * @pest-property \App\Models\Store $store
+ */
+
 namespace Tests\Unit\Services\Inventory;
 
 use App\Models\Batch;
@@ -11,6 +15,7 @@ use App\Models\Setting;
 use App\Models\Store;
 use App\Services\StockAlertService;
 use Illuminate\Support\Facades\Cache;
+use LogicException;
 
 uses(\Tests\TestCase::class, \Illuminate\Foundation\Testing\RefreshDatabase::class);
 
@@ -85,7 +90,7 @@ it('excludes variants with null minimum_stock_level', function () {
 
     $results = $this->service->getLowStockAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 it('includes variants where total stock is below minimum_stock_level', function () {
@@ -95,8 +100,8 @@ it('includes variants where total stock is below minimum_stock_level', function 
     $results = $this->service->getLowStockAlerts();
 
     expect($results)->toHaveCount(1);
-    expect($results->first()->id)->toBe($variant->id);
-    expect($results->first()->stock)->toBe(10);
+    expect($results->getCollection()->firstOrFail()->id)->toBe($variant->id);
+    expect($results->getCollection()->firstOrFail()->stock)->toBe(10);
 });
 
 it('excludes variants where total stock meets or exceeds minimum_stock_level', function () {
@@ -105,7 +110,7 @@ it('excludes variants where total stock meets or exceeds minimum_stock_level', f
 
     $results = $this->service->getLowStockAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 it('applies store filter correctly', function () {
@@ -118,7 +123,7 @@ it('applies store filter correctly', function () {
     $results = $this->service->getLowStockAlerts($this->store->id);
 
     expect($results)->toHaveCount(1);
-    expect($results->first()->stock)->toBe(2);
+    expect($results->getCollection()->firstOrFail()->stock)->toBe(2);
 });
 
 it('includes variants with only closed batches as out of stock when filtering stores', function () {
@@ -128,7 +133,7 @@ it('includes variants with only closed batches as out of stock when filtering st
     $results = $this->service->getLowStockAlerts($this->store->id);
 
     expect($results)->toHaveCount(1);
-    expect($results->first()->stock)->toBe(0);
+    expect($results->getCollection()->firstOrFail()->stock)->toBe(0);
 });
 
 it('aggregates stock across multiple batches for the same variant', function () {
@@ -140,7 +145,7 @@ it('aggregates stock across multiple batches for the same variant', function () 
     $results = $this->service->getLowStockAlerts();
 
     expect($results)->toHaveCount(1);
-    expect($results->first()->stock)->toBe(10);
+    expect($results->getCollection()->firstOrFail()->stock)->toBe(10);
 });
 
 it('orders low-stock alerts by out-of-stock then shortage quantity', function () {
@@ -181,7 +186,7 @@ it('paginates low-stock alerts with a custom page name', function () {
 it('returns empty collection when no variants meet criteria', function () {
     $results = $this->service->getLowStockAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 /*
@@ -198,7 +203,7 @@ it('excludes batches with null expiry_date', function () {
 
     $results = $this->service->getExpiryAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 it('includes batches expiring within threshold', function () {
@@ -224,7 +229,7 @@ it('excludes batches beyond threshold', function () {
 
     $results = $this->service->getExpiryAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 it('excludes closed batches', function () {
@@ -238,7 +243,7 @@ it('excludes closed batches', function () {
 
     $results = $this->service->getExpiryAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 it('excludes batches with zero remaining_quantity', function () {
@@ -251,7 +256,7 @@ it('excludes batches with zero remaining_quantity', function () {
 
     $results = $this->service->getExpiryAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 it('applies store filter', function () {
@@ -271,7 +276,7 @@ it('applies store filter', function () {
     $results = $this->service->getExpiryAlerts($this->store->id);
 
     expect($results)->toHaveCount(1);
-    expect($results->first()->store_id)->toBe($this->store->id);
+    expect($results->getCollection()->firstOrFail()->store_id)->toBe($this->store->id);
 });
 
 it('returns empty collection when threshold is zero', function () {
@@ -284,7 +289,7 @@ it('returns empty collection when threshold is zero', function () {
 
     $results = $this->service->getExpiryAlerts();
 
-    expect($results)->toHaveCount(0);
+    expect($results->count())->toBe(0);
 });
 
 it('orders results by expiry_date ascending', function () {
@@ -304,8 +309,14 @@ it('orders results by expiry_date ascending', function () {
     $results = $this->service->getExpiryAlerts();
 
     expect($results)->toHaveCount(3);
-    expect($results->getCollection()->get(0)?->expiry_date->lessThan($results->getCollection()->get(1)?->expiry_date))->toBeTrue();
-    expect($results->getCollection()->get(1)?->expiry_date->lessThan($results->getCollection()->get(2)?->expiry_date))->toBeTrue();
+    $first = $results->getCollection()->get(0) ?? throw new LogicException('First batch is missing.');
+    $second = $results->getCollection()->get(1) ?? throw new LogicException('Second batch is missing.');
+    $third = $results->getCollection()->get(2) ?? throw new LogicException('Third batch is missing.');
+    $firstExpiry = $first->expiry_date ?? throw new LogicException('First expiry date is missing.');
+    $secondExpiry = $second->expiry_date ?? throw new LogicException('Second expiry date is missing.');
+    $thirdExpiry = $third->expiry_date ?? throw new LogicException('Third expiry date is missing.');
+    expect($firstExpiry->lessThan($secondExpiry))->toBeTrue();
+    expect($secondExpiry->lessThan($thirdExpiry))->toBeTrue();
 });
 
 it('eager loads productVariant.product and store relationships', function () {
@@ -319,9 +330,10 @@ it('eager loads productVariant.product and store relationships', function () {
     $results = $this->service->getExpiryAlerts();
 
     expect($results)->toHaveCount(1);
-    $batch = $results->first();
+    $batch = $results->getCollection()->firstOrFail();
     expect($batch->relationLoaded('productVariant'))->toBeTrue();
-    expect($batch->productVariant->relationLoaded('product'))->toBeTrue();
+    $variant = $batch->productVariant ?? throw new LogicException('Product variant is missing.');
+    expect($variant->relationLoaded('product'))->toBeTrue();
     expect($batch->relationLoaded('store'))->toBeTrue();
 });
 
@@ -348,5 +360,5 @@ it('uses default 30-day threshold when setting is not configured', function () {
     $results = $this->service->getExpiryAlerts();
 
     expect($results)->toHaveCount(1);
-    expect($results->first()->product_variant_id)->toBe($variant->id);
+    expect($results->getCollection()->firstOrFail()->product_variant_id)->toBe($variant->id);
 });

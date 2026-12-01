@@ -15,6 +15,7 @@ use App\Http\Resources\User\UserResource;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\UserService;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
@@ -62,7 +63,7 @@ final class UserController extends Controller
 
         $query->orderBy(
             $request->string('order_by')->value(),
-            $request->string('order_direction')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction')->value())
         );
 
         return new UserCollection(

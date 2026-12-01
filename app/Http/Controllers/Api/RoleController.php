@@ -10,6 +10,7 @@ use App\Http\Requests\Api\Roles\ListRoleRequest;
 use App\Http\Requests\Api\Roles\StoreRoleRequest;
 use App\Http\Requests\Api\Roles\UpdateRoleRequest;
 use App\Http\Resources\ApiCollection;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
@@ -32,7 +33,7 @@ final class RoleController extends Controller
 
         $query->orderBy(
             $request->string('order_by')->value(),
-            $request->string('order_direction')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction')->value())
         );
 
         $response = $query->paginate($request->integer('per_page'));

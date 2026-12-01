@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $actor
+ * @pest-property \App\Models\Product $product
+ * @pest-property \App\Models\ProductVariant $variant
+ */
+
 use App\Models\Batch;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -12,6 +17,7 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 use function Pest\Laravel\actingAs;
 
+/** @param array<string, bool> $generatedConversions */
 function createProductMedia(Product $product, string $fileName, int $order = 1, array $generatedConversions = ['thumb' => true]): Media
 {
     return Media::create([
@@ -71,7 +77,7 @@ it('ranks an exact barcode match above partial matches', function () {
         ->getJson(route('api.v1.variants.search', ['filter' => '7501234567890']))
         ->assertSuccessful()
         ->assertJsonPath('data.0.id', $this->variant->id)
-        ->assertJsonPath('data.1.id', $product->variants()->first()->id);
+        ->assertJsonPath('data.1.id', $product->variants()->firstOrFail()->id);
 });
 
 it('still finds variants by product name and identifier', function () {

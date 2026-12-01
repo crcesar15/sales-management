@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $admin
+ * @pest-property \App\Models\Store $store
+ */
+
 use App\Enums\PermissionsEnum;
 use App\Enums\RolesEnum;
 use App\Models\Batch;
@@ -56,7 +60,7 @@ it('recognizes credit sales at fulfillment and separates later collections witho
         ->and($snapshot['sales']['profitability']['gross_profit'])->toBe(40.0)
         ->and($snapshot['sales']['profitability']['margin'])->toBe(40.0)
         ->and($snapshot['collections']['total'])->toBe(50.0);
-    $order->items()->first()->productVariant->update(['purchase_price' => 50]);
+    $order->items()->firstOrFail()->productVariant()->firstOrFail()->update(['purchase_price' => 50]);
     $this->travel(1)->days();
     $order->update(['status' => 'completed', 'paid_at' => now()]);
     SalesOrderPayment::factory()->create(['sales_order_id' => $order->id, 'amount' => 50, 'created_at' => now()->subMinute()]);
@@ -96,7 +100,7 @@ it('replaces restricted financial data on a partial refresh after permission rev
     $this->actingAs($user)->get(route('home'))->assertInertia(fn ($page) => $page
         ->component('Dashboard/Index')->where('dashboard.capabilities.profit', true));
     $user->revokePermissionTo(PermissionsEnum::DASHBOARD_PROFIT_VIEW);
-    $this->actingAs($user->fresh())->get(route('home'), [
+    $this->actingAs(User::query()->findOrFail($user->id))->get(route('home'), [
         'X-Inertia' => 'true', 'X-Inertia-Partial-Component' => 'Dashboard/Index', 'X-Inertia-Partial-Data' => 'dashboard',
         'X-Inertia-Version' => Inertia::getVersion(),
     ])->assertSuccessful()->assertJsonPath('props.dashboard.sales.profitability', null)

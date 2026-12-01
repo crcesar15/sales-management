@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\PermissionsEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApiCollection;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Permission;
 
@@ -35,7 +36,7 @@ final class PermissionsController extends Controller
 
         $response = $query->orderBy(
             $request->string('order_by', 'name')->value(),
-            $request->string('order_direction', 'ASC')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction', 'ASC')->value())
         )->paginate($request->integer('per_page', 10));
 
         return new ApiCollection($response);

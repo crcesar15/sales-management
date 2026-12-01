@@ -8,6 +8,7 @@ use App\Enums\PermissionsEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApiCollection;
 use App\Models\Setting;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -22,7 +23,7 @@ final class SettingsController extends Controller
 
         $response = $query->orderBy(
             $request->string('order_by', 'name')->value(),
-            $request->string('order_direction', 'desc')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction', 'desc')->value())
         )->paginate($request->integer('per_page', 10));
 
         return new ApiCollection($response);

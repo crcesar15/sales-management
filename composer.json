@@ -29,6 +29,7 @@
     "driftingly/rector-laravel": "^2.0",
     "fakerphp/faker": "^1.9.1",
     "fumeapp/modeltyper": "^3.4",
+    "imsuperlative/phpstan-pest": "^0.5",
     "larastan/larastan": "^3.0",
     "laravel/boost": "^2.0",
     "laravel/pint": "^1.0",

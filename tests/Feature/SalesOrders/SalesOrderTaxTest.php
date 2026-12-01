@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\User $actor
+ * @pest-property \App\Models\ProductVariant $variant
+ * @pest-property \App\Services\SalesOrderService $service
+ */
+
 use App\Enums\DiscountType;
 use App\Enums\PermissionsEnum;
 use App\Models\Product;

@@ -167,6 +167,6 @@ it('creates separate inventory batches for mixed lots within received purchase u
     $this->assertDatabaseHas('batches', ['reception_order_id' => $receptionOrder->id, 'batch_identifier' => 'LOT-A', 'initial_quantity' => 8]);
     $this->assertDatabaseHas('batches', ['reception_order_id' => $receptionOrder->id, 'batch_identifier' => 'LOT-B', 'initial_quantity' => 2]);
 
-    expect($variant->fresh()->stock)->toBe(10);
+    expect($variant->refresh()->stock)->toBe(10);
     expect($purchaseOrder->fresh()?->status)->toBe(PurchaseOrderStatus::CLOSED);
 });

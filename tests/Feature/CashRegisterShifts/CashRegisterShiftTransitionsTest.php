@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Services\CashRegisterShiftService $service
+ * @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\User $cashier
+ * @pest-property \App\Models\User $manager
+ * @pest-property \App\Models\CashRegister $register
+ */
+
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\CashRegisterStatus;
 use App\Models\CashRegister;
