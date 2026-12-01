@@ -44,5 +44,15 @@ Audit responses and displayed descriptions, context, and diffs SHALL exclude aut
 #### Scenario: Consulting mixed safe and unsafe evidence
 - **WHEN** a user with `activity_log.view` consults a new or legacy entry with credentials in a description, top-level context, nested lists or before/after values
 - **THEN** no secret reaches the response or screen, even if unsafe legacy text cannot be safely interpreted
-- **AND** independently safe evidence already available to the reader, including recorded cost and purchase-price changes, remains available across stores regardless of store assignment
+- **AND** reviewed numeric and state before/after values, including recorded cost and purchase-price changes, remain available across stores regardless of store assignment, independently of human-text change markers
 - **AND** consultation leaves the stored entry unchanged and offers no write or purge action.
+
+#### Scenario: A recognized human-text field changed
+- **WHEN** a new or historical entry proves a change to an allowlisted human-text field in its recognized subject and diff shape
+- **THEN** the server SHALL send only a fixed field identifier for that change and the screen SHALL show its localized change label, even if there is no numeric or state diff
+- **AND** neither the previous nor the replacement text SHALL appear as audit evidence in initial HTML, subsequent Inertia responses or the rendered view, or contribute to search matches or totals.
+
+#### Scenario: Evidence does not justify a marker
+- **WHEN** values are unchanged, a snapshot does not establish a change, or the key occurs only in an unknown shape, credential field or opaque branch
+- **THEN** consultation SHALL NOT infer a human-text change or expose a stored key or label as a marker
+- **AND** independently established safe changes remain visible.

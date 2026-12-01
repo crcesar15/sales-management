@@ -7,7 +7,7 @@ The user update service passes changed account attributes to a manual audit writ
 ## What Changes
 
 - On account creation and update, protect both model-generated and manual activity, including nested properties. Record that a password was replaced, not its value.
-- Protect the audit response before it reaches any client. For old and new entries, return safe descriptions and before/after values; retain authorized, nonsecret evidence, including recorded costs.
+- Protect the audit response before it reaches any client. For old and new entries, retain safe descriptions and reviewed numeric/state before-and-after values, including recorded costs. For a proven change to a recognized human-text field, report only which field changed (for example, “Correo modificado”). Neither text value is sent, displayed or used to match searches. This consultation decision does not change what the approved writers record or modify any stored history.
 - Deliver the first page and subsequent queries directly through `/activity-logs` as protected Inertia page data. **BREAKING:** after the sole consumer works independently, retire `GET /api/v1/activity-logs` (`api.v1.activity-logs`); no replacement public API or redirect.
 
 ## Capabilities
@@ -34,4 +34,4 @@ No historical cleanup, scan, purge, backfill, schema or permission changes. No p
 
 ## Impact
 
-**Progressive Module Standardization:** apply the Laravel and route rules to the User logging model/service and audit list query, request, Web controller and resource collection. Align only `ActivityLogs/Index.vue` with the admin list rules, `DESIGN.md` and `PRODUCT.md`; retain its read-only purpose. Preserve shared resources, types and helpers. Retire only route-exclusive code; no other endpoint, module, shared layout or theme changes. No new dependencies. Planning stops at validated artifacts; execution stays on hold.
+**Progressive Module Standardization:** apply the Laravel and route rules to the User logging model/service and audit list query, request, Web controller and resource collection. Align only `ActivityLogs/Index.vue` with the admin list rules, `DESIGN.md` and `PRODUCT.md`; retain its read-only purpose. Preserve shared resources, types and helpers. Retire only route-exclusive code; no other endpoint, module, shared layout or theme changes. No new dependencies. This planning update stops at validated artifacts; it does not expand the owner's bounded execution authorization.
