@@ -2,6 +2,15 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\Store $otherAssignedStore
+ * @pest-property \App\Models\Store $unassignedStore
+ * @pest-property \App\Models\User $cashier
+ * @pest-property \App\Models\User $otherCashier
+ * @pest-property \App\Models\CashRegister $register
+ * @pest-property \App\Models\CashRegisterShift $shift
+ */
+
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderPaymentStatus;

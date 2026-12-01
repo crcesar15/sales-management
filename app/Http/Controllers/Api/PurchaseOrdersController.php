@@ -12,6 +12,7 @@ use App\Http\Resources\ApiCollection;
 use App\Http\Resources\PurchaseOrder\PurchaseOrderResource;
 use App\Models\PurchaseOrder;
 use App\Services\PurchaseOrderService;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -51,7 +52,7 @@ final class PurchaseOrdersController extends Controller
 
         $response = $query->orderBy(
             $request->string('order_by', 'created_at')->value(),
-            $request->string('order_direction', 'ASC')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction', 'ASC')->value())
         )->paginate($request->integer('per_page', 10));
 
         return new ApiCollection($response);

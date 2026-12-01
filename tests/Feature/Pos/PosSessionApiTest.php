@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $cashier */
+
 use App\Enums\CashMovementType;
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\CashRegisterStatus;

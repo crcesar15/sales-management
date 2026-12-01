@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4e0c4fca3bf7a3785792432b42440f2e",
+    "content-hash": "2a30628ab1dd2114af0a519aef7ac1e0",
     "packages": [
         {
             "name": "brick/math",
@@ -8046,6 +8046,54 @@
                 "source": "https://github.com/iamcal/SQLParser/tree/v0.7"
             },
             "time": "2026-01-28T22:20:33+00:00"
+        },
+        {
+            "name": "imsuperlative/phpstan-pest",
+            "version": "v0.5.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/ImSuperlative/phpstan-pest.git",
+                "reference": "c87145d101cc7e4dc0d01f50bdb2a7fac91302b8"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/ImSuperlative/phpstan-pest/zipball/c87145d101cc7e4dc0d01f50bdb2a7fac91302b8",
+                "reference": "c87145d101cc7e4dc0d01f50bdb2a7fac91302b8",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.4"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^10.0",
+                "pestphp/pest": "^4.0",
+                "phpstan/phpstan": "^2.1",
+                "phpstan/phpstan-phpunit": "^2.0"
+            },
+            "type": "phpstan-extension",
+            "extra": {
+                "phpstan": {
+                    "includes": [
+                        "extension.neon"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "ImSuperlative\\PhpstanPest\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "PHPStan extension that types $this in Pest PHP test closures",
+            "support": {
+                "issues": "https://github.com/ImSuperlative/phpstan-pest/issues",
+                "source": "https://github.com/ImSuperlative/phpstan-pest/tree/v0.5.0"
+            },
+            "time": "2026-03-09T19:56:31+00:00"
         },
         {
             "name": "jean85/pretty-package-versions",

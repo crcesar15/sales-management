@@ -8,6 +8,7 @@ use App\Enums\PermissionsEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ActivityLogs\ListActivityLogRequest;
 use App\Http\Resources\ActivityLog\ActivityLogResource;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Spatie\Activitylog\Models\Activity;
 
@@ -36,7 +37,7 @@ final class ActivityLogController extends Controller
 
         $query->orderBy(
             $request->string('order_by')->value(),
-            $request->string('order_direction')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction')->value())
         );
 
         $response = $query->paginate($request->integer('per_page'));

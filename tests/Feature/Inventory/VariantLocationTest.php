@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $user
+ * @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\Store $otherStore
+ * @pest-property \App\Models\ProductVariant $variant
+ */
+
 use App\Enums\PermissionsEnum;
 use App\Models\Product;
 use App\Models\ProductVariant;

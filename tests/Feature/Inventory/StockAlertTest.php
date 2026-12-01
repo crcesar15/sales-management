@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $admin
+ * @pest-property \App\Models\Store $store
+ */
+
 namespace Tests\Feature\Inventory;
 
 use App\Enums\PermissionsEnum;

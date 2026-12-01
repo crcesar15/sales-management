@@ -2,6 +2,14 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Services\FifoStockDeductionService $service
+ * @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\Product $product
+ * @pest-property \App\Models\ProductVariant $variant
+ * @pest-property \App\Models\Batch $batchA
+ * @pest-property \App\Models\Batch $batchB
+ */
+
 use App\Enums\DiscountType;
 use App\Enums\SalesOrderStatus;
 use App\Models\Batch;
@@ -75,16 +83,16 @@ it('closes an exhausted batch when a FIFO sale deduction drains it to zero', fun
     DB::transaction(fn () => $this->service->deductForOrder($order->load('items')));
 
     // Batch A (oldest) is fully drained and auto-closed.
-    expect($this->batchA->fresh()->remaining_quantity)->toBe(0)
-        ->and($this->batchA->fresh()->sold_quantity)->toBe(6)
-        ->and($this->batchA->fresh()->status)->toBe('closed');
+    expect($this->batchA->refresh()->remaining_quantity)->toBe(0)
+        ->and($this->batchA->refresh()->sold_quantity)->toBe(6)
+        ->and($this->batchA->refresh()->status)->toBe('closed');
 
     // Batch B is untouched.
-    expect($this->batchB->fresh()->remaining_quantity)->toBe(4)
-        ->and($this->batchB->fresh()->status)->toBe('active');
+    expect($this->batchB->refresh()->remaining_quantity)->toBe(4)
+        ->and($this->batchB->refresh()->status)->toBe('active');
 
     // Variant stock recalculated from remaining active batches.
-    expect($this->variant->fresh()->stock)->toBe(4);
+    expect($this->variant->refresh()->stock)->toBe(4);
 });
 
 it('throws InvalidArgumentException on insufficient stock for a sale deduction', function () {
@@ -118,15 +126,15 @@ it('closes an exhausted batch when a FIFO transfer deduction drains it to zero',
     $this->service->deductForTransfer($this->variant->id, $this->store->id, 6);
 
     // Batch A (oldest) fully drained and closed; sold_quantity untouched, transferred incremented.
-    expect($this->batchA->fresh()->remaining_quantity)->toBe(0)
-        ->and($this->batchA->fresh()->transferred_quantity)->toBe(6)
-        ->and($this->batchA->fresh()->sold_quantity)->toBe(0)
-        ->and($this->batchA->fresh()->status)->toBe('closed');
+    expect($this->batchA->refresh()->remaining_quantity)->toBe(0)
+        ->and($this->batchA->refresh()->transferred_quantity)->toBe(6)
+        ->and($this->batchA->refresh()->sold_quantity)->toBe(0)
+        ->and($this->batchA->refresh()->status)->toBe('closed');
 
-    expect($this->batchB->fresh()->remaining_quantity)->toBe(4)
-        ->and($this->batchB->fresh()->status)->toBe('active');
+    expect($this->batchB->refresh()->remaining_quantity)->toBe(4)
+        ->and($this->batchB->refresh()->status)->toBe('active');
 
-    expect($this->variant->fresh()->stock)->toBe(4);
+    expect($this->variant->refresh()->stock)->toBe(4);
 });
 
 it('throws InvalidArgumentException on insufficient stock for a transfer deduction', function () {

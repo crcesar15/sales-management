@@ -2,12 +2,15 @@ includes:
     - ./vendor/larastan/larastan/extension.neon
     - ./vendor/nesbot/carbon/extension.neon
     - ./vendor/pestphp/pest/extension.neon
+    - ./vendor/imsuperlative/phpstan-pest/extension.neon
 
 parameters:
     level: 8
     parseModelCastsMethod: true
-    universalObjectCratesClasses:
-        - PHPUnit\Framework\TestCase
+    PhpstanPest:
+        testCaseClass: Tests\TestCase
+        parseAssignments: false
+        parsePestPropertyTags: true
     paths:
         - app
         - bootstrap

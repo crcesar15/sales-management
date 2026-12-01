@@ -110,7 +110,7 @@ final class VariantService
 
         // Order by — whitelist validated above; direction normalized to asc/desc.
         $rawDirection = $config['order_direction'] ?? 'asc';
-        $direction = in_array(mb_strtolower((string) $rawDirection), ['asc', 'desc'], true) ? mb_strtolower((string) $rawDirection) : 'asc';
+        $direction = mb_strtolower((string) $rawDirection) === 'desc' ? 'desc' : 'asc';
         $query->orderBy($sortColumn, $direction);
 
         // pagination
@@ -185,7 +185,7 @@ final class VariantService
         int $perPage = 15,
     ): LengthAwarePaginator {
         $sortColumn = self::SORT_COLUMN_MAP[$orderBy] ?? 'product_variants.created_at';
-        $direction = in_array(mb_strtolower($orderDirection), ['asc', 'desc'], true) ? mb_strtolower($orderDirection) : 'asc';
+        $direction = mb_strtolower($orderDirection) === 'desc' ? 'desc' : 'asc';
         $needsProductJoin = in_array($orderBy, ['product_name', 'brand_name'], true);
         $needsBrandJoin = $orderBy === 'brand_name';
 
@@ -253,7 +253,7 @@ final class VariantService
             'id' => 'catalog.id',
         ];
         $sortColumn = $catalogMap[$orderBy] ?? 'catalog.id';
-        $direction = in_array(mb_strtolower($orderDirection), ['asc', 'desc'], true) ? mb_strtolower($orderDirection) : 'asc';
+        $direction = mb_strtolower($orderDirection) === 'desc' ? 'desc' : 'asc';
 
         if ($sortColumn === 'products.name') {
             $query->join('product_variants', 'catalog.product_variant_id', '=', 'product_variants.id')

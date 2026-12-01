@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $admin
+ * @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\ProductVariant $variant
+ */
+
 use App\Enums\AdjustmentReason;
 use App\Enums\PermissionsEnum;
 use App\Enums\RolesEnum;

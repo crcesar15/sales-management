@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $user */
+
 use App\Enums\PermissionsEnum;
 use App\Models\Batch;
 use App\Models\Brand;

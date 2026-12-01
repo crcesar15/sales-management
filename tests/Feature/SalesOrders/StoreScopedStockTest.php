@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\Store $storeA
+ * @pest-property \App\Models\Store $storeB
+ * @pest-property \App\Models\User $actor
+ * @pest-property \App\Models\CashRegisterShift $shift
+ * @pest-property \App\Models\ProductVariant $variant
+ */
+
 use App\Enums\DiscountType;
 use App\Enums\PermissionsEnum;
 use App\Models\Batch;
@@ -64,7 +71,7 @@ beforeEach(function () {
 it('returns store-scoped stock when store_id is provided to the variant search endpoint', function () {
     $response = actingAs($this->actor, 'sanctum')
         ->getJson(route('api.v1.variants.search', [
-            'filter' => $this->variant->product->name,
+            'filter' => $this->variant->product()->firstOrFail()->name,
             'store_id' => $this->storeA->id,
         ]));
 
@@ -77,7 +84,7 @@ it('returns store-scoped stock when store_id is provided to the variant search e
 it('returns store-B stock when scoped to store B', function () {
     $response = actingAs($this->actor, 'sanctum')
         ->getJson(route('api.v1.variants.search', [
-            'filter' => $this->variant->product->name,
+            'filter' => $this->variant->product()->firstOrFail()->name,
             'store_id' => $this->storeB->id,
         ]));
 
@@ -90,7 +97,7 @@ it('returns store-B stock when scoped to store B', function () {
 it('returns aggregate stock when store_id is omitted (backward compat)', function () {
     $response = actingAs($this->actor, 'sanctum')
         ->getJson(route('api.v1.variants.search', [
-            'filter' => $this->variant->product->name,
+            'filter' => $this->variant->product()->firstOrFail()->name,
         ]));
 
     $response->assertOk();
@@ -104,7 +111,7 @@ it('returns canonical variant fields without derived display aliases', function 
 
     $response = actingAs($this->actor, 'sanctum')
         ->getJson(route('api.v1.variants.search', [
-            'filter' => $this->variant->product->name,
+            'filter' => $this->variant->product()->firstOrFail()->name,
         ]));
 
     $response->assertSuccessful();
@@ -134,7 +141,7 @@ it('includes active purchase units when requested by the variant search endpoint
 
     $response = actingAs($this->actor, 'sanctum')
         ->getJson(route('api.v1.variants.search', [
-            'filter' => $this->variant->product->name,
+            'filter' => $this->variant->product()->firstOrFail()->name,
             'includes' => 'purchaseUnits',
         ]));
 

@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/** @pest-property \App\Models\User $admin
+ * @pest-property \App\Models\Store $store
+ * @pest-property \App\Models\ProductVariant $variant
+ * @pest-property \App\Models\ReceptionOrder $receptionOrder
+ */
+
 use App\Enums\RolesEnum;
 use App\Models\Batch;
 use App\Models\Product;

@@ -11,6 +11,7 @@ use App\Http\Requests\Api\MeasurementUnits\StoreMeasurementUnitRequest;
 use App\Http\Requests\Api\MeasurementUnits\UpdateMeasurementUnitRequest;
 use App\Http\Resources\ApiCollection;
 use App\Models\MeasurementUnit;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +34,7 @@ final class MeasurementUnitController extends Controller
 
         $query->orderBy(
             $request->string('order_by')->value(),
-            $request->string('order_direction')->value()
+            SortDirectionNormalizer::normalize($request->string('order_direction')->value())
         );
 
         $response = $query->paginate($request->integer('per_page'));
