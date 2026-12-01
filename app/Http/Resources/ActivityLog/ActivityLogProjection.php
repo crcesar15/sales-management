@@ -46,7 +46,7 @@ final class ActivityLogProjection
     ];
 
     /**
-     * Reviewed status values across audited modules.
+     * Reviewed status values across audited modules (enums + StockTransferService states).
      *
      * @var list<string>
      */
@@ -55,7 +55,10 @@ final class ActivityLogProjection
         'inactive',
         'archived',
         'pending',
+        'requested',
+        'picked',
         'in_transit',
+        'received',
         PurchaseOrderStatus::DRAFT->value,
         PurchaseOrderStatus::APPROVED->value,
         PurchaseOrderStatus::CLOSED->value,
@@ -74,8 +77,42 @@ final class ActivityLogProjection
     ];
 
     /**
-     * Explicit allowlist of reviewed diff fields with positively verified non-prose representations
-     * (booleans, integers, finite numbers, backed enums, and strict date/datetime formats).
+     * Verified ReplacementCostEvent.source values from ReplacementCostService.
+     *
+     * @var list<string>
+     */
+    private const REPLACEMENT_COST_SOURCES = [
+        'manual_selection',
+        'purchase_order',
+        'catalog',
+        'legacy',
+    ];
+
+    /**
+     * Verified Batch.cost_source values from StockAdjustmentService, ReceptionOrderService, and StockTransferService.
+     *
+     * @var list<string>
+     */
+    private const BATCH_COST_SOURCES = [
+        'opening_inventory',
+        'purchase_receipt',
+        'transfer',
+    ];
+
+    /**
+     * Verified Catalog.payment_terms values from StoreCatalogRequest, UpdateCatalogRequest, and Vendor requests.
+     *
+     * @var list<string>
+     */
+    private const CATALOG_PAYMENT_TERMS = [
+        'immediate',
+        'credit',
+        'both',
+    ];
+
+    /**
+     * Explicit allowlist of reviewed diff fields verified from model fillable/casts/logging
+     * with positively verified non-prose representations.
      *
      * @var array<string, string>
      */
@@ -84,7 +121,12 @@ final class ActivityLogProjection
         'password_changed' => 'bool',
         'is_active' => 'bool',
         'is_default' => 'bool',
+        'is_paid' => 'bool',
+        'is_outdated' => 'bool',
         'is_tax_exempt' => 'bool',
+        'has_expiration' => 'bool',
+        'reference_outdated' => 'bool',
+        'pricing_reference' => 'bool',
         'track_inventory' => 'bool',
         'allow_negative_stock' => 'bool',
         'tax_inclusive' => 'bool',
@@ -102,21 +144,49 @@ final class ActivityLogProjection
         'catalog_id' => 'int',
         'product_id' => 'int',
         'product_variant_id' => 'int',
+        'pricing_catalog_id' => 'int',
+        'replacement_cost_event_id' => 'int',
         'measurement_unit_id' => 'int',
+        'unit_id' => 'int',
+        'sale_unit_id' => 'int',
         'purchase_order_id' => 'int',
+        'purchase_order_item_id' => 'int',
         'sales_order_id' => 'int',
+        'sales_order_item_id' => 'int',
+        'sales_order_payment_id' => 'int',
         'reception_order_id' => 'int',
+        'reception_order_product_id' => 'int',
+        'reception_order_batch_allocation_id' => 'int',
         'cash_register_id' => 'int',
         'cash_register_shift_id' => 'int',
         'batch_id' => 'int',
+        'source_batch_id' => 'int',
         'stock_transfer_id' => 'int',
         'requested_by' => 'int',
+        'fulfilled_by' => 'int',
         'approved_by' => 'int',
+        'reviewed_by' => 'int',
         'created_by' => 'int',
         'updated_by' => 'int',
 
-        // Numeric stock, cost, price, and financial deltas
+        // Numeric stock, quantity, cost, price, and financial fields
         'quantity' => 'numeric',
+        'quantity_change' => 'numeric',
+        'quantity_requested' => 'numeric',
+        'quantity_sent' => 'numeric',
+        'quantity_received' => 'numeric',
+        'initial_quantity' => 'numeric',
+        'remaining_quantity' => 'numeric',
+        'missing_quantity' => 'numeric',
+        'sold_quantity' => 'numeric',
+        'transferred_quantity' => 'numeric',
+        'purchase_unit_quantity' => 'numeric',
+        'loose_unit_quantity' => 'numeric',
+        'base_quantity' => 'numeric',
+        'minimum_order_quantity' => 'int',
+        'minimum_stock_level' => 'int',
+        'lead_time_days' => 'int',
+        'sort_order' => 'int',
         'stock' => 'numeric',
         'current_stock' => 'numeric',
         'min_stock' => 'numeric',
@@ -129,6 +199,7 @@ final class ActivityLogProjection
         'delta' => 'numeric',
         'quantity_delta' => 'numeric',
         'cost' => 'numeric',
+        'previous_cost' => 'numeric',
         'purchase_price' => 'numeric',
         'unit_cost' => 'numeric',
         'old_cost' => 'numeric',
@@ -137,6 +208,7 @@ final class ActivityLogProjection
         'price' => 'numeric',
         'sale_price' => 'numeric',
         'unit_price' => 'numeric',
+        'sub_total' => 'numeric',
         'subtotal' => 'numeric',
         'tax' => 'numeric',
         'tax_rate' => 'numeric',
@@ -144,11 +216,17 @@ final class ActivityLogProjection
         'discount' => 'numeric',
         'discount_value' => 'numeric',
         'discount_amount' => 'numeric',
+        'line_discount' => 'numeric',
+        'line_total' => 'numeric',
+        'net_sales_amount' => 'numeric',
         'total' => 'numeric',
         'paid_amount' => 'numeric',
         'amount' => 'numeric',
+        'tendered_amount' => 'numeric',
+        'change_amount' => 'numeric',
         'opening_balance' => 'numeric',
         'closing_balance' => 'numeric',
+        'expected_closing' => 'numeric',
         'expected_balance' => 'numeric',
         'difference' => 'numeric',
         'margin' => 'numeric',
@@ -161,9 +239,13 @@ final class ActivityLogProjection
         'payment_status' => 'enum:payment_status',
         'receipt_status' => 'enum:receipt_status',
         'type' => 'enum:type',
+        'source' => 'enum:cost_event_source',
+        'cost_source' => 'enum:batch_cost_source',
+        'payment_terms' => 'enum:payment_terms',
         'discount_type' => 'enum:discount_type',
         'margin_type' => 'enum:margin_type',
         'payment_method' => 'enum:payment_method',
+        'proof_of_payment_type' => 'enum:payment_method',
         'reason' => 'enum:reason',
         'locale' => 'enum:locale',
         'theme' => 'enum:theme',
@@ -173,14 +255,76 @@ final class ActivityLogProjection
         'expiry_date' => 'date',
         'order_date' => 'date',
         'expected_date' => 'date',
+        'expected_arrival_date' => 'date',
+        'reception_date' => 'date',
         'received_at' => 'datetime',
         'paid_at' => 'datetime',
+        'validated_at' => 'datetime',
+        'fulfilled_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
         'closed_at' => 'datetime',
         'opened_at' => 'datetime',
+        'invalidated_at' => 'datetime',
+        'reviewed_at' => 'datetime',
+        'opening_inventory_finalized_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
         'deleted_at' => 'datetime',
     ];
+
+    /**
+     * Exact finite set of trusted descriptions safe for SQL `WHERE IN` search
+     * without regex or wildcard matching over untrusted legacy prose.
+     *
+     * @return list<string>
+     */
+    public static function searchableDescriptions(): array
+    {
+        $statusTransitions = array_map(
+            static fn (string $status): string => 'Status changed to ' . $status,
+            self::REVIEWED_STATUS_VALUES,
+        );
+
+        return [...self::SAFE_DESCRIPTIONS, ...$statusTransitions];
+    }
+
+    /**
+     * Verify whether a description matches one of the numeric-parameterized trusted patterns.
+     */
+    public static function isTrustedNumericStructuredDescription(string $description): bool
+    {
+        if (preg_match('/^Order \d+ (created as draft|updated|reopened for editing|validated|paid|fulfilled)$/', $description) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^Shift closed\. Difference: -?\d+(?:\.\d+)?$/', $description) === 1) {
+            return true;
+        }
+
+        $movementTypes = implode('|', array_map(
+            static fn (CashMovementType $case): string => preg_quote($case->value, '/'),
+            CashMovementType::cases(),
+        ));
+
+        return preg_match('/^Movement \((' . $movementTypes . ')\) of -?\d+(?:\.\d+)? added to shift \d+$/', $description) === 1;
+    }
+
+    /**
+     * Anchored, case-sensitive positive grammar for MySQL `REGEXP_LIKE(..., ?, 'c')`
+     * matching the exact numeric-parameterized structured descriptions.
+     */
+    public static function trustedNumericDescriptionMysqlRegex(): string
+    {
+        $movementTypes = implode('|', array_map(
+            static fn (CashMovementType $case): string => preg_quote($case->value, '/'),
+            CashMovementType::cases(),
+        ));
+
+        return '^(Order [0-9]+ (created as draft|updated|reopened for editing|validated|paid|fulfilled)'
+            . '|Shift closed\. Difference: -?[0-9]+(\.[0-9]+)?'
+            . '|Movement \((' . $movementTypes . ')\) of -?[0-9]+(\.[0-9]+)? added to shift [0-9]+)$';
+    }
 
     /**
      * Project a stored description through a fail-closed allowlist of fixed labels and typed patterns.
@@ -230,19 +374,7 @@ final class ActivityLogProjection
 
     private static function matchesTrustedDescriptionPattern(string $description): bool
     {
-        if (preg_match('/^Order \d+ (created as draft|updated|reopened for editing|validated|paid|fulfilled)$/', $description) === 1) {
-            return true;
-        }
-
-        if (preg_match('/^Shift closed\. Difference: -?\d+(?:\.\d+)?$/', $description) === 1) {
-            return true;
-        }
-
-        $movementTypes = implode('|', array_map(
-            static fn (CashMovementType $case): string => preg_quote($case->value, '/'),
-            CashMovementType::cases(),
-        ));
-        if (preg_match('/^Movement \((' . $movementTypes . ')\) of -?\d+(?:\.\d+)? added to shift \d+$/', $description) === 1) {
+        if (self::isTrustedNumericStructuredDescription($description)) {
             return true;
         }
 
@@ -395,12 +527,19 @@ final class ActivityLogProjection
             'enum:payment_status' => array_map(static fn (SalesOrderPaymentStatus $c): string => $c->value, SalesOrderPaymentStatus::cases()),
             'enum:receipt_status' => array_map(static fn (PurchaseOrderReceiptStatus $c): string => $c->value, PurchaseOrderReceiptStatus::cases()),
             'enum:type' => [
+                'sale',
+                'purchase',
+                'charge',
+                'payment',
                 ...array_map(static fn (CashMovementType $c): string => $c->value, CashMovementType::cases()),
                 ...array_map(static fn (DiscountType $c): string => $c->value, DiscountType::cases()),
                 ...array_map(static fn (MarginType $c): string => $c->value, MarginType::cases()),
                 ...array_map(static fn (PaymentMethod $c): string => $c->value, PaymentMethod::cases()),
                 ...array_map(static fn (CashRegisterStatus $c): string => $c->value, CashRegisterStatus::cases()),
             ],
+            'enum:cost_event_source' => self::REPLACEMENT_COST_SOURCES,
+            'enum:batch_cost_source' => self::BATCH_COST_SOURCES,
+            'enum:payment_terms' => self::CATALOG_PAYMENT_TERMS,
             'enum:discount_type' => array_map(static fn (DiscountType $c): string => $c->value, DiscountType::cases()),
             'enum:margin_type' => array_map(static fn (MarginType $c): string => $c->value, MarginType::cases()),
             'enum:payment_method' => array_map(static fn (PaymentMethod $c): string => $c->value, PaymentMethod::cases()),
