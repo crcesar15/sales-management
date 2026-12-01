@@ -57,10 +57,10 @@ Read `.opencode/rules/product-workflow.md` for task routing, skill selection, di
 - **Design and Architecture Standardization (Option A):** Level 1 standardization establishes the canonical UI blueprint (`DESIGN.md`, `PRODUCT.md`, `.opencode/rules/vue-frontend.md`) and backend module parity (`.opencode/rules/laravel-backend.md`). Under Option A, standardization is applied progressively by module rather than as a global rewrite: every scoped OpenSpec change (`proposal`, `design`, `tasks`, `verify`) must include visual and structural homologation of the screens and layers it touches as an explicit acceptance requirement (Inertia `ResourceCollection` list delivery, canonical `Index.vue` with `DataTable` or stacked rows by task, `Filters` + `Badge` + `Popover` with **Apply** / **Clear** + right-aligned `IconField` search, distinct no-records / no-matches / failure states, usual authorized row action visible, Modal vs. `Create`/`Edit`/`Show` pages with one column by default and **Save** after the last section, flat un-nested `Card`s, `VeeValidate + Yup` forms, `surface-*` / `.app-dark` tokens instead of `gray-*`, and aligned Web/API Controllers, Form Requests, and Services).
 
 - **GitHub Issues + Projects:** authoritative improvement backlog. Issues own bounded outcomes, acceptance and dependencies; [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1) owns priority, preparation and execution status. The Project is private, but its issues in `crcesar15/sales-management` are public.
-- **OpenSpec:** requirements, design, implementation tasks, and verification for substantial or risky changes.
+- **OpenSpec:** `openspec/specs/` is authoritative for approved product behavior. Scoped changes document proposed requirements, design choices, trade-offs, implementation tasks, and verification.
 - **OpenSpec extension:** artifact and task progress; its Ready stage does not authorize implementation or synchronize GitHub fields.
 - **Kanban extension:** removed with the owner's approval on 2026-11-22 because GitHub Issues and Projects own the backlog. No replacement tracker or synchronization bridge was installed.
-- **Worktree Decisions:** meaningful choices and their reasons; incorporate lasting rules into repository documentation only after review.
+- **Worktree Decisions:** retired from the project workflow. Existing external records are historical. If the extension is still enabled in OpenChamber, turn it off in **Settings → Extensions** to stop it from attaching context. This setting applies to the OpenChamber instance, not to this repository.
 - **Context:** read-only context usage diagnostics; category estimates are not exact measurements.
 - **Git Graph (MltStephane):** read-only history and commit diffs.
 - **Design Studio:** preferred browser provider and targeted visual iteration.
@@ -73,9 +73,9 @@ Before application implementation, follow the authorization check and delegated-
 
 ### Context Across Sessions and Worktrees
 
-Worktree Decisions logs are scoped to checkout directories and stored outside the repository. New worktrees normally receive committed repository files through Git at their selected starting ref; uncommitted OpenSpec planning may be absent. Do not assume the parent conversation, referenced decisions, or extension instructions automatically reach a child or new-worktree session; automatic delivery has not been behavior-tested.
+New worktrees normally receive committed repository files through Git at their selected starting ref; uncommitted OpenSpec planning may be absent. Do not assume the parent conversation or extension instructions automatically reach a child or new-worktree session; automatic delivery has not been behavior-tested.
 
-Use an explicit handoff with the expected directory and branch, specification and ADR file paths, approved scope and exclusions, acceptance criteria, and verification limits. The receiving agent must confirm its location, read the required sources, and report missing, inaccessible, stale, or conflicting context before implementation. Repository-relative paths belong to the named checkout; external decision-log paths must identify the originating directory. Do not automatically copy, commit, link, or synchronize planning or logs to repair gaps. Follow the context preflight in `.opencode/rules/product-workflow.md` and obtain approval for a bounded remedy.
+Use an explicit handoff with the expected directory and branch, OpenSpec specification and change artifact paths, approved scope and exclusions, acceptance criteria, and verification limits. The receiving agent must confirm its location, read the required sources, and report missing, inaccessible, stale, or conflicting context before implementation. Resolve repository-relative paths against the named checkout. Do not automatically copy, commit, link, or synchronize planning to repair gaps. Follow the context preflight in `.opencode/rules/product-workflow.md` and obtain approval for a bounded remedy.
 
 ### Discovery and Backlog Publication
 
@@ -296,7 +296,7 @@ Kanban is retained below for provenance only; it is no longer installed. It was 
 | --- | --- | --- |
 | Kanban (removed) | `https://github.com/mannu150/openchamber-kanban.git` | 0.11.0 |
 | OpenSpec | `https://github.com/jaythomasonprojects/openchamber-openspec.git` | 1.2.1 |
-| Worktree Decisions | `https://github.com/btriapitsyn/openchamber-extension-worktree-decisions.git` | 1.0.0 |
+| Worktree Decisions (historical; retired from project workflow) | `https://github.com/btriapitsyn/openchamber-extension-worktree-decisions.git` | 1.0.0 |
 | Context | `https://github.com/MltStephane/openchamber-context.git` | 1.0.1 |
 | Git Graph | `https://github.com/MltStephane/openchamber-git-graph.git` | 1.1.0 |
 | Design Studio | `https://github.com/lastonoga/openchamber-design-studio.git` | 0.1.0 |

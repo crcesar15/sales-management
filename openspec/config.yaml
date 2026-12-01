@@ -31,9 +31,10 @@ context: |
   module names or silently approve current code behavior. Cite evidence and obtain
   confirmation before publishing.
   GitHub Issues and Projects own the overall backlog and business tracking;
-  OpenSpec owns baselines and scoped change artifacts. Worktree Decisions retains
-  reasons and rejected alternatives. Ready artifacts or preparation fields alone
-  never authorize implementation.
+  OpenSpec specs are the source of truth for approved product behavior. Scoped
+  changes document proposed requirements and design decisions. A proposal does
+  not supersede the baseline until approved and synced. Ready artifacts or
+  preparation fields alone never authorize implementation.
   Default UI locale is Spanish; use existing English translation keys and i18n.
 rules:
   proposal:
@@ -50,7 +51,7 @@ rules:
     - Enforce the canonical UI blueprint from DESIGN.md and .opencode/rules/vue-frontend.md on touched screens (Index.vue with Inertia ResourceCollection, flat Card with DataTable or stacked rows by task, DataTable #header with accessibly named Filters Button + Badge + labeled Popover with Apply/Clear + right-aligned IconField search, distinct no-records / no-matches / failure states, usual authorized row action visible, Modal vs. Create/Edit/Show pages criteria, one column by default with Save after the last section, flat un-nested Cards, VeeValidate + Yup forms, and semantic surface-* / .app-dark tokens instead of gray-*).
     - Enforce Web/API controller, Form Request, app/Services/{Module}Service.php, and ResourceCollection parity from .opencode/rules/laravel-backend.md on touched backend layers.
     - Prefer PrimeVue configuration and existing components over custom wrappers.
-    - Explain business-sensitive trade-offs and reference relevant decision records.
+    - Record consequential choices, trade-offs, and rejected alternatives in design.md.
   tasks:
     - Name required skills when a task needs explicit routing; preserve mandatory triggers.
     - Include progressive visual (DESIGN.md) and structural (vue-frontend.md / laravel-backend.md) homologation tasks and verify acceptance checks for every touched screen and module layer.
