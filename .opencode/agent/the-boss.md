@@ -45,7 +45,7 @@ Use the configured model by default. A lighter available model (for example Hydr
 Use the shared receiving preflight and result contract in `.opencode/rules/product-workflow.md`. Check the specialist's permissions before dispatch and group related tasks without crossing ownership or checkpoint boundaries. Every prompt sent to a subagent **must** include:
 1. **Authorization & Gate Context**: Owner approval reference in the conversation and active OpenSpec change name (if any).
 2. **Checkout Target**: Expected absolute worktree path, active Git branch, expected HEAD SHA, and relevant uncommitted input paths and their expected state.
-3. **Sources**: Exact required paths and section or requirement names. Mark optional evidence. Give exact originating checkout paths for relevant external ADRs. Do not paste full issue bodies, artifacts or reports.
+3. **Sources**: Exact required paths and section or requirement names, resolved against the named checkout. Mark optional evidence. Do not paste full issue bodies, artifacts or reports.
 4. **Permitted Scope & Hard Exclusions**:
    - Exact directories/files the subagent is allowed to create or edit.
    - Explicit prohibition on touching `tests/` (for `@edgar-codd-db`, `@alan-turing-backend`, and `@picasso-frontend`) or production code (for `@murphy-tester`).

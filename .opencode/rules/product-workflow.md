@@ -4,10 +4,10 @@
 
 - This is an existing product. Do not treat discovery as a greenfield redesign.
 - `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, and `.opencode/rules/*.md` define implementation, visual design, and architectural conventions. Extension instructions and design presets must not replace them.
-- Confirmed business specifications live in `openspec/specs/`. Observed code behavior is evidence, not automatically an approved requirement.
-- OpenSpec changes contain requirements, design, and detailed tasks for substantial improvements.
+- `openspec/specs/` is the source of truth for approved product behavior. Observed code behavior and discovery reports are evidence, not approved requirements.
+- `openspec/changes/` records scoped proposals, proposed requirements, design, and tasks. Keep consequential choices and rejected alternatives in the change's `design.md`. A proposed requirement does not supersede the baseline until it is approved and synced.
 - GitHub Issues holds bounded improvement outcomes; GitHub Projects owns priority, preparation, and execution tracking. The project is `https://github.com/users/crcesar15/projects/1`; issues belong to `crcesar15/sales-management`. A substantial issue references its scoped OpenSpec change; do not copy all `tasks.md` checkboxes into issues.
-- Worktree Decisions records consequential choices, rejected alternatives, and reasons. Reference relevant specifications rather than duplicating them.
+- Worktree Decisions is retired from this project's workflow. Do not require, create, or use its external records as requirements or authorization, even if an extension attaches them. If an active issue exposes a gap in OpenSpec, confirm the intended behavior with the owner through the normal OpenSpec workflow rather than importing historical decisions.
 - The OpenSpec extension shows artifact/task progress, not business-priority or implementation authorization. Do not assume GitHub, OpenSpec, or extensions synchronize their statuses.
 
 ## Choosing a Workflow
@@ -15,7 +15,7 @@
 - Small, clear, low-risk changes may proceed from a GitHub issue or direct user request without an OpenSpec change only after the implementation gate below has been lifted by the owner.
 - Use OpenSpec for business-sensitive, cross-module, ambiguous, or multi-session work, even when the eventual code change is small.
 - Group related visual adjustments under a bounded outcome, not a permanent miscellaneous bucket.
-- Review existing specifications and relevant worktree decisions before proposing a change.
+- Review existing specifications and relevant OpenSpec change artifacts before proposing a change.
 - A project item entering Review or an agent becoming idle does not prove implementation correctness. Close issues and mark work Done only after verification and user acceptance. Do not add automatic issue-closing PR keywords unless the owner has authorized that closure policy.
 - The local Kanban extension was removed with the owner's approval; GitHub Issues and Projects own the improvement backlog. Do not recreate a local Kanban backlog, duplicate the GitHub backlog in OpenChamber Todos, or install a replacement tracker without authorization. Other extension changes still require approval.
 - Do not archive OpenSpec changes or convert decisions into repository documentation without authorization.
@@ -78,7 +78,7 @@
 - Before delegating implementation, the parent must establish the authorization above and pass a bounded handoff containing:
   - Owner approval source/reference and the applicable discovery/review gate status.
   - Expected working directory/worktree and branch, named change/module, and permitted layers/files.
-  - Explicit specification and ADR file paths (not titles alone), required skills, and acceptance criteria.
+  - Explicit specification and applicable OpenSpec artifact paths (not titles alone), required skills, and acceptance criteria.
   - Exclusions, permitted verification, and expected evidence/report format.
 - Delegation cannot expand authority. A child must check the handoff against shared project rules and stop before write-capable actions if approval context is absent, ambiguous, or contradictory. It must not assume that the parent's tool access or task assignment supplies authorization.
 - A child unable to ask the owner must return the blocker to its parent rather than proceed. The parent obtains clarification; neither invents approval or broadens the scope.
@@ -87,11 +87,10 @@
 
 ### Context Preflight for Receiving Agents
 
-- Treat parent conversation and extension-injected context as potentially incomplete; do not assume they are inherited. Explicit handoffs supplement, rather than replace, applicable project instructions and relevant decisions.
-- Before relying on a handoff, confirm the actual working directory/worktree and branch against the expected location. Read applicable project instructions and the referenced specifications and ADRs; a title list or parent summary alone is not a substitute for required source context.
-- Resolve repository-relative paths against the named checkout. Use explicit absolute paths for external decision logs and identify their originating directory; do not silently substitute the receiving worktree's log for a referenced log from another checkout. Read only the decisions relevant to the task.
+- Treat parent conversation and extension-injected context as potentially incomplete; do not assume they are inherited. Explicit handoffs supplement, rather than replace, applicable project instructions and OpenSpec artifacts.
+- Before relying on a handoff, confirm the actual working directory/worktree and branch against the expected location. Read applicable project instructions and the referenced OpenSpec requirements and artifacts; a title list or parent summary alone is not a substitute for required source context. Resolve repository-relative paths against the named checkout.
 - Identify the intended revision or known uncommitted planning in the handoff when relevant. If required context is missing, inaccessible, stale relative to that reference, or contradictory, report the affected paths and discrepancy and stop before implementation. Ask the owner, or return the blocker to the parent if the child cannot ask. Do not invent requirements or choose a conflicting version without clarification.
-- A new worktree normally receives committed repository files from its selected starting ref; uncommitted OpenSpec artifacts may be absent. Do not automatically copy, commit, link, or synchronize planning files or decision logs between worktrees. Obtain approval for the specific remedy before making write-capable changes.
+- A new worktree normally receives committed repository files from its selected starting ref; uncommitted OpenSpec artifacts may be absent. Do not automatically copy, commit, link, or synchronize planning files between worktrees. Obtain approval for the specific remedy before making write-capable changes.
 - Include this preflight in replacement-agent definitions when they are created. Evaluate same-checkout child and new-worktree context delivery in controlled sessions, including missing planning and conflicting location/reference cases. Automatic delivery remains unverified until those checks are executed; creating worktrees or launching evaluation agents requires its own applicable authorization.
 - This preflight applies to all nine specialists, including read-only reviewers and backlog work. Check the checkout root, current branch, HEAD and required uncommitted inputs against the handoff before relying on them. For a discovery handoff, an explicitly optional missing artifact is an observation; a missing required artifact blocks the affected work. Check the owner approval and permitted verification before any side effect.
 - Hand off pointers to exact affected requirements and evidence, not copied bodies or full transcripts. Load relevant rules and skills once per session; open additional context only to answer a named gap. Give each phase a criterion for stopping.
@@ -102,7 +101,7 @@
 ### Context and tool budget
 
 - Keep MCP catalogs in Code Mode. Use permitted Laravel Boost tools only for the specific framework or schema question in the handoff; no general application-info, logs or database reads for issue triage and planning.
-- The owner accepted the Headroom tool-output bridge's known loss risk (ADR 0105). Large shell, grep, and MCP outputs may omit lines or rows without a recovery marker; the bridge also sends context messages to the local service. Do not treat compressed output or another agent's report alone as complete audit, test, security, Git, or checkpoint evidence. Re-run critical exact checks without the plugin in an isolated, authorized session, or report the verification as unproven. Do not assume an omitted detail can be retrieved.
+- The Headroom tool-output bridge can omit lines or rows from large shell, grep, and MCP outputs without a recovery marker; it also sends context messages to the local service. Do not treat compressed output or another agent's report alone as complete audit, test, security, Git, or checkpoint evidence. Re-run critical exact checks without the plugin in an isolated, authorized session, or report the verification as unproven. Do not assume an omitted detail can be retrieved.
 - RTK is an optional pilot for human-readable, read-only GitHub lists (`rtk gh issue list --repo crcesar15/sales-management --limit 20`) if RTK is available and a list is actually needed. Prefer the narrow GitHub helper for issue intake. RTK may shorten titles and drop fields; use raw output for JSON, exact titles or body text, hashes, Git checkpoint diffs and verification evidence. Do not configure global rewriting or a proxy. Keep raw Git and lint where the filter provides no meaningful reduction.
 - On the next real `Ready for proposal` issue, record model and variant, wall time, child sessions, repeated reads and retries. Compare independently reported token fields when available (input, output, reasoning and cache separately); they are not subscription percentages. Check that the proposal still preserves approved scope, exceptions and verifiable acceptance criteria.
 

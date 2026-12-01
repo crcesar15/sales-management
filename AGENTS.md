@@ -75,7 +75,7 @@ Use the matching project-specific agent/subagent when orchestrating or delegatin
 - `the-boss` (`mode: primary`) — Chief of Staff orchestrator, authorization gatekeeper, bounded-handoff builder, and automatic feature-branch commit checkpointer
 - `sherlock-researcher` — read-only Spec Miner archaeologist and evidence collector (`edit: deny`)
 - `napoleon-planner` — OpenSpec strategist and change architect (`openspec/changes/` only; embeds Progressive Module Standardization)
-- `jarvis-backlog` — GitHub Issues (`#2`–`#68`), GitHub Project (`projects/1`), and external ADR steward with append-only exact readback
+- `jarvis-backlog` — GitHub Issues (`#2`–`#68`) and GitHub Project (`projects/1`) steward with append-only exact readback
 - `edgar-codd-db` — database schema, forward-only production migrations, Eloquent models (`casts()`, `LogsActivity`), Enums, Factories, and Seeders
 - `alan-turing-backend` — domain Services, thin `final` Web/API Controllers, Form Requests, Eloquent Resources (`ResourceCollection`), Policies, and Routes
 - `picasso-frontend` — Inertia Vue 3 pages, PrimeVue 4, Tailwind CSS 3, `VeeValidate + Yup`, `surface-*` tokens, i18n, and TypeScript types under `DESIGN.md` and `PRODUCT.md`
