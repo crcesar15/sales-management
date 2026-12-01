@@ -16,6 +16,7 @@ export interface ActivityLog {
   subject_type: string | null;
   subject_id: number | null;
   properties: ActivityLogProperties;
+  text_change_fields: string[];
   causer: ActivityLogCauser | null;
   created_at: string | null;
 }

@@ -1,4 +1,13 @@
 {
+  "Name changed": "Nombre modificado",
+  "First name changed": "Nombre modificado",
+  "Last name changed": "Apellido modificado",
+  "Email changed": "Correo modificado",
+  "Username changed": "Nombre de usuario modificado",
+  "Phone changed": "Teléfono modificado",
+  "Abbreviation changed": "Abreviatura modificada",
+  "Password Changed": "Contraseña modificada",
+  "Activity": "Actividad",
   "Search activity logs": "Buscar registros de actividad",
   "Could not load activity logs": "No se pudieron cargar los registros de actividad",
   "No activity matches your filters": "Ninguna actividad coincide con los filtros",

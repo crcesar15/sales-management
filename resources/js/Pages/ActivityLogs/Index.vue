@@ -127,6 +127,23 @@ function changeKeys(properties: ActivityLogProperties | null | undefined) {
   return [...new Set([...Object.keys(properties?.old ?? {}), ...Object.keys(properties?.attributes ?? {})])];
 }
 
+const textChangeLabels = new Map<string, string>([
+  ["name", "Name changed"],
+  ["first_name", "First name changed"],
+  ["last_name", "Last name changed"],
+  ["email", "Email changed"],
+  ["username", "Username changed"],
+  ["phone", "Phone changed"],
+  ["abbreviation", "Abbreviation changed"],
+]);
+
+function recognizedTextChanges(fields: string[] | null | undefined) {
+  return (fields ?? []).flatMap((field) => {
+    const label = textChangeLabels.get(field);
+    return label ? [label] : [];
+  });
+}
+
 function displayValue(value: unknown) {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? t("Yes") : t("No");
@@ -194,7 +211,7 @@ function displayValue(value: unknown) {
             <template #body="{ data }">
               <div class="min-w-48 break-words">
                 <Tag :severity="eventSeverity(data.event)" :value="eventLabel(data.event)" />
-                <div class="mt-2">{{ t("Description") }}: {{ data.description }}</div>
+                <div class="mt-2">{{ t("Description") }}: {{ data.description === "activity" ? t("Activity") : data.description }}</div>
               </div>
             </template>
           </Column>
@@ -206,7 +223,10 @@ function displayValue(value: unknown) {
           </Column>
           <Column field="properties" :header="t('Changes')">
             <template #body="{ data }">
-              <div v-if="changeKeys(data.properties).length" class="min-w-48">
+              <div v-if="changeKeys(data.properties).length || recognizedTextChanges(data.text_change_fields).length" class="min-w-48">
+                <div v-for="label in recognizedTextChanges(data.text_change_fields)" :key="label" class="mb-2 break-words">
+                  {{ t(label) }}
+                </div>
                 <div v-for="key in changeKeys(data.properties)" :key="key" class="mb-2 break-words">
                   <span class="font-semibold">{{ t(fieldName(key)) }}:</span>
                   <div v-if="data.properties?.old && Object.prototype.hasOwnProperty.call(data.properties.old, key)">
