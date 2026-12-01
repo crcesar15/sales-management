@@ -12,10 +12,28 @@ export interface ActivityLog {
   id: number;
   log_name: string;
   description: string;
-  event: string;
+  event: string | null;
   subject_type: string | null;
   subject_id: number | null;
   properties: ActivityLogProperties;
   causer: ActivityLogCauser | null;
-  created_at: string;
+  created_at: string | null;
+}
+
+export interface ActivityLogFilters {
+  filter: string | null;
+  event: string | null;
+  order_by: string;
+  order_direction: "asc" | "desc";
+  per_page: number;
+}
+
+export interface ActivityLogCollection {
+  data: ActivityLog[];
+  meta: {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+  };
 }

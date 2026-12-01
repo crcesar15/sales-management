@@ -1,4 +1,10 @@
 {
+  "Search activity logs": "Search activity logs",
+  "Could not load activity logs": "Could not load activity logs",
+  "No activity matches your filters": "No activity matches your filters",
+  "Clear search and filters": "Clear search and filters",
+  "Before": "Before",
+  "After": "After",
   "The discount percentage cannot exceed 100.": "The discount percentage cannot exceed 100.",
   "The discount amount cannot exceed the amount before this discount.": "The discount amount cannot exceed the amount before this discount.",
   "Gross received line amount": "Gross received line amount",
