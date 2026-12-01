@@ -7,10 +7,28 @@ namespace App\Services;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 final class UserService
 {
+    /**
+     * Explicit safe user attributes permitted in manual audit payloads.
+     *
+     * @var list<string>
+     */
+    private const SAFE_AUDIT_ATTRIBUTES = [
+        'first_name',
+        'last_name',
+        'email',
+        'username',
+        'phone',
+        'status',
+        'date_of_birth',
+        'locale',
+        'theme',
+    ];
+
     /**
      * Whitelist of user-facing sort keys mapped to real DB columns.
      * Unknown keys fall back to a safe default column.
@@ -116,8 +134,14 @@ final class UserService
                 'additional_properties' => $data['additional_properties'] ?? $user->additional_properties,
             ]);
 
+            $auditProperties = Arr::only($user->getChanges(), self::SAFE_AUDIT_ATTRIBUTES);
+
             if (isset($data['password'])) {
                 $user->update(['password' => $data['password']]);
+
+                if ($user->wasChanged('password')) {
+                    $auditProperties['password_changed'] = true;
+                }
             }
 
             if (isset($data['role'])) {
@@ -133,7 +157,7 @@ final class UserService
             activity('users')
                 ->performedOn($user)
                 ->causedBy(auth()->user())
-                ->withProperties($user->getChanges())
+                ->withProperties($auditProperties)
                 ->log('updated');
 
             return $user->load(['roles', 'stores']);

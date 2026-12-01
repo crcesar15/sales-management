@@ -1,0 +1,417 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Resources\ActivityLog;
+
+use App\Enums\AdjustmentReason;
+use App\Enums\CashMovementType;
+use App\Enums\CashRegisterShiftStatus;
+use App\Enums\CashRegisterStatus;
+use App\Enums\DiscountType;
+use App\Enums\MarginType;
+use App\Enums\PaymentMethod;
+use App\Enums\PurchaseOrderReceiptStatus;
+use App\Enums\PurchaseOrderStatus;
+use App\Enums\SalesOrderPaymentStatus;
+use App\Enums\SalesOrderStatus;
+use App\Enums\UserLocale;
+use App\Enums\UserTheme;
+use DateTimeImmutable;
+use Illuminate\Support\Collection;
+
+final class ActivityLogProjection
+{
+    /**
+     * Exact fixed action descriptions safe for both display and search.
+     *
+     * @var list<string>
+     */
+    public const SAFE_DESCRIPTIONS = [
+        'created',
+        'updated',
+        'deleted',
+        'restored',
+        'closed',
+        'cancelled',
+        'completed',
+        'marked as paid',
+        'opening_inventory_finalized',
+        'status_changed',
+        'user_assigned',
+        'user_removed',
+        'store_assigned',
+        'store_removed',
+        'Cost changes reviewed',
+    ];
+
+    /**
+     * Reviewed status values across audited modules.
+     *
+     * @var list<string>
+     */
+    private const REVIEWED_STATUS_VALUES = [
+        'active',
+        'inactive',
+        'archived',
+        'pending',
+        'in_transit',
+        PurchaseOrderStatus::DRAFT->value,
+        PurchaseOrderStatus::APPROVED->value,
+        PurchaseOrderStatus::CLOSED->value,
+        PurchaseOrderStatus::CANCELLED->value,
+        SalesOrderStatus::VALIDATED->value,
+        SalesOrderStatus::FULFILLED->value,
+        SalesOrderStatus::COMPLETED->value,
+        CashRegisterShiftStatus::OPEN->value,
+        CashRegisterShiftStatus::FORCED_CLOSE->value,
+        PurchaseOrderReceiptStatus::NOT_RECEIVED->value,
+        PurchaseOrderReceiptStatus::PARTIALLY_RECEIVED->value,
+        PurchaseOrderReceiptStatus::FULLY_RECEIVED->value,
+        SalesOrderPaymentStatus::PARTIALLY_PAID->value,
+        SalesOrderPaymentStatus::PAID->value,
+        SalesOrderPaymentStatus::VOIDED->value,
+    ];
+
+    /**
+     * Explicit allowlist of reviewed diff fields with positively verified non-prose representations
+     * (booleans, integers, finite numbers, backed enums, and strict date/datetime formats).
+     *
+     * @var array<string, string>
+     */
+    private const SAFE_DIFF_FIELD_TYPES = [
+        // Value-free security & boolean flags
+        'password_changed' => 'bool',
+        'is_active' => 'bool',
+        'is_default' => 'bool',
+        'is_tax_exempt' => 'bool',
+        'track_inventory' => 'bool',
+        'allow_negative_stock' => 'bool',
+        'tax_inclusive' => 'bool',
+
+        // Reviewed identifiers
+        'id' => 'int',
+        'user_id' => 'int',
+        'store_id' => 'int',
+        'from_store_id' => 'int',
+        'to_store_id' => 'int',
+        'vendor_id' => 'int',
+        'customer_id' => 'int',
+        'brand_id' => 'int',
+        'category_id' => 'int',
+        'catalog_id' => 'int',
+        'product_id' => 'int',
+        'product_variant_id' => 'int',
+        'measurement_unit_id' => 'int',
+        'purchase_order_id' => 'int',
+        'sales_order_id' => 'int',
+        'reception_order_id' => 'int',
+        'cash_register_id' => 'int',
+        'cash_register_shift_id' => 'int',
+        'batch_id' => 'int',
+        'stock_transfer_id' => 'int',
+        'requested_by' => 'int',
+        'approved_by' => 'int',
+        'created_by' => 'int',
+        'updated_by' => 'int',
+
+        // Numeric stock, cost, price, and financial deltas
+        'quantity' => 'numeric',
+        'stock' => 'numeric',
+        'current_stock' => 'numeric',
+        'min_stock' => 'numeric',
+        'max_stock' => 'numeric',
+        'reserved_stock' => 'numeric',
+        'available_stock' => 'numeric',
+        'received_quantity' => 'numeric',
+        'ordered_quantity' => 'numeric',
+        'returned_quantity' => 'numeric',
+        'delta' => 'numeric',
+        'quantity_delta' => 'numeric',
+        'cost' => 'numeric',
+        'purchase_price' => 'numeric',
+        'unit_cost' => 'numeric',
+        'old_cost' => 'numeric',
+        'new_cost' => 'numeric',
+        'replacement_cost' => 'numeric',
+        'price' => 'numeric',
+        'sale_price' => 'numeric',
+        'unit_price' => 'numeric',
+        'subtotal' => 'numeric',
+        'tax' => 'numeric',
+        'tax_rate' => 'numeric',
+        'tax_amount' => 'numeric',
+        'discount' => 'numeric',
+        'discount_value' => 'numeric',
+        'discount_amount' => 'numeric',
+        'total' => 'numeric',
+        'paid_amount' => 'numeric',
+        'amount' => 'numeric',
+        'opening_balance' => 'numeric',
+        'closing_balance' => 'numeric',
+        'expected_balance' => 'numeric',
+        'difference' => 'numeric',
+        'margin' => 'numeric',
+        'margin_value' => 'numeric',
+        'conversion_factor' => 'numeric',
+
+        // Typed enum fields
+        'status' => 'enum:status',
+        'old_status' => 'enum:status',
+        'payment_status' => 'enum:payment_status',
+        'receipt_status' => 'enum:receipt_status',
+        'type' => 'enum:type',
+        'discount_type' => 'enum:discount_type',
+        'margin_type' => 'enum:margin_type',
+        'payment_method' => 'enum:payment_method',
+        'reason' => 'enum:reason',
+        'locale' => 'enum:locale',
+        'theme' => 'enum:theme',
+
+        // Positively verified date/datetime fields
+        'date_of_birth' => 'date',
+        'expiry_date' => 'date',
+        'order_date' => 'date',
+        'expected_date' => 'date',
+        'received_at' => 'datetime',
+        'paid_at' => 'datetime',
+        'closed_at' => 'datetime',
+        'opened_at' => 'datetime',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
+        'deleted_at' => 'datetime',
+    ];
+
+    /**
+     * Project a stored description through a fail-closed allowlist of fixed labels and typed patterns.
+     */
+    public static function projectDescription(?string $description, ?string $event): string
+    {
+        if ($description !== null && $description !== '') {
+            if (in_array($description, self::SAFE_DESCRIPTIONS, true)) {
+                return $description;
+            }
+
+            if (self::matchesTrustedDescriptionPattern($description)) {
+                return $description;
+            }
+        }
+
+        if ($event !== null && in_array($event, ['created', 'updated', 'deleted', 'restored'], true)) {
+            return $event;
+        }
+
+        return 'activity';
+    }
+
+    /**
+     * Project only the reviewed diff buckets (`old` and `attributes`) safely.
+     *
+     * @return array{old: array<string, mixed>|null, attributes: array<string, mixed>|null}
+     */
+    public static function projectProperties(mixed $properties): array
+    {
+        if ($properties instanceof Collection) {
+            $properties = $properties->all();
+        }
+
+        if (! is_array($properties)) {
+            return [
+                'old' => null,
+                'attributes' => null,
+            ];
+        }
+
+        return [
+            'old' => self::projectDiffBucket($properties['old'] ?? null),
+            'attributes' => self::projectDiffBucket($properties['attributes'] ?? null),
+        ];
+    }
+
+    private static function matchesTrustedDescriptionPattern(string $description): bool
+    {
+        if (preg_match('/^Order \d+ (created as draft|updated|reopened for editing|validated|paid|fulfilled)$/', $description) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^Shift closed\. Difference: -?\d+(?:\.\d+)?$/', $description) === 1) {
+            return true;
+        }
+
+        $movementTypes = implode('|', array_map(
+            static fn (CashMovementType $case): string => preg_quote($case->value, '/'),
+            CashMovementType::cases(),
+        ));
+        if (preg_match('/^Movement \((' . $movementTypes . ')\) of -?\d+(?:\.\d+)? added to shift \d+$/', $description) === 1) {
+            return true;
+        }
+
+        $statusValues = implode('|', array_map(
+            static fn (string $status): string => preg_quote($status, '/'),
+            self::REVIEWED_STATUS_VALUES,
+        ));
+
+        return preg_match('/^Status changed to (' . $statusValues . ')$/', $description) === 1;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function projectDiffBucket(mixed $bucket): ?array
+    {
+        if ($bucket instanceof Collection) {
+            $bucket = $bucket->all();
+        }
+
+        if (! is_array($bucket)) {
+            return null;
+        }
+
+        $projected = [];
+
+        foreach ($bucket as $key => $value) {
+            if (! is_string($key)) {
+                continue;
+            }
+
+            $typeSpec = self::SAFE_DIFF_FIELD_TYPES[$key] ?? null;
+            if ($typeSpec === null) {
+                continue;
+            }
+
+            if ($value === null) {
+                $projected[$key] = null;
+
+                continue;
+            }
+
+            $validated = self::validateTypedValue($value, $typeSpec);
+            if ($validated['valid']) {
+                $projected[$key] = $validated['value'];
+            }
+        }
+
+        return $projected;
+    }
+
+    /**
+     * @return array{valid: bool, value: mixed}
+     */
+    private static function validateTypedValue(mixed $value, string $typeSpec): array
+    {
+        return match ($typeSpec) {
+            'bool' => is_bool($value)
+                ? ['valid' => true, 'value' => $value]
+                : ['valid' => false, 'value' => null],
+            'int' => self::validateIntValue($value),
+            'numeric' => self::validateNumericValue($value),
+            'date' => self::validateDateValue($value),
+            'datetime' => self::validateDateTimeValue($value),
+            default => self::validateEnumValue($value, $typeSpec),
+        };
+    }
+
+    /**
+     * @return array{valid: bool, value: int|null}
+     */
+    private static function validateIntValue(mixed $value): array
+    {
+        if (is_int($value)) {
+            return ['valid' => true, 'value' => $value];
+        }
+
+        if (is_string($value) && preg_match('/^-?\d+$/', $value) === 1) {
+            return ['valid' => true, 'value' => (int) $value];
+        }
+
+        return ['valid' => false, 'value' => null];
+    }
+
+    /**
+     * @return array{valid: bool, value: int|float|string|null}
+     */
+    private static function validateNumericValue(mixed $value): array
+    {
+        if (is_int($value) || is_float($value)) {
+            return is_float($value) && ! is_finite($value)
+                ? ['valid' => false, 'value' => null]
+                : ['valid' => true, 'value' => $value];
+        }
+
+        if (is_string($value) && preg_match('/^-?\d+(?:\.\d+)?$/', $value) === 1) {
+            return ['valid' => true, 'value' => $value];
+        }
+
+        return ['valid' => false, 'value' => null];
+    }
+
+    /**
+     * @return array{valid: bool, value: string|null}
+     */
+    private static function validateDateValue(mixed $value): array
+    {
+        if (! is_string($value)) {
+            return ['valid' => false, 'value' => null];
+        }
+
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        if ($parsed !== false && $parsed->format('Y-m-d') === $value) {
+            return ['valid' => true, 'value' => $value];
+        }
+
+        return self::validateDateTimeValue($value);
+    }
+
+    /**
+     * @return array{valid: bool, value: string|null}
+     */
+    private static function validateDateTimeValue(mixed $value): array
+    {
+        if (! is_string($value)) {
+            return ['valid' => false, 'value' => null];
+        }
+
+        foreach (['Y-m-d H:i', 'Y-m-d H:i:s', DATE_ATOM, 'Y-m-d\TH:i:s.uP', 'Y-m-d\TH:i:s.u\Z'] as $format) {
+            $parsed = DateTimeImmutable::createFromFormat('!' . $format, $value);
+            if ($parsed !== false && $parsed->format($format) === $value) {
+                return ['valid' => true, 'value' => $value];
+            }
+        }
+
+        return ['valid' => false, 'value' => null];
+    }
+
+    /**
+     * @return array{valid: bool, value: string|null}
+     */
+    private static function validateEnumValue(mixed $value, string $typeSpec): array
+    {
+        if (! is_string($value)) {
+            return ['valid' => false, 'value' => null];
+        }
+
+        $allowed = match ($typeSpec) {
+            'enum:status' => self::REVIEWED_STATUS_VALUES,
+            'enum:payment_status' => array_map(static fn (SalesOrderPaymentStatus $c): string => $c->value, SalesOrderPaymentStatus::cases()),
+            'enum:receipt_status' => array_map(static fn (PurchaseOrderReceiptStatus $c): string => $c->value, PurchaseOrderReceiptStatus::cases()),
+            'enum:type' => [
+                ...array_map(static fn (CashMovementType $c): string => $c->value, CashMovementType::cases()),
+                ...array_map(static fn (DiscountType $c): string => $c->value, DiscountType::cases()),
+                ...array_map(static fn (MarginType $c): string => $c->value, MarginType::cases()),
+                ...array_map(static fn (PaymentMethod $c): string => $c->value, PaymentMethod::cases()),
+                ...array_map(static fn (CashRegisterStatus $c): string => $c->value, CashRegisterStatus::cases()),
+            ],
+            'enum:discount_type' => array_map(static fn (DiscountType $c): string => $c->value, DiscountType::cases()),
+            'enum:margin_type' => array_map(static fn (MarginType $c): string => $c->value, MarginType::cases()),
+            'enum:payment_method' => array_map(static fn (PaymentMethod $c): string => $c->value, PaymentMethod::cases()),
+            'enum:reason' => array_map(static fn (AdjustmentReason $c): string => $c->value, AdjustmentReason::cases()),
+            'enum:locale' => array_map(static fn (UserLocale $c): string => $c->value, UserLocale::cases()),
+            'enum:theme' => array_map(static fn (UserTheme $c): string => $c->value, UserTheme::cases()),
+            default => [],
+        };
+
+        return in_array($value, $allowed, true)
+            ? ['valid' => true, 'value' => $value]
+            : ['valid' => false, 'value' => null];
+    }
+}
