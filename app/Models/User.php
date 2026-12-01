@@ -28,7 +28,9 @@ final class User extends Authenticatable
     use HasFactory;
 
     use HasRoles;
-    use LogsActivity;
+    use LogsActivity {
+        attributeValuesToBeLogged as private activityAttributeValues;
+    }
     use Notifiable;
     use SoftDeletes;
 
@@ -63,11 +65,33 @@ final class User extends Authenticatable
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logFillable()
+            ->logOnly([
+                'first_name',
+                'last_name',
+                'email',
+                'username',
+                'phone',
+                'status',
+                'date_of_birth',
+                'locale',
+                'theme',
+            ])
             ->logOnlyDirty()
-            ->logExcept(['password'])
+            ->logExcept(['password', 'remember_token', 'additional_properties'])
             ->useLogName('user')
             ->dontSubmitEmptyLogs();
+    }
+
+    /** @return array<string, mixed> */
+    public function attributeValuesToBeLogged(string $processingEvent): array
+    {
+        $changes = $this->activityAttributeValues($processingEvent);
+
+        if ($processingEvent === 'updated' && $this->wasChanged('password')) {
+            $changes['attributes']['password_changed'] = true;
+        }
+
+        return $changes;
     }
 
     /** @return BelongsToMany<Store, $this>*/
