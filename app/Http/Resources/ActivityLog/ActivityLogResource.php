@@ -16,8 +16,9 @@ final class ActivityLogResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $subjectType = isset($this->subject_type)
-            ? class_basename($this->subject_type)
+        $rawSubjectType = is_string($this->subject_type ?? null) ? $this->subject_type : null;
+        $subjectType = $rawSubjectType !== null
+            ? class_basename($rawSubjectType)
             : null;
 
         if (isset($this->causer)) {
@@ -43,6 +44,7 @@ final class ActivityLogResource extends JsonResource
             'subject_type' => $subjectType,
             'subject_id' => $this->subject_id ?? null,
             'properties' => ActivityLogProjection::projectProperties($this->properties ?? null),
+            'text_change_fields' => ActivityLogProjection::projectTextChangeFields($rawSubjectType, $event, $this->properties ?? null),
             'causer' => $this->whenLoaded('causer', fn (): array => [
                 'id' => $causerId,
                 'full_name' => $causerFullName,
