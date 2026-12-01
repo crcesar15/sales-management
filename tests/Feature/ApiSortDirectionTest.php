@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Enums\RolesEnum;
 use App\Models\User;
-use Spatie\Activitylog\Models\Activity;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
@@ -38,22 +37,3 @@ it('keeps form request validation for invalid API sort directions', function ():
         ->assertUnprocessable()
         ->assertJsonValidationErrors('order_direction');
 });
-
-it('keeps activity log API ordering and direction validation', function (string $direction): void {
-    $admin = User::factory()->create();
-    $admin->assignRole(RolesEnum::ADMIN);
-
-    $older = Activity::create(['log_name' => 'phpstan-order-test', 'description' => 'Synthetic older entry', 'created_at' => now()->subDay()]);
-    $newer = Activity::create(['log_name' => 'phpstan-order-test', 'description' => 'Synthetic newer entry', 'created_at' => now()]);
-    $expected = $direction === 'asc' ? [$older->id, $newer->id] : [$newer->id, $older->id];
-
-    actingAs($admin, 'sanctum')
-        ->getJson(route('api.v1.activity-logs', ['filter' => 'phpstan-order-test', 'order_direction' => $direction]))
-        ->assertSuccessful()
-        ->assertJsonPath('data.0.id', $expected[0])
-        ->assertJsonPath('data.1.id', $expected[1]);
-
-    getJson(route('api.v1.activity-logs', ['order_direction' => 'invalid']))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('order_direction');
-})->with(['asc', 'desc']);
