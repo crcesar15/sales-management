@@ -44,8 +44,8 @@ if (existsSync("opencode.json")) {
   }
 
   for (const name of ["issue", "requirement", "opsx-apply", "opsx-archive", "opsx-explore", "opsx-propose", "opsx-sync", "opsx-update", "opsx-verify"]) {
-    if (config.commands?.[name]?.agent !== "master") {
-      failures.push(`/${name} must route to master in opencode.json.`);
+    if (config.commands?.[name]?.agent !== "the-boss") {
+      failures.push(`/${name} must route to the-boss in opencode.json.`);
     }
     if (name.startsWith("opsx-") && existsSync(`.opencode/commands/${name}.md`)) {
       failures.push(`Generated /${name} shadows opencode.json. Run npm run ai:setup:openspec.`);

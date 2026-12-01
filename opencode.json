@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "master",
+  "default_agent": "the-boss",
   "instructions": [
     ".opencode/rules/product-workflow.md",
     ".opencode/rules/agent-communication.md"
@@ -32,52 +32,52 @@
   "commands": {
     "issue": {
       "description": "Review a GitHub issue or request its next preparation phase",
-      "agent": "master",
+      "agent": "the-boss",
       "subagent": false,
       "template": "Use the GitHub issue entry point in .opencode/rules/product-workflow.md for: $ARGUMENTS. Accept only <number> or <number> advance. No advance means brief read-only review without delegation. Advance requests one phase; it does not replace owner authorization. Reuse any matching attached issue context without repeating it."
     },
     "requirement": {
       "description": "Clarify a new requirement before creating a GitHub issue",
-      "agent": "master",
+      "agent": "the-boss",
       "subagent": false,
       "template": "Use the requirement intake entry point in .opencode/rules/product-workflow.md for: $ARGUMENTS. Check for duplicates narrowly and return the first material question, a matching issue, or a concise English draft. Do not delegate, write files, publish, or scaffold OpenSpec."
     },
     "opsx-explore": {
       "description": "Explore an OpenSpec change through the project workflow",
-      "agent": "master",
+      "agent": "the-boss",
       "template": "Explore $ARGUMENTS. Load openspec-explore and follow .opencode/rules/product-workflow.md. Keep discovery read-only and use the project handoff when delegating."
     },
     "opsx-propose": {
       "description": "Prepare a new OpenSpec change",
-      "agent": "master",
+      "agent": "the-boss",
       "template": "Prepare an OpenSpec proposal for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and delegate the authorized planning scope to napoleon-planner. Stop after presenting the planning artifacts; implementation requires separate owner approval."
     },
     "opsx-update": {
       "description": "Update the planning artifacts of an OpenSpec change",
-      "agent": "master",
+      "agent": "the-boss",
       "template": "Update the OpenSpec planning artifacts for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and delegate the authorized artifact changes to napoleon-planner with openspec-update-change. Do not implement application changes."
     },
     "opsx-apply": {
       "description": "Implement an owner-authorized OpenSpec change through project checkpoints",
-      "agent": "master",
+      "agent": "the-boss",
       "subagent": false,
       "template": "Handle OpenSpec Apply for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and your checkpoint protocol. Apply itself is not authorization: stop before delegating writes, editing files or running write-capable checks unless the owner has approved the named scope, discovery/review gate, exclusions and verification. Use the openspec-apply-change skill for read-only change selection and artifact context; execute implementation through the project's bounded handoffs and checkpoints."
     },
     "opsx-verify": {
       "description": "Verify an OpenSpec change through the project reviewers",
-      "agent": "master",
+      "agent": "the-boss",
       "subagent": false,
       "template": "Verify OpenSpec change $ARGUMENTS. Follow .opencode/rules/product-workflow.md. Delegate the bounded review to dr-house-verifier and, for UI, anton-ego-critic. Review is read-only unless specific verification writes were separately authorized. Report missing or blocked evidence; do not infer approval to fix, commit, sync or archive from this command."
     },
     "opsx-sync": {
       "description": "Sync OpenSpec deltas after explicit owner approval",
-      "agent": "master",
+      "agent": "the-boss",
       "subagent": false,
       "template": "Handle OpenSpec sync for $ARGUMENTS. Follow .opencode/rules/product-workflow.md and check explicit owner approval for this operation before any write. This command alone is not approval. When approved, load openspec-sync-specs and run the workflow inline, without delegating the main-spec update."
     },
     "opsx-archive": {
       "description": "Archive a verified OpenSpec change after explicit owner approval",
-      "agent": "master",
+      "agent": "the-boss",
       "subagent": false,
       "template": "Handle OpenSpec archive for $ARGUMENTS. Follow .opencode/rules/product-workflow.md. Require verified completion, owner acceptance and explicit archive authorization before any write. This command alone is not approval. If the archive needs a spec sync, confirm that the authorization covers the sync too. When approved, load openspec-archive-change and run the workflow inline."
     }
