@@ -1,4 +1,13 @@
 {
+  "Name changed": "Name changed",
+  "First name changed": "First name changed",
+  "Last name changed": "Last name changed",
+  "Email changed": "Email changed",
+  "Username changed": "Username changed",
+  "Phone changed": "Phone changed",
+  "Abbreviation changed": "Abbreviation changed",
+  "Password Changed": "Password changed",
+  "Activity": "Activity",
   "Search activity logs": "Search activity logs",
   "Could not load activity logs": "Could not load activity logs",
   "No activity matches your filters": "No activity matches your filters",
