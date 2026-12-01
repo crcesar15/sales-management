@@ -37,6 +37,7 @@
 
 - When working on multiple issues in parallel, start each active issue in its own Git worktree and branch based on `development`, even when the issues appear to touch different files. In OpenChamber, use **Run in new worktree** and select `development` as the starting ref. Reserve `development` for integration.
 - A strictly read-only consultation may use the existing checkout if it will not continue into implementation in that session. Creating a worktree does not authorize implementation or lift an execution hold.
+- A new worktree does not inherit ignored, locally installed skills. Before relying on project skills in a new worktree, run `npm run ai:setup` from that worktree. If dependencies are missing, run `npm ci` and `composer install` there first. Run `npm run ai:doctor` to verify the setup. If a required skill is missing, report the specific setup failure rather than reinstalling skills individually or copying them from another checkout.
 
 ### Progressive Module Standardization
 
