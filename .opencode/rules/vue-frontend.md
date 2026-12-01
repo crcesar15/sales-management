@@ -151,14 +151,13 @@ const [firstName, firstNameAttrs] = defineField("first_name");
   form.delete(route("brands.destroy", brand.id));
   ```
 
-## API Calls
+## Inertia-First Data Delivery
 
-- Two composable patterns for different use cases:
-  - **Axios-based** (`useXxxClient`): for API calls that return data (search, autocomplete, async fetch). These wrap `useApi()` which provides an axios client with loading state.
-  - **Inertia `router`**: for form mutations and server-side page navigation. Use `router.visit()` for list page pagination/filtering with `preserveState` and `replace`.
+- **Default to Inertia**: deliver primary list, detail, and form data as page props. Use the Inertia `router` for normal navigation and mutations, and `router.visit()` with `preserveState` and `replace` for list pagination, sorting, search, and filters. Do not replace primary props with an API fetch on mount.
+- **Performance exception**: use an Axios-based `useXxxClient` wrapping `useApi()` only for a focused interaction with a concrete performance benefit over an Inertia request, such as on-demand product lookup or autocomplete in a sales form. Document the benefit in the scoped design. This exception does not move the surrounding page's primary data to the API.
 
 ```typescript
-// Axios-based composable (for data fetching)
+// Focused lookup exception: fetch product suggestions on demand
 const { loading, fetchProductsApi } = useProductClient();
 
 // Inertia router (for form submissions and navigation)

@@ -67,7 +67,7 @@ test("OpenSpec setup restores seven skills without shadowing project-owned comma
       assert.equal(readFileSync(projectPath, "utf8"), projectConfig);
       assert.equal(readFileSync(opencodePath, "utf8"), opencodeConfig);
       assert.deepEqual(readdirSync(join(project, ".opencode/commands")), ["custom.md"]);
-      assert.ok(commands.every((name) => configuredCommands[`opsx-${name}`]?.agent === "master"));
+      assert.ok(commands.every((name) => configuredCommands[`opsx-${name}`]?.agent === "the-boss"));
       assert.equal(readFileSync(join(project, ".opencode/commands/custom.md"), "utf8"), "Unrelated command");
       assert.deepEqual(readdirSync(join(project, ".opencode/skills")).sort(), skills);
       assert.equal(readdirSync(fixture).some((name) => name.startsWith("sales-openspec-")), false);

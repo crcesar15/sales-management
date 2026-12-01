@@ -11,12 +11,14 @@ npm run build             # Production build
 ## Code Quality (run after all PHP changes are complete, not mid-implementation)
 
 ```bash
-composer lint                              # Pint (--dirty) + PHPStan (run this, not individually)
+composer lint                              # Pint (--dirty) + PHPStan when safe for unrelated work
 npm run lint                               # ESLint check on resources/js
 npm run lint:fix                           # ESLint auto-fix
 npm run format                             # Prettier on resources/js
 npm run type-check                         # TypeScript check (vue-tsc --noEmit)
 ```
+
+For checkpoint and review evidence, use non-fixing commands. When repository-wide lint already fails, follow the existing-lint-debt rule in `product-workflow.md`. For scoped checks pass exact existing changed paths to `vendor/bin/pint --test`, `vendor/bin/phpstan analyse`, and `node_modules/.bin/eslint`, as applicable. Do not use fixing commands on unrelated dirty files. Deleted files have no source to lint; verify their removal and remaining references separately.
 
 ## Artisan
 
@@ -38,7 +40,6 @@ php artisan db:seed --class=PermissionSeeder  # Re-seed permissions after enum c
 
 ## Config & Tooling
 
-- **PostToolUse hooks** auto-run linting: Pint + PHPStan on PHP file edits, `npx lint --fix` on JS/TS/Vue edits
 - **ESLint**: flat config (ESLint 9) with Vue 3 strongly-recommended + TypeScript recommended
   - Enforces `script-setup` + composition API via `vue/component-api-style`
   - Block order: `[script, template, style]` via `vue/block-order`

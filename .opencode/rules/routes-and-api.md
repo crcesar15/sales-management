@@ -17,12 +17,20 @@
 
 ## API Routes (`routes/api.php`)
 
+- Inertia is the default for application UI flows. An existing API endpoint does not make it the default data source for an Inertia page, and a new Inertia screen does not by itself require a parallel API endpoint. Use a dedicated UI API call only for a focused interaction with a concrete performance benefit, such as product lookup.
+- Existing APIs may serve other consumers. Moving a screen to Inertia does not retire an API or remove its authorization, validation, or data-protection obligations.
 - Grouped under `v1` prefix: `Route::prefix('v1')`
 - Named with `api.v1.` prefix: `api.v1.users.index`, `api.v1.users.store`
 - All protected by `auth:sanctum` middleware
 - Standard CRUD actions: `index`, `show`, `store`, `update`, `destroy`
 - Include `restore` endpoint for soft-deleted resources
 - Nested resources use `scopeBindings()` for route model binding
+
+## Review Existing APIs Before Retirement
+
+- For each module refactor in scope, document whether each existing endpoint should be retained, migrated, or retired. Check named routes and URL references, frontend clients, jobs and integrations, and published contracts. Ask the owner about external consumers when the repository cannot establish usage. No in-repository references is not proof of no consumers.
+- Keep endpoints with a confirmed consumer or a documented UI performance benefit. If usage is unknown, retain and protect the endpoint until the owner resolves the uncertainty. If consumers need to move, plan a migration and a retirement condition.
+- Retire an endpoint only after the owner approves the specific removal and the scoped verification. Verify the Inertia flow works without the endpoint, the retired route no longer serves the old contract, and retained consumers still work. Remove API-only code, tests, and documentation that no longer apply; preserve resources and services shared with Inertia.
 
 ## API Response Format
 

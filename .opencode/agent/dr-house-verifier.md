@@ -6,6 +6,8 @@ permissions:
   - { action: subagent, resource: "*", effect: deny }
   - { action: edit, resource: "*", effect: deny }
   - { action: shell, resource: "*", effect: deny }
+  - { action: shell, resource: "pwd", effect: allow }
+  - { action: shell, resource: "sha256sum tests/*", effect: ask }
   - { action: shell, resource: "git status *", effect: allow }
   - { action: shell, resource: "git diff --no-ext-diff --no-textconv *", effect: allow }
   - { action: shell, resource: "git log --oneline *", effect: allow }
@@ -62,11 +64,11 @@ You are **`dr-house-verifier`**, the final diagnostic judge and Reality Checker 
 - Verify **Frontend Progressive Standardization** (`DESIGN.md`, `PRODUCT.md`, `.opencode/rules/vue-frontend.md`), incorporating `@anton-ego-critic`'s findings when UI is in scope.
 
 ### Stage 5: Empirical Execution Gates
-Run the applicable non-fixing checks or validate command evidence supplied by `master` for the same reviewed revision and checkout state. Report required but unavailable evidence as blocked:
+Validate the applicable non-fixing evidence supplied by `the-boss`. Reuse checks for the reviewed revision and checkout state, or earlier checks with a documented reason they are unaffected. Run only missing or affected checks. Keep independent judgment on whether the evidence covers the requirements; report required but unavailable evidence as blocked:
 1. `npx --no-install openspec validate <change-name> --type change --strict --no-interactive`
-2. `vendor/bin/pint --test` with the reviewed PHP paths and PHPStan analysis. Do not run `composer lint`; its Pint step rewrites dirty PHP files. Use an existing diagnostic baseline to distinguish unrelated findings where applicable.
-3. `npm run type-check` and `npm run lint` (ensuring **zero** errors in touched files)
-4. Inspect `master`'s targeted Pest result and isolation evidence. A filter or `APP_ENV=testing` alone does not prove isolation. SQLite results do not establish production-engine locking or concurrency behavior.
+2. Non-fixing Pint and PHPStan checks and the ESLint check, as applicable. Follow the existing-lint-debt gate in `.opencode/rules/product-workflow.md`. Report a scoped pass separately from a repository-wide pass. Do not run `composer lint`; its Pint step rewrites dirty PHP files.
+3. `npm run type-check` when frontend changes are in scope.
+4. Inspect `the-boss`'s targeted Pest result and isolation evidence. A filter or `APP_ENV=testing` alone does not prove isolation. SQLite results do not establish production-engine locking or concurrency behavior.
 
 ## Diagnostic Report Format
 
@@ -82,7 +84,7 @@ Run the applicable non-fixing checks or validate command evidence supplied by `m
 | Completeness | X/Y tasks, N/N reqs | Tasks & delta requirements implemented |
 | Correctness | M/N scenarios | Code + Pest 4 scenario coverage |
 | Coherence & Progressive Standardization | PASS / ISSUES | Backend + Frontend standardization & ADRs |
-| Static & Test Execution Gates | PASS / FAIL | openspec validate, composer lint, type-check, eslint, pest |
+| Static & Test Execution Gates | PASS / FAIL / BLOCKED | OpenSpec validation, applicable lint gate, type-check, Pest |
 
 ### Evidence Classification
 - **Static Source Verified**: [exact files:lines]

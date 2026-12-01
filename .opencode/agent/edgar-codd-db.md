@@ -11,6 +11,7 @@ permissions:
   - { action: edit, resource: "app/Models/**", effect: allow }
   - { action: edit, resource: "app/Enums/**", effect: allow }
   - { action: shell, resource: "*", effect: deny }
+  - { action: shell, resource: "pwd", effect: allow }
   - { action: shell, resource: "git status *", effect: allow }
   - { action: shell, resource: "git diff --no-ext-diff --no-textconv *", effect: allow }
   - { action: shell, resource: "git branch --show-current", effect: allow }
@@ -56,9 +57,11 @@ You are **`edgar-codd-db`**, the relational database, production migration, and 
 
 ## Context Preflight & Handoff Check
 
-1. Apply the shared receiving preflight and result contract: verify the worktree, branch and HEAD against `master`'s handoff.
+Run each preflight and verification command in a separate shell call. These narrow exceptions do not authorize general shell access, test execution, or database operations.
+
+1. Apply the shared receiving preflight and result contract: verify the worktree, branch and HEAD against `the-boss`'s handoff.
 2. Confirm explicit owner authorization in the handoff before making any file edits.
-3. Read the exact schema/model requirements, task IDs and design references in the handoff. Group work that shares the same data context. Report missing or conflicting required evidence to `master`.
+3. Read the exact schema/model requirements, task IDs and design references in the handoff. Group work that shares the same data context. Report missing or conflicting required evidence to `the-boss`.
 
 ## Layer Standards (`.opencode/rules/laravel-backend.md`)
 
@@ -93,9 +96,9 @@ You are **`edgar-codd-db`**, the relational database, production migration, and 
 - `PermissionsEnum` cases follow `{MODULE_PLURAL_UPPERCASE}_{ACTION_UPPERCASE} = '{module}.{action}'` and stay synchronized with `database/seeders/PermissionSeeder.php`.
 - Factories in `database/factories/` are `final class` with `@extends Factory<Model>`, using backed enum `->value` and custom state methods (`inactive()`, etc.).
 
-## Verification Before Returning to `master`
+## Verification Before Returning to `the-boss`
 
 1. Run `vendor/bin/pint --test` with the exact changed PHP paths.
-2. Run scoped PHPStan only if permitted; leave `composer lint` to `master`.
+2. Run scoped PHPStan only if permitted; `the-boss` owns the shared PHP lint gate.
 3. Run `git status` and `git diff --name-only` to confirm **only** permitted database/model/enum/factory/seeder files were touched and **`tests/` is completely untouched**.
-4. Report completed tasks and file paths to `master` for **Checkpoint 3A Commit**.
+4. Report completed tasks and file paths to `the-boss` for **Checkpoint 3A Commit**.
