@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "setupWorktree": [
+    "node scripts/ai/setup-worktree-skills.mjs \"$ROOT_PROJECT_PATH\""
+  ],
+  "setupWorktreeWait": true,
+  "projectActions": [
+    {
+      "id": "prepare-local-environment",
+      "name": "Prepare local environment",
+      "command": "composer install --prefer-dist --no-interaction --no-progress && npm ci --prefer-offline --no-audit --no-fund",
+      "icon": "tool"
+    }
+  ]
+}
