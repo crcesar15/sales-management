@@ -37,7 +37,8 @@
 
 - When working on multiple issues in parallel, start each active issue in its own Git worktree and branch based on `development`, even when the issues appear to touch different files. In OpenChamber, use **Run in new worktree** and select `development` as the starting ref. Reserve `development` for integration.
 - A strictly read-only consultation may use the existing checkout if it will not continue into implementation in that session. Creating a worktree does not authorize implementation or lift an execution hold.
-- A new worktree does not inherit ignored, locally installed skills. Before relying on project skills in a new worktree, run `npm run ai:setup` from that worktree. If dependencies are missing, run `npm ci` and `composer install` there first. Run `npm run ai:doctor` to verify the setup. If a required skill is missing, report the specific setup failure rather than reinstalling skills individually or copying them from another checkout.
+- OpenChamber prepares skills before opening a new worktree session. The setup in `.openchamber/project.json` reuses compatible locked, Boost, and OpenSpec skills from the main checkout without installing application dependencies. If setup reports a missing required skill or incompatible version, use a compatible prepared checkout or run `npm run ai:setup` in the affected worktree when needed. The full setup requires Composer and npm dependencies.
+- Install `vendor` and `node_modules` only when the worktree needs to run the application, tests, or a build. Run **Prepare local environment** in that worktree to install from its lockfiles and reuse local package caches. Do not share dependency directories between worktrees or copy an operational `.env`. Database setup is separate and requires an authorized isolated target.
 
 ### Progressive Module Standardization
 
