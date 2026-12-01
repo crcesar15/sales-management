@@ -17,6 +17,10 @@ use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Enums\UserLocale;
 use App\Enums\UserTheme;
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\MeasurementUnit;
+use App\Models\User;
 use DateTimeImmutable;
 use Illuminate\Support\Collection;
 
@@ -108,6 +112,19 @@ final class ActivityLogProjection
         'immediate',
         'credit',
         'both',
+    ];
+
+    /**
+     * Bounded allowlist of reviewed `(subject, field)` pairs eligible for value-free
+     * human-text change markers on `updated` events with top-level `old`/`attributes` diffs.
+     *
+     * @var array<class-string, list<string>>
+     */
+    private const SUBJECT_TEXT_CHANGE_FIELDS = [
+        User::class => ['first_name', 'last_name', 'email', 'username', 'phone'],
+        Brand::class => ['name'],
+        Category::class => ['name'],
+        MeasurementUnit::class => ['name', 'abbreviation'],
     ];
 
     /**
@@ -370,6 +387,67 @@ final class ActivityLogProjection
             'old' => self::projectDiffBucket($properties['old'] ?? null),
             'attributes' => self::projectDiffBucket($properties['attributes'] ?? null),
         ];
+    }
+
+    /**
+     * Emit fixed field identifiers for proven human-text changes on reviewed subjects
+     * without disclosing either the previous or replacement text value.
+     *
+     * @return list<string>
+     */
+    public static function projectTextChangeFields(?string $subjectType, ?string $event, mixed $properties): array
+    {
+        if ($event !== 'updated' || $subjectType === null) {
+            return [];
+        }
+
+        $allowedFields = self::SUBJECT_TEXT_CHANGE_FIELDS[$subjectType] ?? null;
+        if ($allowedFields === null) {
+            return [];
+        }
+
+        if ($properties instanceof Collection) {
+            $properties = $properties->all();
+        }
+
+        if (! is_array($properties)) {
+            return [];
+        }
+
+        $old = $properties['old'] ?? null;
+        $attributes = $properties['attributes'] ?? null;
+
+        if ($old instanceof Collection) {
+            $old = $old->all();
+        }
+        if ($attributes instanceof Collection) {
+            $attributes = $attributes->all();
+        }
+
+        if (! is_array($old) || ! is_array($attributes)) {
+            return [];
+        }
+
+        $changedFields = [];
+
+        foreach ($allowedFields as $field) {
+            if (! array_key_exists($field, $old) || ! array_key_exists($field, $attributes)) {
+                continue;
+            }
+
+            $oldValue = $old[$field];
+            $newValue = $attributes[$field];
+
+            if (! (is_string($oldValue) || $oldValue === null) || ! (is_string($newValue) || $newValue === null)) {
+                continue;
+            }
+
+            if ($oldValue !== $newValue) {
+                $changedFields[] = $field;
+            }
+        }
+
+        return $changedFields;
     }
 
     private static function matchesTrustedDescriptionPattern(string $description): bool
