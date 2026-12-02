@@ -4,8 +4,8 @@ import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
 import {
-  Button, Card, Column, DataTable, Dialog, Select, Tag,
-  type DataTablePageEvent, type DataTableSortEvent,
+  Button, Card, Column, DataTable, Dialog, Paginator, Select, Tag,
+  type DataTableSortEvent,
 } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import AuditToolbar from "./AuditToolbar.vue";
@@ -19,6 +19,8 @@ const search = shallowRef(props.filters.filter ?? "");
 const loading = shallowRef(false);
 const failed = shallowRef(false);
 const compact = shallowRef(false);
+const mobilePagination = shallowRef<HTMLElement | null>(null);
+const mobilePaginationWidth = shallowRef(0);
 const selectedActivity = shallowRef<ActivityLog | null>(null);
 const showChanges = shallowRef(false);
 function openChanges(activity: ActivityLog) {
@@ -33,6 +35,15 @@ onMounted(() => {
   compactQuery.addEventListener("change", updateCompact);
 });
 const hasQuery = computed(() => Boolean(props.filters.event || props.filters.filter));
+watch(mobilePagination, (element, _previous, onCleanup) => {
+  mobilePaginationWidth.value = 0;
+  if (!element) return;
+  const observer = new ResizeObserver(([entry]) => {
+    mobilePaginationWidth.value = entry.contentRect.width;
+  });
+  observer.observe(element);
+  onCleanup(() => observer.disconnect());
+});
 
 type Query = ActivityLogFilters & { page: number };
 let lastQuery: Query = { ...props.filters, page: props.activityLogs.meta.current_page };
@@ -89,7 +100,8 @@ function clearQuery() {
   visit({ filter: null, event: null });
 }
 
-function onPage(event: DataTablePageEvent) {
+function onPage(event: { page: number; rows: number }) {
+  if (loading.value) return;
   clearTimeout(searchTimer);
   visit({ page: event.page + 1, per_page: event.rows, filter: search.value || null });
 }
@@ -125,11 +137,6 @@ function changeMobileSort(value: string) {
   if ((order_by !== "event" && order_by !== "created_at" && order_by !== "log_name") || (order_direction !== "asc" && order_direction !== "desc")) return;
   clearTimeout(searchTimer);
   visit({ order_by, order_direction, filter: search.value || null });
-}
-
-function changeMobilePage(page: number) {
-  clearTimeout(searchTimer);
-  visit({ page, filter: search.value || null });
 }
 
 function changePageSize(per_page: number) {
@@ -227,16 +234,16 @@ function displayValue(value: unknown) {
               <span>{{ t("No activity found") }}</span>
             </div>
           </template>
-          <Column field="event" :header="t('Event')" sortable>
+          <Column field="subject_type" :header="t('Record')">
             <template #body="{ data }">
               <div class="min-w-48 break-words">
-                <Tag :severity="eventSeverity(data.event)" :value="eventLabel(data.event)" />
+                <span class="font-medium">{{ data.subject_type ? `${t(data.subject_type)}${data.subject_id != null ? ` #${data.subject_id}` : ""}` : "—" }}</span>
                 <div v-if="meaningfulDescription(data)" class="mt-2">{{ meaningfulDescription(data) }}</div>
               </div>
             </template>
           </Column>
-          <Column field="subject_type" :header="t('Subject')">
-            <template #body="{ data }">{{ data.subject_type ? `${t(data.subject_type)} #${data.subject_id}` : "—" }}</template>
+          <Column field="event" :header="t('Event')" sortable>
+            <template #body="{ data }"><Tag :severity="eventSeverity(data.event)" :value="eventLabel(data.event)" /></template>
           </Column>
           <Column field="causer" :header="t('Caused By')">
             <template #body="{ data }">
@@ -267,43 +274,36 @@ function displayValue(value: unknown) {
                 <i class="fa fa-folder-open text-4xl" aria-hidden="true"></i>
                 <span>{{ t("No activity found") }}</span>
               </div>
-              <ul v-else class="m-0 mt-4 flex list-none flex-col gap-3 p-0">
-                <li v-for="activity in props.activityLogs.data" :key="activity.id" class="rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800 p-4 break-words">
-                  <div class="flex items-start gap-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <Tag :severity="eventSeverity(activity.event)" :value="eventLabel(activity.event)" />
-                        <span class="text-sm text-surface-600 dark:text-surface-300">{{ activity.created_at ?? "—" }}</span>
-                      </div>
-                      <p v-if="meaningfulDescription(activity)" class="mt-2">{{ meaningfulDescription(activity) }}</p>
-                      <dl class="mt-2 grid grid-cols-1 gap-1 font-normal">
-                        <div><dt class="inline font-medium">{{ t("Subject") }}: </dt><dd class="inline">{{ activity.subject_type ? `${t(activity.subject_type)} #${activity.subject_id}` : "—" }}</dd></div>
-                        <div><dt class="inline font-medium">{{ t("Caused By") }}: </dt><dd class="inline">{{ activity.causer?.full_name ?? (activity.causer?.id != null ? `${t("User")} #${activity.causer.id}` : t("System")) }}</dd></div>
-                      </dl>
-                    </div>
-                    <Button v-tooltip.top="t('View changes')" icon="fa fa-eye" :aria-label="t('View changes')" text rounded size="large" class="min-h-11 min-w-11 shrink-0" @click="openChanges(activity)" />
-                  </div>
+              <ul v-else class="m-0 mt-4 list-none divide-y divide-surface-200 p-0 dark:divide-surface-700">
+                <li v-for="activity in props.activityLogs.data" :key="activity.id">
+                  <button type="button" class="flex w-full min-w-0 items-start gap-2 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="openChanges(activity)">
+                    <span class="min-w-0 flex-1 break-words">
+                      <span class="block font-medium">{{ activity.subject_type ? `${t(activity.subject_type)}${activity.subject_id != null ? ` #${activity.subject_id}` : ""}` : "—" }}</span>
+                      <span v-if="meaningfulDescription(activity)" class="block">{{ meaningfulDescription(activity) }}</span>
+                      <span class="mt-1 block text-sm text-surface-600 dark:text-surface-300">{{ eventLabel(activity.event) }} · {{ activity.causer?.full_name ?? (activity.causer?.id != null ? `${t("User")} #${activity.causer.id}` : t("System")) }}</span>
+                      <span class="sr-only">{{ t("View changes") }}</span>
+                    </span>
+                    <span class="shrink-0 text-right text-sm text-surface-600 dark:text-surface-300">{{ activity.created_at ?? "—" }}</span>
+                  </button>
                 </li>
               </ul>
-              <nav v-if="!failed" :aria-label="t('Pagination')" class="flex flex-col gap-3 pt-4 font-normal">
-                <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <nav v-if="!failed" ref="mobilePagination" :aria-label="t('Pagination')" class="flex flex-col gap-3 pt-4 font-normal">
+                <div class="flex items-center justify-between gap-2 text-sm">
                   <span>{{ t("Showing {start}–{end} of {total}", { start: rangeStart, end: rangeEnd, total: props.activityLogs.meta.total }) }}</span>
                   <div class="flex items-center gap-2">
-                    <label for="activity-per-page">{{ t("Per page") }}</label>
+                    <label for="activity-per-page" :class="mobilePaginationWidth >= 300 ? 'whitespace-nowrap' : 'sr-only'">{{ t("Per page") }}</label>
                     <Select
                       input-id="activity-per-page" :model-value="props.activityLogs.meta.per_page" :options="[15, 25, 50, 100]" :disabled="loading"
                       class="min-h-11" @update:model-value="changePageSize" />
                   </div>
                 </div>
-                <div class="flex items-center justify-between gap-2">
-                  <Button
-                    :label="t('Previous')" severity="secondary" outlined class="min-h-11"
-                    :disabled="loading || props.activityLogs.meta.current_page <= 1" @click="changeMobilePage(props.activityLogs.meta.current_page - 1)" />
-                  <span aria-live="polite">{{ t("Page {page} of {total}", { page: props.activityLogs.meta.current_page, total: props.activityLogs.meta.last_page }) }}</span>
-                  <Button
-                    :label="t('Next')" severity="secondary" outlined class="min-h-11"
-                    :disabled="loading || props.activityLogs.meta.current_page >= props.activityLogs.meta.last_page" @click="changeMobilePage(props.activityLogs.meta.current_page + 1)" />
-                </div>
+                <Paginator
+                  :first="(props.activityLogs.meta.current_page - 1) * props.activityLogs.meta.per_page"
+                  :rows="props.activityLogs.meta.per_page" :total-records="props.activityLogs.meta.total"
+                  :page-link-size="mobilePaginationWidth >= 280 ? 3 : 1" :disabled="loading"
+                  template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
+                  :pt="{ root: { style: { flexWrap: 'nowrap', padding: '0', gap: '0', justifyContent: 'center' } } }"
+                  class="compact-paginator !flex-nowrap !gap-0 !p-0" @page="onPage" />
               </nav>
         </div>
       </template>
@@ -328,3 +328,9 @@ function displayValue(value: unknown) {
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.compact-paginator :deep(.p-paginator-pages) {
+  gap: 0;
+}
+</style>
