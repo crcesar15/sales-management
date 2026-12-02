@@ -1,33 +1,38 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
 import {
-  Badge, Button, Card, Column, DataTable, IconField, InputIcon, InputText, Popover, Select, Tag,
+  Button, Card, Column, DataTable, Dialog, Select, Tag,
   type DataTablePageEvent, type DataTableSortEvent,
 } from "primevue";
 import AppLayout from "@layouts/admin.vue";
-import type { ActivityLogCollection, ActivityLogFilters, ActivityLogProperties } from "@app-types/activity-log-types";
+import AuditToolbar from "./AuditToolbar.vue";
+import type { ActivityLog, ActivityLogCollection, ActivityLogFilters, ActivityLogProperties } from "@app-types/activity-log-types";
 
 defineOptions({ layout: AppLayout });
 
 const props = defineProps<{ activityLogs: ActivityLogCollection; filters: ActivityLogFilters }>();
 const { t } = useI18n();
 const search = shallowRef(props.filters.filter ?? "");
-const draftEvent = shallowRef<string | null>(props.filters.event);
-const filterPopover = shallowRef<InstanceType<typeof Popover> | null>(null);
 const loading = shallowRef(false);
 const failed = shallowRef(false);
-const activeFilterCount = computed(() => Number(Boolean(props.filters.event)));
+const compact = shallowRef(false);
+const selectedActivity = shallowRef<ActivityLog | null>(null);
+const showChanges = shallowRef(false);
+function openChanges(activity: ActivityLog) {
+  selectedActivity.value = activity;
+  showChanges.value = true;
+}
+let compactQuery: MediaQueryList | undefined;
+const updateCompact = () => { compact.value = compactQuery?.matches ?? false; };
+onMounted(() => {
+  compactQuery = window.matchMedia("(max-width: 767px)");
+  updateCompact();
+  compactQuery.addEventListener("change", updateCompact);
+});
 const hasQuery = computed(() => Boolean(props.filters.event || props.filters.filter));
-const eventOptions = computed(() => [
-  { label: t("All Events"), value: null },
-  { label: t("Created"), value: "created" },
-  { label: t("Updated"), value: "updated" },
-  { label: t("Deleted"), value: "deleted" },
-  { label: t("Restored"), value: "restored" },
-]);
 
 type Query = ActivityLogFilters & { page: number };
 let lastQuery: Query = { ...props.filters, page: props.activityLogs.meta.current_page };
@@ -71,15 +76,9 @@ watch(() => props.filters.filter, (value) => {
   }
 });
 
-function toggleFilters(event: Event) {
-  draftEvent.value = props.filters.event;
-  filterPopover.value?.toggle(event);
-}
-
-function applyFilters() {
+function applyFilters(event: string | null) {
   clearTimeout(searchTimer);
-  filterPopover.value?.hide();
-  visit({ event: draftEvent.value, filter: search.value || null });
+  visit({ event, filter: search.value || null });
 }
 
 function clearQuery() {
@@ -87,7 +86,6 @@ function clearQuery() {
   syncingSearch = true;
   search.value = "";
   syncingSearch = false;
-  draftEvent.value = null;
   visit({ filter: null, event: null });
 }
 
@@ -105,7 +103,39 @@ function onSort(event: DataTableSortEvent) {
   });
 }
 
-onBeforeUnmount(() => clearTimeout(searchTimer));
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+  compactQuery?.removeEventListener("change", updateCompact);
+});
+
+const sortOptions = computed(() => [
+  { label: t("Date, newest first"), value: "created_at:desc" },
+  { label: t("Date, oldest first"), value: "created_at:asc" },
+  { label: t("Event, ascending"), value: "event:asc" },
+  { label: t("Event, descending"), value: "event:desc" },
+  { label: t("Log name, ascending"), value: "log_name:asc" },
+  { label: t("Log name, descending"), value: "log_name:desc" },
+]);
+const currentSort = computed(() => `${props.filters.order_by}:${props.filters.order_direction}`);
+const rangeStart = computed(() => props.activityLogs.meta.total ? (props.activityLogs.meta.current_page - 1) * props.activityLogs.meta.per_page + 1 : 0);
+const rangeEnd = computed(() => Math.min(props.activityLogs.meta.current_page * props.activityLogs.meta.per_page, props.activityLogs.meta.total));
+
+function changeMobileSort(value: string) {
+  const [order_by, order_direction] = value.split(":");
+  if ((order_by !== "event" && order_by !== "created_at" && order_by !== "log_name") || (order_direction !== "asc" && order_direction !== "desc")) return;
+  clearTimeout(searchTimer);
+  visit({ order_by, order_direction, filter: search.value || null });
+}
+
+function changeMobilePage(page: number) {
+  clearTimeout(searchTimer);
+  visit({ page, filter: search.value || null });
+}
+
+function changePageSize(per_page: number) {
+  clearTimeout(searchTimer);
+  visit({ per_page, filter: search.value || null });
+}
 
 function eventLabel(event: string | null) {
   const labels: Record<string, string> = { created: "Created", updated: "Updated", deleted: "Deleted", restored: "Restored" };
@@ -157,6 +187,7 @@ function displayValue(value: unknown) {
     <Card class="border border-surface-200 dark:border-surface-700 !shadow-none">
       <template #content>
         <DataTable
+          v-if="!compact"
           :value="failed ? [] : props.activityLogs.data"
           :loading="loading"
           :total-records="failed ? 0 : props.activityLogs.meta.total"
@@ -170,28 +201,9 @@ function displayValue(value: unknown) {
           @page="onPage" @sort="onSort"
         >
           <template #header>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                type="button" icon="fa fa-filter" :label="t('Filters')" :aria-label="t('Filters')"
-                :severity="activeFilterCount ? 'primary' : 'secondary'" outlined @click="toggleFilters" />
-              <Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />
-              <IconField class="w-full sm:w-80 sm:ml-auto">
-                <InputIcon class="fa fa-search" />
-                <InputText v-model="search" :aria-label="t('Search activity logs')" :placeholder="t('Search')" maxlength="255" class="w-full" />
-              </IconField>
-            </div>
-            <Popover ref="filterPopover" :aria-label="t('Filters')">
-              <div class="flex flex-col gap-4 p-2">
-                <div>
-                  <label for="activity-event" class="block text-sm font-medium mb-1">{{ t("Event") }}</label>
-                  <Select input-id="activity-event" v-model="draftEvent" :options="eventOptions" option-label="label" option-value="value" class="w-full" />
-                </div>
-                <div class="flex justify-end gap-2">
-                  <Button :label="t('Clear')" severity="secondary" text @click="draftEvent = null" />
-                  <Button :label="t('Apply')" @click="applyFilters" />
-                </div>
-              </div>
-            </Popover>
+            <AuditToolbar
+              v-model="search" :event="props.filters.event" :compact="false"
+              :current-sort="currentSort" :sort-options="sortOptions" @apply="applyFilters" @sort="changeMobileSort" />
           </template>
           <template #empty>
             <div v-if="failed" class="flex flex-col items-center gap-3 py-8" role="alert">
@@ -223,28 +235,82 @@ function displayValue(value: unknown) {
               {{ data.causer?.full_name ?? (data.causer?.id != null ? `${t("User")} #${data.causer.id}` : t("System")) }}
             </template>
           </Column>
-          <Column field="properties" :header="t('Changes')">
+          <Column :header="t('Actions')">
             <template #body="{ data }">
-              <div v-if="changeKeys(data.properties).length || recognizedTextChanges(data.text_change_fields).length" class="min-w-48">
-                <div v-for="label in recognizedTextChanges(data.text_change_fields)" :key="label" class="mb-2 break-words">
-                  {{ t(label) }}
-                </div>
-                <div v-for="key in changeKeys(data.properties)" :key="key" class="mb-2 break-words">
-                  <span class="font-semibold">{{ t(fieldName(key)) }}:</span>
-                  <div v-if="data.properties?.old && Object.prototype.hasOwnProperty.call(data.properties.old, key)">
-                    {{ t("Before") }}: {{ displayValue(data.properties.old[key]) }}
-                  </div>
-                  <div v-if="data.properties?.attributes && Object.prototype.hasOwnProperty.call(data.properties.attributes, key)">
-                    {{ t("After") }}: {{ displayValue(data.properties.attributes[key]) }}
-                  </div>
-                </div>
-              </div>
-              <span v-else>—</span>
+              <Button :label="t('View changes')" text @click="openChanges(data)" />
             </template>
           </Column>
           <Column field="created_at" :header="t('Date')" sortable />
         </DataTable>
+        <div v-else>
+              <AuditToolbar
+                v-model="search" :event="props.filters.event" :compact="true"
+                :current-sort="currentSort" :sort-options="sortOptions" @apply="applyFilters" @sort="changeMobileSort" />
+              <div v-if="loading" class="py-8 text-center" role="status">{{ t("Loading…") }}</div>
+              <div v-else-if="failed" class="flex flex-col items-center gap-3 py-8" role="alert">
+                <span>{{ t("Could not load activity logs") }}</span>
+                <Button :label="t('Retry')" @click="visit(lastQuery)" />
+              </div>
+              <div v-else-if="!props.activityLogs.data.length && hasQuery" class="flex flex-col items-center gap-3 py-8">
+                <span>{{ t("No activity matches your filters") }}</span>
+                <Button :label="t('Clear search and filters')" severity="secondary" outlined @click="clearQuery" />
+              </div>
+              <div v-else-if="!props.activityLogs.data.length" class="flex flex-col items-center gap-3 py-8 text-surface-600 dark:text-surface-300">
+                <i class="fa fa-folder-open text-4xl" aria-hidden="true"></i>
+                <span>{{ t("No activity found") }}</span>
+              </div>
+              <ul v-else class="m-0 mt-4 flex list-none flex-col gap-3 p-0">
+                <li v-for="activity in props.activityLogs.data" :key="activity.id" class="rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800 p-4 break-words">
+                  <Tag :severity="eventSeverity(activity.event)" :value="eventLabel(activity.event)" />
+                  <dl class="my-3 grid grid-cols-1 gap-2 font-normal">
+                    <div><dt class="inline font-medium">{{ t("Description") }}: </dt><dd class="inline">{{ activity.description === "activity" ? t("Activity") : activity.description }}</dd></div>
+                    <div><dt class="inline font-medium">{{ t("Subject") }}: </dt><dd class="inline">{{ activity.subject_type ? `${t(activity.subject_type)} #${activity.subject_id}` : "—" }}</dd></div>
+                    <div><dt class="inline font-medium">{{ t("Caused By") }}: </dt><dd class="inline">{{ activity.causer?.full_name ?? (activity.causer?.id != null ? `${t("User")} #${activity.causer.id}` : t("System")) }}</dd></div>
+                    <div><dt class="inline font-medium">{{ t("Date") }}: </dt><dd class="inline">{{ activity.created_at ?? "—" }}</dd></div>
+                  </dl>
+                  <Button :label="t('View changes')" text class="min-h-11" @click="openChanges(activity)" />
+                </li>
+              </ul>
+              <nav v-if="!failed" :aria-label="t('Pagination')" class="flex flex-col gap-3 pt-4 font-normal">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span>{{ t("Showing {start}–{end} of {total}", { start: rangeStart, end: rangeEnd, total: props.activityLogs.meta.total }) }}</span>
+                  <div class="flex items-center gap-2">
+                    <label for="activity-per-page">{{ t("Per page") }}</label>
+                    <Select
+                      input-id="activity-per-page" :model-value="props.activityLogs.meta.per_page" :options="[15, 25, 50, 100]" :disabled="loading"
+                      class="min-h-11" @update:model-value="changePageSize" />
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <Button
+                    :label="t('Previous')" severity="secondary" outlined class="min-h-11"
+                    :disabled="loading || props.activityLogs.meta.current_page <= 1" @click="changeMobilePage(props.activityLogs.meta.current_page - 1)" />
+                  <span aria-live="polite">{{ t("Page {page} of {total}", { page: props.activityLogs.meta.current_page, total: props.activityLogs.meta.last_page }) }}</span>
+                  <Button
+                    :label="t('Next')" severity="secondary" outlined class="min-h-11"
+                    :disabled="loading || props.activityLogs.meta.current_page >= props.activityLogs.meta.last_page" @click="changeMobilePage(props.activityLogs.meta.current_page + 1)" />
+                </div>
+              </nav>
+        </div>
       </template>
     </Card>
+    <Dialog v-model:visible="showChanges" modal :header="t('Changes')" :style="{ width: 'min(36rem, 95vw)' }">
+      <div v-if="selectedActivity && (changeKeys(selectedActivity.properties).length || recognizedTextChanges(selectedActivity.text_change_fields).length)">
+        <div v-for="label in recognizedTextChanges(selectedActivity.text_change_fields)" :key="label" class="mb-3 break-words">
+          {{ t(label) }}
+        </div>
+        <div v-for="key in changeKeys(selectedActivity.properties)" :key="key" class="mb-3 break-words">
+          <span class="font-semibold">{{ t(fieldName(key)) }}:</span>
+          <div v-if="selectedActivity.properties?.old && Object.prototype.hasOwnProperty.call(selectedActivity.properties.old, key)">
+            {{ t("Before") }}: {{ displayValue(selectedActivity.properties.old[key]) }}
+          </div>
+          <div v-if="selectedActivity.properties?.attributes && Object.prototype.hasOwnProperty.call(selectedActivity.properties.attributes, key)">
+            {{ t("After") }}: {{ displayValue(selectedActivity.properties.attributes[key]) }}
+          </div>
+        </div>
+      </div>
+      <p v-else>{{ t("No changes recorded") }}</p>
+      <template #footer><Button :label="t('Close')" severity="secondary" @click="showChanges = false" /></template>
+    </Dialog>
   </div>
 </template>
