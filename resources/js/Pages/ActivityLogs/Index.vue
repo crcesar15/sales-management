@@ -142,6 +142,14 @@ function eventLabel(event: string | null) {
   return event ? t(labels[event] ?? event) : "—";
 }
 
+function meaningfulDescription(activity: ActivityLog) {
+  const description = activity.description?.trim();
+  if (!description) return "";
+  const normalized = description.toLocaleLowerCase();
+  const redundant = [ "activity", t("Activity"), activity.event, eventLabel(activity.event) ];
+  return redundant.some((value) => value?.trim().toLocaleLowerCase() === normalized) ? "" : description;
+}
+
 function eventSeverity(event: string | null) {
   const severities: Record<string, "success" | "info" | "danger" | "warn"> = {
     created: "success", updated: "info", deleted: "danger", restored: "warn",
@@ -223,7 +231,7 @@ function displayValue(value: unknown) {
             <template #body="{ data }">
               <div class="min-w-48 break-words">
                 <Tag :severity="eventSeverity(data.event)" :value="eventLabel(data.event)" />
-                <div class="mt-2">{{ t("Description") }}: {{ data.description === "activity" ? t("Activity") : data.description }}</div>
+                <div v-if="meaningfulDescription(data)" class="mt-2">{{ meaningfulDescription(data) }}</div>
               </div>
             </template>
           </Column>
@@ -235,12 +243,12 @@ function displayValue(value: unknown) {
               {{ data.causer?.full_name ?? (data.causer?.id != null ? `${t("User")} #${data.causer.id}` : t("System")) }}
             </template>
           </Column>
+          <Column field="created_at" :header="t('Date')" sortable />
           <Column :header="t('Actions')">
             <template #body="{ data }">
-              <Button :label="t('View changes')" text @click="openChanges(data)" />
+              <Button v-tooltip.top="t('View changes')" icon="fa fa-eye" :aria-label="t('View changes')" text rounded size="large" class="min-h-11 min-w-11" @click="openChanges(data)" />
             </template>
           </Column>
-          <Column field="created_at" :header="t('Date')" sortable />
         </DataTable>
         <div v-else>
               <AuditToolbar
@@ -261,14 +269,20 @@ function displayValue(value: unknown) {
               </div>
               <ul v-else class="m-0 mt-4 flex list-none flex-col gap-3 p-0">
                 <li v-for="activity in props.activityLogs.data" :key="activity.id" class="rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800 p-4 break-words">
-                  <Tag :severity="eventSeverity(activity.event)" :value="eventLabel(activity.event)" />
-                  <dl class="my-3 grid grid-cols-1 gap-2 font-normal">
-                    <div><dt class="inline font-medium">{{ t("Description") }}: </dt><dd class="inline">{{ activity.description === "activity" ? t("Activity") : activity.description }}</dd></div>
-                    <div><dt class="inline font-medium">{{ t("Subject") }}: </dt><dd class="inline">{{ activity.subject_type ? `${t(activity.subject_type)} #${activity.subject_id}` : "—" }}</dd></div>
-                    <div><dt class="inline font-medium">{{ t("Caused By") }}: </dt><dd class="inline">{{ activity.causer?.full_name ?? (activity.causer?.id != null ? `${t("User")} #${activity.causer.id}` : t("System")) }}</dd></div>
-                    <div><dt class="inline font-medium">{{ t("Date") }}: </dt><dd class="inline">{{ activity.created_at ?? "—" }}</dd></div>
-                  </dl>
-                  <Button :label="t('View changes')" text class="min-h-11" @click="openChanges(activity)" />
+                  <div class="flex items-start gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <Tag :severity="eventSeverity(activity.event)" :value="eventLabel(activity.event)" />
+                        <span class="text-sm text-surface-600 dark:text-surface-300">{{ activity.created_at ?? "—" }}</span>
+                      </div>
+                      <p v-if="meaningfulDescription(activity)" class="mt-2">{{ meaningfulDescription(activity) }}</p>
+                      <dl class="mt-2 grid grid-cols-1 gap-1 font-normal">
+                        <div><dt class="inline font-medium">{{ t("Subject") }}: </dt><dd class="inline">{{ activity.subject_type ? `${t(activity.subject_type)} #${activity.subject_id}` : "—" }}</dd></div>
+                        <div><dt class="inline font-medium">{{ t("Caused By") }}: </dt><dd class="inline">{{ activity.causer?.full_name ?? (activity.causer?.id != null ? `${t("User")} #${activity.causer.id}` : t("System")) }}</dd></div>
+                      </dl>
+                    </div>
+                    <Button v-tooltip.top="t('View changes')" icon="fa fa-eye" :aria-label="t('View changes')" text rounded size="large" class="min-h-11 min-w-11 shrink-0" @click="openChanges(activity)" />
+                  </div>
                 </li>
               </ul>
               <nav v-if="!failed" :aria-label="t('Pagination')" class="flex flex-col gap-3 pt-4 font-normal">

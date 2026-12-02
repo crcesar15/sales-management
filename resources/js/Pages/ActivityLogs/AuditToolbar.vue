@@ -41,10 +41,10 @@ function applyFilters() {
   <div>
     <div class="flex flex-wrap items-center gap-2">
       <Button
-        type="button" icon="fa fa-filter" :label="t('Filters')" :aria-label="t('Filters')"
-        :severity="event ? 'primary' : 'secondary'" outlined @click="toggleFilters" />
+        type="button" icon="fa fa-filter" :label="compact ? undefined : t('Filters')" :aria-label="t('Filters')"
+        :severity="event ? 'primary' : 'secondary'" outlined class="min-h-11 min-w-11" @click="toggleFilters" />
       <Badge v-if="event" :value="1" severity="primary" />
-      <IconField class="w-full sm:w-80 sm:ml-auto">
+      <IconField class="min-w-0 flex-1 sm:max-w-80 sm:ml-auto">
         <InputIcon class="fa fa-search" />
         <InputText
           :model-value="modelValue" :aria-label="t('Search activity logs')" :placeholder="t('Search')"
