@@ -45,9 +45,10 @@ final class HandleInertiaRequests extends Middleware
                 ->user()
                 ->getPermissionsViaRoles();
 
-            $settingGroups = Cache::rememberForever('settings', function () {
-                return Setting::all()->groupBy('group')->toArray();
-            });
+            $readSettings = fn () => Setting::all()->groupBy('group')->toArray();
+            $settingGroups = (new Setting)->getConnection()->transactionLevel() > 0
+                ? Cache::get('settings', $readSettings)
+                : Cache::rememberForever('settings', $readSettings);
             $formattedSettings = [];
 
             foreach ($settingGroups as $group => $settings) {

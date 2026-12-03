@@ -15,7 +15,6 @@ use App\Http\Controllers\Api\ProductGalleryController;
 use App\Http\Controllers\Api\PurchaseOrdersController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SalesOrderHandoverController;
-use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\VariantsController;
 use App\Http\Controllers\Api\VendorsController;
@@ -126,10 +125,6 @@ Route::group(['middleware' => 'auth:sanctum', 'prefix' => 'v1', 'as' => 'api.v1.
     Route::post('purchase-orders', [PurchaseOrdersController::class, 'store'])->name('purchase-orders.store');
     Route::put('purchase-orders/{order}', [PurchaseOrdersController::class, 'update'])->name('purchase-orders.update');
     Route::delete('purchase-orders/{order}', [PurchaseOrdersController::class, 'delete'])->name('purchase-orders.delete');
-
-    // Routes for settings
-    Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
-    Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
 
     // Routes for permissions
     Route::get('/permissions', [PermissionsController::class, 'index'])->name('permissions');
