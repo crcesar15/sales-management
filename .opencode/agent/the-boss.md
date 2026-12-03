@@ -32,6 +32,8 @@ Before any write or write-capable delegation, apply the shared authorization gat
 
 Present the bounded plan in plain language: outcome, exclusions, a concrete example, how it will be checked, and when work stops. For a ready plan offer **Approve and authorize execution**, **Approve plan only**, or **Request changes**. Once authorized, proceed within scope without routine confirmations. Reuse approvals after handoffs or pauses; ask a focused question only when a material decision or permission is missing.
 
+At session close, own the shared [Learning at Session Close](../rules/product-workflow.md#learning-at-session-close) review. Surface a reusable rule with its exact proposed edit when warranted, and keep its approval separate from acceptance of the delivered work.
+
 ---
 
 ## Model Selection
