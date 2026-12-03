@@ -6,13 +6,17 @@ use App\Enums\PermissionsEnum;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\InstallationService;
+use Database\Seeders\InitialData\PharmacySpanishSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\SettingsSeeder;
+use Illuminate\Cache\Events\KeyForgotten;
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
@@ -223,5 +227,111 @@ it('does not publish tentative settings into a cold shared cache before rollback
 
     expect(DB::transactionLevel())->toBe(0)
         ->and(json_encode(Cache::get('settings')))->not->toContain('Tentative name');
+    commitWarmReads($this, $manager, 'general', ['business_name' => 'Committed name']);
+});
+
+it('defers the setup seeder shared settings eviction until the outer transaction commits', function (): void {
+    $manager = commitManager();
+    commitWarmReads($this, $manager, 'general', ['business_name' => 'My Store']);
+    $before = Cache::get('settings');
+    expect($before)->not->toBeNull()
+        ->and(DB::transactionLevel())->toBe(0);
+
+    DB::beginTransaction();
+    try {
+        app(PharmacySpanishSeeder::class)->run();
+        $during = Cache::get('settings');
+    } finally {
+        DB::rollBack();
+    }
+
+    expect(DB::transactionLevel())->toBe(0)
+        ->and($during)->toBe($before)
+        ->and(Cache::get('settings'))->toBe($before);
+    commitWarmReads($this, $manager, 'general', ['business_name' => 'My Store']);
+});
+
+it('coordinates cold settings cache fills and committed evictions with the same mutex', function (): void {
+    $manager = commitManager();
+    $probe = static function (): bool {
+        $lock = Cache::lock('settings.cache.coordination', 30);
+        $acquired = $lock->get();
+        if ($acquired) {
+            $lock->release();
+        }
+
+        return $acquired;
+    };
+    expect($probe())->toBeTrue()
+        ->and(DB::transactionLevel())->toBe(0);
+
+    $keys = [
+        'key' => 'settings.business_name',
+        'group' => 'settings.group.general',
+        'shared' => 'settings',
+    ];
+    $observed = new class
+    {
+        public ?string $phase = null;
+
+        /** @var array<string, list<bool>> */
+        public array $lookups = [];
+
+        /** @var array<string, list<bool>> */
+        public array $writes = [];
+
+        /** @var array<string, list<array{available: bool, level: int}>> */
+        public array $evictions = [];
+
+        public bool $observeEvictions = false;
+    };
+    DB::listen(function (QueryExecuted $query) use ($observed, $probe): void {
+        if ($observed->phase !== null && preg_match('/^\s*select\b.*\bsettings\b/i', $query->sql) === 1) {
+            $observed->lookups[$observed->phase][] = $probe();
+        }
+    });
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use ($observed, $keys, $probe): void {
+        if ($observed->phase !== null && $event->key === $keys[$observed->phase]) {
+            $observed->writes[$observed->phase][] = $probe();
+            $observed->phase = null;
+        }
+    });
+    Event::listen(KeyForgotten::class, function (KeyForgotten $event) use ($observed, $keys, $probe): void {
+        if ($observed->observeEvictions && in_array($event->key, $keys, true)) {
+            $observed->evictions[$event->key][] = ['available' => $probe(), 'level' => DB::transactionLevel()];
+        }
+    });
+
+    foreach ($keys as $key) {
+        Cache::forget($key);
+    }
+    $observed->phase = 'key';
+    expect(Setting::get('business_name'))->toBe('My Store');
+    $observed->phase = 'group';
+    expect(Setting::group('general')['business_name'])->toBe('My Store');
+    $observed->phase = 'shared';
+    $this->actingAs($manager)->get(route('settings'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('auth.settings.general.business_name', 'My Store'));
+    expect($observed->phase)->toBeNull();
+    foreach (array_keys($keys) as $domain) {
+        expect($observed->lookups[$domain] ?? [])->not->toBeEmpty()
+            ->and($observed->lookups[$domain])->each->toBeFalse()
+            ->and($observed->writes[$domain] ?? [])->not->toBeEmpty()
+            ->and($observed->writes[$domain])->each->toBeFalse();
+    }
+
+    $observed->observeEvictions = true;
+    DB::transaction(function () use ($observed): void {
+        Setting::set('business_name', 'Committed name');
+        expect($observed->evictions)->toBeEmpty();
+    });
+    $observed->observeEvictions = false;
+    foreach ($keys as $key) {
+        expect($observed->evictions[$key] ?? [])->not->toBeEmpty();
+        foreach ($observed->evictions[$key] as $event) {
+            expect($event)->toBe(['available' => false, 'level' => 0]);
+        }
+    }
+    expect($probe())->toBeTrue();
     commitWarmReads($this, $manager, 'general', ['business_name' => 'Committed name']);
 });
