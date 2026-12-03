@@ -58,6 +58,7 @@ Every module follows the same full-stack pattern. When working on a feature, che
 
 - Read `DESIGN.md` (Operational Navy palette, typography, flat elevation, component treatments, layout shells, do's and don'ts) and `PRODUCT.md` (personas, brand personality, anti-references, design principles, accessibility) as root UI/UX specifications.
 - Read `.opencode/rules/product-workflow.md` for the GitHub backlog, OpenSpec, decision records, skill selection, progressive module standardization, automatic commit checkpoints, and existing-product discovery.
+- At the end of an implementation, discovery, or review session, follow [Learning at Session Close](.opencode/rules/product-workflow.md#learning-at-session-close). Propose edits to this file only for project-wide guidance or agent ownership, and apply them only with explicit owner approval.
 - Read `.opencode/rules/*.md` for the detailed, per-layer conventions:
   - `laravel-backend.md` — controllers, services, form requests, resources, models, migrations, factories, policies, enums
   - `vue-frontend.md` — page structure, Inertia props, forms, composables, PrimeVue, i18n, TypeScript, styling
