@@ -21,6 +21,12 @@ abstract class SettingsUpdateRequest extends FormRequest
     final public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            if ($this->isJson() && ! is_object(json_decode($this->getContent()))) {
+                $validator->errors()->add('body', 'The JSON body must be a valid object.');
+
+                return;
+            }
+
             $body = $this->isJson() ? $this->json()->all() : $this->request->all();
 
             foreach ($this->all() as $key => $value) {
