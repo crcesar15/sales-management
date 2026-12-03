@@ -120,3 +120,22 @@ it('rejects a save if a supported target is missing or belongs to another group'
         ->assertRedirect(route('settings'))->assertSessionHasErrors();
     expect(Setting::query()->orderBy('key')->pluck('value', 'key')->all())->toBe($before);
 })->with([true, false]);
+
+it('reports a malformed JSON body and leaves all settings unchanged', function (): void {
+    $before = Setting::query()->orderBy('key')->pluck('value', 'key')->all();
+    $response = $this->actingAs(consistencyManager())->from(route('settings'))->call(
+        'PUT',
+        route('settings.general.update'),
+        [],
+        [],
+        [],
+        ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'text/html'],
+        '{"business_name":',
+    );
+
+    $response->assertRedirect(route('settings'))->assertSessionHasErrors();
+    /** @var list<string> $messages */
+    $messages = session('errors')->getBag('default')->all();
+    expect(collect($messages)->contains(fn (string $message): bool => preg_match('/json|malformed|invalid.*body/i', $message) === 1))->toBeTrue()
+        ->and(Setting::query()->orderBy('key')->pluck('value', 'key')->all())->toBe($before);
+});
