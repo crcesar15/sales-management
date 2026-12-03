@@ -8,7 +8,6 @@ use App\Services\SettingsCacheInvalidator;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
 use InvalidArgumentException;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -47,9 +46,7 @@ final class Setting extends Model
     {
         $cacheKey = "settings.{$key}";
         $read = fn () => self::where('key', $key)->value('value');
-        $value = (new self)->getConnection()->transactionLevel() > 0
-            ? Cache::get($cacheKey, $read)
-            : Cache::rememberForever($cacheKey, $read);
+        $value = SettingsCacheInvalidator::remember($cacheKey, $read);
 
         if ($value === null) {
             return $default;
@@ -86,9 +83,7 @@ final class Setting extends Model
         $cacheKey = "settings.group.{$group}";
         $read = fn () => self::where('group', $group)->pluck('value', 'key')->toArray();
 
-        return (new self)->getConnection()->transactionLevel() > 0
-            ? Cache::get($cacheKey, $read)
-            : Cache::rememberForever($cacheKey, $read);
+        return SettingsCacheInvalidator::remember($cacheKey, $read);
     }
 
     // ─── Activity Log ─────────────────────────────────────────────────────────
