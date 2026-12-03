@@ -61,7 +61,7 @@ function applyFilters() {
       <div class="flex flex-col gap-4 p-2">
         <div>
           <label for="activity-event" class="block text-sm font-medium mb-1">{{ t("Event") }}</label>
-          <Select v-model="draftEvent" input-id="activity-event" :options="eventOptions" option-label="label" option-value="value" class="w-full" />
+          <Select v-model="draftEvent" input-id="activity-event" :options="eventOptions" option-label="label" option-value="value" append-to="self" class="w-full" />
         </div>
         <div class="flex justify-end gap-2">
           <Button :label="t('Clear')" severity="secondary" text @click="draftEvent = null" />
