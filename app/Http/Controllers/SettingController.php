@@ -12,15 +12,11 @@ use App\Services\SettingsService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 final class SettingController extends Controller
 {
-    private readonly SettingsService $service;
-
-    public function __construct(SettingsService $service)
-    {
-        $this->service = $service;
-    }
+    public function __construct(private readonly SettingsService $service) {}
 
     public function index(): Response
     {
@@ -34,27 +30,33 @@ final class SettingController extends Controller
 
     public function updateGeneral(UpdateGeneralSettingsRequest $request): RedirectResponse
     {
-        $this->service->updateGroup('general', $request->validated());
+        $this->authorize(PermissionsEnum::SETTINGS_MANAGE);
 
-        cache()->forget('settings');
-
-        return redirect()->route('settings');
+        return $this->updateGroup('general', $request->validated());
     }
 
     public function updateTax(UpdateTaxSettingsRequest $request): RedirectResponse
     {
-        $this->service->updateGroup('tax', $request->validated());
+        $this->authorize(PermissionsEnum::SETTINGS_MANAGE);
 
-        cache()->forget('settings');
-
-        return redirect()->route('settings');
+        return $this->updateGroup('tax', $request->validated());
     }
 
     public function updateFinance(UpdateFinanceSettingsRequest $request): RedirectResponse
     {
-        $this->service->updateGroup('finance', $request->validated());
+        $this->authorize(PermissionsEnum::SETTINGS_MANAGE);
 
-        cache()->forget('settings');
+        return $this->updateGroup('finance', $request->validated());
+    }
+
+    /** @param array<string, mixed> $data */
+    private function updateGroup(string $group, array $data): RedirectResponse
+    {
+        try {
+            $this->service->updateGroup($group, $data);
+        } catch (InvalidArgumentException $exception) {
+            return redirect()->back()->withErrors(['settings' => $exception->getMessage()]);
+        }
 
         return redirect()->route('settings');
     }

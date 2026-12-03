@@ -4,17 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Settings;
 
-use App\Enums\PermissionsEnum;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-final class UpdateGeneralSettingsRequest extends FormRequest
+final class UpdateGeneralSettingsRequest extends SettingsUpdateRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user()?->can(PermissionsEnum::SETTINGS_MANAGE->value) ?? false;
-    }
-
     /**
      * @return array<string, list<\Illuminate\Validation\Rules\In|string>>
      */

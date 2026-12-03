@@ -10,7 +10,6 @@ use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
 use Database\Seeders\InitialData\PharmacySpanishSeeder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -47,7 +46,6 @@ final class InstallationService
 
             $user->assignRole(RolesEnum::ADMIN->value);
             $user->stores()->attach($store);
-            Cache::forget('settings');
 
             return $user->load(['roles', 'stores']);
         });

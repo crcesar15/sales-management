@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\SettingsCacheInvalidator;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,7 @@ final class Setting extends Model
 {
     /** @use HasFactory<SettingFactory> */
     use HasFactory;
+
     use LogsActivity;
 
     protected $fillable = [
@@ -43,10 +45,11 @@ final class Setting extends Model
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        $value = Cache::rememberForever(
-            "settings.{$key}",
-            fn () => self::where('key', $key)->value('value')
-        );
+        $cacheKey = "settings.{$key}";
+        $read = fn () => self::where('key', $key)->value('value');
+        $value = (new self)->getConnection()->transactionLevel() > 0
+            ? Cache::get($cacheKey, $read)
+            : Cache::rememberForever($cacheKey, $read);
 
         if ($value === null) {
             return $default;
@@ -70,8 +73,7 @@ final class Setting extends Model
 
         $setting->update(['value' => (string) $value]);
 
-        Cache::forget("settings.{$key}");
-        Cache::forget("settings.group.{$setting->group}");
+        SettingsCacheInvalidator::afterCommit([$key], $setting->group);
     }
 
     /**
@@ -81,10 +83,12 @@ final class Setting extends Model
      */
     public static function group(string $group): array
     {
-        return Cache::rememberForever(
-            "settings.group.{$group}",
-            fn () => self::where('group', $group)->pluck('value', 'key')->toArray()
-        );
+        $cacheKey = "settings.group.{$group}";
+        $read = fn () => self::where('group', $group)->pluck('value', 'key')->toArray();
+
+        return (new self)->getConnection()->transactionLevel() > 0
+            ? Cache::get($cacheKey, $read)
+            : Cache::rememberForever($cacheKey, $read);
     }
 
     // ─── Activity Log ─────────────────────────────────────────────────────────
