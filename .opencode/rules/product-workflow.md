@@ -39,7 +39,7 @@ If the owner accepts a concrete offer to start one named phase in ordinary conve
 
 For issue work, authorization of the phase covers the corresponding tracking transition unless excluded by the owner. The boss identifies the milestone and hands Jarvis the exact issue, fields and authorized transition; Jarvis checks current values and live board options. An unexpected, ambiguous or missing option blocks that update. Board changes never grant authority to execute.
 
-- Proposal delivered for review: set `Preparation` to `Needs review`; planning alone leaves a backlog item in `Backlog`.
+- Proposal delivered for review: approval to draft only the proposal limits product work to planning; it still authorizes Jarvis to set `Preparation` to `Needs review` on delivery. Keep `Status` in `Backlog` and preserve any execution hold. Skip the GitHub update if the owner explicitly excludes it.
 - Plan approved without execution: set `Preparation` to `Ready for implementation`; retain backlog status and any execution hold.
 - Authorized implementation starts: set `Preparation` to `Ready for implementation` and `Status` to the board's in-progress option. Remove `execution:on-hold` only when that hold has been lifted.
 - Reviewable implementation: set `Status` to `Review`. Do not close the issue.
