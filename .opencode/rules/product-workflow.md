@@ -33,6 +33,18 @@
   - **`Ready for implementation`**: confirm the approved plan, explicit execution authorization and verification limits. Follow the existing checkpoint protocol and delegate only affected layers.
 - To avoid a large duplicated attachment when entering from OpenChamber, use `/issue <number>` directly without adding the same issue again as a composer attachment. If it is already attached, reuse it once and use the GitHub helper only for missing fields or freshness.
 
+If the owner accepts a concrete offer to start one named phase in ordinary conversation, proceed under the same gates as `advance`; do not require a duplicate command. Plan approval alone is not execution approval. Check the worktree has the required OpenSpec CLI before dispatching a planner.
+
+### GitHub milestones
+
+For issue work, authorization of the phase covers the corresponding tracking transition unless excluded by the owner. The boss identifies the milestone and hands Jarvis the exact issue, fields and authorized transition; Jarvis checks current values and live board options. An unexpected, ambiguous or missing option blocks that update. Board changes never grant authority to execute.
+
+- Proposal delivered for review: set `Preparation` to `Needs review`; planning alone leaves a backlog item in `Backlog`.
+- Plan approved without execution: set `Preparation` to `Ready for implementation`; retain backlog status and any execution hold.
+- Authorized implementation starts: set `Preparation` to `Ready for implementation` and `Status` to the board's in-progress option. Remove `execution:on-hold` only when that hold has been lifted.
+- Reviewable implementation: set `Status` to `Review`. Do not close the issue.
+- Owner accepts the verified result and authorizes closure: close as completed, set `Status` to `Done` and verify both. Read first and skip writes already applied by automation. A standalone issue closure outside this phase does not implicitly authorize unrelated board edits.
+
 ### Parallel issue work
 
 - When working on multiple issues in parallel, start each active issue in its own Git worktree and branch based on `development`, even when the issues appear to touch different files. In OpenChamber, use **Run in new worktree** and select `development` as the starting ref. Reserve `development` for integration.
@@ -110,8 +122,8 @@
 When executing an owner-authorized scope on a feature branch or dedicated worktree (never directly on `main`/`master` unless explicitly instructed), the orchestrator (`the-boss`) automatically creates local Git commits using the `commit` skill at four stage boundaries:
 1. **Checkpoint 1 — Specification Seal (`docs: ...`)**: After `@napoleon-planner` completes `openspec/changes/<change>/` artifacts and the owner approves the plan.
 2. **Checkpoint 2 — Test Contract Seal (`test: ...`)**: Immediately after `@murphy-tester` writes or updates Pest 4 tests in `tests/`. Once committed, implementation subagents (`@edgar-codd-db`, `@alan-turing-backend`, `@picasso-frontend`) are **strictly forbidden** from modifying `tests/`. The orchestrator and `@dr-house-verifier` check tracked, staged and untracked test state against the phase baseline and stop on unexplained changes.
-3. **Checkpoint 3 — Layer Implementation Seals (`feat: ...` / `fix: ...` / `refactor: ...`)**: After each implementation layer (`@edgar-codd-db`, `@alan-turing-backend`, `@picasso-frontend`) finishes its scoped tasks, passes its static checks, and leaves `tests/` untouched.
-4. **Checkpoint 4 — Final Verification Seal (`chore: ...`)**: After `@anton-ego-critic` and `@dr-house-verifier` report `PASS` and completed tasks in `tasks.md` are marked `- [x]`.
+3. **Checkpoint 3 — Layer Implementation Seals (`feat: ...` / `fix: ...` / `refactor: ...`)**: Seal verified implementation concerns with tests intact. Route `database/` writes to Edgar and application models/enums to Alan; skip layers without work. For a visual round, preserve the original baseline and keep intermediate previews uncommitted. Seal after owner acceptance and affected verification, including independent UI review. Use the existing commit skill to split unrelated outcomes (e.g. paginator layout versus filter malfunction).
+4. **Checkpoint 4 — Final Verification Seal (`chore: ...`)**: After House and, when UI is in scope, Anton report `PASS`, and completed tasks in `tasks.md` are marked `- [x]`. A pending verification blocks the seal without implying a product defect.
 
 **Existing lint debt:** Prefer passing repository-wide checks. For applicable PHPStan and ESLint checks, capture a reproducible pre-change baseline before editing, or reuse matching evidence. If the baseline already fails, require non-fixing checks to pass on the exact authorized changed paths and require zero new diagnostics across the repository, including outside those paths, after accounting for line shifts. Use equivalent dependencies and configuration; record both revisions and any working-tree changes, commands, exit codes, diagnostic differences, and unexecuted checks. Identify existing errors in planned changed files before editing and resolve how to handle them in scope; unrelated debt belongs in separate work. A missing or incomparable baseline or any new diagnostic blocks the scoped gate. Report a scoped pass as such. This rule satisfies the lint portion of the implementation and verification checkpoints when repository-wide checks already fail; it does not replace tests, type-checking, independent review, or an explicitly stricter change requirement.
 
