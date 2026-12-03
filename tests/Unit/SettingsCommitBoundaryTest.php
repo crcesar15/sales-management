@@ -204,3 +204,24 @@ it('does not publish the installation name when a later provisioning step rolls 
         ->and(Setting::query()->orderBy('key')->pluck('value', 'key')->all())->toBe($before);
     commitWarmReads($this, $manager, 'general', ['business_name' => 'My Store']);
 });
+
+it('does not publish tentative settings into a cold shared cache before rollback', function (): void {
+    $manager = commitManager();
+    expect(DB::transactionLevel())->toBe(0);
+    Setting::set('business_name', 'Committed name');
+    commitWarmReads($this, $manager, 'general', ['business_name' => 'Committed name']);
+
+    DB::beginTransaction();
+    try {
+        Setting::set('business_name', 'Tentative name');
+        Cache::forget('settings');
+        $this->actingAs($manager)->get(route('settings'))->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Settings/Index'));
+    } finally {
+        DB::rollBack();
+    }
+
+    expect(DB::transactionLevel())->toBe(0)
+        ->and(json_encode(Cache::get('settings')))->not->toContain('Tentative name');
+    commitWarmReads($this, $manager, 'general', ['business_name' => 'Committed name']);
+});
