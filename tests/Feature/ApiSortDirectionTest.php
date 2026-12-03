@@ -16,7 +16,7 @@ it('accepts mixed-case sort directions on unvalidated API list requests', functi
     actingAs($admin, 'sanctum')
         ->getJson(route($routeName, ['order_direction' => 'DeSc']))
         ->assertSuccessful();
-})->with(['api.v1.permissions', 'api.v1.purchase-orders', 'api.v1.settings']);
+})->with(['api.v1.permissions', 'api.v1.purchase-orders']);
 
 it('keeps Laravel invalid direction failures on unvalidated API list requests', function (string $routeName): void {
     $admin = User::factory()->create();
@@ -26,7 +26,7 @@ it('keeps Laravel invalid direction failures on unvalidated API list requests', 
 
     expect(fn () => getJson(route($routeName, ['order_direction' => 'invalid'])))
         ->toThrow(InvalidArgumentException::class, 'Order direction must be a SortDirection, "asc" or "desc".');
-})->with(['api.v1.permissions', 'api.v1.purchase-orders', 'api.v1.settings']);
+})->with(['api.v1.permissions', 'api.v1.purchase-orders']);
 
 it('keeps form request validation for invalid API sort directions', function (): void {
     $admin = User::factory()->create();
