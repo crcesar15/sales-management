@@ -10,9 +10,9 @@ use App\Models\CashRegister;
 use App\Models\MeasurementUnit;
 use App\Models\Setting;
 use App\Models\Store;
+use App\Services\SettingsCacheInvalidator;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -40,7 +40,7 @@ final class PharmacySpanishSeeder extends Seeder
         });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        Cache::forget('settings');
+        SettingsCacheInvalidator::sharedAfterCommit();
     }
 
     private function seedRolesAndPermissions(): void
