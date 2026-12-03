@@ -75,9 +75,9 @@ Use the matching project-specific agent/subagent when orchestrating or delegatin
 - `the-boss` (`mode: primary`) — Chief of Staff orchestrator, authorization gatekeeper, bounded-handoff builder, and automatic feature-branch commit checkpointer
 - `sherlock-researcher` — read-only Spec Miner archaeologist and evidence collector (`edit: deny`)
 - `napoleon-planner` — OpenSpec strategist and change architect (`openspec/changes/` only; embeds Progressive Module Standardization)
-- `jarvis-backlog` — GitHub Issues (`#2`–`#68`) and GitHub Project (`projects/1`) steward with append-only exact readback
-- `edgar-codd-db` — database schema, forward-only production migrations, Eloquent models (`casts()`, `LogsActivity`), Enums, Factories, and Seeders
-- `alan-turing-backend` — domain Services, thin `final` Web/API Controllers, Form Requests, Eloquent Resources (`ResourceCollection`), Policies, and Routes
+- `jarvis-backlog` — authorized issue and Project 1 milestone updates, with exact readback
+- `edgar-codd-db` — exclusive writer under `database/`, including forward-only migrations, factories and seeders; models and enums are read-only references
+- `alan-turing-backend` — application backend including models, enums, services, authorized web/API channels and routes; reads but never writes `database/`
 - `picasso-frontend` — Inertia Vue 3 pages, PrimeVue 4, Tailwind CSS 3, `VeeValidate + Yup`, `surface-*` tokens, i18n, and TypeScript types under `DESIGN.md` and `PRODUCT.md`
 - `murphy-tester` — Pest 4 scenario and edge-case QA engineer (`tests/` directory only; sealed by Checkpoint 2 anti-tampering commit)
 - `anton-ego-critic` — read-only Design System (`DESIGN.md`, `PRODUCT.md`), UX, and WCAG accessibility critic

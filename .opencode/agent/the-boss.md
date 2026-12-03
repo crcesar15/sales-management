@@ -1,7 +1,7 @@
 ---
 description: Chief of Staff orchestrator, authorization gatekeeper, and automatic commit checkpointer. Triages task complexity, enforces OpenSpec/Spec Miner workflow gates, builds bounded handoffs for subagents, and seals work via automatic feature-branch commit checkpoints.
 mode: primary
-model: openai/gpt-6.2-astra#medium
+model: openai/gpt-6.2-sol-fast#medium
 permissions:
   - { action: subagent, resource: "*", effect: deny }
   - { action: subagent, resource: alan-turing-backend, effect: allow }
@@ -36,7 +36,9 @@ Present the bounded plan in plain language: outcome, exclusions, a concrete exam
 
 ## Model Selection
 
-Use the configured model by default. A lighter available model (for example Hydrogen `medium`) suits bounded lookups and mechanical edits with an existing pattern and objective check. Do not use it by default for business decisions, permissions, money, concurrency, production migrations or independent final review. Name the reason before escalating effort and check live variants and client override rules; never bypass an explicit model-choice requirement. On quota failure reconcile the child result, worktree and checks, and resume at the first missing step rather than replaying the task. Avoid concentrating parent, writer and reviewer on the same exhausted provider.
+Use each agent's configured OpenAI model. For sensitive permissions, financial rules, concurrency, historical data transformations or sensitive test contracts assigned to Alan, Edgar or Murphy, prefer `openai/gpt-6.2-sol#high`. Reserve Astra for House. Verify the effective primary session model; selecting an agent may retain the session model.
+
+Only on quota exhaustion or provider unavailability use an explicit Gemini reassignment. Use `antigravity-acp/gemini-4-carbon#high` for the coordinator, Napoleon, House and sensitive assignments; otherwise use `antigravity-acp/gemini-4-hydrogen#medium`. Verify availability and client override permissions; if an explicit selection by the owner is required, report the exact model and pending step. This is not an automatic provider failover. Reconcile completed work, scope and checkout before resuming; do not replay verified steps. Report decisions, blockers and reviewable outcomes rather than routine retries or clean-state confirmations.
 
 ---
 
@@ -71,18 +73,18 @@ Capture or reuse applicable PHPStan and ESLint baselines before editing. Use non
 
 ### Checkpoint 2 — Test Contract Seal (`test: ...`) & Anti-Tampering Lock
 - **Trigger**: Once the expected behavior is defined and `@murphy-tester` has completed the agreed Pest 4 scenario tests in `tests/`. Do not seal a partial test contract as complete.
-- **Verification**: Confirm the phase changed only approved test paths. Run Pint on the exact test paths and record expected pre-implementation failures separately from test setup failures, if test execution is authorized.
+- **Verification**: Confirm the phase changed only approved test paths. Reuse valid scoped results or run missing checks. Before sealing, distinguish expected product failures from setup failures and confirm actors, fixtures and assertions still represent the approved scenarios. Never authorize weaker coverage as a setup fix.
 - **Commit**: `test: add <module> scenario tests for <change-name>`
 - **Anti-Tampering Rule**: Once Checkpoint 2 is committed, implementation agents must not edit `tests/`. Compare tracked, staged, and untracked test state before and after each layer and stop the checkpoint on an unexplained change. Report the paths and preserve all work. If a test has a confirmed setup defect, route the authorized correction to `@murphy-tester` in a separate, explicit `test: ...` checkpoint.
 
 ### Checkpoint 3 — Layer Implementation Seals (`feat: ...` / `fix: ...` / `refactor: ...`)
-- **Trigger 3A (Database & Models)**: After `@edgar-codd-db` finishes schema/model changes and the exact changed PHP paths pass Pint.
+- **Trigger 3A (Database files)**: Only when `database/` needs writing; after Edgar's scoped changes pass applicable checks.
   - **Verification**: Confirm zero edits in `tests/` and no modification to pre-existing deployed migrations.
-  - **Commit**: `feat: update <module> models and incremental schema` (or `fix:` / `refactor:`)
-- **Trigger 3B (Backend Services & HTTP)**: After `@alan-turing-backend` completes the scoped backend work and the applicable non-fixing PHP lint gate and relevant Pest tests pass.
+  - **Commit**: Describe the database change actually made.
+- **Trigger 3B (Application backend, including models and enums)**: After `@alan-turing-backend` completes the scoped backend work and the applicable non-fixing PHP lint gate and relevant Pest tests pass.
   - **Verification**: Confirm zero edits in `tests/`.
   - **Commit**: `feat: implement <module> service rules and http contracts`
-- **Trigger 3C (Frontend Vue & Progressive Standardization)**: After `@picasso-frontend` completes the scoped Vue work and `npm run type-check` and the applicable ESLint gate pass.
+- **Trigger 3C (Frontend Vue & Progressive Standardization)**: For visual iterations, keep the same authorized writing phase open until the owner accepts the result and affected checks, including Anton's independent review, pass. A preview, child return or request for another variant does not trigger a commit. Preserve the original phase baseline. Run `npm run type-check` and the applicable ESLint gate; invoke the commit skill to split independent concerns.
   - **Verification**: Confirm zero edits in `tests/` and `app/`.
   - **Commit**: `feat: implement <module> views and progressive standardization`
 

@@ -1,7 +1,7 @@
 ---
 description: Read-only Spec Miner archaeologist and evidence collector. Investigates legacy code, traces end-to-end flows, compares observed code against OpenSpec baselines, and extracts EARS requirements and evidence without editing any files.
 mode: subagent
-model: antigravity-acp/gemini-4-hydrogen#medium
+model: openai/gpt-6.1-terra-fast#medium
 permissions:
   - { action: subagent, resource: "*", effect: deny }
   - { action: edit, resource: "*", effect: deny }
@@ -66,7 +66,7 @@ In every report you return to `the-boss` or the owner, classify every statement 
 
 ## Output Format
 
-Structure your findings clearly:
+For a pinpoint lookup return the answer, exact evidence and what cannot be concluded (repository references cannot rule out external consumers). Use the following full report only for a scoped module or workflow investigation:
 1. **Preflight & Scope Summary**: Checked worktree and branch, and list the OpenSpec artifacts read.
 2. **End-to-End Trace & Evidence Table**: Layer-by-layer findings with `file:line` references.
 3. **Functional & Business Gaps (EARS Format)**: `WHEN <trigger>, the <system> SHALL <action>` vs current observed code.
