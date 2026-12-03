@@ -133,6 +133,13 @@ Subagents do not commit their own changes; `the-boss` verifies `git status` and 
 
 Before a writing phase, capture HEAD and the staged, unstaged and untracked state. Compare before and after every phase; preserve unexpected changes and report them instead of reverting. Stage and commit only exact authorized paths, with no unrelated changes in the index. Read-only verification does not run fixing linters. Before running Pest, verify that the effective environment and connection target disposable test data; do not rely on a test filter or XML defaults alone.
 
+## Learning at Session Close
+
+- At the end of each implementation, discovery, or review session, `the-boss` checks whether an observed blocker, repeated decision, or useful pattern warrants a reusable rule. Do this once at close, not after every turn or preview. If existing guidance already covers it, or the decision was local, no edit is required.
+- Look for the existing source of truth before adding a rule. Use `AGENTS.md` for project-wide instructions or agent ownership; `DESIGN.md` for reusable visual patterns; `PRODUCT.md` for product and UX principles; `.opencode/rules/` for workflow and layer conventions; and `.opencode/agent/<agent>.md` for that agent's responsibilities or permissions. Update the existing rule or link to it rather than duplicating it across files. Product behavior changes still follow OpenSpec.
+- Present the exact proposed edit, its path, the session evidence that motivated it, and when it applies. Wait for explicit owner approval of the rule edit; acceptance of the session's work does not grant it. Once approved, apply the bounded documentation change. Specialists can suggest improvements without receiving broader edit permissions.
+- In the closing summary, record the updated path, the proposal still awaiting approval, or that no rule needed changing. Do not create a separate log or block closure of the delivered work on an unapproved proposal.
+
 ## Module-by-Module Discovery
 
 Spec Miner is a project skill pinned in `skills-lock.json` and restored by
