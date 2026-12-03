@@ -291,9 +291,9 @@ function displayValue(value: unknown) {
                 <div class="flex items-center justify-between gap-2 text-sm">
                   <span>{{ t("Showing {start}–{end} of {total}", { start: rangeStart, end: rangeEnd, total: props.activityLogs.meta.total }) }}</span>
                   <div class="flex items-center gap-2">
-                    <label for="activity-per-page" :class="mobilePaginationWidth >= 300 ? 'whitespace-nowrap' : 'sr-only'">{{ t("Per page") }}</label>
+                    <label id="activity-per-page-label" for="activity-per-page" class="sr-only">{{ t("Per page") }}</label>
                     <Select
-                      input-id="activity-per-page" :model-value="props.activityLogs.meta.per_page" :options="[15, 25, 50, 100]" :disabled="loading"
+                      input-id="activity-per-page" aria-labelledby="activity-per-page-label" :model-value="props.activityLogs.meta.per_page" :options="[15, 25, 50, 100]" :disabled="loading"
                       class="min-h-11" @update:model-value="changePageSize" />
                   </div>
                 </div>
