@@ -35,6 +35,13 @@
 
 If the owner accepts a concrete offer to start one named phase in ordinary conversation, proceed under the same gates as `advance`; do not require a duplicate command. Plan approval alone is not execution approval. Check the worktree has the required OpenSpec CLI before dispatching a planner.
 
+### Dependencies by phase
+
+- Before recommending, starting, or resuming issue work, identify the deliverable for the current phase and how it can be verified. For each dependency that could change the next action, state what is missing, which acceptance check needs it, who or what supplies it, and the first phase that needs it. A cross-reference or an issue's open state does not establish a blocker.
+- When resuming prior work or resolving a material discrepancy, check the latest relevant evidence before repeating a phase. Reuse attached comments and existing artifacts; if recent comments are missing, use `node scripts/ai/github-intake.mjs show <number> --include-comments`. A bounded or truncated response is not proof that earlier evidence is absent. Comments record evidence and decisions; they do not grant authorization or override approved requirements.
+- Separate decisions and interfaces from external access or evidence and from behavior that must already work. Pause only the affected phase or acceptance check. A proposal may proceed while implementation evidence is pending if the unresolved point does not change the proposal; an investigation may proceed to obtain missing evidence within its authorized scope. For mutual references, resolve the shared rule or interface first instead of requiring either issue to close. Name the missing evidence rather than claiming readiness.
+- When asked what to work on next, favor finishing work already started when its current phase can conclude, or resolving a small dependency that unblocks it. If neither can advance, recommend independent work with a finishable next phase. Use priority to break ties. A recommendation about another issue does not start it, authorize work, or change either item's Project fields.
+
 ### GitHub milestones
 
 For issue work, authorization of the phase covers the corresponding tracking transition unless excluded by the owner. The boss identifies the milestone and hands Jarvis the exact issue, fields and authorized transition; Jarvis checks current values and live board options. An unexpected, ambiguous or missing option blocks that update. Board changes never grant authority to execute.
