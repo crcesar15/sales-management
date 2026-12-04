@@ -90,3 +90,17 @@ The system SHALL allow identifiers and barcodes to be omitted. Each supplied ide
 - **WHEN** concurrent valid writes assign the same supplied code to different variants in the same code field
 - **THEN** at most one write assigns that code
 - **AND** a competing write that loses to the committed write receives a code field error without a partial save
+
+### Requirement: Protected and manually correctable base unit
+
+The system SHALL use one product-level base unit shared by all variants. Quantities and conversion factors SHALL use whole pieces; conversion factors SHALL be positive integers. The system SHALL prevent a base-unit change after any variant has a saved referencing operation. Without such operations, it SHALL allow corrections despite configured units or supplier offers. If additional conversion units exist, the product Edit interface SHALL show a warning recommending review of existing conversions before the user saves the changed base unit. The warning SHALL NOT block an otherwise authorized and valid save or require an additional confirmation. The system SHALL leave existing conversion factors unchanged for manual correction.
+
+#### Scenario: One variant protects the product base unit
+- **WHEN** the Day variant has a saved referencing operation and the Night variant does not
+- **THEN** the product base unit cannot be changed for either variant
+
+#### Scenario: Correcting the base before operations
+- **WHEN** an authorized user selects Blíster instead of Tableta on the product Edit interface for a product with no saved referencing operations and an additional conversion unit with factor 12
+- **THEN** the interface shows a conversion-review warning before the user selects Save
+- **AND** the user can save the valid change without an additional confirmation
+- **AND** after the save, the base unit is Blíster and the existing conversion factor remains 12
