@@ -10,64 +10,49 @@ beforeEach(function () {
     Cache::flush();
 });
 
-it('returns the configured value from Setting::get() under the array driver', function () {
-    Setting::factory()->create([
-        'key' => 'tax_rate',
-        'value' => '13',
-        'group' => 'sales',
-    ]);
+it('reads stored values, casts and defaults despite stale legacy entries', function () {
+    Setting::factory()->create(['key' => 'tax_rate', 'value' => '13', 'group' => 'sales']);
+    Setting::factory()->create(['key' => 'expiry_alert_days', 'value' => '30', 'group' => 'sales']);
+    Cache::forever('settings.tax_rate', '99');
+    Cache::forever('settings.missing_setting', 'stale');
 
-    // Prime the cache.
-    expect(Setting::get('tax_rate'))->toBe(13.0);
-
-    // Second read must come from the cache (no new query) and return the same value.
-    expect(Setting::get('tax_rate'))->toBe(13.0);
+    expect(Setting::get('tax_rate'))->toBe(13.0)
+        ->and(Setting::get('expiry_alert_days'))->toBe(30)
+        ->and(Setting::get('missing_setting', 'fallback'))->toBe('fallback')
+        ->and(Cache::get('settings.tax_rate'))->toBe('99')
+        ->and(Cache::get('settings.missing_setting'))->toBe('stale');
 });
 
-it('invalidates the single-key cache immediately after Setting::set()', function () {
-    Setting::factory()->create([
-        'key' => 'tax_rate',
-        'value' => '13',
-        'group' => 'sales',
-    ]);
-
-    expect(Setting::get('tax_rate'))->toBe(13.0);
-
+it('reads the updated key from the database without evicting its old entry', function () {
+    Setting::factory()->create(['key' => 'tax_rate', 'value' => '13', 'group' => 'sales']);
+    Cache::forever('settings.tax_rate', '99');
     Setting::set('tax_rate', 20);
 
-    expect(Setting::get('tax_rate'))->toBe(20.0);
+    expect(Setting::get('tax_rate'))->toBe(20.0)
+        ->and(Cache::get('settings.tax_rate'))->toBe('99');
 });
 
-it('invalidates the group cache after Setting::set()', function () {
-    Setting::factory()->create([
-        'key' => 'tax_rate',
-        'value' => '13',
-        'group' => 'sales',
-    ]);
-    Setting::factory()->create([
-        'key' => 'currency_code',
-        'value' => 'BOB',
-        'group' => 'sales',
-    ]);
-
-    // Prime the group cache.
-    expect(Setting::group('sales'))->toBe(['tax_rate' => '13', 'currency_code' => 'BOB']);
-
+it('reads updated and unrelated group values without evicting the old group entry', function () {
+    Setting::factory()->create(['key' => 'tax_rate', 'value' => '13', 'group' => 'sales']);
+    Setting::factory()->create(['key' => 'currency_code', 'value' => 'BOB', 'group' => 'sales']);
+    $stale = ['tax_rate' => '99', 'currency_code' => 'stale'];
+    Cache::forever('settings.group.sales', $stale);
     Setting::set('tax_rate', 20);
 
-    // Group cache must reflect the new value immediately.
-    expect(Setting::group('sales'))->toBe(['tax_rate' => '20', 'currency_code' => 'BOB']);
+    expect(Setting::group('sales'))->toBe(['tax_rate' => '20', 'currency_code' => 'BOB'])
+        ->and(Cache::get('settings.group.sales'))->toBe($stale);
 });
 
-it('does not use Cache::tags() (driver-agnostic invalidation)', function () {
-    Setting::factory()->create([
-        'key' => 'tax_rate',
-        'value' => '13',
-        'group' => 'sales',
-    ]);
-
-    // If the model still uses Cache::tags(), this throws BadMethodCallException
-    // under the array driver. The call should succeed transparently.
-    expect(fn () => Setting::get('tax_rate'))->not->toThrow(BadMethodCallException::class);
-    expect(fn () => Setting::set('tax_rate', 20))->not->toThrow(BadMethodCallException::class);
+it('does not depend on a cache driver for settings model reads or writes', function () {
+    foreach (['get', 'group', 'set'] as $method) {
+        $reflection = new ReflectionMethod(Setting::class, $method);
+        $filename = $reflection->getFileName();
+        if ($filename === false || ($lines = file($filename)) === false) {
+            throw new RuntimeException('Unable to read settings method source.');
+        }
+        $source = implode('', array_slice($lines, $reflection->getStartLine() - 1, $reflection->getEndLine() - $reflection->getStartLine() + 1));
+        expect($source)->not->toContain('Cache::')
+            ->not->toContain('cache(')
+            ->not->toContain('SettingsCacheInvalidator');
+    }
 });
