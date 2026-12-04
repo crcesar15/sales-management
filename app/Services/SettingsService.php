@@ -37,8 +37,6 @@ final class SettingsService
             foreach ($keys as $key) {
                 Setting::query()->where('key', $key)->update(['value' => (string) $data[$key]]);
             }
-
-            SettingsCacheInvalidator::afterCommit($keys, $group);
         });
     }
 

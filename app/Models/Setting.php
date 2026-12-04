@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Services\SettingsCacheInvalidator;
 use Database\Factories\SettingFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -44,9 +43,7 @@ final class Setting extends Model
      */
     public static function get(string $key, mixed $default = null): mixed
     {
-        $cacheKey = "settings.{$key}";
-        $read = fn () => self::where('key', $key)->value('value');
-        $value = SettingsCacheInvalidator::remember($cacheKey, $read);
+        $value = self::where('key', $key)->value('value');
 
         if ($value === null) {
             return $default;
@@ -56,7 +53,7 @@ final class Setting extends Model
     }
 
     /**
-     * Set a setting value by key and flush the per-key and per-group caches.
+     * Set a setting value by key.
      *
      * @throws InvalidArgumentException When the setting key does not exist.
      */
@@ -69,8 +66,6 @@ final class Setting extends Model
         }
 
         $setting->update(['value' => (string) $value]);
-
-        SettingsCacheInvalidator::afterCommit([$key], $setting->group);
     }
 
     /**
@@ -80,10 +75,7 @@ final class Setting extends Model
      */
     public static function group(string $group): array
     {
-        $cacheKey = "settings.group.{$group}";
-        $read = fn () => self::where('group', $group)->pluck('value', 'key')->toArray();
-
-        return SettingsCacheInvalidator::remember($cacheKey, $read);
+        return self::where('group', $group)->pluck('value', 'key')->toArray();
     }
 
     // ─── Activity Log ─────────────────────────────────────────────────────────

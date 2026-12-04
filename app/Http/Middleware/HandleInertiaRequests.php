@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\Setting;
-use App\Services\SettingsCacheInvalidator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Middleware;
@@ -45,8 +44,7 @@ final class HandleInertiaRequests extends Middleware
                 ->user()
                 ->getPermissionsViaRoles();
 
-            $readSettings = fn () => Setting::all()->groupBy('group')->toArray();
-            $settingGroups = SettingsCacheInvalidator::remember('settings', $readSettings);
+            $settingGroups = Setting::all()->groupBy('group')->toArray();
             $formattedSettings = [];
 
             foreach ($settingGroups as $group => $settings) {
