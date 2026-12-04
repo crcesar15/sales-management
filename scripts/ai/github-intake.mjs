@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 
 const repository = "crcesar15/sales-management";
 const projectUrl = "https://github.com/users/crcesar15/projects/1";
-const [action, value, option, ...extra] = process.argv.slice(2);
+const [action, value, ...options] = process.argv.slice(2);
+const showOptions = ["--include-body", "--include-comments"];
 
 function github(args) {
   const result = spawnSync("gh", args, { encoding: "utf8", timeout: 15_000, maxBuffer: 256 * 1024 });
@@ -13,11 +14,15 @@ function github(args) {
   return JSON.parse(result.stdout);
 }
 
-function showIssue(number, includeBody) {
+function showIssue(number, includeBody, includeComments) {
   const query = `query($number:Int!) {
     repository(owner:"crcesar15", name:"sales-management") {
       issue(number:$number) {
         number title state url ${includeBody ? "body" : ""}
+        ${includeComments ? `comments(last:3) {
+          pageInfo { hasPreviousPage }
+          nodes { url updatedAt body }
+        }` : ""}
         labels(first:20) { nodes { name } }
         projectItems(first:20) {
           nodes {
@@ -52,16 +57,27 @@ function showIssue(number, includeBody) {
     output.body = body.length > 6000 ? `${body.slice(0, 3500)}\n[...middle omitted...]\n${body.slice(-2500)}` : body;
     output.bodyTruncated = body.length > 6000;
   }
+  if (includeComments) {
+    output.comments = issue.comments.nodes.map(({ url, updatedAt, body }) => ({
+      url,
+      updatedAt,
+      body: body.length > 3000 ? `${body.slice(0, 2000)}\n[...middle omitted...]\n${body.slice(-1000)}` : body,
+      bodyTruncated: body.length > 3000,
+    }));
+    output.hasEarlierComments = issue.comments.pageInfo.hasPreviousPage;
+  }
+
   return output;
 }
 
 try {
-  if (action === "show" && /^[1-9]\d{0,9}$/.test(value ?? "") && !extra.length && (!option || option === "--include-body")) {
-    console.log(JSON.stringify(showIssue(value, option === "--include-body")));
-  } else if (action === "search" && value?.trim() && value.length <= 160 && !option) {
+  const validShowOptions = options.every((option) => showOptions.includes(option)) && new Set(options).size === options.length;
+  if (action === "show" && /^[1-9]\d{0,9}$/.test(value ?? "") && validShowOptions) {
+    console.log(JSON.stringify(showIssue(value, options.includes("--include-body"), options.includes("--include-comments"))));
+  } else if (action === "search" && value?.trim() && value.length <= 160 && options.length === 0) {
     console.log(JSON.stringify(github(["search", "issues", "--repo", repository, "--limit", "5", "--json", "number,title,state,url", "--", value])));
   } else {
-    throw new Error("Usage: github-intake.mjs show <number> [--include-body] | search <keywords>");
+    throw new Error("Usage: github-intake.mjs show <number> [--include-body] [--include-comments] | search <keywords>");
   }
 } catch (error) {
   console.error(error.message);
