@@ -167,8 +167,8 @@ activity('sales_order')
 
 ### Settings Pattern
 
-- Use `Setting::get('key', $default)` which wraps `Cache::rememberForever()` for cached retrieval
-- Use `Setting::set('key', $value)` which updates and flushes the cache
+- Use `Setting::get('key', $default)` and `Setting::group($group)` for database-backed reads. Do not persist Settings values in a cache shared across requests.
+- Use `Setting::set('key', $value)` for trusted single-key writes and `SettingsService` for transactional web group saves.
 
 ### Critical Operations
 
