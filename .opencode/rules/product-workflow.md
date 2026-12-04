@@ -129,6 +129,8 @@ When executing an owner-authorized scope on a feature branch or dedicated worktr
 
 **Verification reuse:** Record each result with its revision and working-tree state, command, environment, and exit code. An independent reviewer may reuse valid evidence and should run only missing checks or checks that subsequent changes could affect. Explain why earlier evidence still applies when reusing it across revisions. Maintain independent final review for security changes and preserve the test seal. If a defect is in the HTTP pipeline, verify the fix through that pipeline before counting it as covered.
 
+**Test Contract Seal — nonstandard fixtures:** When a test contract depends on a nonstandard fixture, such as a real database commit outside the default test wrapper, validate one representative scenario and its scoped static checks before expanding the test matrix. If the test writer cannot run the approved checks, assign that verification to the coordinator in the initial handoff.
+
 Subagents do not commit their own changes; `the-boss` verifies `git status` and permitted file boundaries before committing each checkpoint. Remote pushes (`git push`), merges, issue closure, and OpenSpec archive still require explicit owner approval.
 
 Before a writing phase, capture HEAD and the staged, unstaged and untracked state. Compare before and after every phase; preserve unexpected changes and report them instead of reverting. Stage and commit only exact authorized paths, with no unrelated changes in the index. Read-only verification does not run fixing linters. Before running Pest, verify that the effective environment and connection target disposable test data; do not rely on a test filter or XML defaults alone.
