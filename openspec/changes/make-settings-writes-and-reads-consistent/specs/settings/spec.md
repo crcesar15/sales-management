@@ -41,6 +41,11 @@ Each existing web management save SHALL validate the entire submission before pe
 - **WHEN** a web submission contains valid entries and another setting has an invalid value
 - **THEN** the whole submission is rejected rather than saving the valid entries or silently dropping the invalid one
 
+#### Scenario: A web save carries JSON
+- **WHEN** an eligible manager sends a supported, valid JSON submission to its web group route
+- **THEN** it follows the existing successful web save contract
+- **AND** a malformed JSON body is reported through the existing web error contract without changing any setting
+
 #### Scenario: A direct web request cannot bypass a parameter protection
 - **WHEN** a manager submits a change prohibited by a protection applicable to the setting directly to its web route
 - **THEN** the server rejects the batch with no settings changed, even without the Settings page's client-side checks
@@ -51,17 +56,21 @@ Each existing web management save SHALL validate the entire submission before pe
 
 ### Requirement: Atomic management saves and coherent settings reads
 
-Each valid web group save SHALL persist as one unit. After a successful response, subsequent affected per-key, grouped, direct web management and shared Inertia reads SHALL reflect the committed values in their existing representations, including when their caches were already warm. A failed batch SHALL NOT leave any partial changes or expose rolled-back values through those reads. A corrected or repeated valid submission after a failed batch SHALL be handled as an ordinary save; exactly-once delivery is not required.
+Each valid web group save SHALL persist as one unit. Affected per-key, grouped, direct web management and shared Inertia reads SHALL use database values rather than persistent Settings cache entries. Preserve existing types, defaults and nested response shapes. Separate subsequent requests after commit SHALL see committed values; after rollback they SHALL see the prior values in the absence of a later successful write. A read in the same transaction can see its own tentative writes, but those values SHALL NOT be published to other requests. A corrected or repeated valid submission after a failed batch SHALL be handled as an ordinary save; exactly-once delivery is not required.
 
-#### Scenario: A successful save refreshes warm reads
-- **WHEN** the affected per-key, group and shared caches already hold the old values and a manager successfully saves via any existing web group route
-- **THEN** subsequent per-key, group, direct web and shared Inertia reads return the committed values for affected keys
+#### Scenario: A successful save is visible despite stale legacy cache entries
+- **WHEN** stale legacy per-key, group and shared settings entries exist and a manager successfully saves via any existing web group route
+- **THEN** subsequent per-key, group, direct web and shared Inertia reads ignore the stale entries and return the committed values in their existing representations
 - **AND** unrelated settings remain unchanged
 
 #### Scenario: Persistence fails after part of a batch has been attempted
 - **WHEN** a valid multi-setting submission encounters a persistence failure after an earlier entry has been written within the batch
-- **THEN** the operation does not report success, no part of the batch remains committed, and subsequent affected reads return the prior values even with warm caches
+- **THEN** the operation does not report success, no part of the batch remains committed, and subsequent affected reads return the prior database values
 - **AND** retrying the valid submission after the failure is removed commits the batch and makes the new values visible
+
+#### Scenario: A read inside the writing transaction does not publish its tentative result
+- **WHEN** a read on the writing transaction sees its own tentative setting and that transaction later rolls back
+- **THEN** a separate subsequent request and affected reads outside the completed transaction return the original database value, not the tentative value
 
 ### Requirement: Installation retains its separate settings write boundary
 
