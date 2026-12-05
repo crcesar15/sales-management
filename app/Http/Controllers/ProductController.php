@@ -67,7 +67,20 @@ final class ProductController extends Controller
     public function store(StoreProductRequest $request): RedirectResponse
     {
         $this->authorize(PermissionsEnum::PRODUCTS_CREATE);
-        $product = $this->productService->create($request->validated());
+        $data = $request->validated();
+        $product = $this->productService->create($data);
+
+        if ((bool) ($data['has_variants'] ?? false)) {
+            $destinationPermission = $product->variants->count() > 1
+                ? PermissionsEnum::PRODUCTS_EDIT
+                : PermissionsEnum::INVENTORY_VIEW;
+
+            if ($request->user()?->can($destinationPermission->value) !== true) {
+                Inertia::flash('catalogConfigurableProductSaved', true);
+
+                return redirect()->route('products.create');
+            }
+        }
 
         if ($product->variants->count() > 1) {
             return redirect()->route('products.edit', $product);
