@@ -77,6 +77,12 @@ final class ProductService
             ->withQueryString();
     }
 
+    public function baseUnitChangeNeedsConversionReview(Product $product): bool
+    {
+        return $product->variants()->whereHas('units')->exists()
+            && $this->history->productHasOperations($product) === false;
+    }
+
     /**
      * @param  array<string, mixed>  $data
      */

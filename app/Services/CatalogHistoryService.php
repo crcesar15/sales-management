@@ -11,6 +11,15 @@ use Illuminate\Support\Facades\DB;
 
 final class CatalogHistoryService
 {
+    private const OPERATION_TABLES = [
+        'purchase_order_product',
+        'reception_order_product',
+        'sales_order_items',
+        'batches',
+        'stock_adjustments',
+        'stock_transfer_items',
+    ];
+
     /** @return Collection<int, ProductVariant> */
     public function lockVariants(Product $product): Collection
     {
@@ -25,8 +34,22 @@ final class CatalogHistoryService
             return false;
         }
 
-        foreach (['purchase_order_product', 'reception_order_product', 'sales_order_items', 'batches', 'stock_adjustments', 'stock_transfer_items'] as $table) {
+        foreach (self::OPERATION_TABLES as $table) {
             if (DB::table($table)->whereIn('product_variant_id', $ids)->sharedLock()->first(['id']) !== null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function productHasOperations(Product $product): bool
+    {
+        foreach (self::OPERATION_TABLES as $table) {
+            if (DB::table($table)->whereIn(
+                'product_variant_id',
+                ProductVariant::query()->select('id')->where('product_id', $product->id),
+            )->exists()) {
                 return true;
             }
         }

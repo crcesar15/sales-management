@@ -121,6 +121,7 @@ final class ProductController extends Controller
         ])->all();
 
         return Inertia::render('Products/Edit/Index', [
+            'baseUnitChangeNeedsConversionReview' => $this->productService->baseUnitChangeNeedsConversionReview($product),
             'product' => [
                 ...$product->toArray(),
                 'brand_id' => $product->brand_id,
