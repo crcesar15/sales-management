@@ -65,7 +65,7 @@ it('opens the saved simple variant detail with view permission but not edit perm
 });
 
 it('returns restricted simple creators to Create with a one-time confirmation', function (array $extraPermissions) {
-    $user = simpleConfirmationActor([PermissionsEnum::PRODUCTS_CREATE, ...$extraPermissions]);
+    $user = simpleConfirmationActor([PermissionsEnum::PRODUCTS_CREATE, ...array_values($extraPermissions)]);
     $payload = simpleConfirmationPayload();
     $response = $this->actingAs($user)->post(route('products.store'), $payload);
 
