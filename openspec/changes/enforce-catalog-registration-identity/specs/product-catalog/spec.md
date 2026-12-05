@@ -6,6 +6,8 @@
 
 The system SHALL require a nonblank product name, an existing brand, at least one existing category, and an existing base unit before saving a new product or an ordinary applicable edit. For an edit, these requirements SHALL apply to the resulting product, including valid saved values for fields omitted by a partial edit. The system SHALL report the affected fields and reject the entire edit if any required information would remain missing or invalid, even if the edit does not change those fields. It SHALL allow prices, supplier offers, identifiers, barcodes, and images to be completed later without treating the record as automatically eligible for every operation. These checks SHALL NOT override protected brand or base-unit rules or automatically fill missing values.
 
+After a successful simple product Create save, the system SHALL keep the existing Inventory variant detail destination when the creator has `inventory.view`, independently of `inventory.edit`. If the creator lacks `inventory.view`, the system SHALL return to a fresh Create form with the same localized, accessible, one-time confirmation as the configurable Create fallback. For either fallback the confirmation SHALL state that the product was saved and variant configuration is not accessible, without a duplicate notice, a link to the denied destination, disclosure of protected details, or indication of a save error. Refreshing or revisiting the form SHALL NOT replay the confirmation or resubmit the save. Rejected saves and existing permissions and assigned-store scope SHALL remain unchanged.
+
 #### Scenario: Missing mandatory catalog information
 - **WHEN** registration omits the name, brand, all categories, or the base unit, or supplies a blank name
 - **THEN** saving the product is rejected with the relevant field errors
@@ -34,6 +36,17 @@ The system SHALL require a nonblank product name, an existing brand, at least on
 - **WHEN** mandatory registration information is present but prices and supplier offers are not
 - **THEN** the product may be saved
 - **AND** purchasing and selling eligibility remain subject to their respective requirements
+
+#### Scenario: Simple creator can open the existing detail
+- **WHEN** an authorized creator with `inventory.view` but without `inventory.edit` saves a valid simple product in Create
+- **THEN** the system saves the product with exactly one default variant and redirects to that variant's existing Inventory detail
+- **AND** viewing the detail does not grant permission to edit it
+
+#### Scenario: Simple creator cannot open the existing detail
+- **WHEN** an authorized creator without `inventory.view` saves a valid simple product in Create
+- **THEN** the product and its single default variant are saved once, and the creator reaches a fresh Create form with the same one-time accessible success confirmation as for a restricted configurable creator
+- **AND** the confirmation does not link to the detail or show a save error, and does not repeat on refresh or revisit
+- **AND** direct access to the detail remains subject to its existing authorization and scope
 
 #### Scenario: Unauthorized catalog mutation
 - **WHEN** a caller lacks the applicable permission or attempts a mutation on a target outside its authorized scope
@@ -72,6 +85,8 @@ The system SHALL enforce uniqueness of the combination of product name and brand
 
 The system SHALL allow identifiers and barcodes to be omitted. Each supplied identifier SHALL be globally unique among variant identifiers, and each supplied barcode SHALL be globally unique among variant barcodes. For otherwise valid codes, comparison SHALL ignore only letter case; it SHALL NOT ignore differences in diacritics, spaces, leading zeros, or other differences beyond letter case. The system SHALL preserve the original stored and displayed code values rather than rewriting them for comparison. Archived variants, including those of recoverably deleted products, SHALL continue to reserve their codes. The system SHALL enforce these rules across products and stores on code-bearing writes, including multi-variant submissions and edits, without disclosing the record holding a conflicting code. An edit SHALL exclude only the variant being edited from its own check.
 
+The product Create form SHALL NOT provide interactive SKU (identifier) or barcode fields or submit populated codes in simple or configurable mode. A product created through the form SHALL have its variant codes unset; general product images SHALL remain available. Existing HTTP callers SHALL still be able to submit explicit valid codes through the same supported contracts. Authorized actors SHALL still be able to configure codes later through existing operations, subject to the same validation, uniqueness, permissions and applicable assigned-store scope.
+
 #### Scenario: Reusing an archived variant's barcode
 - **WHEN** a new or edited variant supplies a barcode held by an archived variant, including one on another product or outside the caller's assigned stores
 - **THEN** the change is rejected with a barcode field error
@@ -90,6 +105,17 @@ The system SHALL allow identifiers and barcodes to be omitted. Each supplied ide
 #### Scenario: Variants without codes
 - **WHEN** multiple otherwise valid variants omit their identifiers and barcodes
 - **THEN** omission alone does not prevent their registration or operation
+
+#### Scenario: Simple Create defers codes but keeps product images
+- **WHEN** an authorized creator registers an otherwise valid simple product with a general product image through Create
+- **THEN** no SKU or barcode control is offered and no populated code is submitted
+- **AND** the general image is saved on the product and the default variant is saved with both codes unset
+- **AND** an actor with the applicable permissions and scope can later save valid codes through the existing variant configuration
+
+#### Scenario: Existing code-bearing Create callers remain supported
+- **WHEN** an authorized caller of the existing Create HTTP write submits otherwise valid unique explicit codes for a simple default variant or selected configurable variants
+- **THEN** the codes are accepted and stored with the submitted spelling under the existing contract
+- **AND** deferring code entry in the form does not bypass existing validation or uniqueness checks
 
 #### Scenario: Codes belong to separate fields
 - **WHEN** a variant submits an identifier already used as another variant's identifier
@@ -142,9 +168,9 @@ Adding a value to an existing option SHALL NOT automatically create variants.
 
 In configurable product Create, the system SHALL provide one visible editor for defining options and values and selecting eligible combinations. Eligible combinations SHALL reflect the current options and values before saving. The editor SHALL use a list for one option, two axes for two options and a layer for the third option when the map applies. The three-option map limit SHALL NOT restrict server-supported combinations; a sparse or manual selection within the same flow SHALL remain available when the map does not apply. An all-combinations shortcut, where offered, SHALL require an explicit action and make its scope clear. **Save product** SHALL persist only the selected complete combinations, without an intervening step to confirm options, open the map or add marked variants. The editor SHALL retain the draft through tab or layer changes and validation failure. It SHALL NOT silently drop choices made impossible by an option change; it SHALL identify the affected choices before removing them or let the user explicitly remove them.
 
-Configurable product Create SHALL NOT offer per-variant identifier, barcode or image assignment controls, send populated variant codes, or request per-variant image associations. General product images and the simple-product flow, including optional default codes, SHALL remain available as before. Deferring variant details SHALL NOT require configuration permission to register, grant access to a protected destination, or change the rules for code-bearing and image operations.
+Configurable product Create SHALL NOT offer per-variant identifier, barcode or image assignment controls, send populated variant codes, or request per-variant image associations. General product images SHALL remain available. Deferring variant details SHALL NOT require configuration permission to register, grant access to a protected destination, or change the rules for code-bearing and image operations.
 
-After a successful configurable product Create save, the system SHALL keep the existing destination if the creator is authorized to open it: Product Edit for more than one saved variant, requiring `product.edit`, or Inventory variant detail for one saved variant, requiring `inventory.view`. Permission to update variant details (`inventory.edit`) SHALL NOT determine whether the creator follows either redirect. When the creator lacks permission for the applicable destination, the system SHALL return to a fresh Create form and show one localized, accessible confirmation that the product was saved and variant configuration is not accessible. The confirmation SHALL NOT link to the denied destination, disclose protected details, appear as a save failure, or repeat when the page is revisited or refreshed. The fallback SHALL NOT resubmit the save or alter simple-product redirects, rejection handling, or existing destination and mutation authorization.
+After a successful configurable product Create save, the system SHALL keep the existing destination if the creator is authorized to open it: Product Edit for more than one saved variant, requiring `product.edit`, or Inventory variant detail for one saved variant, requiring `inventory.view`. Permission to update variant details (`inventory.edit`) SHALL NOT determine whether the creator follows either redirect. When the creator lacks permission for the applicable destination, the system SHALL return to a fresh Create form and show the one-time confirmation defined in **Minimum product registration information**. The fallback SHALL NOT alter rejection handling or existing destination and mutation authorization.
 
 #### Scenario: Only two of four combinations are sold
 - **WHEN** two options have two values each but only two combinations are selected
