@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PermissionsEnum;
 use App\Enums\RolesEnum;
 use App\Models\Brand;
 use App\Models\Category;
@@ -10,7 +11,9 @@ use App\Models\ProductOption;
 use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Models\ProductVariantUnit;
+use App\Models\Store;
 use App\Models\User;
+use App\Models\VariantStoreLocation;
 
 use function Pest\Laravel\actingAs;
 
@@ -179,6 +182,147 @@ it('rejects a duplicate variant identifier', function () {
         ->assertSessionHasErrors('identifier');
 });
 
+it('rejects case-only overview collisions with archived codes and preserves their display', function (string $field) {
+    $reserved = ProductVariant::factory()->for(Product::factory())->create([
+        $field => 'ABC123',
+        'status' => 'archived',
+    ]);
+    $variant = ProductVariant::factory()->for(Product::factory())->create([
+        $field => 'ORIGINAL456',
+        'status' => 'active',
+    ]);
+    $actor = User::factory()->create();
+    $actor->givePermissionTo([PermissionsEnum::INVENTORY_EDIT->value, PermissionsEnum::INVENTORY_VIEW->value]);
+
+    actingAs($actor)->get(route('inventory.variants.show', $reserved))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Inventory/Show/Index')
+            ->where("variant.{$field}", 'ABC123')
+        );
+
+    actingAs($actor)
+        ->from(route('inventory.variants.show', $variant))
+        ->put(route('inventory.variant.update', $variant), [
+            'section' => 'overview',
+            'identifier' => $variant->identifier,
+            'barcode' => $variant->barcode,
+            $field => 'abc123',
+            'status' => 'active',
+            'has_expiration' => false,
+        ])
+        ->assertRedirect(route('inventory.variants.show', $variant))
+        ->assertSessionHasErrors($field);
+
+    expect($reserved->refresh()->{$field})->toBe('ABC123')
+        ->and($reserved->status)->toBe('archived')
+        ->and($variant->refresh()->{$field})->toBe('ORIGINAL456');
+
+    actingAs($actor)->get(route('inventory.variants.show', $reserved))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where("variant.{$field}", 'ABC123'));
+})->with(['identifier', 'barcode']);
+
+it('rejects case-only manual creation conflicts with archived codes', function (string $field) {
+    $reserved = ProductVariant::factory()->for(Product::factory())->create([
+        $field => 'ABC123',
+        'status' => 'archived',
+    ]);
+    $product = Product::factory()->create();
+    $option = ProductOption::factory()->create(['product_id' => $product->id, 'name' => 'Size']);
+    $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'value' => 'M']);
+    $actor = User::factory()->create();
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+
+    actingAs($actor)->post(route('variant.store', $product), [
+        'option_value_ids' => [$value->id],
+        $field => 'abc123',
+    ])->assertSessionHasErrors($field);
+
+    expect($reserved->refresh()->{$field})->toBe('ABC123')
+        ->and($reserved->status)->toBe('archived')
+        ->and($product->variants()->count())->toBe(0);
+    $this->assertDatabaseMissing('product_variant_option_values', ['product_option_value_id' => $value->id]);
+})->with(['identifier', 'barcode']);
+
+it('rejects an overview barcode reserved by an archived variant located outside the assigned store', function () {
+    $assignedStore = Store::factory()->create(['name' => 'Assigned store', 'status' => 'active']);
+    $otherStore = Store::factory()->create(['name' => 'Private remote store', 'status' => 'active']);
+    $actor = User::factory()->create();
+    $actor->givePermissionTo(PermissionsEnum::INVENTORY_EDIT);
+    $actor->stores()->attach($assignedStore);
+
+    $variant = ProductVariant::factory()->for(Product::factory())->create([
+        'identifier' => 'LOCAL-SKU',
+        'barcode' => 'LOCAL-BARCODE',
+        'minimum_stock_level' => 4,
+        'status' => 'active',
+    ]);
+    $otherProduct = Product::factory()->create(['name' => 'Private remote product']);
+    $reserved = ProductVariant::factory()->for($otherProduct)->create([
+        'identifier' => 'PRIVATE-REMOTE-SKU',
+        'barcode' => 'RESERVED-REMOTE-BARCODE',
+        'status' => 'archived',
+    ]);
+    VariantStoreLocation::factory()->create([
+        'product_variant_id' => $variant->id,
+        'store_id' => $assignedStore->id,
+        'location_code' => 'LOCAL-RACK',
+    ]);
+    VariantStoreLocation::factory()->create([
+        'product_variant_id' => $reserved->id,
+        'store_id' => $otherStore->id,
+        'location_code' => 'PRIVATE-REMOTE-RACK',
+    ]);
+
+    expect($actor->stores()->pluck('stores.id')->all())->toBe([$assignedStore->id]);
+
+    actingAs($actor)
+        ->from(route('inventory.variants.show', $variant))
+        ->put(route('inventory.variant.update', $variant), [
+            'section' => 'overview',
+            'identifier' => $variant->identifier,
+            'barcode' => $reserved->barcode,
+            'minimum_stock_level' => 11,
+            'has_expiration' => false,
+            'status' => 'active',
+        ])
+        ->assertRedirect(route('inventory.variants.show', $variant))
+        ->assertSessionHasErrors('barcode');
+
+    $errors = implode(' ', session('errors')->getBag('default')->all());
+    expect($errors)->not->toContain($otherStore->name)
+        ->not->toContain($otherProduct->name)
+        ->not->toContain($reserved->identifier)
+        ->not->toContain('PRIVATE-REMOTE-RACK');
+
+    $this->assertDatabaseHas('product_variants', [
+        'id' => $variant->id,
+        'product_id' => $variant->product_id,
+        'identifier' => 'LOCAL-SKU',
+        'barcode' => 'LOCAL-BARCODE',
+        'minimum_stock_level' => 4,
+        'status' => 'active',
+    ]);
+    $this->assertDatabaseHas('product_variants', [
+        'id' => $reserved->id,
+        'product_id' => $otherProduct->id,
+        'identifier' => 'PRIVATE-REMOTE-SKU',
+        'barcode' => 'RESERVED-REMOTE-BARCODE',
+        'status' => 'archived',
+    ]);
+    $this->assertDatabaseHas('variant_store_locations', [
+        'product_variant_id' => $variant->id,
+        'store_id' => $assignedStore->id,
+        'location_code' => 'LOCAL-RACK',
+    ]);
+    $this->assertDatabaseHas('variant_store_locations', [
+        'product_variant_id' => $reserved->id,
+        'store_id' => $otherStore->id,
+        'location_code' => 'PRIVATE-REMOTE-RACK',
+    ]);
+});
+
 it('denies overview updates without inventory edit permission', function () {
     $variant = ProductVariant::factory()->for(Product::factory())->create();
     $salesman = User::factory()->create();
@@ -201,6 +345,51 @@ it('redirects a manually created variant to its configuration workspace', functi
     $variant = ProductVariant::query()->latest('id')->firstOrFail();
 
     $response->assertRedirect(route('inventory.variants.show', $variant));
+});
+
+it('rejects manual creation using a barcode reserved by an archived variant on another product', function () {
+    $reservedProduct = Product::factory()->create(['name' => 'Private archived product']);
+    $reserved = ProductVariant::factory()->for($reservedProduct)->create([
+        'identifier' => 'PRIVATE-ARCHIVED-SKU',
+        'barcode' => '1234567890123',
+        'status' => 'archived',
+    ]);
+    $product = Product::factory()->create();
+    $option = ProductOption::factory()->create(['product_id' => $product->id, 'name' => 'Size']);
+    $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'value' => 'M']);
+    $user = User::factory()->create();
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+
+    $response = actingAs($user)
+        ->from(route('products.edit', $product))
+        ->post(route('variant.store', $product), [
+            'option_value_ids' => [$value->id],
+            'identifier' => 'NEW-MANUAL-SKU',
+            'barcode' => $reserved->barcode,
+        ]);
+
+    $response->assertRedirect(route('products.edit', $product))
+        ->assertSessionHasErrors('barcode');
+
+    $errors = implode(' ', session('errors')->getBag('default')->all());
+    expect($errors)->not->toContain($reservedProduct->name)
+        ->not->toContain($reserved->identifier);
+
+    $this->assertDatabaseHas('product_variants', [
+        'id' => $reserved->id,
+        'product_id' => $reservedProduct->id,
+        'identifier' => 'PRIVATE-ARCHIVED-SKU',
+        'barcode' => '1234567890123',
+        'status' => 'archived',
+    ]);
+    $this->assertDatabaseMissing('product_variants', [
+        'product_id' => $product->id,
+        'identifier' => 'NEW-MANUAL-SKU',
+    ]);
+    $this->assertDatabaseMissing('product_variant_option_values', [
+        'product_option_value_id' => $value->id,
+    ]);
+    expect($product->variants()->count())->toBe(0);
 });
 
 it('rejects a nested variant route for a different product', function () {
