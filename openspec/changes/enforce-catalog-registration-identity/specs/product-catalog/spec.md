@@ -132,3 +132,50 @@ The system SHALL use one product-level base unit shared by all variants. Quantit
 - **THEN** the interface shows a conversion-review warning before the user selects Save
 - **AND** the user can save the valid change without an additional confirmation
 - **AND** after the save, the base unit is Blíster and the existing conversion factor remains 12
+
+### Requirement: Selected complete variant combinations
+
+The system SHALL allow only the commercially needed combinations to be created.
+Each configured variant SHALL select exactly one value from every defined
+option, and duplicate combinations within a product SHALL be prohibited.
+Adding a value to an existing option SHALL NOT automatically create variants.
+
+In configurable product Create, the system SHALL provide one visible editor for defining options and values and selecting eligible combinations. Eligible combinations SHALL reflect the current options and values before saving. The editor SHALL use a list for one option, two axes for two options and a layer for the third option when the map applies. The three-option map limit SHALL NOT restrict server-supported combinations; a sparse or manual selection within the same flow SHALL remain available when the map does not apply. An all-combinations shortcut, where offered, SHALL require an explicit action and make its scope clear. **Save product** SHALL persist only the selected complete combinations, without an intervening step to confirm options, open the map or add marked variants. The editor SHALL retain the draft through tab or layer changes and validation failure. It SHALL NOT silently drop choices made impossible by an option change; it SHALL identify the affected choices before removing them or let the user explicitly remove them.
+
+Configurable product Create SHALL NOT offer per-variant identifier, barcode or image assignment controls, send populated variant codes, or request per-variant image associations. General product images and the simple-product flow, including optional default codes, SHALL remain available as before. Deferring variant details SHALL NOT require configuration permission to register, grant access to a protected destination, or change the rules for code-bearing and image operations.
+
+After a successful configurable product Create save, the system SHALL keep the existing destination if the creator is authorized to open it: Product Edit for more than one saved variant, requiring `product.edit`, or Inventory variant detail for one saved variant, requiring `inventory.view`. Permission to update variant details (`inventory.edit`) SHALL NOT determine whether the creator follows either redirect. When the creator lacks permission for the applicable destination, the system SHALL return to a fresh Create form and show one localized, accessible confirmation that the product was saved and variant configuration is not accessible. The confirmation SHALL NOT link to the denied destination, disclose protected details, appear as a save failure, or repeat when the page is revisited or refreshed. The fallback SHALL NOT resubmit the save or alter simple-product redirects, rejection handling, or existing destination and mutation authorization.
+
+#### Scenario: Only two of four combinations are sold
+- **WHEN** two options have two values each but only two combinations are selected
+- **THEN** those two variants may be registered without creating the other combinations
+
+#### Scenario: Adding a flavor value
+- **WHEN** Lemon is added to an existing Flavor option
+- **THEN** Lemon becomes an available option value without automatically creating a variant
+
+#### Scenario: Select two of six in one Create flow
+- **WHEN** an authorized creator defines Color Rojo/Gris and Talla S/M/L, selects Rojo/S and Gris/M in the editor and saves an otherwise valid product
+- **THEN** exactly those two variants are created, with identifiers, barcodes and variant image associations unset
+- **AND** any supplied general product images are saved as product images
+
+#### Scenario: An option change invalidates a selection
+- **WHEN** removing Gris would invalidate the selected Gris/M combination
+- **THEN** the editor identifies what would be removed before removing it, or leaves the affected choice visible for explicit removal
+- **AND** unaffected Rojo/S remains selected and a now-impossible combination cannot be saved
+
+#### Scenario: Draft survives navigation and rejection
+- **WHEN** a creator selects combinations on different layers, changes tabs or layers, and submits a product that is rejected
+- **THEN** the options and selected combinations remain available for correction
+- **AND** the editor identifies the relevant field or selection problem without creating the product or variants
+
+#### Scenario: A creator can open the existing destination
+- **WHEN** an authorized creator saves multiple variants with `product.edit`, or one configured variant with `inventory.view`
+- **THEN** the creator reaches the existing Product Edit or Inventory variant detail destination, respectively, even without `inventory.edit`
+- **AND** configuration actions remain subject to their own existing permissions, scope, and validation
+
+#### Scenario: A creator cannot open the existing destination
+- **WHEN** an authorized creator saves multiple variants without `product.edit`, or one configured variant without `inventory.view`
+- **THEN** the product and exactly the selected variants are saved once with deferred details unset
+- **AND** the creator gets a fresh Create form with one accessible success confirmation instead of an access-denied page
+- **AND** direct access to the protected destination remains denied, while an actor with the applicable permissions can later configure valid codes and product-owned images as before
