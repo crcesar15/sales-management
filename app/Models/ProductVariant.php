@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\MarginType;
+use App\Support\CatalogIdentityKey;
 use Database\Factories\ProductVariantFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -40,6 +41,11 @@ final class ProductVariant extends Model
         'has_expiration',
         'stock',
         'status',
+    ];
+
+    protected $hidden = [
+        'identifier_key',
+        'barcode_key',
     ];
 
     protected $appends = [
@@ -201,6 +207,18 @@ final class ProductVariant extends Model
             ->logOnlyDirty()
             ->useLogName('product_variant')
             ->dontSubmitEmptyLogs();
+    }
+
+    protected static function booted(): void
+    {
+        self::saving(function (ProductVariant $variant): void {
+            foreach (['identifier', 'barcode'] as $field) {
+                if (array_key_exists($field, $variant->getAttributes())
+                    && ($variant->exists === false || $variant->isDirty($field))) {
+                    $variant->{$field . '_key'} = CatalogIdentityKey::code($variant->{$field});
+                }
+            }
+        });
     }
 
     protected function casts(): array

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\CatalogIdentityKey;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,10 @@ final class Product extends Model implements HasMedia
         'name',
         'description',
         'status',
+    ];
+
+    protected $hidden = [
+        'normalized_name',
     ];
 
     /** @return BelongsToMany<Category, $this, Pivot> */
@@ -86,5 +91,15 @@ final class Product extends Model implements HasMedia
     public function hasActiveVariants(): bool
     {
         return $this->variants()->whereNotIn('status', ['archived'])->exists();
+    }
+
+    protected static function booted(): void
+    {
+        self::saving(function (Product $product): void {
+            if (array_key_exists('name', $product->getAttributes())
+                && ($product->exists === false || $product->isDirty('name'))) {
+                $product->normalized_name = CatalogIdentityKey::productName($product->name);
+            }
+        });
     }
 }
