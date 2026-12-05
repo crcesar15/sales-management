@@ -12,14 +12,26 @@ use App\Models\ProductOptionValue;
 use App\Models\User;
 use Illuminate\Database\Connection;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Assert;
 use Spatie\Permission\Models\Permission;
 use Symfony\Component\Process\Process;
 
+function cat01IsLaravelHandler(mixed $handler, string $method): bool
+{
+    if (! $handler instanceof Closure) {
+        return false;
+    }
+    $reflection = new ReflectionFunction($handler);
+
+    return $reflection->getClosureThis() instanceof HandleExceptions
+        && ($reflection->getStaticVariables()['method'] ?? null) === $method;
+}
+
 /** @return array{Application, int} */
-function cat01Boot(): array
+function cat01Boot(bool $restoreCoordinatorHandlers = false): array
 {
     $socket = getenv('DB_SOCKET');
     $root = getcwd();
@@ -50,7 +62,30 @@ function cat01Boot(): array
     }
     require_once $root . '/vendor/autoload.php';
     $app = require $root . '/bootstrap/app.php';
-    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $previousError = null;
+    $previousException = null;
+    if ($restoreCoordinatorHandlers) {
+        $previousError = set_error_handler(static fn (): bool => false);
+        restore_error_handler();
+        $previousException = set_exception_handler(static function (Throwable $exception): void {});
+        restore_exception_handler();
+    }
+    try {
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    } finally {
+        if ($restoreCoordinatorHandlers) {
+            $currentError = set_error_handler(static fn (): bool => false);
+            restore_error_handler();
+            if ($currentError !== $previousError && cat01IsLaravelHandler($currentError, 'handleError')) {
+                restore_error_handler();
+            }
+            $currentException = set_exception_handler(static function (Throwable $exception): void {});
+            restore_exception_handler();
+            if ($currentException !== $previousException && cat01IsLaravelHandler($currentException, 'handleException')) {
+                restore_exception_handler();
+            }
+        }
+    }
     $config = $app['config'];
     if (realpath($app->basePath()) !== $root
         || ! $app->environment('testing')
@@ -200,7 +235,7 @@ test('concurrent manual variant requests cannot claim the same barcode twice', f
         Assert::markTestSkipped('Explicit disposable MySQL opt-in required.');
     }
 
-    [$app] = cat01Boot();
+    [$app] = cat01Boot(true);
     $directory = dirname((string) getenv('DB_SOCKET')) . '/barrier-' . bin2hex(random_bytes(12));
     if (! mkdir($directory, 0700)) {
         throw new RuntimeException('Could not create the private request barrier.');
@@ -311,7 +346,7 @@ test('concurrent manual variants reject case-equivalent claims without rewriting
         Assert::markTestSkipped('Explicit disposable MySQL opt-in required.');
     }
 
-    [$app] = cat01Boot();
+    [$app] = cat01Boot(true);
     $directory = dirname((string) getenv('DB_SOCKET')) . '/barrier-' . bin2hex(random_bytes(12));
     if (! mkdir($directory, 0700)) {
         throw new RuntimeException('Could not create the private request barrier.');
@@ -444,7 +479,7 @@ test('concurrent equivalent product registrations cannot claim the same brand id
         Assert::markTestSkipped('Explicit disposable MySQL opt-in required.');
     }
 
-    [$app] = cat01Boot();
+    [$app] = cat01Boot(true);
     $directory = dirname((string) getenv('DB_SOCKET')) . '/barrier-' . bin2hex(random_bytes(12));
     if (! mkdir($directory, 0700)) {
         throw new RuntimeException('Could not create the private request barrier.');
@@ -557,7 +592,7 @@ test('a late identifier conflict rolls back an entire selected-variant product r
         Assert::markTestSkipped('Explicit disposable MySQL opt-in required.');
     }
 
-    [$app] = cat01Boot();
+    [$app] = cat01Boot(true);
     $socket = (string) getenv('DB_SOCKET');
     $directory = dirname($socket) . '/barrier-' . bin2hex(random_bytes(12));
     if (! mkdir($directory, 0700)) {
@@ -602,6 +637,7 @@ test('a late identifier conflict rolls back an entire selected-variant product r
         $controlVariantId = $competitor->table('product_variants')->insertGetId([
             'product_id' => $controlProduct->id,
             'identifier' => $conflictingCode,
+            'identifier_key' => 'cat01-late-' . $category->id . '-conflict',
             'price' => 10,
             'status' => 'active',
         ]);
@@ -646,7 +682,7 @@ test('a late identifier conflict rolls back an entire selected-variant product r
             }
             $lock = $observer->selectOne(
                 'SELECT l.INDEX_NAME AS index_name FROM performance_schema.data_lock_waits w JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID JOIN performance_schema.threads x ON x.THREAD_ID=w.REQUESTING_THREAD_ID JOIN information_schema.innodb_trx y ON y.trx_id=w.BLOCKING_ENGINE_TRANSACTION_ID WHERE x.PROCESSLIST_ID=? AND y.trx_mysql_thread_id=? AND l.OBJECT_SCHEMA=DATABASE() AND l.OBJECT_NAME=? AND l.INDEX_NAME=?',
-                [$workerId, $competitorId, 'product_variants', 'product_variants_identifier_unique'],
+                [$workerId, $competitorId, 'product_variants', 'product_variants_identifier_key_unique'],
             );
             if ($lock === null && microtime(true) >= $deadline) {
                 throw new RuntimeException('The intended identifier-index wait was not observed; late-branch setup is unverified.');
@@ -668,7 +704,7 @@ test('a late identifier conflict rolls back an entire selected-variant product r
             || $observer->table('product_variant_option_values')->where('product_variant_id', $firstVariant->id)->count() !== 1) {
             throw new RuntimeException('The lock was observed without the expected prior category, option and variant association writes.');
         }
-        expect($lock->index_name)->toBe('product_variants_identifier_unique')
+        expect($lock->index_name)->toBe('product_variants_identifier_key_unique')
             ->and((int) $firstVariant->product_id)->toBe((int) $candidate->id)
             ->and($observer->table('category_product')->where('product_id', $candidate->id)->where('category_id', $category->id)->count())->toBe(1)
             ->and($observer->table('product_option_values')->where('product_option_id', $option->id)->count())->toBe(2)
