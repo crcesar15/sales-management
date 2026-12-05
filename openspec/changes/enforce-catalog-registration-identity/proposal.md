@@ -8,10 +8,10 @@ Catalog writes do not consistently enforce the minimum product information and u
 
 ### Owner-confirmed outcome
 
-- Require a name, brand, at least one category, and base unit for registration; prevent applicable product edits from clearing required information. Preserve the approved rules for correcting historically protected products.
+- Require a valid name, brand, at least one category, and base unit after registration or any applicable product edit. An incomplete existing product must be completed before an ordinary edit can save, even if the requested change only corrects the description. Preserve historical brand and base-unit protections.
 - Enforce name-and-brand uniqueness across active and recoverably deleted products. Ignore case, accents, surrounding whitespace and repeated internal whitespace for comparison only; preserve display spelling.
-- Keep identifier and barcode optional and enforce global uniqueness independently per field, including archived variants. Cover simple/default, selected multi-variant, manual, generated and existing variant code-edit paths where applicable. Reject conflicts without a partial save.
-- **BREAKING (validation):** previously accepted incomplete registrations and duplicate identities will be rejected. No route or response-shape retirement is proposed.
+- Keep identifier and barcode optional and enforce global uniqueness independently per field, including archived variants. Ignore only letter case when comparing codes; preserve stored and displayed values. Cover simple/default, selected multi-variant, manual, generated and existing variant code-edit paths where applicable. Reject conflicts without a partial save.
+- **BREAKING (validation):** previously accepted incomplete registrations, edits leaving required information incomplete, and duplicate identities will be rejected. No route or response-shape retirement is proposed.
 
 ### Evidence and rollout questions
 
@@ -31,7 +31,7 @@ None.
 
 ## Non-Goals / Exclusions
 
-- No legacy cleanup, record merges, automatic backfills of business fields, new code normalization, or change to historical identities or operational eligibility.
+- No legacy cleanup, record merges, automatic backfills of business fields, rewriting of stored or displayed codes for comparison, or change to historical identities or operational eligibility. Code uniqueness does not ignore accents, spaces, leading zeros, or other differences beyond letter case.
 - No redesign of authorization, store assignment, variant state/deletion, option generation, units, pricing, images, audit, supplier, purchasing, inventory or POS workflows. No new API or endpoint retirement.
 - No list, detail, reference-catalog or application-wide redesign. This delivery is planning only; implementation, application/test/browser execution, operational data access and deployment are not authorized.
 
@@ -39,4 +39,4 @@ None.
 
 - Existing Inertia product Create/Edit and their affected variant panels/dialogs; the Catalog code edit served through the Inventory variant Overview web route is included only for code validation and feedback. Existing lookup and auxiliary APIs are retained.
 - **Progressive Module Standardization acceptance:** align the touched Catalog forms and code feedback with `DESIGN.md`, `PRODUCT.md` and `.opencode/rules/vue-frontend.md`; align the touched requests, controller actions, services, model persistence and incremental schema work with `.opencode/rules/laravel-backend.md`. Keep adjacent screens, collection delivery and unrelated backend operations untouched.
-- Acceptance example: an archived variant reserves its barcode across products and stores, but submitting otherwise valid variants with no codes succeeds. Verify this through the real create/edit HTTP paths and an atomic multi-variant save in an authorized isolated environment, with the historical and cross-module regression checks specified below in the change.
+- Acceptance example: if an archived variant holds `ABC123` as a barcode, another variant cannot save `abc123` as its barcode; the archived value remains `ABC123`. The same rule applies independently to identifiers, and otherwise valid variants can still omit both codes. Verify through the real create/edit HTTP paths and an atomic multi-variant save in an authorized isolated environment.
