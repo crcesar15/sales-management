@@ -25,7 +25,7 @@ final class StoreVariantRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'identifier' => ['nullable', 'string', 'max:50', 'unique:product_variants,identifier'],
+            'identifier' => ['nullable', 'string', 'max:50'],
             'barcode' => ['nullable', 'string', 'max:100'],
             'price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'status' => ['sometimes', 'in:active,inactive,archived'],
@@ -40,6 +40,9 @@ final class StoreVariantRequest extends FormRequest
     public function withValidator(\Illuminate\Contracts\Validation\Validator $validator): void
     {
         $validator->after(function ($validator): void {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
             $product = $this->route('product');
             assert($product instanceof Product);
             $valueIds = $this->input('option_value_ids', []);

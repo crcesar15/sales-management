@@ -66,9 +66,10 @@ final class ProductController extends Controller
 
     public function store(StoreProductRequest $request): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_CREATE);
         $product = $this->productService->create($request->validated());
 
-        if ($product->variants()->count() > 1) {
+        if ($product->variants->count() > 1) {
             return redirect()->route('products.edit', $product);
         }
 
@@ -138,6 +139,7 @@ final class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
         $this->productService->update($product, $request->validated());
 
         return redirect()->back();

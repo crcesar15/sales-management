@@ -10,6 +10,7 @@ use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Models\ProductVariantOptionValue;
 use Exception;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -39,6 +40,11 @@ final class ProductVariantService
         'has_expiration',
     ];
 
+    public function __construct(
+        private readonly CatalogIdentityService $identity,
+        private readonly CatalogHistoryService $history,
+    ) {}
+
     /**
      * Generate variants from options data using Cartesian product.
      *
@@ -50,14 +56,16 @@ final class ProductVariantService
     public function generateVariants(Product $product, array $optionsData): void
     {
         DB::transaction(function () use ($product, $optionsData): void {
-            $product->load('variants.values');
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $history = $this->history;
+            $variants = $history->lockVariants($product);
 
-            $variants = $product->variants;
+            $defaultVariant = $variants->first();
 
-            $defaultVariant = $variants->firstOrFail();
-
-            if ($variants->count() !== 1 || $defaultVariant->values()->exists()) {
-                throw new Exception('Cannot generate variants: product already has variants configured.');
+            if ($variants->count() !== 1 || $defaultVariant === null || $defaultVariant->values()->exists()
+                || $product->options()->exists() || $defaultVariant->units()->exists()
+                || $defaultVariant->catalogEntries()->exists() || $history->hasOperations($variants)) {
+                throw new InvalidArgumentException('Cannot generate variants for this product.');
             }
 
             $valueIdArrays = [];
@@ -107,11 +115,13 @@ final class ProductVariantService
      * @param  array<int, array{name: string, values: array<int, string>}>  $optionsData
      * @param  array<int, array{option_values: array<string, string>, identifier?: string|null, price?: float|int, barcode?: string|null, pending_media_ids?: array<int, int>}>  $variantsData
      * @param  array<int, int>  $pendingMediaMap  Mapping of pending_media_uploads.id → media.id
+     * @return array<int, ProductVariant>
      */
-    public function createVariantsFromData(Product $product, array $optionsData, array $variantsData, array $pendingMediaMap = []): void
+    public function createVariantsFromData(Product $product, array $optionsData, array $variantsData, array $pendingMediaMap = []): array
     {
-        DB::transaction(function () use ($product, $optionsData, $variantsData, $pendingMediaMap): void {
+        return DB::transaction(function () use ($product, $optionsData, $variantsData, $pendingMediaMap): array {
             $valueLookup = [];
+            $createdVariants = [];
 
             foreach ($optionsData as $optionData) {
                 $option = ProductOption::create([
@@ -130,20 +140,28 @@ final class ProductVariantService
                 }
             }
 
-            foreach ($variantsData as $variantData) {
+            foreach ($variantsData as $index => $variantData) {
                 $optionValueIds = [];
 
                 foreach ($variantData['option_values'] as $optionName => $valueString) {
                     $optionValueIds[] = $valueLookup[$optionName][$valueString];
                 }
 
-                $variant = ProductVariant::create([
-                    'product_id' => $product->id,
-                    'identifier' => $variantData['identifier'] ?? null,
-                    'barcode' => $variantData['barcode'] ?? null,
-                    'price' => $variantData['price'] ?? 0,
-                    'status' => 'active',
-                ]);
+                try {
+                    $variant = ProductVariant::create([
+                        'product_id' => $product->id,
+                        'identifier' => $variantData['identifier'] ?? null,
+                        'barcode' => $variantData['barcode'] ?? null,
+                        'price' => $variantData['price'] ?? 0,
+                        'status' => 'active',
+                    ]);
+                } catch (QueryException $exception) {
+                    $this->identity->translate($exception, [
+                        'identifier' => "variants.{$index}.identifier",
+                        'barcode' => "variants.{$index}.barcode",
+                    ]);
+                }
+                $createdVariants[$index] = $variant;
 
                 $variant->values()->sync($optionValueIds);
 
@@ -160,6 +178,8 @@ final class ProductVariantService
                     }
                 }
             }
+
+            return $createdVariants;
         });
     }
 
@@ -171,19 +191,28 @@ final class ProductVariantService
     public function storeManual(Product $product, array $data): ProductVariant
     {
         return DB::transaction(function () use ($product, $data): ProductVariant {
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
             $valueIds = $data['option_value_ids'];
 
             if ($this->isDuplicateCombination($product, $valueIds)) {
                 throw new InvalidArgumentException('A variant with this combination of option values already exists.');
             }
 
-            $variant = ProductVariant::create([
-                'product_id' => $product->id,
-                'identifier' => $data['identifier'] ?? null,
-                'barcode' => $data['barcode'] ?? null,
-                'price' => $data['price'] ?? 0,
-                'status' => $data['status'] ?? 'active',
-            ]);
+            $identity = $this->identity;
+            foreach (['identifier', 'barcode'] as $field) {
+                $identity->code($field, $data[$field] ?? null, $field);
+            }
+            try {
+                $variant = ProductVariant::create([
+                    'product_id' => $product->id,
+                    'identifier' => $data['identifier'] ?? null,
+                    'barcode' => $data['barcode'] ?? null,
+                    'price' => $data['price'] ?? 0,
+                    'status' => $data['status'] ?? 'active',
+                ]);
+            } catch (QueryException $exception) {
+                $identity->translate($exception, ['identifier' => 'identifier', 'barcode' => 'barcode']);
+            }
 
             $variant->values()->sync($valueIds);
 
@@ -216,7 +245,17 @@ final class ProductVariantService
             }
             $updateData = collect($data)->only(self::VARIANT_UPDATE_FIELDS)->toArray();
 
-            $sourceVariant->update($updateData);
+            $identity = $this->identity;
+            foreach (['identifier', 'barcode'] as $field) {
+                if (array_key_exists($field, $updateData)) {
+                    $identity->code($field, $updateData[$field], $field, $sourceVariant->id);
+                }
+            }
+            try {
+                $sourceVariant->update($updateData);
+            } catch (QueryException $exception) {
+                $identity->translate($exception, ['identifier' => 'identifier', 'barcode' => 'barcode']);
+            }
 
             $replicatedFields = [];
             if ($data['replicate_pricing'] ?? false) {

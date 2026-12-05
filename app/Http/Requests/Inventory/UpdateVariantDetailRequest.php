@@ -26,7 +26,7 @@ final class UpdateVariantDetailRequest extends FormRequest
         abort_unless($variant instanceof ProductVariant, 404);
 
         $overview = [
-            'identifier' => ['nullable', 'string', 'max:50', Rule::unique('product_variants', 'identifier')->ignore($this->route('variant'))],
+            'identifier' => ['nullable', 'string', 'max:50'],
             'barcode' => ['nullable', 'string', 'max:100'],
             'minimum_stock_level' => ['nullable', 'integer', 'min:0'],
             'has_expiration' => ['boolean'],

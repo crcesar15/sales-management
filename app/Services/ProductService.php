@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\MeasurementUnit;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\CatalogIdentityKey;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 final class ProductService
@@ -23,12 +29,12 @@ final class ProductService
         'updated_at' => 'updated_at',
     ];
 
-    private readonly PendingMediaService $pendingMediaService;
-
-    public function __construct(PendingMediaService $pendingMediaService)
-    {
-        $this->pendingMediaService = $pendingMediaService;
-    }
+    public function __construct(
+        private readonly PendingMediaService $pendingMediaService,
+        private readonly ProductVariantService $variantService,
+        private readonly CatalogIdentityService $identity,
+        private readonly CatalogHistoryService $history,
+    ) {}
 
     /**
      * @return LengthAwarePaginator<int, Product>
@@ -77,46 +83,82 @@ final class ProductService
     public function create(array $data): Product
     {
         return DB::transaction(function () use ($data): Product {
-            $product = Product::create([
-                'brand_id' => $data['brand_id'] ?? null,
-                'measurement_unit_id' => $data['measurement_unit_id'] ?? null,
-                'name' => $data['name'],
-                'description' => $data['description'] ?? null,
-                'status' => $data['status'],
-            ]);
+            if (preg_match('/^[\p{Z}\x{0009}-\x{000D}\x{0085}]*$/u', $data['name']) === 1) {
+                throw ValidationException::withMessages(['name' => __('The name field is required.')]);
+            }
+            $identity = $this->identity;
+            $identity->product($data['name'], (int) $data['brand_id']);
+            $rows = ! empty($data['has_variants']) ? ($data['variants'] ?? []) : [$data];
+            $seen = ['identifier' => [], 'barcode' => []];
+            foreach ($rows as $index => $row) {
+                foreach (['identifier', 'barcode'] as $field) {
+                    $value = $row[$field] ?? null;
+                    $error = ! empty($data['has_variants']) ? "variants.{$index}.{$field}" : $field;
+                    if ($value !== null) {
+                        $key = CatalogIdentityKey::code($value);
+                        if (in_array($key, $seen[$field], true)) {
+                            throw ValidationException::withMessages([$error => __('This code is already reserved.')]);
+                        }
+                        $seen[$field][] = $key;
+                        $identity->code($field, $value, $error);
+                    }
+                }
+            }
+
+            try {
+                $product = Product::create([
+                    'brand_id' => $data['brand_id'] ?? null,
+                    'measurement_unit_id' => $data['measurement_unit_id'] ?? null,
+                    'name' => $data['name'],
+                    'description' => $data['description'] ?? null,
+                    'status' => $data['status'],
+                ]);
+            } catch (QueryException $exception) {
+                $identity->translate($exception, ['name' => 'name']);
+            }
 
             if (isset($data['categories_ids'])) {
                 $product->categories()->sync($data['categories_ids']);
             }
 
-            $pendingMediaMap = [];
-
-            if (! empty($data['pending_media_ids'])) {
-                $pendingMediaMap = $this->pendingMediaService->commit($product, $data['pending_media_ids']);
-            }
-
             if (! empty($data['has_variants']) && ! empty($data['options']) && ! empty($data['variants'])) {
-                app(ProductVariantService::class)->createVariantsFromData(
+                $variants = $this->variantService->createVariantsFromData(
                     $product,
                     $data['options'],
                     $data['variants'],
-                    $pendingMediaMap,
                 );
             } else {
-                ProductVariant::create([
-                    'product_id' => $product->id,
-                    'identifier' => $data['identifier'] ?? null,
-                    'barcode' => $data['barcode'] ?? null,
-                    'price' => $data['price'] ?? 0,
-                    'status' => 'active',
-                ]);
+                try {
+                    $variant = ProductVariant::create([
+                        'product_id' => $product->id,
+                        'identifier' => $data['identifier'] ?? null,
+                        'barcode' => $data['barcode'] ?? null,
+                        'price' => $data['price'] ?? 0,
+                        'status' => 'active',
+                    ]);
+                } catch (QueryException $exception) {
+                    $identity->translate($exception, ['identifier' => 'identifier', 'barcode' => 'barcode']);
+                }
+            }
 
-                if (! empty($pendingMediaMap)) {
-                    $defaultVariant = $product->variants()->first();
-                    if ($defaultVariant) {
-                        app(ProductVariantService::class)->syncVariantImages($defaultVariant, array_values($pendingMediaMap));
+            $pendingMediaMap = [];
+            if (! empty($data['pending_media_ids'])) {
+                $pendingMediaMap = $this->pendingMediaService->commit($product, $data['pending_media_ids']);
+            }
+            if (! empty($data['has_variants']) && isset($variants)) {
+                foreach ($variants as $index => $variant) {
+                    $mediaIds = [];
+                    foreach ($data['variants'][$index]['pending_media_ids'] ?? [] as $pendingId) {
+                        if (isset($pendingMediaMap[$pendingId])) {
+                            $mediaIds[] = $pendingMediaMap[$pendingId];
+                        }
+                    }
+                    if ($mediaIds !== []) {
+                        $this->variantService->syncVariantImages($variant, $mediaIds);
                     }
                 }
+            } elseif (! empty($pendingMediaMap) && isset($variant)) {
+                $this->variantService->syncVariantImages($variant, array_values($pendingMediaMap));
             }
 
             return $product->load(['brand', 'measurementUnit', 'categories', 'media', 'variants']);
@@ -129,13 +171,53 @@ final class ProductService
     public function update(Product $product, array $data): Product
     {
         return DB::transaction(function () use ($product, $data): Product {
-            $product->update([
-                'brand_id' => $data['brand_id'] ?? $product->brand_id,
-                'measurement_unit_id' => $data['measurement_unit_id'] ?? $product->measurement_unit_id,
-                'name' => $data['name'] ?? $product->name,
-                'description' => $data['description'] ?? $product->description,
-                'status' => $data['status'] ?? $product->status,
-            ]);
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $name = array_key_exists('name', $data) ? $data['name'] : $product->name;
+            $brandId = array_key_exists('brand_id', $data) ? $data['brand_id'] : $product->brand_id;
+            $unitId = array_key_exists('measurement_unit_id', $data) ? $data['measurement_unit_id'] : $product->measurement_unit_id;
+            $categories = array_key_exists('categories_ids', $data) ? $data['categories_ids'] : $product->categories()->pluck('categories.id')->all();
+            $errors = [];
+            if (is_string($name) === false || preg_match('/^[\p{Z}\x{0009}-\x{000D}\x{0085}]*$/u', $name) === 1) {
+                $errors['name'] = __('The name field is required.');
+            }
+            if ($brandId === null || Brand::query()->whereKey($brandId)->exists() === false) {
+                $errors['brand_id'] = __('A valid brand is required.');
+            }
+            if ($unitId === null || MeasurementUnit::query()->whereKey($unitId)->exists() === false) {
+                $errors['measurement_unit_id'] = __('A valid base unit is required.');
+            }
+            if (is_array($categories) === false || $categories === [] || Category::query()->whereKey($categories)->count() !== count(array_unique($categories))) {
+                $errors['categories_ids'] = __('At least one valid category is required.');
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+            if ((string) $brandId !== (string) $product->brand_id || (string) $unitId !== (string) $product->measurement_unit_id) {
+                $history = $this->history;
+                if ($history->hasOperations($history->lockVariants($product))) {
+                    $protected = [];
+                    if ((string) $brandId !== (string) $product->brand_id) {
+                        $protected['brand_id'] = __('Brand and base unit are protected by saved operations.');
+                    }
+                    if ((string) $unitId !== (string) $product->measurement_unit_id) {
+                        $protected['measurement_unit_id'] = __('Brand and base unit are protected by saved operations.');
+                    }
+                    throw ValidationException::withMessages($protected);
+                }
+            }
+            $identity = $this->identity;
+            $identity->product($name, (int) $brandId, $product->id);
+            try {
+                $product->update([
+                    'brand_id' => $data['brand_id'] ?? $product->brand_id,
+                    'measurement_unit_id' => $data['measurement_unit_id'] ?? $product->measurement_unit_id,
+                    'name' => $data['name'] ?? $product->name,
+                    'description' => $data['description'] ?? $product->description,
+                    'status' => $data['status'] ?? $product->status,
+                ]);
+            } catch (QueryException $exception) {
+                $identity->translate($exception, ['name' => 'name']);
+            }
 
             if (array_key_exists('categories_ids', $data)) {
                 $product->categories()->sync($data['categories_ids'] ?? []);
@@ -156,7 +238,7 @@ final class ProductService
                 $freshProduct = $product->fresh();
                 if ($defaultVariant && $freshProduct) {
                     $currentMediaIds = $freshProduct->getMedia('images')->pluck('id')->toArray();
-                    app(ProductVariantService::class)->syncVariantImages($defaultVariant, $currentMediaIds);
+                    $this->variantService->syncVariantImages($defaultVariant, $currentMediaIds);
 
                 }
             }

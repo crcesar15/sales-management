@@ -25,6 +25,7 @@ final class ProductVariantController extends Controller
 
     public function generate(GenerateVariantsRequest $request, Product $product): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
         try {
             $this->variantService->generateVariants($product, $request->validated()['options']);
         } catch (InvalidArgumentException $e) {
@@ -36,6 +37,7 @@ final class ProductVariantController extends Controller
 
     public function store(StoreVariantRequest $request, Product $product): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
         try {
             $variant = $this->variantService->storeManual($product, $request->validated());
         } catch (InvalidArgumentException $e) {

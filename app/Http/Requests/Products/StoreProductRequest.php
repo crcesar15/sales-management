@@ -26,10 +26,10 @@ final class StoreProductRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'brand_id' => ['nullable', 'exists:brands,id'],
-            'measurement_unit_id' => ['nullable', 'exists:measurement_units,id'],
+            'brand_id' => ['required', 'exists:brands,id'],
+            'measurement_unit_id' => ['required', 'exists:measurement_units,id'],
             'status' => ['required', 'in:active,inactive,archived'],
-            'categories_ids' => ['nullable', 'array'],
+            'categories_ids' => ['required', 'array', 'min:1'],
             'categories_ids.*' => ['exists:categories,id'],
             'price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'barcode' => ['sometimes', 'nullable', 'string', 'max:100'],
@@ -55,7 +55,7 @@ final class StoreProductRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if (! $this->boolean('has_variants')) {
+            if ($validator->errors()->isNotEmpty() || ! $this->boolean('has_variants')) {
                 return;
             }
 
