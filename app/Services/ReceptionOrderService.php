@@ -40,6 +40,7 @@ final class ReceptionOrderService
         $orderBy = in_array($filters['order_by'] ?? '', ['id', 'status', 'reception_date', 'created_at'], true)
             ? $filters['order_by']
             : 'created_at';
+        $filter = $filters['filter'] ?? '';
 
         return ReceptionOrder::query()
             ->whereIn('store_id', $this->storeScope->query($actor)->select('stores.id'))
@@ -50,7 +51,7 @@ final class ReceptionOrderService
             ->when($filters['store_id'] ?? null, fn ($q, $storeId) => $q->where('store_id', $storeId))
             ->when($filters['from'] ?? null, fn ($q, $from) => $q->whereDate('reception_date', '>=', $from))
             ->when($filters['to'] ?? null, fn ($q, $to) => $q->whereDate('reception_date', '<=', $to))
-            ->when($filters['filter'] ?? null, fn ($q, $filter) => $q->where(function ($search) use ($filter): void {
+            ->when($filter !== '', fn ($q) => $q->where(function ($search) use ($filter): void {
                 $term = '%' . $filter . '%';
                 $search->where('id', 'like', $term)
                     ->orWhereHas('vendor', fn ($vendor) => $vendor->where('fullname', 'like', $term))
@@ -103,8 +104,8 @@ final class ReceptionOrderService
     public function create(array $data, User $actor): ReceptionOrder
     {
         return DB::transaction(function () use ($data, $actor): ReceptionOrder {
-            $this->storeScope->assertEligible($actor, (int) $data['store_id']);
             $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit')->lockForUpdate()->whereKey($data['purchase_order_id'])->sole();
+            $this->storeScope->assertEligible($actor, (int) $data['store_id']);
             $this->guardPurchaseOrderStatus($purchaseOrder);
             $items = $this->normalizeItems($data['items'], $purchaseOrder);
             $this->guardAgainstOverReceiving($items, $purchaseOrder);
@@ -132,6 +133,7 @@ final class ReceptionOrderService
     {
         return DB::transaction(function () use ($receptionOrder, $data, $actor): ReceptionOrder {
             $receptionOrder = ReceptionOrder::query()->lockForUpdate()->whereKey($receptionOrder->id)->sole();
+            $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit')->lockForUpdate()->whereKey($receptionOrder->purchase_order_id)->sole();
             $this->storeScope->assertAccess($actor, (int) $receptionOrder->store_id);
             if (array_key_exists('store_id', $data) && (int) $data['store_id'] !== (int) $receptionOrder->store_id) {
                 $this->storeScope->assertEligible($actor, (int) $data['store_id']);
@@ -140,8 +142,6 @@ final class ReceptionOrderService
             if ($receptionOrder->status !== 'pending') {
                 throw new InvalidArgumentException('Only pending reception orders can be updated.');
             }
-
-            $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit')->lockForUpdate()->whereKey($receptionOrder->purchase_order_id)->sole();
 
             if (array_key_exists('items', $data)) {
                 $items = $this->normalizeItems($data['items'], $purchaseOrder);
@@ -165,18 +165,15 @@ final class ReceptionOrderService
     public function complete(ReceptionOrder $receptionOrder, User $actor): ReceptionOrder
     {
         return DB::transaction(function () use ($receptionOrder, $actor): ReceptionOrder {
-            $receptionOrder = ReceptionOrder::query()
-                ->with('lineItems.batchAllocations')
-                ->lockForUpdate()
-                ->whereKey($receptionOrder->id)
-                ->sole();
+            $receptionOrder = ReceptionOrder::query()->lockForUpdate()->whereKey($receptionOrder->id)->sole();
+            $purchaseOrder = PurchaseOrder::query()->lockForUpdate()->whereKey($receptionOrder->purchase_order_id)->sole();
 
             $this->storeScope->assertEligible($actor, (int) $receptionOrder->store_id);
 
             $this->validateTransition($receptionOrder->status, 'completed');
 
-            $purchaseOrder = PurchaseOrder::query()->lockForUpdate()->whereKey($receptionOrder->purchase_order_id)->sole();
             $this->guardPurchaseOrderStatus($purchaseOrder);
+            $receptionOrder->load('lineItems.batchAllocations');
             $stockChanges = [];
 
             foreach ($receptionOrder->lineItems as $lineItem) {

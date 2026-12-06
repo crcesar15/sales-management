@@ -82,7 +82,7 @@ final class PurchaseOrderService
         $orders = PurchaseOrder::query()
             ->with($relations)
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
-            ->when($filter !== '', fn ($query) => $query->where('name', 'like', '%' . $filter . '%'))
+            ->when(! empty($filter), fn ($query) => $query->where('name', 'like', '%' . $filter . '%'))
             ->orderBy($orderBy, SortDirectionNormalizer::normalize($direction))
             ->paginate($perPage)
             ->withQueryString();
@@ -105,6 +105,11 @@ final class PurchaseOrderService
         }
 
         return $orders;
+    }
+
+    public function apiDetail(PurchaseOrder $order): PurchaseOrder
+    {
+        return $order->load(['vendor', 'user', 'lineItems.unit', 'lineItems.productVariant.product', 'lineItems.receptionOrderItems.receptionOrder']);
     }
 
     public function webDetail(PurchaseOrder $order, User $actor): PurchaseOrder

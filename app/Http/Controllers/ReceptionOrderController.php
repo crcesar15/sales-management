@@ -42,7 +42,7 @@ final class ReceptionOrderController extends Controller
                 'store_id' => $request->integer('store_id') ?: null,
                 'from' => $request->string('from', '')->value() ?: null,
                 'to' => $request->string('to', '')->value() ?: null,
-                'filter' => $request->string('filter', '')->value() ?: null,
+                'filter' => $request->string('filter', '')->value(),
                 'order_by' => $request->string('order_by', 'created_at')->value(),
                 'order_direction' => $request->string('order_direction', 'desc')->value(),
             ],
