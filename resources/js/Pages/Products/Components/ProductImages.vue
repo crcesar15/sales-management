@@ -13,6 +13,7 @@ const props = defineProps<{
   existingMedia?: MediaItem[];
   removeMediaIds: number[];
   compactEmpty?: boolean;
+  nonOverlayUploadFeedback?: boolean;
 }>();
 const emit = defineEmits<{
   "update:pendingMedia": [value: MediaItem[]];
@@ -214,7 +215,9 @@ const saveCropped = async () => {
     const extension = blob.type === "image/webp" ? "webp" : "png";
     formData.append("file", blob, `${Date.now()}.${extension}`);
 
-    toast.add({ severity: "info", summary: t("Uploading..."), life: 3000 });
+    if (!props.nonOverlayUploadFeedback) {
+      toast.add({ severity: "info", summary: t("Uploading..."), life: 3000 });
+    }
 
     const response = await axios.post<PendingMediaResponse>(route("products.media.store"), formData, {
       headers: { "Content-Type": "multipart/form-data" },
@@ -226,12 +229,14 @@ const saveCropped = async () => {
     };
     emit("update:pendingMedia", [...props.pendingMedia, newMedia]);
     resetCropper();
-    toast.add({
-      severity: "success",
-      summary: t("Success"),
-      detail: t("File uploaded"),
-      life: 3000,
-    });
+    if (!props.nonOverlayUploadFeedback) {
+      toast.add({
+        severity: "success",
+        summary: t("Success"),
+        detail: t("File uploaded"),
+        life: 3000,
+      });
+    }
   } catch (error: unknown) {
     toast.add({
       severity: "error",

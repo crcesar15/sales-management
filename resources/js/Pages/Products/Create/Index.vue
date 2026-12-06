@@ -8,7 +8,7 @@ import { toTypedSchema } from "@vee-validate/yup";
 import { object, string, number, array } from "yup";
 import type { CreateVariant } from "@app-types/product-types";
 import { route } from "ziggy-js";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { configureYupLocale } from "@/validations/yupLocale";
 import type { Brand } from "@app-types/brand-types";
 import type { BrandResponse } from "@app-types/brand-types";
@@ -53,6 +53,11 @@ const resettingAfterSave = ref(false);
 const freshEditorKey = ref(0);
 const savedNotice = ref(false);
 const savedNoticeElement = ref<HTMLElement | null>(null);
+const onPageShow = (event: PageTransitionEvent) => {
+  if (event.persisted) savedNotice.value = false;
+};
+onMounted(() => window.addEventListener("pageshow", onPageShow));
+onUnmounted(() => window.removeEventListener("pageshow", onPageShow));
 
 // Options state (local for create)
 const localOptions = ref<Array<{ name: string; values: string[]; saved: boolean }>>([]);
@@ -516,7 +521,7 @@ const onSubmit = () => {
           <template #title><h2 id="images-heading" class="m-0 text-base font-semibold">{{ t("Images") }}</h2></template>
           <template #content>
             <section aria-labelledby="images-heading">
-            <ProductImages :key="freshEditorKey" v-model:pending-media="pendingMedia" :remove-media-ids="[]" compact-empty @update:remove-media-ids="() => {}" @update:processing="onMediaProcessingUpdate" />
+            <ProductImages :key="freshEditorKey" v-model:pending-media="pendingMedia" :remove-media-ids="[]" compact-empty non-overlay-upload-feedback @update:remove-media-ids="() => {}" @update:processing="onMediaProcessingUpdate" />
             </section>
           </template>
         </Card>
