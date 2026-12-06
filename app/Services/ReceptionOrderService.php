@@ -12,21 +12,37 @@ use App\Models\ReceptionOrder;
 use App\Models\ReceptionOrderBatchAllocation;
 use App\Models\ReceptionOrderProduct;
 use App\Models\User;
+use App\Models\Vendor;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 final class ReceptionOrderService
 {
-    public function __construct(private readonly InventoryCostService $inventoryCostService) {}
+    private const TRANSITION_MAP = [
+        'pending' => ['completed', 'cancelled'],
+        'completed' => [],
+        'cancelled' => [],
+    ];
+
+    public function __construct(
+        private readonly InventoryCostService $inventoryCostService,
+        private readonly ReceptionStoreScopeService $storeScope,
+    ) {}
 
     /**
-     * @param  array{status?: string|null, purchase_order_id?: int|null, vendor_id?: int|null, store_id?: int|null, from?: string|null, to?: string|null}  $filters
+     * @param  array{status?: string|null, purchase_order_id?: int|null, vendor_id?: int|null, store_id?: int|null, from?: string|null, to?: string|null, filter?: string|null, order_by?: string|null, order_direction?: string|null}  $filters
      * @return LengthAwarePaginator<int, ReceptionOrder>
      */
-    public function list(array $filters, int $perPage): LengthAwarePaginator
+    public function list(array $filters, int $perPage, User $actor): LengthAwarePaginator
     {
+        $orderBy = in_array($filters['order_by'] ?? '', ['id', 'status', 'reception_date', 'created_at'], true)
+            ? $filters['order_by']
+            : 'created_at';
+
         return ReceptionOrder::query()
+            ->whereIn('store_id', $this->storeScope->query($actor)->select('stores.id'))
             ->with(['purchaseOrder', 'vendor', 'store', 'user', 'lineItems.productVariant.product.brand', 'lineItems.productVariant.product.measurementUnit', 'lineItems.purchaseOrderItem.unit', 'lineItems.batchAllocations'])
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['purchase_order_id'] ?? null, fn ($q, $poId) => $q->where('purchase_order_id', $poId))
@@ -34,15 +50,60 @@ final class ReceptionOrderService
             ->when($filters['store_id'] ?? null, fn ($q, $storeId) => $q->where('store_id', $storeId))
             ->when($filters['from'] ?? null, fn ($q, $from) => $q->whereDate('reception_date', '>=', $from))
             ->when($filters['to'] ?? null, fn ($q, $to) => $q->whereDate('reception_date', '<=', $to))
-            ->latest()
+            ->when($filters['filter'] ?? null, fn ($q, $filter) => $q->where(function ($search) use ($filter): void {
+                $term = '%' . $filter . '%';
+                $search->where('id', 'like', $term)
+                    ->orWhereHas('vendor', fn ($vendor) => $vendor->where('fullname', 'like', $term))
+                    ->orWhereHas('store', fn ($store) => $store->where('name', 'like', $term));
+            }))
+            ->orderBy($orderBy, SortDirectionNormalizer::normalize($filters['order_direction'] ?? 'desc'))
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, Vendor> */
+    public function vendors(): \Illuminate\Database\Eloquent\Collection
+    {
+        return Vendor::query()->where('status', 'active')->orderBy('fullname')->get(['id', 'fullname']);
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, PurchaseOrder> */
+    public function purchaseOptions(): \Illuminate\Database\Eloquent\Collection
+    {
+        $orders = PurchaseOrder::query()
+            ->where('status', PurchaseOrderStatus::APPROVED->value)
+            ->orderByDesc('created_at')->get();
+        foreach ($orders as $order) {
+            $this->preparePurchaseOption($order);
+        }
+
+        return $orders;
+    }
+
+    public function view(ReceptionOrder $receptionOrder, User $actor, bool $edit = false): ReceptionOrder
+    {
+        $this->storeScope->assertAccess($actor, (int) $receptionOrder->store_id);
+        if ($edit && $receptionOrder->status !== 'pending') {
+            throw new InvalidArgumentException('Only pending reception orders can be edited.');
+        }
+
+        $receptionOrder->load([
+            'purchaseOrder.vendor', 'vendor', 'store', 'user',
+            'lineItems.productVariant.product.measurementUnit', 'lineItems.productVariant.product.brand',
+            'lineItems.purchaseOrderItem.unit', 'lineItems.batchAllocations',
+        ]);
+        if ($edit && $receptionOrder->purchaseOrder !== null) {
+            $this->preparePurchaseOption($receptionOrder->purchaseOrder, $receptionOrder->id);
+        }
+
+        return $receptionOrder;
     }
 
     /** @param array<string, mixed> $data */
     public function create(array $data, User $actor): ReceptionOrder
     {
         return DB::transaction(function () use ($data, $actor): ReceptionOrder {
+            $this->storeScope->assertEligible($actor, (int) $data['store_id']);
             $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit')->lockForUpdate()->whereKey($data['purchase_order_id'])->sole();
             $this->guardPurchaseOrderStatus($purchaseOrder);
             $items = $this->normalizeItems($data['items'], $purchaseOrder);
@@ -71,6 +132,10 @@ final class ReceptionOrderService
     {
         return DB::transaction(function () use ($receptionOrder, $data, $actor): ReceptionOrder {
             $receptionOrder = ReceptionOrder::query()->lockForUpdate()->whereKey($receptionOrder->id)->sole();
+            $this->storeScope->assertAccess($actor, (int) $receptionOrder->store_id);
+            if (array_key_exists('store_id', $data) && (int) $data['store_id'] !== (int) $receptionOrder->store_id) {
+                $this->storeScope->assertEligible($actor, (int) $data['store_id']);
+            }
 
             if ($receptionOrder->status !== 'pending') {
                 throw new InvalidArgumentException('Only pending reception orders can be updated.');
@@ -106,9 +171,9 @@ final class ReceptionOrderService
                 ->whereKey($receptionOrder->id)
                 ->sole();
 
-            if ($receptionOrder->status !== 'pending') {
-                throw new InvalidArgumentException("Cannot complete a reception order with status: {$receptionOrder->status}.");
-            }
+            $this->storeScope->assertEligible($actor, (int) $receptionOrder->store_id);
+
+            $this->validateTransition($receptionOrder->status, 'completed');
 
             $purchaseOrder = PurchaseOrder::query()->lockForUpdate()->whereKey($receptionOrder->purchase_order_id)->sole();
             $this->guardPurchaseOrderStatus($purchaseOrder);
@@ -154,9 +219,8 @@ final class ReceptionOrderService
     {
         DB::transaction(function () use ($receptionOrder, $reason, $actor): void {
             $receptionOrder = ReceptionOrder::query()->lockForUpdate()->whereKey($receptionOrder->id)->sole();
-            if ($receptionOrder->status !== 'pending') {
-                throw new InvalidArgumentException("Cannot cancel a reception order with status: {$receptionOrder->status}.");
-            }
+            $this->storeScope->assertAccess($actor, (int) $receptionOrder->store_id);
+            $this->validateTransition($receptionOrder->status, 'cancelled');
             $receptionOrder->update(['status' => 'cancelled']);
             activity()->causedBy($actor)->performedOn($receptionOrder)->withProperties(['reason' => $reason])->log('cancelled');
         }, attempts: 3);
@@ -174,6 +238,32 @@ final class ReceptionOrderService
             ->groupBy('purchase_order_item_id')
             ->map(fn ($items) => number_format((float) $items->sum('quantity'), 4, '.', ''))
             ->all();
+    }
+
+    private function validateTransition(string $status, string $target): void
+    {
+        if (in_array($target, self::TRANSITION_MAP[$status] ?? [], true) === false) {
+            $action = $target === 'completed' ? 'complete' : 'cancel';
+            throw new InvalidArgumentException("Cannot {$action} a reception order with status: {$status}.");
+        }
+    }
+
+    private function preparePurchaseOption(PurchaseOrder $purchase, ?int $excludeReceptionOrderId = null): void
+    {
+        $purchase->load([
+            'vendor',
+            'lineItems' => fn ($query) => $query->withSum([
+                'receptionOrderItems as completed_quantity' => fn ($items) => $items
+                    ->whereHas('receptionOrder', fn ($reception) => $reception->where('status', 'completed')),
+            ], 'quantity'),
+            'lineItems.productVariant.product.brand',
+            'lineItems.productVariant.product.measurementUnit',
+            'lineItems.unit',
+        ]);
+        $claimed = $this->getClaimedQuantities($purchase, $excludeReceptionOrderId);
+        foreach ($purchase->lineItems as $line) {
+            $line->setAttribute('available_quantity', (string) ((float) $line->quantity - (float) ($claimed[$line->id] ?? 0)));
+        }
     }
 
     /**

@@ -5,18 +5,16 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionsEnum;
-use App\Enums\PurchaseOrderStatus;
 use App\Http\Requests\ReceptionOrders\CancelReceptionOrderRequest;
 use App\Http\Requests\ReceptionOrders\CompleteReceptionOrderRequest;
 use App\Http\Requests\ReceptionOrders\StoreReceptionOrderRequest;
 use App\Http\Requests\ReceptionOrders\UpdateReceptionOrderRequest;
+use App\Http\Resources\PurchaseOrder\PurchaseOrderWebResource;
 use App\Http\Resources\ReceptionOrder\ReceptionOrderCollection;
-use App\Models\PurchaseOrder;
-use App\Models\PurchaseOrderProduct;
+use App\Http\Resources\ReceptionOrder\ReceptionOrderWebResource;
 use App\Models\ReceptionOrder;
-use App\Models\Store;
-use App\Models\Vendor;
 use App\Services\ReceptionOrderService;
+use App\Services\ReceptionStoreScopeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -26,47 +24,47 @@ use RuntimeException;
 
 final class ReceptionOrderController extends Controller
 {
-    private readonly ReceptionOrderService $receptionService;
-
-    public function __construct(ReceptionOrderService $receptionService)
-    {
-        $this->receptionService = $receptionService;
-    }
+    public function __construct(
+        private readonly ReceptionOrderService $receptionService,
+        private readonly ReceptionStoreScopeService $storeScope,
+    ) {}
 
     public function index(Request $request): InertiaResponse
     {
         $this->authorize(PermissionsEnum::RECEPTION_ORDERS_VIEW);
+        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
 
         $receptionOrders = $this->receptionService->list(
             filters: [
-                'status' => $request->string('status', '')->toString() ?: null,
+                'status' => $request->string('status', '')->value() ?: null,
                 'purchase_order_id' => $request->integer('purchase_order_id') ?: null,
                 'vendor_id' => $request->integer('vendor_id') ?: null,
                 'store_id' => $request->integer('store_id') ?: null,
-                'from' => $request->string('from', '')->toString() ?: null,
-                'to' => $request->string('to', '')->toString() ?: null,
+                'from' => $request->string('from', '')->value() ?: null,
+                'to' => $request->string('to', '')->value() ?: null,
+                'filter' => $request->string('filter', '')->value() ?: null,
+                'order_by' => $request->string('order_by', 'created_at')->value(),
+                'order_direction' => $request->string('order_direction', 'desc')->value(),
             ],
             perPage: $request->integer('per_page', 25),
+            actor: $actor,
         );
 
         return Inertia::render('ReceptionOrders/Index', [
             'receptionOrders' => new ReceptionOrderCollection($receptionOrders),
             'filters' => [
-                'status' => $request->string('status', '')->toString(),
+                'status' => $request->string('status', '')->value(),
                 'purchase_order_id' => $request->integer('purchase_order_id') ?: null,
                 'vendor_id' => $request->integer('vendor_id') ?: null,
                 'store_id' => $request->integer('store_id') ?: null,
-                'from' => $request->string('from', '')->toString(),
-                'to' => $request->string('to', '')->toString(),
+                'from' => $request->string('from', '')->value(),
+                'to' => $request->string('to', '')->value(),
+                'filter' => $request->string('filter', '')->value(),
+                'order_by' => $request->string('order_by', 'created_at')->value(),
+                'order_direction' => $request->string('order_direction', 'desc')->value(),
             ],
-            'vendors' => Vendor::query()
-                ->orderBy('fullname')
-                ->where('status', 'active')
-                ->get(['id', 'fullname']),
-            'stores' => Store::query()
-                ->orderBy('name')
-                ->where('status', 'active')
-                ->get(['id', 'name']),
+            'vendors' => $this->receptionService->vendors(),
+            'stores' => $this->storeScope->stores($actor),
         ]);
     }
 
@@ -74,148 +72,110 @@ final class ReceptionOrderController extends Controller
     {
         $this->authorize(PermissionsEnum::RECEPTION_ORDERS_CREATE);
 
-        $purchaseOrders = PurchaseOrder::query()
-            ->where('status', PurchaseOrderStatus::APPROVED->value)
-            ->with(['vendor', 'lineItems.productVariant.product.brand', 'lineItems.productVariant.product.measurementUnit', 'lineItems.unit'])
-            ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(function (PurchaseOrder $po) {
-                $claimedQuantities = $this->receptionService->getClaimedQuantities($po);
-
-                $po->lineItems->each(function (PurchaseOrderProduct $item) use ($claimedQuantities) {
-                    $ordered = (float) $item->quantity;
-                    $claimed = (float) ($claimedQuantities[$item->id] ?? 0);
-                    $item->setAttribute('available_quantity', (string) ($ordered - $claimed));
-                });
-
-                return $po;
-            });
-
         return Inertia::render('ReceptionOrders/Create/Index', [
-            'purchaseOrders' => $purchaseOrders,
-            'stores' => Store::query()
-                ->orderBy('name')
-                ->where('status', 'active')
-                ->get(['id', 'name']),
+            'purchaseOrders' => $this->receptionService->purchaseOptions()
+                ->map(fn ($order) => (new PurchaseOrderWebResource($order))->resolve($request)),
+            'stores' => $this->storeScope->stores($request->user() ?? throw new RuntimeException('Unauthenticated.'), true),
         ]);
     }
 
     public function store(StoreReceptionOrderRequest $request): RedirectResponse
     {
+        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
         try {
             $receptionOrder = $this->receptionService->create(
                 $request->validated(),
-                $request->user() ?? throw new RuntimeException('Unauthenticated.'),
+                $actor,
             );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['items' => $e->getMessage()]);
         }
 
-        return redirect()->route('reception-orders.show', $receptionOrder->id)
+        return ($actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value)
+            ? redirect()->route('reception-orders.show', $receptionOrder->id)
+            : redirect()->back())
             ->with('success', 'Reception order created successfully.');
     }
 
     public function show(ReceptionOrder $receptionOrder): InertiaResponse
     {
         $this->authorize(PermissionsEnum::RECEPTION_ORDERS_VIEW);
-
-        $receptionOrder->load([
-            'purchaseOrder.vendor',
-            'vendor',
-            'store',
-            'user',
-            'lineItems.productVariant.product.measurementUnit',
-            'lineItems.productVariant.product.brand',
-            'lineItems.purchaseOrderItem.unit',
-            'lineItems.batchAllocations',
-        ]);
+        $receptionOrder = $this->receptionService->view($receptionOrder, auth()->user() ?? throw new RuntimeException('Unauthenticated.'));
 
         return Inertia::render('ReceptionOrders/Show/Index', [
-            'receptionOrder' => $receptionOrder,
+            'receptionOrder' => (new ReceptionOrderWebResource($receptionOrder))->resolve(),
         ]);
     }
 
     public function edit(ReceptionOrder $receptionOrder): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::RECEPTION_ORDERS_EDIT);
-
-        if ($receptionOrder->status !== 'pending') {
-            return redirect()->route('reception-orders.show', $receptionOrder->id)
-                ->withErrors(['status' => 'Only pending reception orders can be edited.']);
+        $actor = auth()->user() ?? throw new RuntimeException('Unauthenticated.');
+        try {
+            $receptionOrder = $this->receptionService->view($receptionOrder, $actor, true);
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['status' => $e->getMessage()]);
         }
 
-        $receptionOrder->load([
-            'purchaseOrder.lineItems.productVariant.product.brand',
-            'purchaseOrder.lineItems.unit',
-            'lineItems.productVariant.product.measurementUnit',
-            'lineItems.productVariant.product.brand',
-            'lineItems.purchaseOrderItem.unit',
-        ]);
-
-        /** @var PurchaseOrder $purchaseOrder */
-        $purchaseOrder = $receptionOrder->purchaseOrder;
-
-        $claimedQuantities = $this->receptionService->getClaimedQuantities($purchaseOrder, $receptionOrder->id);
-
-        $purchaseOrder->lineItems->each(function (PurchaseOrderProduct $item) use ($claimedQuantities) {
-            $ordered = (float) $item->quantity;
-            $claimed = (float) ($claimedQuantities[$item->id] ?? 0);
-            $item->setAttribute('available_quantity', (string) ($ordered - $claimed));
-        });
-
         return Inertia::render('ReceptionOrders/Edit/Index', [
-            'receptionOrder' => $receptionOrder,
-            'stores' => Store::query()
-                ->orderBy('name')
-                ->where('status', 'active')
-                ->get(['id', 'name']),
+            'receptionOrder' => (new ReceptionOrderWebResource($receptionOrder))->resolve(),
+            'stores' => $this->storeScope->stores($actor, true),
         ]);
     }
 
     public function update(UpdateReceptionOrderRequest $request, ReceptionOrder $receptionOrder): RedirectResponse
     {
+        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
         try {
             $this->receptionService->update(
                 $receptionOrder,
                 $request->validated(),
-                $request->user() ?? throw new RuntimeException('Unauthenticated.'),
+                $actor,
             );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['items' => $e->getMessage()]);
         }
 
-        return redirect()->route('reception-orders.show', $receptionOrder->id)
+        return ($actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value)
+            ? redirect()->route('reception-orders.show', $receptionOrder->id)
+            : redirect()->back())
             ->with('success', 'Reception order updated successfully.');
     }
 
     public function complete(CompleteReceptionOrderRequest $request, ReceptionOrder $receptionOrder): RedirectResponse
     {
+        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
         try {
             $this->receptionService->complete(
                 $receptionOrder,
-                $request->user() ?? throw new RuntimeException('Unauthenticated.'),
+                $actor,
             );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['status' => $e->getMessage()]);
         }
 
-        return redirect()->route('reception-orders.show', $receptionOrder->id)
+        return ($actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value)
+            ? redirect()->route('reception-orders.show', $receptionOrder->id)
+            : redirect()->back())
             ->with('success', 'Reception order completed successfully.');
     }
 
     public function cancel(CancelReceptionOrderRequest $request, ReceptionOrder $receptionOrder): RedirectResponse
     {
+        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
         try {
             $this->receptionService->cancel(
                 $receptionOrder,
-                $request->string('reason', '')->toString() ?: null,
-                $request->user() ?? throw new RuntimeException('Unauthenticated.'),
+                $request->string('reason', '')->value() ?: null,
+                $actor,
             );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['status' => $e->getMessage()]);
         }
 
-        return redirect()->route('reception-orders')
+        return ($actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value)
+            ? redirect()->route('reception-orders')
+            : redirect()->back())
             ->with('success', 'Reception order cancelled.');
     }
 }

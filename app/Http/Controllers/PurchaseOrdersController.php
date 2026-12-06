@@ -13,6 +13,7 @@ use App\Http\Requests\PurchaseOrders\MarkPurchaseOrderPaidRequest;
 use App\Http\Requests\PurchaseOrders\StorePurchaseOrderRequest;
 use App\Http\Requests\PurchaseOrders\UpdatePurchaseOrderRequest;
 use App\Http\Resources\PurchaseOrder\PurchaseOrderCollection;
+use App\Http\Resources\PurchaseOrder\PurchaseOrderWebResource;
 use App\Models\Catalog;
 use App\Models\PurchaseOrder;
 use App\Models\Vendor;
@@ -105,32 +106,14 @@ final class PurchaseOrdersController extends Controller
     {
         $this->authorize(PermissionsEnum::PURCHASE_ORDERS_VIEW);
 
-        $purchaseOrder->load(['vendor', 'user', 'lineItems.productVariant.product.measurementUnit', 'lineItems.receptionOrderItems.receptionOrder', 'receptionOrders.vendor', 'receptionOrders.store', 'receptionOrders.user']);
-
-        $catalogIds = $purchaseOrder->lineItems->pluck('catalog_id')->filter()->unique()->toArray();
-        $catalogEntries = Catalog::whereIn('id', $catalogIds)->with(['unit'])->get()->keyBy('id');
-
-        $purchaseOrder->lineItems->each(fn ($item) => $item->setRelation(
-            'catalogEntry',
-            $catalogEntries->get($item->catalog_id),
-        ));
+        $purchaseOrder = $this->poService->webDetail(
+            $purchaseOrder,
+            auth()->user() ?? throw new RuntimeException('Unauthenticated.'),
+        );
 
         return Inertia::render('PurchaseOrders/Show/Index', [
-            'purchaseOrder' => $purchaseOrder,
-            'proofOfPaymentMedia' => (function () use ($purchaseOrder) {
-                $media = $purchaseOrder->getFirstMedia('proof-of-payment');
-                if ($media === null) {
-                    return null;
-                }
-
-                return [
-                    'id' => $media->id,
-                    'file_name' => $media->file_name,
-                    'mime_type' => $media->mime_type,
-                    'size' => $media->size,
-                    'url' => $media->getUrl(),
-                ];
-            })(),
+            'purchaseOrder' => (new PurchaseOrderWebResource($purchaseOrder))->resolve(),
+            'proofOfPaymentMedia' => $this->poService->proofOfPayment($purchaseOrder),
         ]);
     }
 

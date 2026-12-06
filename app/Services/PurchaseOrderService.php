@@ -4,16 +4,26 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\PermissionsEnum;
 use App\Enums\PurchaseOrderStatus;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderProduct;
+use App\Models\ReceptionOrderProduct;
 use App\Models\User;
+use App\Support\SortDirectionNormalizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 final class PurchaseOrderService
 {
+    public const API_LIST_INCLUDES = [
+        'user', 'vendor', 'lineItems', 'lineItems.productVariant',
+        'lineItems.productVariant.product', 'lineItems.catalog', 'lineItems.unit',
+        'receptionOrders', 'lineItems.receptionOrderItems',
+        'lineItems.receptionOrderItems.receptionOrder',
+    ];
+
     private const TRANSITION_MAP = [
         'draft' => ['approved', 'cancelled'],
         'approved' => ['closed', 'cancelled'],
@@ -39,6 +49,119 @@ final class PurchaseOrderService
             ->orderBy('created_at', 'desc')
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /**
+     * @param  list<string>  $includes
+     * @return LengthAwarePaginator<int, PurchaseOrder>
+     */
+    public function apiList(User $actor, array $includes, string $status, string $filter, string $orderBy, string $direction, int $perPage): LengthAwarePaginator
+    {
+        $includes = array_values(array_intersect(self::API_LIST_INCLUDES, $includes));
+        $canView = $actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value);
+        $scope = app(ReceptionStoreScopeService::class);
+        $storeIds = $scope->query($actor)->select('stores.id');
+
+        $relations = [
+            'lineItems' => fn ($query) => $query->withSum([
+                'receptionOrderItems as completed_quantity' => fn ($items) => $items
+                    ->whereHas('receptionOrder', fn ($reception) => $reception->where('status', 'completed')),
+            ], 'quantity'),
+        ];
+        foreach (['user', 'vendor', 'lineItems.productVariant', 'lineItems.productVariant.product', 'lineItems.catalog', 'lineItems.unit'] as $relation) {
+            if (in_array($relation, $includes, true)) {
+                $relations[] = $relation;
+            }
+        }
+        if (in_array('receptionOrders', $includes, true)) {
+            $relations['receptionOrders'] = fn ($query) => $canView
+                ? $query->whereIn('store_id', clone $storeIds)
+                : $query->whereKey([]);
+        }
+
+        $orders = PurchaseOrder::query()
+            ->with($relations)
+            ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($filter !== '', fn ($query) => $query->where('name', 'like', '%' . $filter . '%'))
+            ->orderBy($orderBy, SortDirectionNormalizer::normalize($direction))
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $includeItems = in_array('lineItems.receptionOrderItems', $includes, true)
+            || in_array('lineItems.receptionOrderItems.receptionOrder', $includes, true);
+        if ($includeItems) {
+            $lines = $orders->getCollection()->flatMap(fn (PurchaseOrder $order) => $order->lineItems);
+            $items = ReceptionOrderProduct::query()
+                ->whereIn('purchase_order_item_id', $lines->pluck('id')->all())
+                ->whereHas('receptionOrder', fn ($query) => $canView
+                    ? $query->whereIn('store_id', clone $storeIds)
+                    : $query->whereKey([]))
+                ->when(in_array('lineItems.receptionOrderItems.receptionOrder', $includes, true), fn ($query) => $query->with('receptionOrder'))
+                ->get()
+                ->groupBy('purchase_order_item_id');
+            foreach ($lines as $line) {
+                $line->setRelation('visibleReceptionItems', $items->get($line->id, new \Illuminate\Database\Eloquent\Collection));
+            }
+        }
+
+        return $orders;
+    }
+
+    public function webDetail(PurchaseOrder $order, User $actor): PurchaseOrder
+    {
+        $scope = app(ReceptionStoreScopeService::class);
+        $canView = $actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value);
+        $stores = $scope->query($actor)->select('stores.id');
+
+        $order->load([
+            'vendor', 'user',
+            'lineItems' => fn ($query) => $query->withSum([
+                'receptionOrderItems as completed_quantity' => fn ($items) => $items
+                    ->whereHas('receptionOrder', fn ($reception) => $reception->where('status', 'completed')),
+            ], 'quantity'),
+            'lineItems.productVariant.product.measurementUnit',
+            'lineItems.productVariant.product.brand',
+            'lineItems.unit',
+            'lineItems.catalog.unit',
+            'receptionOrders' => fn ($query) => $query
+                ->when($canView, fn ($q) => $q->whereIn('store_id', clone $stores), fn ($q) => $q->whereKey([]))
+                ->with(['vendor', 'store', 'user']),
+        ]);
+
+        $items = ReceptionOrderProduct::query()
+            ->whereIn('purchase_order_item_id', $order->lineItems->pluck('id')->all())
+            ->whereHas('receptionOrder', fn ($query) => $query
+                ->when($canView, fn ($q) => $q->whereIn('store_id', clone $stores), fn ($q) => $q->whereKey([])))
+            ->with('receptionOrder')
+            ->get()->groupBy('purchase_order_item_id');
+        foreach ($order->lineItems as $line) {
+            $line->setRelation('visibleReceptionItems', $items->get($line->id, new \Illuminate\Database\Eloquent\Collection));
+        }
+
+        $order->setAttribute('can_view_reception_history', $canView);
+        $order->setAttribute('can_create_reception',
+            $actor->can(PermissionsEnum::RECEPTION_ORDERS_CREATE->value)
+            && $order->status === PurchaseOrderStatus::APPROVED
+            && $scope->query($actor)->whereNull('stores.deleted_at')->where('stores.status', 'active')->exists());
+
+        return $order;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function proofOfPayment(PurchaseOrder $order): ?array
+    {
+        $media = $order->getFirstMedia('proof-of-payment');
+        if ($media === null) {
+            return null;
+        }
+
+        return [
+            'id' => $media->id,
+            'file_name' => $media->file_name,
+            'mime_type' => $media->mime_type,
+            'size' => $media->size,
+            'url' => $media->getUrl(),
+        ];
     }
 
     /**

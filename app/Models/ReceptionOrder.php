@@ -50,7 +50,7 @@ final class ReceptionOrder extends Model
     /** @return BelongsTo<Store, $this> */
     public function store(): BelongsTo
     {
-        return $this->belongsTo(Store::class);
+        return $this->belongsTo(Store::class)->withTrashed();
     }
 
     /** @return HasMany<ReceptionOrderProduct, $this> */

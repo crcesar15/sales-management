@@ -8,11 +8,10 @@ use App\Enums\PermissionsEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\PurchaseOrders\StorePurchaseOrderRequest;
 use App\Http\Requests\Api\PurchaseOrders\UpdatePurchaseOrderRequest;
-use App\Http\Resources\ApiCollection;
+use App\Http\Resources\PurchaseOrder\PurchaseOrderListCollection;
 use App\Http\Resources\PurchaseOrder\PurchaseOrderResource;
 use App\Models\PurchaseOrder;
 use App\Services\PurchaseOrderService;
-use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,39 +22,19 @@ final class PurchaseOrdersController extends Controller
     public function __construct(private readonly PurchaseOrderService $purchaseOrderService) {}
 
     // Get all purchase orders
-    public function index(Request $request): ApiCollection
+    public function index(Request $request): PurchaseOrderListCollection
     {
         $this->authorize(PermissionsEnum::PURCHASE_ORDERS_VIEW->value, auth()->user());
 
-        $query = PurchaseOrder::query();
-
-        if ($request->has('include')) {
-            $query->with(explode(',', $request->string('include')->value()));
-        }
-
-        $status = $request->string('status', 'all')->value();
-
-        if ($status !== 'all') {
-            $query->where('status', $status);
-        }
-
-        $filter = $request->string('filter', '')->value();
-
-        if (! empty($filter)) {
-            $filter = '%' . $filter . '%';
-            $query->where(
-                function ($query) use ($filter): void {
-                    $query->where('name', 'like', $filter);
-                }
-            );
-        }
-
-        $response = $query->orderBy(
+        return new PurchaseOrderListCollection($this->purchaseOrderService->apiList(
+            $request->user() ?? throw new RuntimeException('Unauthenticated.'),
+            explode(',', $request->string('include', '')->value()),
+            $request->string('status', 'all')->value(),
+            $request->string('filter', '')->value(),
             $request->string('order_by', 'created_at')->value(),
-            SortDirectionNormalizer::normalize($request->string('order_direction', 'ASC')->value())
-        )->paginate($request->integer('per_page', 10));
-
-        return new ApiCollection($response);
+            $request->string('order_direction', 'ASC')->value(),
+            $request->integer('per_page', 10),
+        ));
     }
 
     public function show(PurchaseOrder $order): JsonResponse
