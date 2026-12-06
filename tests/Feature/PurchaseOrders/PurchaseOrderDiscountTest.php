@@ -187,7 +187,7 @@ it('uses the same cent-remainder allocation for previews and actual receipts', f
     $order = app(PurchaseOrderService::class)->create($data, $actor);
     app(PurchaseOrderService::class)->approve($order, $actor);
     $items = $order->lineItems()->orderBy('id')->get()->map(fn ($line): array => ['purchase_order_item_id' => $line->id, 'batches' => [['purchase_unit_quantity' => 1, 'loose_unit_quantity' => 0]]])->all();
-    $receipt = app(ReceptionOrderService::class)->create(['purchase_order_id' => $order->id, 'store_id' => Store::factory()->create()->id, 'items' => $items], $actor);
+    $receipt = app(ReceptionOrderService::class)->create(['purchase_order_id' => $order->id, 'store_id' => Store::factory()->create(['status' => 'active'])->id, 'items' => $items], $actor);
     app(ReceptionOrderService::class)->complete($receipt, $actor);
     expect(Batch::query()->where('reception_order_id', $receipt->id)->orderBy('product_variant_id')->pluck('unit_cost')->all())->toBe(['0.000000000000', '0.010000000000', '0.010000000000']);
 });
