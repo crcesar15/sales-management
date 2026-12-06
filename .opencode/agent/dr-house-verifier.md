@@ -14,9 +14,9 @@ permissions:
   - { action: shell, resource: "git branch --show-current", effect: allow }
   - { action: shell, resource: "git rev-parse --show-toplevel", effect: allow }
   - { action: shell, resource: "git rev-parse HEAD", effect: allow }
-  - { action: shell, resource: "npx --no-install openspec status *", effect: ask }
-  - { action: shell, resource: "npx --no-install openspec instructions *", effect: ask }
-  - { action: shell, resource: "npx --no-install openspec validate *", effect: ask }
+  - { action: shell, resource: "npx --no-install openspec status --change *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec instructions apply --change *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec validate * --type change --strict --no-interactive", effect: allow }
   - { action: shell, resource: "vendor/bin/pint --test *", effect: allow }
   - { action: shell, resource: "vendor/bin/phpstan analyse *", effect: ask }
   - { action: shell, resource: "npm run lint", effect: allow }

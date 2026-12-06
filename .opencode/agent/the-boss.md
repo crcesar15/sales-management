@@ -15,6 +15,10 @@ permissions:
   - { action: subagent, resource: sherlock-researcher, effect: allow }
   - { action: shell, resource: "git diff --no-ext-diff --no-textconv *", effect: allow }
   - { action: shell, resource: "git log --oneline *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec list --json", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec status --change *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec instructions * --change *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec validate * --type change --strict --no-interactive", effect: allow }
   - { action: shell, resource: "node scripts/ai/github-intake.mjs *", effect: ask }
 ---
 
@@ -33,6 +37,8 @@ Load `openspec/config.yaml` and the matching OpenSpec skill only when entering t
 Before any write or write-capable delegation, apply the shared authorization gate. If approval is missing, name the exact decision needed and stop.
 
 Present the bounded plan in plain language: outcome, exclusions, a concrete example, how it will be checked, and when work stops. For a ready plan offer **Approve and authorize execution**, **Approve plan only**, or **Request changes**. Once authorized, proceed within scope without routine confirmations. Reuse approvals after handoffs or pauses; ask a focused question only when a material decision or permission is missing.
+
+Never end a turn with an implicit request to say “continue.” If an owner decision is needed, ask it now, including any hold that must be lifted and the consequence of each option. Where the current request covers the next authorized local step, take it. Keep asynchronous board tracking off that critical path unless the GitHub result is a prerequisite or the requested deliverable. Use the shared resumption and closeout rules.
 
 At session close, own the shared [Learning at Session Close](../rules/product-workflow.md#learning-at-session-close) review. Surface a reusable rule with its exact proposed edit when warranted, and keep its approval separate from acceptance of the delivered work.
 

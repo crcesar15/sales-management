@@ -25,11 +25,12 @@ context: |
   Their discovery records separate observed gaps, unexecuted checks, and deferred
   workflows; publication does not mean implementation is complete. All 14 modules
   are baselined and the owner-approved 49-point cross-module review across all 67
-  backlog outcomes (#2-#68) is complete; all outcomes remain Backlog with
-  execution:on-hold and still require explicit per-scope owner authorization before
-  preparing proposals, investigations, or implementation. Do not invent rules from
-  module names or silently approve current code behavior. Cite evidence and obtain
-  confirmation before publishing.
+  backlog outcomes (#2-#68) is complete. Backlog and execution:on-hold were initial
+  tracking values, not current per-issue status. Use current evidence when a board
+  field or hold affects the next step, and use explicit per-scope owner authorization
+  for proposals, investigations, and implementation. Do not invent rules from module
+  names or silently approve current code behavior. Cite evidence and obtain confirmation
+  before publishing.
   GitHub Issues and Projects own the overall backlog and business tracking;
   OpenSpec specs are the source of truth for approved product behavior. Scoped
   changes document proposed requirements and design decisions. A proposal does

@@ -13,8 +13,8 @@ permissions:
   - { action: shell, resource: "git branch --show-current", effect: allow }
   - { action: shell, resource: "git rev-parse --show-toplevel", effect: allow }
   - { action: shell, resource: "git rev-parse HEAD", effect: allow }
-  - { action: shell, resource: "npx --no-install openspec status *", effect: ask }
-  - { action: shell, resource: "npx --no-install openspec list *", effect: ask }
+  - { action: shell, resource: "npx --no-install openspec status --change *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec list --json", effect: allow }
   - { action: shell, resource: "php artisan route:list *", effect: ask }
   - { action: laravel-boost_tinker, resource: "*", effect: deny }
 ---

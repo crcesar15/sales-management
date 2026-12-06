@@ -14,12 +14,12 @@ permissions:
   - { action: shell, resource: "git branch --show-current", effect: allow }
   - { action: shell, resource: "git rev-parse --show-toplevel", effect: allow }
   - { action: shell, resource: "git rev-parse HEAD", effect: allow }
-  - { action: shell, resource: "npx --no-install openspec context --json", effect: ask }
-  - { action: shell, resource: "npx --no-install openspec list --json", effect: ask }
+  - { action: shell, resource: "npx --no-install openspec context --json", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec list --json", effect: allow }
   - { action: shell, resource: "npx --no-install openspec new change *", effect: ask }
-  - { action: shell, resource: "npx --no-install openspec status *", effect: ask }
-  - { action: shell, resource: "npx --no-install openspec instructions *", effect: ask }
-  - { action: shell, resource: "npx --no-install openspec validate *", effect: ask }
+  - { action: shell, resource: "npx --no-install openspec status --change *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec instructions * --change *", effect: allow }
+  - { action: shell, resource: "npx --no-install openspec validate * --type change --strict --no-interactive", effect: allow }
   - { action: laravel-boost_database-*, resource: "*", effect: deny }
   - { action: laravel-boost_tinker, resource: "*", effect: deny }
 ---
