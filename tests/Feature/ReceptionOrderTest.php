@@ -24,7 +24,7 @@ it('lists the purchase unit stored on the reception order purchase order item', 
     $admin->assignRole(RolesEnum::ADMIN);
 
     $vendor = Vendor::factory()->create();
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $product = Product::factory()->create();
     $variant = ProductVariant::factory()->create(['product_id' => $product->id]);
     $unit = ProductVariantUnit::query()->create([
@@ -109,7 +109,7 @@ it('creates separate inventory batches for mixed lots within received purchase u
     $admin = User::factory()->create();
     $admin->assignRole(RolesEnum::ADMIN);
     $vendor = Vendor::factory()->create();
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $product = Product::factory()->create();
     $variant = ProductVariant::factory()->create(['product_id' => $product->id, 'has_expiration' => true]);
     $unit = ProductVariantUnit::query()->create([
