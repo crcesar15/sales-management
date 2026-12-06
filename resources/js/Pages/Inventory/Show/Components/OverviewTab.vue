@@ -82,6 +82,7 @@ const onSubmit = handleSubmit((values) => {
   if (isSaving.value) return;
 
   isSaving.value = true;
+  let rejected = false;
   const payload: VariantOverviewUpdatePayload = {
     ...values,
     section: "overview",
@@ -105,15 +106,24 @@ const onSubmit = handleSubmit((values) => {
         });
       },
       onError: (serverErrors) => {
+        rejected = true;
         setErrors(serverErrors);
         toast.add({ severity: "error", summary: t("Error"), detail: t("Please review the errors in the form"), life: 3000 });
-        nextTick(() => formElement.value?.querySelector<HTMLInputElement>(".p-invalid")?.focus());
       },
       onFinish: () => {
         isSaving.value = false;
+        if (rejected) {
+          nextTick(() => {
+            const inputs = formElement.value?.querySelectorAll<HTMLInputElement>("#identifier.p-invalid:not(:disabled), #barcode.p-invalid:not(:disabled)");
+            const firstVisible = inputs && Array.from(inputs).find((input) => input.getClientRects().length > 0);
+            (firstVisible ?? formElement.value?.querySelector<HTMLElement>(".p-invalid"))?.focus();
+          });
+        }
       },
     },
   );
+}, () => {
+  nextTick(() => formElement.value?.querySelector<HTMLInputElement>(".p-invalid")?.focus());
 });
 </script>
 
@@ -133,8 +143,9 @@ const onSubmit = handleSubmit((values) => {
             autocomplete="off"
             :disabled="!canEdit || isSaving"
             :invalid="submitCount > 0 && !!errors.identifier"
+            :aria-describedby="errors.identifier ? 'identifier-error' : undefined"
           />
-          <small v-if="submitCount > 0 && errors.identifier" class="text-red-500 dark:text-red-300">{{ errors.identifier }}</small>
+          <small id="identifier-error" v-if="submitCount > 0 && errors.identifier" class="text-red-500 dark:text-red-300">{{ errors.identifier }}</small>
         </div>
         <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
           <label for="barcode">{{ t("Barcode") }}</label>
@@ -145,8 +156,9 @@ const onSubmit = handleSubmit((values) => {
             autocomplete="off"
             :disabled="!canEdit || isSaving"
             :invalid="submitCount > 0 && !!errors.barcode"
+            :aria-describedby="errors.barcode ? 'barcode-error' : undefined"
           />
-          <small v-if="submitCount > 0 && errors.barcode" class="text-red-500 dark:text-red-300">{{ errors.barcode }}</small>
+          <small id="barcode-error" v-if="submitCount > 0 && errors.barcode" class="text-red-500 dark:text-red-300">{{ errors.barcode }}</small>
         </div>
       </div>
     </section>

@@ -2,7 +2,7 @@
 import { Button, Card, Column, ConfirmDialog, DataTable, Tag, useConfirm } from "primevue";
 
 import { router } from "@inertiajs/vue3";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import type { ProductOption, ProductVariantInline } from "@app-types/product-types";
@@ -24,6 +24,15 @@ const { t } = useI18n();
 
 const generating = ref(false);
 const showCreateDialog = ref(false);
+const closeCreateDialog = () => {
+  showCreateDialog.value = false;
+};
+const restoreCreateFocus = () => {
+  nextTick(() => {
+    const opener = document.getElementById("add-variant-opener");
+    if (opener instanceof HTMLButtonElement && opener.isConnected && !opener.disabled && opener.getClientRects().length > 0) opener.focus();
+  });
+};
 
 const canGenerateVariants = computed(() => {
   return props.options.length > 0 && props.variants.length === 1 && (!props.variants[0].values || props.variants[0].values.length === 0);
@@ -104,6 +113,7 @@ const onDeleteVariant = (variant: ProductVariantInline) => {
           <Button
             v-if="options.length > 0"
             v-can="'product.edit'"
+            id="add-variant-opener"
             :label="t('Add Variant')"
             icon="fa fa-plus"
             size="small"
@@ -168,11 +178,11 @@ const onDeleteVariant = (variant: ProductVariantInline) => {
       </DataTable>
 
       <ManualVariantDialog
-        v-if="showCreateDialog"
         :product-id="productId"
         :options="options"
         :visible="showCreateDialog"
-        @close="showCreateDialog = false"
+        @close="closeCreateDialog"
+        @hide="restoreCreateFocus"
       />
       <ConfirmDialog group="variantDelete" />
     </template>
