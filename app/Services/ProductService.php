@@ -89,9 +89,12 @@ final class ProductService
     public function create(array $data): Product
     {
         return DB::transaction(function () use ($data): Product {
-            if (preg_match('/^[\p{Z}\x{0009}-\x{000D}\x{0085}]*$/u', $data['name']) === 1) {
-                throw ValidationException::withMessages(['name' => __('The name field is required.')]);
-            }
+            $this->validateRequiredFields(
+                $data['name'] ?? null,
+                $data['brand_id'] ?? null,
+                $data['measurement_unit_id'] ?? null,
+                $data['categories_ids'] ?? null,
+            );
             $identity = $this->identity;
             $identity->product($data['name'], (int) $data['brand_id']);
             $rows = ! empty($data['has_variants']) ? ($data['variants'] ?? []) : [$data];
@@ -182,22 +185,7 @@ final class ProductService
             $brandId = array_key_exists('brand_id', $data) ? $data['brand_id'] : $product->brand_id;
             $unitId = array_key_exists('measurement_unit_id', $data) ? $data['measurement_unit_id'] : $product->measurement_unit_id;
             $categories = array_key_exists('categories_ids', $data) ? $data['categories_ids'] : $product->categories()->pluck('categories.id')->all();
-            $errors = [];
-            if (is_string($name) === false || preg_match('/^[\p{Z}\x{0009}-\x{000D}\x{0085}]*$/u', $name) === 1) {
-                $errors['name'] = __('The name field is required.');
-            }
-            if ($brandId === null || Brand::query()->whereKey($brandId)->exists() === false) {
-                $errors['brand_id'] = __('A valid brand is required.');
-            }
-            if ($unitId === null || MeasurementUnit::query()->whereKey($unitId)->exists() === false) {
-                $errors['measurement_unit_id'] = __('A valid base unit is required.');
-            }
-            if (is_array($categories) === false || $categories === [] || Category::query()->whereKey($categories)->count() !== count(array_unique($categories))) {
-                $errors['categories_ids'] = __('At least one valid category is required.');
-            }
-            if ($errors !== []) {
-                throw ValidationException::withMessages($errors);
-            }
+            $this->validateRequiredFields($name, $brandId, $unitId, $categories);
             if ((string) $brandId !== (string) $product->brand_id || (string) $unitId !== (string) $product->measurement_unit_id) {
                 $history = $this->history;
                 if ($history->hasOperations($history->lockVariants($product))) {
@@ -267,5 +255,25 @@ final class ProductService
         DB::transaction(function () use ($id): void {
             Product::withTrashed()->findOrFail($id)->restore();
         });
+    }
+
+    private function validateRequiredFields(mixed $name, mixed $brandId, mixed $unitId, mixed $categories): void
+    {
+        $errors = [];
+        if (is_string($name) === false || CatalogIdentityKey::productName($name) === '') {
+            $errors['name'] = __('The name field is required.');
+        }
+        if ($brandId === null || Brand::query()->whereKey($brandId)->exists() === false) {
+            $errors['brand_id'] = __('A valid brand is required.');
+        }
+        if ($unitId === null || MeasurementUnit::query()->whereKey($unitId)->exists() === false) {
+            $errors['measurement_unit_id'] = __('A valid base unit is required.');
+        }
+        if (is_array($categories) === false || $categories === [] || Category::query()->whereKey($categories)->count() !== count(array_unique($categories))) {
+            $errors['categories_ids'] = __('At least one valid category is required.');
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 }
