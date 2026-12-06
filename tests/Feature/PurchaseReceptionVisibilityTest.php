@@ -142,7 +142,7 @@ it('keeps global availability in preparation and excludes the edited reservation
         ->component('ReceptionOrders/Create/Index')
         ->where('purchaseOrders.0.id', $f['purchase']->id)
         ->where('purchaseOrders.0.line_items.0.available_quantity', fn ($value) => (float) $value === 1.0)
-        ->where('purchaseOrders', fn ($orders) => selectorContainsOnlyReception($orders, [], [], [])));
+        ->where('purchaseOrders', fn ($orders) => selectorContainsOnlyReception($orders->all(), [], [], [])));
     $response->assertDontSee('VISIBLE-ALPHA')->assertDontSee('HIDDEN-BRAVO-COMPLETED')->assertDontSee('HIDDEN-BRAVO-PENDING');
     $editor = visibilityActor([$f['b']], [PermissionsEnum::RECEPTION_ORDERS_EDIT]);
     $targetItem = $f['receipts'][2]->lineItems()->sole();
@@ -152,7 +152,7 @@ it('keeps global availability in preparation and excludes the edited reservation
         ->component('ReceptionOrders/Edit/Index')
         ->where('receptionOrder.id', $f['receipts'][2]->id)
         ->where('receptionOrder.purchase_order.line_items.0.available_quantity', fn ($value) => (float) $value === 5.0)
-        ->where('receptionOrder', fn ($order) => selectorContainsOnlyReception($order, [$f['receipts'][2]->id], [$targetItem->id], $targetAllocations)));
+        ->where('receptionOrder', fn ($order) => selectorContainsOnlyReception($order->all(), [$f['receipts'][2]->id], [$targetItem->id], $targetAllocations)));
     $response->assertDontSee('VISIBLE-ALPHA')->assertDontSee('HIDDEN-BRAVO-COMPLETED');
 });
 
