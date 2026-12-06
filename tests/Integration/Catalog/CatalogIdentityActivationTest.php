@@ -21,6 +21,8 @@ function cat01ActivationBoot(): array
     $socket = getenv('DB_SOCKET');
     $reader = getenv('CAT01_PREFLIGHT_USERNAME');
     $password = getenv('CAT01_PREFLIGHT_PASSWORD');
+    $fixtureUser = getenv('CAT01_FIXTURE_USERNAME');
+    $fixturePassword = getenv('CAT01_FIXTURE_PASSWORD');
     if ($root === false
         || getenv('CAT01_MYSQL_ACTIVATION') !== '1'
         || getenv('APP_ENV') !== 'testing'
@@ -33,6 +35,10 @@ function cat01ActivationBoot(): array
         || getenv('QUEUE_CONNECTION') !== 'sync'
         || ! is_string($reader) || $reader === ''
         || ! is_string($password) || $password === ''
+        || ! is_string($fixtureUser) || $fixtureUser === ''
+        || ! is_string($fixturePassword) || $fixturePassword === ''
+        || $fixtureUser === $reader
+        || $fixtureUser === getenv('DB_USERNAME')
         || ! is_string($socket)
         || preg_match('~^/tmp/opencode/cat01-mysql-guard\.[A-Za-z0-9]+/mysql\.sock$~D', $socket) !== 1
         || ! is_dir(dirname($socket)) || is_link(dirname($socket))
@@ -85,7 +91,23 @@ function cat01ActivationBoot(): array
         throw new RuntimeException('CAT-01 activation fixture requires a SELECT-only reader.');
     }
 
+    $mysql['username'] = $fixtureUser;
+    $mysql['password'] = $fixturePassword;
+    $config->set('database.connections.catalog_fixture', $mysql);
+    cat01ActivationVerifyServer($app['db']->connection('catalog_fixture'), $socket);
+
     return [$app, $connection];
+}
+
+function cat01ActivationFixture(Application $app, Closure $setup): mixed
+{
+    $original = $app['config']->get('database.default');
+    $app['db']->setDefaultConnection('catalog_fixture');
+    try {
+        return $setup($app['db']->connection('catalog_fixture'));
+    } finally {
+        $app['db']->setDefaultConnection($original);
+    }
 }
 
 function cat01ActivationVerifyServer(Connection $connection, string $socket): void
@@ -107,17 +129,21 @@ test('blocks activation when a historical product has only a retired category', 
     if ($db->table('products')->count() !== 0) {
         throw new RuntimeException('CAT-01 activation fixture requires an empty product catalog.');
     }
-    $brand = Brand::factory()->create();
-    $unit = MeasurementUnit::factory()->create();
-    $category = Category::factory()->create();
-    $product = Product::factory()->create([
-        'name' => 'CAT01 synthetic retired category',
-        'brand_id' => $brand->id,
-        'measurement_unit_id' => $unit->id,
-    ]);
-    $product->categories()->attach($category);
-    $category->delete();
-    $db->table('products')->where('id', $product->id)->update(['normalized_name' => null]);
+    [$product, $category] = cat01ActivationFixture($app, function (Connection $fixture): array {
+        $brand = Brand::factory()->create();
+        $unit = MeasurementUnit::factory()->create();
+        $category = Category::factory()->create();
+        $product = Product::factory()->create([
+            'name' => 'CAT01 synthetic retired category',
+            'brand_id' => $brand->id,
+            'measurement_unit_id' => $unit->id,
+        ]);
+        $product->categories()->attach($category);
+        $category->delete();
+        $fixture->table('products')->where('id', $product->id)->update(['normalized_name' => null]);
+
+        return [$product, $category];
+    });
 
     $tables = ['products', 'product_variants', 'categories', 'category_product', 'migrations', 'activity_log'];
     $before = [];
@@ -217,11 +243,15 @@ test('activation fresh empty catalog succeeds', function () {
 test('activation compatible legacy reconciles keys while preserving values and links', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    [$product, $brand, $unit, $category] = cat01ActivationLiveProduct($db);
-    $variant = ProductVariant::factory()->for($product)->create([
-        'identifier' => 'Legacy-Sku', 'barcode' => 'Legacy-Barcode', 'status' => 'archived',
-    ]);
-    $db->table('product_variants')->where('id', $variant->id)->update(['identifier_key' => null, 'barcode_key' => null]);
+    [$product, $brand, $unit, $category, $variant] = cat01ActivationFixture($app, function (Connection $fixture): array {
+        [$product, $brand, $unit, $category] = cat01ActivationLiveProduct($fixture);
+        $variant = ProductVariant::factory()->for($product)->create([
+            'identifier' => 'Legacy-Sku', 'barcode' => 'Legacy-Barcode', 'status' => 'archived',
+        ]);
+        $fixture->table('product_variants')->where('id', $variant->id)->update(['identifier_key' => null, 'barcode_key' => null]);
+
+        return [$product, $brand, $unit, $category, $variant];
+    });
     $kernel = $app->make(Kernel::class);
 
     expect($kernel->call('catalog:activate-identity', ['--read-connection' => 'catalog_preflight']))->toBe(0);
@@ -243,10 +273,14 @@ test('activation compatible legacy reconciles keys while preserving values and l
 test('activation mixed categories warns and preserves both links', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    [$product, , , $live] = cat01ActivationLiveProduct($db);
-    $retired = Category::factory()->create();
-    $product->categories()->attach($retired);
-    $retired->delete();
+    [$product, $live, $retired] = cat01ActivationFixture($app, function (Connection $fixture): array {
+        [$product, , , $live] = cat01ActivationLiveProduct($fixture);
+        $retired = Category::factory()->create();
+        $product->categories()->attach($retired);
+        $retired->delete();
+
+        return [$product, $live, $retired];
+    });
     $kernel = $app->make(Kernel::class);
 
     expect($kernel->call('catalog:activate-identity', ['--read-connection' => 'catalog_preflight']))->toBe(0)
@@ -259,29 +293,33 @@ test('activation mixed categories warns and preserves both links', function () {
 test('activation blocks invalid legacy catalog without writes', function (string $case, ?string $label) {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    [$product, $brand, $unit, $category] = cat01ActivationLiveProduct($db);
-    if ($case === 'retired brand') {
-        $brand->delete();
-    } elseif ($case === 'retired unit') {
-        $unit->delete();
-    } elseif ($case === 'missing brand') {
-        $db->table('products')->where('id', $product->id)->update(['brand_id' => null]);
-    } elseif ($case === 'missing unit') {
-        $db->table('products')->where('id', $product->id)->update(['measurement_unit_id' => null]);
-    } elseif ($case === 'no category') {
-        $product->categories()->detach();
-    } elseif ($case === 'invalid name') {
-        $db->table('products')->where('id', $product->id)->update(['name' => "\u{0301}"]);
-    } elseif ($case === 'name collision') {
-        $other = Product::factory()->create(['name' => 'CAT01 duplicate', 'brand_id' => $brand->id, 'measurement_unit_id' => $unit->id]);
-        $other->categories()->attach($category);
-        $db->table('products')->where('id', $other->id)->update(['name' => 'CAT01 SYNTHETIC LEGACY PRODUCT', 'normalized_name' => null]);
-    } elseif ($case === 'mixed and blocker') {
-        $retired = Category::factory()->create();
-        $product->categories()->attach($retired);
-        $retired->delete();
-        $unit->delete();
-    }
+    $product = cat01ActivationFixture($app, function (Connection $db) use ($case): Product {
+        [$product, $brand, $unit, $category] = cat01ActivationLiveProduct($db);
+        if ($case === 'retired brand') {
+            $brand->delete();
+        } elseif ($case === 'retired unit') {
+            $unit->delete();
+        } elseif ($case === 'missing brand') {
+            $db->table('products')->where('id', $product->id)->update(['brand_id' => null]);
+        } elseif ($case === 'missing unit') {
+            $db->table('products')->where('id', $product->id)->update(['measurement_unit_id' => null]);
+        } elseif ($case === 'no category') {
+            $product->categories()->detach();
+        } elseif ($case === 'invalid name') {
+            $db->table('products')->where('id', $product->id)->update(['name' => "\u{0301}"]);
+        } elseif ($case === 'name collision') {
+            $other = Product::factory()->create(['name' => 'CAT01 duplicate', 'brand_id' => $brand->id, 'measurement_unit_id' => $unit->id]);
+            $other->categories()->attach($category);
+            $db->table('products')->where('id', $other->id)->update(['name' => 'CAT01 SYNTHETIC LEGACY PRODUCT', 'normalized_name' => null]);
+        } elseif ($case === 'mixed and blocker') {
+            $retired = Category::factory()->create();
+            $product->categories()->attach($retired);
+            $retired->delete();
+            $unit->delete();
+        }
+
+        return $product;
+    });
 
     $before = cat01ActivationSnapshot($db);
     $migrationStarted = false;
@@ -315,7 +353,7 @@ test('activation blocks invalid legacy catalog without writes', function (string
 test('activation rejects a privileged preflight connection without writes', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    cat01ActivationLiveProduct($db);
+    cat01ActivationFixture($app, fn (Connection $fixture) => cat01ActivationLiveProduct($fixture));
     $before = cat01ActivationSnapshot($db);
     $migrationStarted = false;
     $app['events']->listen(MigrationsStarted::class, function () use (&$migrationStarted): void {
@@ -330,7 +368,7 @@ test('activation rejects a privileged preflight connection without writes', func
 test('activation refuses a competing activation mutex without writes', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    cat01ActivationLiveProduct($db);
+    cat01ActivationFixture($app, fn (Connection $fixture) => cat01ActivationLiveProduct($fixture));
     $app['config']->set('database.connections.catalog_mutex_holder', $app['config']->get('database.connections.mysql'));
     $holder = $app['db']->connection('catalog_mutex_holder');
     cat01ActivationVerifyServer($holder, (string) getenv('DB_SOCKET'));
@@ -356,15 +394,19 @@ test('activation refuses a competing activation mutex without writes', function 
 test('activation blocks case equivalent legacy barcodes without disclosure or writes', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    [$product] = cat01ActivationLiveProduct($db);
-    $first = ProductVariant::factory()->for($product)->create([
-        'identifier' => 'CAT01-COLLISION-ONE', 'barcode' => 'CAT01-SECRET-BARCODE', 'status' => 'archived',
-    ]);
-    $second = ProductVariant::factory()->for($product)->create([
-        'identifier' => 'CAT01-COLLISION-TWO', 'barcode' => 'CAT01-DISTINCT-BARCODE', 'status' => 'active',
-    ]);
-    $db->table('product_variants')->where('id', $second->id)->update(['barcode' => 'cat01-secret-barcode', 'barcode_key' => null]);
-    $db->table('product_variants')->where('id', $first->id)->update(['barcode_key' => null]);
+    $product = cat01ActivationFixture($app, function (Connection $db): Product {
+        [$product] = cat01ActivationLiveProduct($db);
+        $first = ProductVariant::factory()->for($product)->create([
+            'identifier' => 'CAT01-COLLISION-ONE', 'barcode' => 'CAT01-SECRET-BARCODE', 'status' => 'archived',
+        ]);
+        $second = ProductVariant::factory()->for($product)->create([
+            'identifier' => 'CAT01-COLLISION-TWO', 'barcode' => 'CAT01-DISTINCT-BARCODE', 'status' => 'active',
+        ]);
+        $db->table('product_variants')->where('id', $second->id)->update(['barcode' => 'cat01-secret-barcode', 'barcode_key' => null]);
+        $db->table('product_variants')->where('id', $first->id)->update(['barcode_key' => null]);
+
+        return $product;
+    });
     $before = cat01ActivationSnapshot($db);
     $started = false;
     $app['events']->listen(MigrationsStarted::class, function () use (&$started): void {
@@ -384,8 +426,10 @@ test('activation blocks case equivalent legacy barcodes without disclosure or wr
 test('activation rejects incompatible legacy index metadata before migration', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    cat01ActivationLiveProduct($db);
-    $db->statement('ALTER TABLE product_variants DROP INDEX product_variants_identifier_unique');
+    cat01ActivationFixture($app, function (Connection $fixture): void {
+        cat01ActivationLiveProduct($fixture);
+        $fixture->statement('ALTER TABLE product_variants DROP INDEX product_variants_identifier_unique');
+    });
     $before = cat01ActivationSnapshot($db);
     $started = false;
     $app['events']->listen(MigrationsStarted::class, function () use (&$started): void {
@@ -400,7 +444,7 @@ test('activation rejects incompatible legacy index metadata before migration', f
 test('activation rejects an unavailable or wrong target preflight connection', function (string $case) {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    cat01ActivationLiveProduct($db);
+    cat01ActivationFixture($app, fn (Connection $fixture) => cat01ActivationLiveProduct($fixture));
     if ($case === 'wrong target') {
         $readerConfig = $app['config']->get('database.connections.catalog_preflight');
         $readerConfig['database'] = 'information_schema';
@@ -421,7 +465,7 @@ test('activation rejects an unavailable or wrong target preflight connection', f
 test('activation rejects a select only default writer without writes', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    cat01ActivationLiveProduct($db);
+    cat01ActivationFixture($app, fn (Connection $fixture) => cat01ActivationLiveProduct($fixture));
     $before = cat01ActivationSnapshot($db);
     $started = false;
     $app['events']->listen(MigrationsStarted::class, function () use (&$started): void {
@@ -441,7 +485,7 @@ test('activation rejects a select only default writer without writes', function 
 test('activation fails closed when its mutex is lost after migration', function () {
     cat01ActivationRequireOptIn();
     [$app, $db] = cat01ActivationBoot();
-    cat01ActivationLiveProduct($db);
+    cat01ActivationFixture($app, fn (Connection $fixture) => cat01ActivationLiveProduct($fixture));
     $witnessed = false;
     $heldBeforeRelease = false;
     $released = false;
