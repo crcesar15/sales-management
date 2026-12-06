@@ -95,23 +95,32 @@ try {
     { label: "locked", folder: ".agents/skills", inputs: ["skills-lock.json"], names: Object.keys(locked.skills) },
     { label: "Boost", folder: ".agents/skills", inputs: ["boost.json", "composer.lock"], names: boost.skills, optional: true },
     {
+      label: "Impeccable", folder: ".opencode/skills",
+      inputs: ["scripts/ai/setup.mjs"],
+      packageName: "impeccable",
+      names: ["impeccable"],
+      optional: true,
+    },
+    {
       label: "OpenSpec", folder: ".opencode/skills",
       inputs: ["scripts/ai/openspec-profile.json", "scripts/ai/setup-openspec.mjs"],
+      packageName: "@fission-ai/openspec",
       names: profile.workflows.map((workflow) => specSkills[workflow]),
     },
   ];
 
-  for (const { label, folder, inputs, names, optional } of groups) {
+  for (const { label, folder, inputs, packageName, names, optional } of groups) {
     try {
       const changed = inputs.find((file) => !sameFile(join(source, file), join(target, file)));
       if (changed) {
         throw new Error(`${changed} differs from the main checkout; skipping ${label} skills.`);
       }
-      if (label === "OpenSpec") {
-        const sourcePackage = readJson(source, "package-lock.json").packages["node_modules/@fission-ai/openspec"];
-        const targetPackage = readJson(target, "package-lock.json").packages["node_modules/@fission-ai/openspec"];
+      if (packageName) {
+        const packageKey = `node_modules/${packageName}`;
+        const sourcePackage = readJson(source, "package-lock.json").packages[packageKey];
+        const targetPackage = readJson(target, "package-lock.json").packages[packageKey];
         if (!sourcePackage || !targetPackage || sourcePackage.version !== targetPackage.version) {
-          throw new Error("The OpenSpec version differs from the main checkout; skipping OpenSpec skills.");
+          throw new Error(`The ${label} version is missing or differs from the main checkout; skipping ${label} skills.`);
         }
       }
       for (const name of names) {

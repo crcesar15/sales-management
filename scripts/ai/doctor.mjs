@@ -21,16 +21,41 @@ requirePath("opencode.json");
 requirePath("AGENTS.md");
 requirePath(".opencode/rules");
 requirePath(".opencode/agent");
-requirePath(".agents/skills/caveman/SKILL.md");
 requirePath(".opencode/skills/commit/SKILL.md");
 requirePath(".opencode/skills/impeccable/SKILL.md");
 requirePath("node_modules/.bin/skills");
 requirePath("node_modules/.bin/openspec");
 requirePath("node_modules/@primevue/mcp/package.json");
 requirePath("openspec/config.yaml");
-requirePath(".opencode/skills/openspec-explore/SKILL.md");
-requirePath(".opencode/skills/openspec-verify-change/SKILL.md");
 requirePath("vendor/autoload.php");
+
+function readManifest(path) {
+  requirePath(path);
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+}
+
+const lockedSkills = Object.keys(readManifest("skills-lock.json").skills ?? {});
+const boostSkills = readManifest("boost.json").skills ?? [];
+const openSpecSkills = {
+  propose: "openspec-propose",
+  explore: "openspec-explore",
+  apply: "openspec-apply-change",
+  update: "openspec-update-change",
+  sync: "openspec-sync-specs",
+  archive: "openspec-archive-change",
+  verify: "openspec-verify-change",
+};
+for (const skill of new Set([...lockedSkills, ...boostSkills])) {
+  requirePath(`.agents/skills/${skill}/SKILL.md`);
+}
+for (const workflow of readManifest("scripts/ai/openspec-profile.json").workflows ?? []) {
+  const skill = openSpecSkills[workflow];
+  if (skill) {
+    requirePath(`.opencode/skills/${skill}/SKILL.md`);
+  } else {
+    failures.push(`Unknown OpenSpec workflow in project profile: ${workflow}.`);
+  }
+}
 
 if (existsSync("opencode.json")) {
   const config = JSON.parse(readFileSync("opencode.json", "utf8"));

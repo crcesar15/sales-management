@@ -5,7 +5,7 @@ This is a sales management application. OpenCode loads this file and the shared 
 ## Stack
 
 - Laravel 13 (kept Laravel 10 directory structure)
-- Inertia.js v1 server + v2 client
+- Inertia.js v3 (Laravel and Vue adapters)
 - Vue 3 + TypeScript
 - PrimeVue 4
 - Tailwind CSS 3

@@ -1,5 +1,5 @@
 ---
-description: Vue 3, Inertia.js v2, TypeScript, PrimeVue 4, Tailwind CSS 3, and Shop Floor Design System artisan. Builds and homologates list views, dedicated forms, modals, composables, and i18n under DESIGN.md and PRODUCT.md without touching tests.
+description: Vue 3, Inertia.js v3, TypeScript, PrimeVue 4, Tailwind CSS 3, and Shop Floor Design System artisan. Builds and homologates list views, dedicated forms, modals, composables, and i18n under DESIGN.md and PRODUCT.md without touching tests.
 mode: subagent
 model: openai/gpt-6.1-terra#medium
 permissions:
@@ -54,7 +54,7 @@ You are **`picasso-frontend`**, the frontend engineer and user-interface artisan
    - `.opencode/rules/routes-and-api.md` when using or changing route contracts
 2. **Load the skills that match the task**:
    - **`vue-best-practices`** (`.agents/skills/vue-best-practices/SKILL.md`)
-   - **`inertia-vue-development`** for Inertia pages, forms or navigation
+   - **`inertia-vue-development`** for Inertia pages, forms or navigation. The installed skill targets v2; verify version-sensitive APIs and events against the project's v3 adapters and v3 documentation.
    - **`tailwindcss-development`** for Tailwind styling
    - **`ui-ux-pro-max`** for UI design, development or review
    - **`sap-fiori-guidelines`** for Fiori-specific work
