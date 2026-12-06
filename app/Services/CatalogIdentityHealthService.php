@@ -85,8 +85,11 @@ final class CatalogIdentityHealthService
     {
         foreach (['products' => ['normalized_name' => 2304], 'product_variants' => ['identifier_key' => 200, 'barcode_key' => 400]] as $table => $columns) {
             foreach ($columns as $column => $length) {
-                $rows = $db->select('SELECT COLUMN_TYPE AS type, IS_NULLABLE AS nullable FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table, $column]);
-                if (count($rows) !== 1 || mb_strtolower($rows[0]->type) !== "varbinary($length)" || $rows[0]->nullable !== 'YES') {
+                $rows = $db->select('SELECT COLUMN_TYPE AS type, IS_NULLABLE AS nullable, EXTRA AS extra, GENERATION_EXPRESSION AS generation_expression FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table, $column]);
+                if (count($rows) !== 1 || mb_strtolower($rows[0]->type) !== "varbinary($length)" || $rows[0]->nullable !== 'YES'
+                    || ! is_string($rows[0]->extra) || ! is_string($rows[0]->generation_expression)
+                    || $rows[0]->generation_expression !== ''
+                    || preg_match('/(?:^|\s)(?:STORED|VIRTUAL)\s+GENERATED(?:\s|$)/i', $rows[0]->extra) !== 0) {
                     throw new RuntimeException('metadata');
                 }
             }
