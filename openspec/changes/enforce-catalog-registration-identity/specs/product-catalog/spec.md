@@ -35,6 +35,11 @@ After a successful simple product Create save, the system SHALL keep the existin
 - **THEN** the supported path does not start the activation migration
 - **AND** if the fence is lost or schema verification fails after activation starts, the path does not report success or permit writers to resume until an authorized recovery verifies the target
 
+#### Scenario: Ordinary writer attempts a write during activation
+- **WHEN** an otherwise authorized catalog writer attempts a write during the fenced preflight, migration, or schema verification on the activation target
+- **THEN** the database rejects that write and the attempted mutation does not persist
+- **AND** only the scoped, separately authorized activation identity can perform the planned migration writes while the fence remains in force
+
 #### Scenario: Clearing a required field on edit
 - **WHEN** an authorized user submits an edit that clears the name, brand, base unit, or last category of a complete product
 - **THEN** the system rejects the edit with the relevant field error
