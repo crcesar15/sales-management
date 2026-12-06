@@ -8,6 +8,8 @@
   "View product": "View product",
   "Could not load products": "Could not load products",
   "No products match your filters": "No products match your filters",
+  "This change removes one selected combination. Continue?": "This change removes one selected combination. Continue?",
+  "Affected combinations": "Affected combinations",
   "Value": "Value",
   "Add value to {name}": "Add value to {name}",
   "Include": "Include",

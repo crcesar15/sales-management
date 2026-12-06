@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { goBack } from "@composables/goBack";
 import { Button, Card, ConfirmDialog, InputText, MultiSelect, Select, SelectButton, Textarea, useConfirm, useToast } from "primevue";
 
 import { router } from "@inertiajs/vue3";
@@ -76,10 +75,7 @@ const summaryFields = [
   { field: "brand_id", id: "brand", label: "Brand" },
   { field: "measurement_unit_id", id: "measurement-unit", label: "Measurement Unit" },
 ] as const;
-const back = () => {
-  if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) goBack();
-  else router.visit(route("products"));
-};
+const back = () => router.visit(route("products"));
 
 const confirmedOptions = computed(() => localOptions.value.map((o) => ({ name: o.name, values: o.values })));
 const selectionKey = (values: Record<string, string>) => JSON.stringify(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)));
@@ -92,6 +88,9 @@ const selectionReady = computed(() => optionsReady.value && variants.value.lengt
   variants.value.every((variant) => Object.keys(variant.option_values).length === localOptions.value.length &&
     localOptions.value.every((option) => option.values.includes(variant.option_values[option.name])) &&
     variant.key === selectionKey(variant.option_values)));
+watch(selectionReady, (ready) => {
+  if (ready) selectionProblem.value = false;
+});
 
 watch(() => localOptions.value.map((option) => option.name), (names) => {
   if (!variants.value.length) {
@@ -112,24 +111,31 @@ watch(() => localOptions.value.map((option) => option.name), (names) => {
   optionNames.value = [...names];
 }, { deep: true });
 
-const confirmSelectionLoss = (count: number, action: () => void) => {
-  if (count === 0) { action(); return; }
+const affectedChoices = ref<Array<{ key: string; label: string }>>([]);
+const confirmSelectionLoss = (affected: CreateVariant[], action: () => void) => {
+  if (affected.length === 0) { action(); return; }
+  affectedChoices.value = affected.map((variant) => ({
+    key: variant.key,
+    label: Object.entries(variant.option_values).map(([name, value]) => `${name}: ${value}`).join(", "),
+  }));
   confirm.require({
-    group: "headless",
+    group: "selection-loss",
     header: t("Change selected variants?"),
-    message: t("This change removes {count} selected combinations. Continue?", { count }),
+    message: affected.length === 1
+      ? t("This change removes one selected combination. Continue?")
+      : t("This change removes {count} selected combinations. Continue?", { count: affected.length }),
     icon: "fa fa-triangle-exclamation",
     rejectProps: { label: t("Cancel"), severity: "secondary", outlined: true },
     acceptProps: { label: t("Continue"), severity: "danger" },
     accept: action,
   });
 };
-const onAddOption = () => confirmSelectionLoss(variants.value.length, () => {
+const onAddOption = () => confirmSelectionLoss(variants.value, () => {
   variants.value = [];
   variantErrors.value = {};
   localOptions.value = [...localOptions.value, { name: "", values: [], saved: false }];
 });
-const onRemoveOption = (index: number) => confirmSelectionLoss(variants.value.length, () => {
+const onRemoveOption = (index: number) => confirmSelectionLoss(variants.value, () => {
   variants.value = [];
   variantErrors.value = {};
   localOptions.value = localOptions.value.filter((_, current) => current !== index);
@@ -139,7 +145,7 @@ const onRemoveValue = (index: number, value: string) => {
   if (!option) return;
   const selectedName = optionNames.value[index] ?? option.name;
   const affected = variants.value.filter((variant) => variant.option_values[selectedName] === value);
-  confirmSelectionLoss(affected.length, () => {
+  confirmSelectionLoss(affected, () => {
     onVariantsUpdate(variants.value.filter((variant) => variant.option_values[selectedName] !== value));
     localOptions.value = localOptions.value.map((item, current) => current === index ? { ...item, values: item.values.filter((entry) => entry !== value) } : item);
   });
@@ -343,7 +349,7 @@ const onSubmit = () => {
   <div class="mx-auto w-full max-w-6xl">
     <div class="flex justify-between mb-3">
       <div class="flex">
-        <Button icon="fa fa-arrow-left" text severity="secondary" class="mr-2" :aria-label="t('Back')" @click="back" />
+        <Button v-can="'product.view'" icon="fa fa-arrow-left" text severity="secondary" class="mr-2" :aria-label="t('Back')" @click="back" />
         <h4 class="text-2xl font-bold flex items-center m-0">
           {{ t("Add Product") }}
         </h4>
@@ -521,6 +527,17 @@ const onSubmit = () => {
 
     <!-- Toggle variant confirmation -->
     <ConfirmDialog group="headless" />
+    <ConfirmDialog group="selection-loss">
+      <template #message="{ message: confirmation }">
+        <div class="min-w-0 max-w-full">
+          <p class="mt-0">{{ confirmation.message }}</p>
+          <p class="mb-2 font-medium">{{ t("Affected combinations") }}</p>
+          <ul class="m-0 max-h-60 overflow-y-auto break-words pl-5" :aria-label="t('Affected combinations')" tabindex="0">
+            <li v-for="choice in affectedChoices" :key="choice.key">{{ choice.label }}</li>
+          </ul>
+        </div>
+      </template>
+    </ConfirmDialog>
     <CreateBrandDialog v-model:show-modal="showBrandEditor" @created="onBrandCreated" />
     <CreateCategoryDialog v-model:show-modal="showCategoryEditor" @created="onCategoryCreated" />
     <CreateMeasurementUnitDialog v-model:show-modal="showMeasurementUnitEditor" @created="onMeasurementUnitCreated" />

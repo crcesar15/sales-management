@@ -8,6 +8,8 @@
   "View product": "Ver producto",
   "Could not load products": "No se pudieron cargar los productos",
   "No products match your filters": "Ningún producto coincide con los filtros",
+  "This change removes one selected combination. Continue?": "Este cambio elimina una combinación seleccionada. ¿Continuar?",
+  "Affected combinations": "Combinaciones afectadas",
   "Value": "Valor",
   "Add value to {name}": "Agregar valor a {name}",
   "Include": "Incluir",
