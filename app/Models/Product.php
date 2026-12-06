@@ -96,8 +96,10 @@ final class Product extends Model implements HasMedia
     protected static function booted(): void
     {
         self::saving(function (Product $product): void {
-            if (array_key_exists('name', $product->getAttributes())
-                && ($product->exists === false || $product->isDirty('name'))) {
+            $attributes = $product->getAttributes();
+            if (array_key_exists('name', $attributes)
+                && ($product->exists === false || $product->isDirty('name')
+                    || (array_key_exists('normalized_name', $attributes) && $attributes['normalized_name'] === null))) {
                 $product->normalized_name = CatalogIdentityKey::productName($product->name);
             }
         });
