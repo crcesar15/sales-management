@@ -4,7 +4,9 @@
 
 ### Requirement: Minimum product registration information
 
-The system SHALL require a nonblank product name, an existing brand, at least one existing category, and an existing base unit before saving a new product or an ordinary applicable edit. For an edit, these requirements SHALL apply to the resulting product, including valid saved values for fields omitted by a partial edit. The system SHALL report the affected fields and reject the entire edit if any required information would remain missing or invalid, even if the edit does not change those fields. It SHALL allow prices, supplier offers, identifiers, barcodes, and images to be completed later without treating the record as automatically eligible for every operation. These checks SHALL NOT override protected brand or base-unit rules or automatically fill missing values.
+The system SHALL require a nonblank product name, a live brand, at least one live category, and a live base unit before saving a new product or an ordinary applicable edit. Live means present and not soft-deleted. The system SHALL reject any retired category submitted for registration, even alongside a live one. For an edit, these requirements SHALL apply to the resulting product, including valid saved values for fields omitted by a partial edit; the historical activation warning SHALL NOT relax existing writer validation. The system SHALL report the affected fields and reject the entire edit if any required information would remain missing or invalid, even if the edit does not change those fields. It SHALL allow prices, supplier offers, identifiers, barcodes, and images to be completed later without treating the record as automatically eligible for every operation. These checks SHALL NOT override protected brand or base-unit rules or automatically fill missing values.
+
+The supported activation path for CAT-01 identity constraints SHALL require rollout authorization and a read-only health check across the catalog, including recoverably deleted products and archived variant reservations. The check SHALL block activation for any product without a live brand, live base unit, or at least one live linked category, or for any existing name, key, or identity conflict blocker. It SHALL report mixed live and soft-deleted category links separately as a warning without changing them. This warning alone SHALL NOT block activation. The supported path SHALL require verified exclusion of competing writers continuously from before the check through migration and schema verification. Results SHALL distinguish warnings from blockers without disclosing operational records. A blocked or inconclusive preflight SHALL make no data or schema changes.
 
 After a successful simple product Create save, the system SHALL keep the existing Inventory variant detail destination when the creator has `inventory.view`, independently of `inventory.edit`. If the creator lacks `inventory.view`, the system SHALL return to a fresh Create form with the same localized, accessible, one-time confirmation as the configurable Create fallback. For either fallback the confirmation SHALL state that the product was saved and variant configuration is not accessible, without a duplicate notice, a link to the denied destination, disclosure of protected details, or indication of a save error. Refreshing or revisiting the form SHALL NOT replay the confirmation or resubmit the save. Rejected saves and existing permissions and assigned-store scope SHALL remain unchanged.
 
@@ -12,6 +14,26 @@ After a successful simple product Create save, the system SHALL keep the existin
 - **WHEN** registration omits the name, brand, all categories, or the base unit, or supplies a blank name
 - **THEN** saving the product is rejected with the relevant field errors
 - **AND** neither the product nor its variants are created
+
+#### Scenario: Registration submits a retired reference
+- **WHEN** an authorized creator submits a retired brand, retired base unit, or a retired category, even alongside a live category
+- **THEN** the relevant field is rejected
+- **AND** no product, variant, or association is created
+
+#### Scenario: Historical product has mixed category links
+- **WHEN** the supported preflight finds a product linked to both a live and a soft-deleted category and finds no other blocker
+- **THEN** it reports a separate aggregate warning without changing either association
+- **AND** the warning does not prevent otherwise authorized activation or change registration validation
+
+#### Scenario: Historical product lacks a live required reference
+- **WHEN** the supported preflight finds any product with a missing or retired brand or base unit, or no live linked category, including a product linked only to retired categories
+- **THEN** it reports a blocker and stops activation before key reconciliation or index changes, even if other products only have warnings
+- **AND** it does not repair, remove, or disclose any record or association
+
+#### Scenario: Activation prerequisites or verification cannot be established
+- **WHEN** the operator is not authorized, preflight cannot complete or produces an unknown result, or the writer fence cannot be verified for the checked target
+- **THEN** the supported path does not start the activation migration
+- **AND** if the fence is lost or schema verification fails after activation starts, the path does not report success or permit writers to resume until an authorized recovery verifies the target
 
 #### Scenario: Clearing a required field on edit
 - **WHEN** an authorized user submits an edit that clears the name, brand, base unit, or last category of a complete product
