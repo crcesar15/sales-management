@@ -12,6 +12,7 @@ const props = defineProps<{
   pendingMedia: MediaItem[];
   existingMedia?: MediaItem[];
   removeMediaIds: number[];
+  compactEmpty?: boolean;
 }>();
 const emit = defineEmits<{
   "update:pendingMedia": [value: MediaItem[]];
@@ -289,18 +290,22 @@ const removeFile = (file: MediaItem) => {
     <!-- Drop Zone (empty state) -->
     <div
       v-if="displayFiles.length === 0"
-      class="relative flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-10 transition-colors duration-150"
-      :class="
-        isDragOver
-          ? 'border-primary-400 bg-primary-50 dark:border-primary-300 dark:bg-primary-500/10'
-          : 'border-slate-300 bg-slate-50 hover:border-primary-300 hover:bg-primary-50/50 dark:border-slate-600 dark:bg-slate-800/50 dark:hover:border-primary-400 dark:hover:bg-primary-500/5'
-      "
+      class="relative flex items-center justify-center gap-3 rounded-lg border-dashed transition-colors duration-150"
+      :class="[
+        compactEmpty ? 'flex-col border p-4 sm:flex-row sm:justify-between' : 'flex-col border-2 p-10',
+        compactEmpty
+          ? (isDragOver ? 'border-primary-400 dark:border-primary-300' : 'border-surface-300 dark:border-surface-600')
+          : (isDragOver
+              ? 'border-primary-400 bg-primary-50 dark:border-primary-300 dark:bg-primary-500/10'
+              : 'border-slate-300 bg-slate-50 hover:border-primary-300 hover:bg-primary-50/50 dark:border-slate-600 dark:bg-slate-800/50 dark:hover:border-primary-400 dark:hover:bg-primary-500/5'),
+      ]"
       @dragenter.prevent="isDragOver = true"
       @dragover.prevent="isDragOver = true"
       @dragleave.prevent="isDragOver = false"
       @drop.prevent="onDrop"
     >
       <div
+        v-if="!compactEmpty"
         class="flex h-14 w-14 items-center justify-center rounded-full transition-colors duration-150"
         :class="
           isDragOver
@@ -310,11 +315,11 @@ const removeFile = (file: MediaItem) => {
       >
         <i class="fa-solid fa-cloud-arrow-up text-2xl" />
       </div>
-      <div class="text-center">
-        <p class="text-sm font-medium text-slate-700 dark:text-slate-300">
+      <div :class="compactEmpty ? 'text-center sm:text-left' : 'text-center'">
+        <p class="text-sm font-medium" :class="compactEmpty ? 'text-surface-700 dark:text-surface-200' : 'text-slate-700 dark:text-slate-300'">
           {{ t("Drop images here") }}
         </p>
-        <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">
+        <p class="mt-1 text-xs" :class="compactEmpty ? 'text-surface-600 dark:text-surface-300' : 'text-slate-400 dark:text-slate-500'">
           {{ t("WebP, PNG, JPG up to 10MB") }}
         </p>
       </div>

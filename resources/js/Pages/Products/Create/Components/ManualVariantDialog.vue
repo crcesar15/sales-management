@@ -2,7 +2,10 @@
 import { Button, Dialog, InputText, Select, useToast } from "primevue";
 
 import { useI18n } from "vue-i18n";
-import { reactive, watch, computed } from "vue";
+import { reactive, watch, computed, nextTick } from "vue";
+import { useForm } from "vee-validate";
+import { toTypedSchema } from "@vee-validate/yup";
+import { object, string } from "yup";
 import type { CreateVariant } from "@app-types/product-types";
 
 const props = defineProps<{
@@ -10,6 +13,7 @@ const props = defineProps<{
   existingVariants: CreateVariant[];
   visible: boolean;
   variant?: CreateVariant;
+  fieldErrors?: Record<string, string>;
 }>();
 const emit = defineEmits<{
   (e: "close"): void;
@@ -21,10 +25,18 @@ const { t } = useI18n();
 
 const isEditing = computed(() => !!props.variant);
 
-const form = reactive({
-  identifier: "" as string | null,
-  barcode: "" as string | null,
+const { defineField, errors, handleSubmit, resetForm } = useForm({
+  validationSchema: toTypedSchema(object({
+    identifier: string().nullable().max(50),
+    barcode: string().nullable().max(100),
+  })),
+  initialValues: { identifier: "" as string | null, barcode: "" as string | null },
 });
+const [identifier, identifierAttrs] = defineField("identifier");
+const [barcode, barcodeAttrs] = defineField("barcode");
+const focusInvalidCode = () => {
+  nextTick(() => document.querySelector<HTMLElement>("#variant-identifier.p-invalid, #variant-barcode.p-invalid")?.focus());
+};
 
 const selectedValues = reactive<Record<string, string | null>>({});
 
@@ -32,8 +44,7 @@ const initForm = () => {
   props.options.forEach((o) => {
     selectedValues[o.name] = props.variant?.option_values[o.name] ?? null;
   });
-  form.identifier = props.variant?.identifier ?? "";
-  form.barcode = props.variant?.barcode ?? "";
+  resetForm({ values: { identifier: props.variant?.identifier ?? "", barcode: props.variant?.barcode ?? "" } });
 };
 
 watch(
@@ -51,12 +62,13 @@ const buildKey = (values: Record<string, string>): string => {
     .join("/");
 };
 
-const onSubmit = () => {
+const onSubmit = handleSubmit((values) => {
   const optionValues: Record<string, string> = {};
   for (const option of props.options) {
     const val = selectedValues[option.name];
     if (!val) {
       toast.add({ severity: "warn", summary: t("Warning"), detail: t("Select a value for :name", { name: option.name }), life: 3000 });
+      document.getElementById(`option-${option.name}`)?.focus();
       return;
     }
     optionValues[option.name] = val;
@@ -68,8 +80,8 @@ const onSubmit = () => {
     emit("update", {
       key,
       option_values: optionValues,
-      identifier: form.identifier || null,
-      barcode: form.barcode || null,
+      identifier: values.identifier || null,
+      barcode: values.barcode || null,
       pending_media_ids: props.variant?.pending_media_ids ?? [],
     });
     return;
@@ -83,11 +95,13 @@ const onSubmit = () => {
   emit("create", {
     key,
     option_values: optionValues,
-    identifier: form.identifier || null,
-    barcode: form.barcode || null,
+    identifier: values.identifier || null,
+    barcode: values.barcode || null,
     pending_media_ids: [],
   });
-};
+}, () => {
+  focusInvalidCode();
+});
 </script>
 
 <template>
@@ -97,6 +111,7 @@ const onSubmit = () => {
     modal
     :style="{ width: '450px' }"
     @update:visible="$emit('close')"
+    @show="focusInvalidCode"
   >
     <div class="flex flex-col gap-4">
       <!-- One dropdown per option -->
@@ -106,7 +121,7 @@ const onSubmit = () => {
           <span class="text-red-400">*</span>
         </label>
         <Select
-          :id="`option-${option.name}`"
+          :input-id="`option-${option.name}`"
           v-model="selectedValues[option.name]"
           :options="option.values"
           :placeholder="t('Select {name}', { name: option.name })"
@@ -118,13 +133,15 @@ const onSubmit = () => {
       <!-- Identifier -->
       <div class="flex flex-col gap-2">
         <label for="variant-identifier">{{ t("Identifier") }}</label>
-        <InputText id="variant-identifier" v-model="form.identifier" autocomplete="off" fluid />
+        <InputText id="variant-identifier" v-model="identifier" v-bind="identifierAttrs" autocomplete="off" fluid :invalid="!!(errors.identifier || fieldErrors?.identifier)" :aria-describedby="errors.identifier || fieldErrors?.identifier ? 'variant-identifier-error' : undefined" />
+        <small id="variant-identifier-error" v-if="errors.identifier || fieldErrors?.identifier" class="text-red-500 dark:text-red-300">{{ errors.identifier || fieldErrors?.identifier }}</small>
       </div>
 
       <!-- Barcode -->
       <div class="flex flex-col gap-2">
         <label for="variant-barcode">{{ t("Barcode") }}</label>
-        <InputText id="variant-barcode" v-model="form.barcode" autocomplete="off" fluid />
+        <InputText id="variant-barcode" v-model="barcode" v-bind="barcodeAttrs" autocomplete="off" fluid :invalid="!!(errors.barcode || fieldErrors?.barcode)" :aria-describedby="errors.barcode || fieldErrors?.barcode ? 'variant-barcode-error' : undefined" />
+        <small id="variant-barcode-error" v-if="errors.barcode || fieldErrors?.barcode" class="text-red-500 dark:text-red-300">{{ errors.barcode || fieldErrors?.barcode }}</small>
       </div>
     </div>
 
