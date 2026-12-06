@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use Illuminate\Foundation\Http\Middleware\TrimStrings as Middleware;
+use Illuminate\Support\Str;
 
 final class TrimStrings extends Middleware
 {
@@ -28,9 +29,9 @@ final class TrimStrings extends Middleware
         // Global middleware runs before route resolution; match the existing write paths.
         $productCreate = $request->isMethod('POST') && $request->is('products');
         $variantCreate = $request->isMethod('POST')
-            && preg_match('#^products/[^/]+/variants$#D', $request->path()) === 1;
+            && preg_match('#^products/[^/]+/variants$#D', $request->decodedPath()) === 1;
         $variantUpdate = $request->isMethod('PUT')
-            && preg_match('#^inventory/variants/[^/]+$#D', $request->path()) === 1;
+            && preg_match('#^inventory/variants/[^/]+$#D', $request->decodedPath()) === 1;
 
         $this->cleanParameterBag($request->query);
 
@@ -57,7 +58,23 @@ final class TrimStrings extends Middleware
             ($this->preserveVariantCodes && in_array($key, ['identifier', 'barcode'], true))
             || ($this->preserveIndexedVariantCodes && preg_match('/^variants\.[^.]+\.(identifier|barcode)$/D', $key) === 1)
         )) {
-            return $value;
+            $edge = '[\s' . Str::INVISIBLE_CHARACTERS . '\x{0000}]';
+            $failed = false;
+            // Match the same edge runs and linear trailing guard as Str::trim.
+            $cleaned = preg_replace_callback(
+                '~^' . $edge . '+|' . $edge . '(?<!' . $edge . $edge . ')' . $edge . '*+$~u',
+                static function (array $matches) use (&$failed): string {
+                    $whitespace = preg_replace('/[^\p{White_Space}]+/u', '', $matches[0]);
+                    if ($whitespace === null) {
+                        $failed = true;
+                    }
+
+                    return $whitespace ?? '';
+                },
+                $value,
+            );
+
+            return $failed ? $trimmed : ($cleaned ?? $trimmed);
         }
 
         return $trimmed;
