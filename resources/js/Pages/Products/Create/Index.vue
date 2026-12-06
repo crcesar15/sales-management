@@ -532,13 +532,15 @@ const onSubmit = () => {
   width: 100%;
 }
 
-@media (min-width: 900px) and (min-height: 500px) and (orientation: landscape), (min-width: 1280px) {
-  .create-save-row {
-    padding-inline-start: calc(1px + var(--p-card-body-padding, 1.25rem));
-  }
-
+@media (min-width: 768px) and (orientation: portrait) {
   .create-save-button {
-    width: auto;
+    width: 50%;
+  }
+}
+
+@media (min-width: 900px) and (min-height: 500px) and (orientation: landscape), (min-width: 1280px) {
+  .create-save-button {
+    width: 33%;
   }
 }
 </style>
