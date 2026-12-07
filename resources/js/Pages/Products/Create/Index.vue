@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Card, ConfirmDialog, InputText, MultiSelect, Select, SelectButton, Textarea, useConfirm, useToast } from "primevue";
+import { Button, Card, ConfirmDialog, InputText, Message, MultiSelect, Select, SelectButton, Textarea, useConfirm, useToast } from "primevue";
 
 import { router } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
@@ -53,11 +53,71 @@ const resettingAfterSave = ref(false);
 const freshEditorKey = ref(0);
 const savedNotice = ref(false);
 const savedNoticeElement = ref<HTMLElement | null>(null);
-const onPageShow = (event: PageTransitionEvent) => {
-  if (event.persisted) savedNotice.value = false;
+const pageHeading = ref<HTMLElement | null>(null);
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+let noticeStarted = 0;
+let noticeRemaining = 8000;
+let noticeHovered = false;
+let noticeFocused = false;
+
+const pauseNotice = () => {
+  if (noticeTimer === undefined) return;
+  clearTimeout(noticeTimer);
+  noticeTimer = undefined;
+  noticeRemaining = Math.max(0, noticeRemaining - (performance.now() - noticeStarted));
 };
-onMounted(() => window.addEventListener("pageshow", onPageShow));
-onUnmounted(() => window.removeEventListener("pageshow", onPageShow));
+const hideNotice = (restoreFocus = false) => {
+  pauseNotice();
+  if (restoreFocus && savedNoticeElement.value?.contains(document.activeElement)) pageHeading.value?.focus();
+  savedNotice.value = false;
+  noticeHovered = false;
+  noticeFocused = false;
+};
+const resumeNotice = () => {
+  if (!savedNotice.value || noticeHovered || noticeFocused || document.hidden || noticeTimer !== undefined) return;
+  noticeStarted = performance.now();
+  noticeTimer = setTimeout(() => {
+    noticeTimer = undefined;
+    if (savedNoticeElement.value?.contains(document.activeElement)) {
+      noticeFocused = true;
+      noticeRemaining = 0;
+      return;
+    }
+    hideNotice();
+  }, noticeRemaining);
+};
+const onNoticePointer = (hovered: boolean) => {
+  noticeHovered = hovered;
+  if (hovered) pauseNotice();
+  else resumeNotice();
+};
+const onNoticeFocusIn = () => {
+  noticeFocused = true;
+  pauseNotice();
+};
+const onNoticeFocusOut = (event: FocusEvent) => {
+  if (event.relatedTarget instanceof Node && savedNoticeElement.value?.contains(event.relatedTarget)) return;
+  noticeFocused = false;
+  resumeNotice();
+};
+const onVisibilityChange = () => {
+  if (document.hidden) pauseNotice();
+  else resumeNotice();
+};
+const onPageShow = (event: PageTransitionEvent) => {
+  if (event.persisted) hideNotice();
+};
+onMounted(() => {
+  window.addEventListener("pageshow", onPageShow);
+  window.addEventListener("pagehide", pauseNotice);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+});
+onUnmounted(() => {
+  hideNotice();
+  window.removeEventListener("pageshow", onPageShow);
+  window.removeEventListener("pagehide", pauseNotice);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+});
 
 // Options state (local for create)
 const localOptions = ref<Array<{ name: string; values: string[]; saved: boolean }>>([]);
@@ -307,10 +367,15 @@ const submitValidated = handleSubmit((values) => {
         serverSummary.value = [];
         hasVariants.value = false;
         freshEditorKey.value++;
+        hideNotice();
+        noticeRemaining = 8000;
         savedNotice.value = true;
         nextTick(() => {
           resettingAfterSave.value = false;
-          savedNoticeElement.value?.focus();
+          if (!savedNotice.value) return;
+          pageHeading.value?.focus();
+          noticeHovered = savedNoticeElement.value?.matches(":hover") ?? false;
+          resumeNotice();
         });
         return;
       }
@@ -345,7 +410,7 @@ const submitValidated = handleSubmit((values) => {
   nextTick(() => document.querySelector<HTMLElement>(".p-invalid input, input.p-invalid, .p-invalid[tabindex]")?.focus());
 });
 const onSubmit = () => {
-  savedNotice.value = false;
+  hideNotice();
   return submitValidated();
 };
 </script>
@@ -355,14 +420,17 @@ const onSubmit = () => {
     <div class="flex justify-between mb-3">
       <div class="flex">
         <Button v-can="'product.view'" icon="fa fa-arrow-left" text severity="secondary" class="mr-2" :aria-label="t('Back')" @click="back" />
-        <h4 class="text-2xl font-bold flex items-center m-0">
+        <h4 ref="pageHeading" tabindex="-1" class="text-2xl font-bold flex items-center m-0">
           {{ t("Add Product") }}
         </h4>
       </div>
     </div>
 
-    <div v-if="savedNotice" ref="savedNoticeElement" tabindex="-1" role="status" class="mb-4 rounded-md border border-surface-200 p-4 text-surface-700 dark:border-surface-700 dark:text-surface-200">
-      {{ t("Product saved. You do not have access to configure its variants.") }}
+    <div role="status" aria-live="polite" aria-atomic="true" class="sr-only">{{ savedNotice ? t("Product saved. You do not have access to configure its variants.") : "" }}</div>
+    <div v-if="savedNotice" ref="savedNoticeElement" class="mb-4" @pointerenter="onNoticePointer(true)" @pointerleave="onNoticePointer(false)" @focusin="onNoticeFocusIn" @focusout="onNoticeFocusOut">
+      <Message severity="success" icon="fa fa-circle-check" closable :close-button-props="{ 'aria-label': t('Close') }" :pt="{ root: { role: 'group', 'aria-live': 'off' }, icon: { 'aria-hidden': 'true' }, text: { class: 'text-surface-700 dark:text-surface-200' } }" @close="hideNotice(true)">
+        {{ t("Product saved. You do not have access to configure its variants.") }}
+      </Message>
     </div>
     <div v-if="serverSummary.length || Object.keys(variantErrors).length" ref="errorSummary" tabindex="-1" role="alert" class="mb-4">
       <p>{{ t("Please review the errors in the form") }}</p>
