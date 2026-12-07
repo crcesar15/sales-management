@@ -244,7 +244,7 @@ const onSubmit = handleSubmit((values) => {
 </script>
 
 <template>
-  <div>
+  <div class="mx-auto w-full max-w-6xl">
     <div class="flex justify-between mb-3">
       <div class="flex">
         <Button icon="fa fa-arrow-left" text severity="secondary" class="mr-2" :aria-label="t('Back')" @click="back" />
@@ -263,13 +263,12 @@ const onSubmit = handleSubmit((values) => {
         </template>
       </ul>
     </div>
-    <div class="grid grid-cols-12 gap-4">
-      <!-- Left Column -->
-      <div class="col-span-12">
-        <!-- Name & Description -->
-        <Card class="mb-4 border border-surface-200 dark:border-surface-700">
+    <div class="flex flex-col gap-4">
+        <Card class="border border-surface-200 dark:border-surface-700">
+          <template #title>{{ t("Identification") }}</template>
           <template #content>
-            <div class="flex flex-col gap-2 mb-3">
+            <div class="flex flex-col gap-4">
+            <div class="flex flex-col gap-2">
               <label for="name">
                 {{ t("Name") }}
                 <span class="text-red-400">*</span>
@@ -287,12 +286,13 @@ const onSubmit = handleSubmit((values) => {
                 {{ message(errors.name) }}
               </small>
             </div>
-            <div class="flex flex-col gap-2 mb-3">
+            <div class="flex flex-col gap-2">
               <label for="description">{{ t("Description") }}</label>
               <Textarea
                 id="description"
                 v-model="description"
                 v-bind="descriptionAttrs"
+                rows="2"
                 :auto-resize="true"
                 :aria-describedby="errors.description ? 'description-error' : undefined"
                 :class="{ 'p-invalid': submitCount > 0 && !!errors.description }"
@@ -305,104 +305,8 @@ const onSubmit = handleSubmit((values) => {
                 {{ message(errors.description) }}
               </small>
             </div>
-          </template>
-        </Card>
-
-        <!-- Images -->
-        <Card class="mb-4 border border-surface-200 dark:border-surface-700" :inert="saving">
-          <template #title>
-            {{ t("Images") }}
-          </template>
-          <template #content>
-            <ProductImages
-              v-model:pending-media="pendingMedia"
-              :existing-media="existingMedia"
-              :remove-media-ids="removeMediaIds"
-              @update:remove-media-ids="onRemoveMediaIdsUpdate"
-              @update:processing="onMediaProcessingUpdate"
-            />
-          </template>
-        </Card>
-
-        <!-- Options Card (Variant mode) -->
-        <Card v-if="hasVariants" class="mb-4 border border-surface-200 dark:border-surface-700" :inert="saving">
-          <template #title>
-            {{ t("Options") }}
-          </template>
-          <template #content>
-            <OptionsEditor
-              v-model="localOptions"
-              v-model:locked="optionsLocked"
-              :product-id="props.product.id"
-              :server-options="serverOptions"
-              @update:model-value="onOptionsUpdate"
-              @options-unlocked="onOptionsUnlocked"
-            />
-          </template>
-        </Card>
-
-        <!-- Variants Panel -->
-        <VariantsPanel
-          :product-id="props.product.id"
-          :variants="productVariants"
-          :options="serverOptions"
-          :disabled="!optionsLocked"
-          :inert="saving"
-          class="mb-4 border border-surface-200 dark:border-surface-700"
-        />
-      </div>
-
-      <!-- Right Column -->
-      <div class="col-span-12">
-        <!-- Product Type Selector -->
-        <Card class="mb-4 border border-surface-200 dark:border-surface-700">
-          <template #content>
-            <div class="flex flex-col gap-2">
-              <label>{{ t("Product Type") }}</label>
-              <SelectButton
-                v-model="hasVariants"
-                :options="productTypeOptions"
-                :allow-empty="false"
-                :disabled="variantSelectorDisabled || saving"
-                option-label="label"
-                option-value="value"
-                fluid
-              />
-              <small v-if="variantSelectorDisabled" class="text-surface-500 dark:text-surface-400">
-                {{ t("Delete all options to switch back to simple product") }}
-              </small>
-            </div>
-          </template>
-        </Card>
-
-        <!-- Status -->
-        <Card class="mb-4 border border-surface-200 dark:border-surface-700">
-          <template #content>
-            <div class="flex flex-col gap-2 mb-3">
-              <label for="status">{{ t("Status") }}</label>
-              <Select
-                id="status"
-                v-model="status"
-                v-bind="statusAttrs"
-                :options="[
-                  { name: t('Active'), value: 'active' },
-                  { name: t('Inactive'), value: 'inactive' },
-                  { name: t('Archived'), value: 'archived' },
-                ]"
-                option-label="name"
-                option-value="value"
-              />
-            </div>
-          </template>
-        </Card>
-
-        <!-- Product Organization -->
-        <Card class="mb-4 border border-surface-200 dark:border-surface-700">
-          <template #title>
-            {{ t("Product Organization") }}
-          </template>
-          <template #content>
-            <div class="flex flex-col gap-2 mb-3">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div class="flex min-w-0 flex-col gap-2">
               <div class="flex items-center justify-between">
                 <label for="categories">
                   {{ t("Categories") }}
@@ -436,7 +340,7 @@ const onSubmit = handleSubmit((values) => {
                 {{ message(errors.categories_ids) }}
               </small>
             </div>
-            <div class="flex flex-col gap-2 mb-3">
+            <div class="flex min-w-0 flex-col gap-2">
               <div class="flex items-center justify-between">
                 <label for="brand">{{ t("Brand") }} <span aria-hidden="true">*</span></label>
                 <Button
@@ -467,7 +371,7 @@ const onSubmit = handleSubmit((values) => {
                 {{ message(errors.brand_id) }}
               </small>
             </div>
-            <div class="flex flex-col gap-2 mb-3">
+            <div class="flex min-w-0 flex-col gap-2">
               <div class="flex items-center justify-between">
                 <label for="measurement-unit">{{ t("Measurement Unit") }} <span aria-hidden="true">*</span></label>
                 <Button
@@ -499,15 +403,107 @@ const onSubmit = handleSubmit((values) => {
                 <span v-if="showConversionWarning">{{ t("Review existing conversions after changing the base unit. Conversion factors will not change automatically.") }}</span>
               </div>
             </div>
+            </div>
+            </div>
+            <section class="mt-6 border-t border-surface-200 pt-4 dark:border-surface-700" aria-labelledby="configuration-heading">
+              <h2 id="configuration-heading" class="mb-4 mt-0 text-base font-semibold">{{ t("Configuration") }}</h2>
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                <div class="flex min-w-0 flex-col gap-2">
+                  <label id="product-type-label">{{ t("Product Type") }}</label>
+                  <SelectButton
+                    v-model="hasVariants"
+                    :options="productTypeOptions"
+                    :allow-empty="false"
+                    :disabled="variantSelectorDisabled || saving"
+                    option-label="label"
+                    option-value="value"
+                    aria-labelledby="product-type-label"
+                    fluid
+                    :pt="{ pcToggleButton: { root: { class: 'min-w-0 flex-1' }, label: { class: 'whitespace-normal break-words text-center' } } }"
+                  />
+                  <small v-if="variantSelectorDisabled" class="text-surface-500 dark:text-surface-400">
+                    {{ t("Delete all options to switch back to simple product") }}
+                  </small>
+                </div>
+                <div class="flex min-w-0 flex-col gap-2">
+                  <label for="status">{{ t("Status") }}</label>
+                  <Select
+                    id="status"
+                    v-model="status"
+                    v-bind="statusAttrs"
+                    :options="[
+                      { name: t('Active'), value: 'active' },
+                      { name: t('Inactive'), value: 'inactive' },
+                      { name: t('Archived'), value: 'archived' },
+                    ]"
+                    option-label="name"
+                    option-value="value"
+                  />
+                </div>
+              </div>
+            </section>
           </template>
         </Card>
-      </div>
+        <Card v-if="hasVariants" class="border border-surface-200 dark:border-surface-700" :inert="saving">
+          <template #title>{{ t("Options") }}</template>
+          <template #content>
+            <OptionsEditor
+              v-model="localOptions"
+              v-model:locked="optionsLocked"
+              :product-id="props.product.id"
+              :server-options="serverOptions"
+              @update:model-value="onOptionsUpdate"
+              @options-unlocked="onOptionsUnlocked"
+            />
+          </template>
+        </Card>
+        <VariantsPanel
+          :product-id="props.product.id"
+          :variants="productVariants"
+          :options="serverOptions"
+          :disabled="!optionsLocked"
+          :inert="saving"
+          class="border border-surface-200 dark:border-surface-700"
+        />
+        <Card class="border border-surface-200 dark:border-surface-700" :inert="saving">
+          <template #title><h2 id="images-heading" class="m-0 text-base font-semibold">{{ t("Images") }}</h2></template>
+          <template #content>
+            <section aria-labelledby="images-heading">
+              <ProductImages
+                v-model:pending-media="pendingMedia"
+                :existing-media="existingMedia"
+                :remove-media-ids="removeMediaIds"
+                compact-empty
+                @update:remove-media-ids="onRemoveMediaIdsUpdate"
+                @update:processing="onMediaProcessingUpdate"
+              />
+            </section>
+          </template>
+        </Card>
     </div>
-    <div class="flex justify-end">
-      <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="uppercase" raised :loading="saving || isSubmitting" :disabled="mediaProcessing || saving" @click="onSubmit()" />
+    <div class="mt-4 flex border-t border-surface-200 pt-4 dark:border-surface-700">
+      <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="edit-save-button uppercase" raised :loading="saving || isSubmitting" :disabled="mediaProcessing || saving" @click="onSubmit()" />
     </div>
     <CreateBrandDialog v-model:show-modal="showBrandEditor" @created="onBrandCreated" />
     <CreateCategoryDialog v-model:show-modal="showCategoryEditor" @created="onCategoryCreated" />
     <CreateMeasurementUnitDialog v-model:show-modal="showMeasurementUnitEditor" @created="onMeasurementUnitCreated" />
   </div>
 </template>
+
+<style scoped>
+.edit-save-button {
+  width: 100%;
+}
+
+@media (min-width: 768px) and (orientation: portrait) {
+  .edit-save-button {
+    width: 50%;
+  }
+}
+
+@media (min-width: 900px) and (min-height: 500px) and (orientation: landscape), (min-width: 1280px) {
+  .edit-save-button {
+    width: 33%;
+  }
+}
+</style>
