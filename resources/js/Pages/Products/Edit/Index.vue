@@ -82,8 +82,8 @@ const showMeasurementUnitEditor = ref(false);
 
 // Product type selector
 const productTypeOptions = [
-  { label: t("Simple Product"), value: false },
-  { label: t("Product with Variants"), value: true },
+  { label: t("Simple"), value: false },
+  { label: t("With variants"), value: true },
 ];
 
 const hasVariants = ref(props.product.has_variants ?? false);
