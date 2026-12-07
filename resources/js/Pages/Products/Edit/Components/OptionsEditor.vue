@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, InputText, useToast } from "primevue";
+import { Button, ConfirmDialog, InputText, useConfirm, useToast } from "primevue";
 import { router } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
 import { computed, nextTick, ref, watch } from "vue";
@@ -7,7 +7,7 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
 import { route } from "ziggy-js";
-import type { ProductOption } from "@app-types/product-types";
+import type { ProductOption, ProductVariantInline } from "@app-types/product-types";
 
 interface LocalOption {
   name: string;
@@ -20,6 +20,7 @@ const props = withDefaults(defineProps<{
   productId: number;
   modelValue?: LocalOption[];
   serverOptions?: ProductOption[];
+  variants: ProductVariantInline[];
   locked?: boolean;
   canAddOption?: boolean;
 }>(), {
@@ -33,10 +34,12 @@ const emit = defineEmits<{
   (e: "option-deleted", option: LocalOption): void;
   (e: "update:locked", value: boolean): void;
   (e: "options-unlocked"): void;
+  (e: "update:removing-value", value: boolean): void;
 }>();
 const { t, te } = useI18n();
 const message = (value: string) => te(value) ? t(value) : value;
 const toast = useToast();
+const confirm = useConfirm();
 const options = ref<LocalOption[]>([...props.modelValue]);
 const keys = new WeakMap<LocalOption, number>();
 let nextKey = 0;
@@ -44,17 +47,91 @@ const draftKey = (option: LocalOption) => {
   if (!keys.has(option)) keys.set(option, ++nextKey);
   return `draft-${keys.get(option)}`;
 };
+type DisplayValue = { saved: true; id: number; value: string } | { saved: false; value: string };
 const displayOptions = computed(() => [
   ...props.serverOptions.map((option) => ({
     key: `saved-${option.id}`, id: option.id, name: option.name,
-    values: option.values.map((value) => value.value), saved: true, local: undefined as LocalOption | undefined,
+    values: option.values.map((value): DisplayValue => ({ ...value, saved: true })), saved: true, local: undefined as LocalOption | undefined,
   })),
   ...options.value.filter((option) => !option.saved).map((option) => ({
-    key: draftKey(option), id: undefined, name: option.name, values: option.values, saved: false, local: option,
+    key: draftKey(option), id: undefined, name: option.name, values: option.values.map((value): DisplayValue => ({ saved: false, value })), saved: false, local: option,
   })),
 ]);
 type DisplayOption = (typeof displayOptions.value)[number];
 const busy = ref(false);
+const removalErrors = ref<Record<string, string>>({});
+const removalStatus = ref("");
+const usedValueIds = computed(() => new Set(props.variants.flatMap((variant) => (variant.values ?? []).map((item) => item.id))));
+const removable = (option: DisplayOption, item: DisplayValue) =>
+  item.saved && option.values.length > 1 && !usedValueIds.value.has(item.id);
+let focusOption = "";
+let focusValueId: number | null = null;
+let acceptedRemoval = false;
+const restoreRemovalFocus = (preferOpener: boolean) => nextTick(() => {
+  const ids = [
+    ...(preferOpener && focusValueId !== null ? [`remove-value-${focusValueId}`] : []),
+    `value-${focusOption}`,
+    `add-value-${focusOption}`,
+    `option-row-${focusOption}`,
+    "add-another-option",
+  ];
+  for (const id of ids) {
+    const element = document.getElementById(id);
+    if (element instanceof HTMLElement && element.isConnected && !element.matches(":disabled") && element.getClientRects().length) {
+      element.focus();
+      break;
+    }
+  }
+});
+const confirmRemoveValue = (option: DisplayOption, item: DisplayValue) => {
+  if (busy.value || props.locked || option.id === undefined || !item.saved || !removable(option, item)) return;
+  const optionId = option.id;
+  focusOption = option.key;
+  focusValueId = item.id;
+  acceptedRemoval = false;
+  confirm.require({
+    group: "optionValueRemoval",
+    header: t("Remove {value}", { value: item.value }),
+    message: t("Remove {value} from {option}?", { value: item.value, option: option.name }),
+    defaultFocus: "reject",
+    rejectProps: { label: t("Cancel"), severity: "secondary", outlined: true },
+    acceptProps: {
+      label: t("Remove {value}", { value: item.value }),
+      severity: "danger",
+      class: "min-w-0 whitespace-normal [overflow-wrap:anywhere] !border-red-700 !bg-red-700 hover:!border-red-800 hover:!bg-red-800 dark:!border-[var(--p-button-danger-border-color)] dark:!bg-[var(--p-button-danger-background)] dark:hover:!border-[var(--p-button-danger-hover-border-color)] dark:hover:!bg-[var(--p-button-danger-hover-background)]",
+    },
+    reject: () => restoreRemovalFocus(true),
+    onHide: () => { if (!acceptedRemoval) restoreRemovalFocus(true); },
+    accept: () => {
+      if (busy.value) return;
+      acceptedRemoval = true;
+      emit("update:removing-value", true);
+      busy.value = true;
+      removalStatus.value = "";
+      delete removalErrors.value[option.key];
+      let completed = false;
+      router.delete(route("value.destroy", { product: props.productId, option: optionId, value: item.id }), {
+        data: { require_remaining_value: true },
+        preserveState: true,
+        preserveScroll: true,
+        onSuccess: () => {
+          completed = true;
+          removalStatus.value = t("Value {value} removed from {option}.", { value: item.value, option: option.name });
+        },
+        onError: (errs) => {
+          completed = true;
+          removalErrors.value[option.key] = message(errs.optionValueRemoval ?? Object.values(errs)[0] ?? "An error occurred");
+        },
+        onFinish: () => {
+          if (!completed) removalErrors.value[option.key] = t("An error occurred");
+          busy.value = false;
+          emit("update:removing-value", false);
+          restoreRemovalFocus(!!removalErrors.value[option.key]);
+        },
+      });
+    },
+  });
+};
 const deletingIndex = ref<number | null>(null);
 const actionErrors = ref<Record<string, string>>({});
 const drafts = ref<Record<string, string>>({});
@@ -179,7 +256,7 @@ const deleteOption = (option: DisplayOption, index: number) => {
       <Button v-can="'product.edit'" id="add-first-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add options like size or color')" :disabled="busy || !canAddOption" @click="addOption" />
     </div>
     <div v-else>
-      <div v-for="(option, index) in displayOptions" :key="option.key" class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-surface-200 py-3 first:pt-0 dark:border-surface-700 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+      <div v-for="(option, index) in displayOptions" :id="`option-row-${option.key}`" :key="option.key" tabindex="-1" class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-surface-200 py-3 first:pt-0 dark:border-surface-700 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
         <div class="flex min-w-0 flex-col gap-1">
           <label :for="`option-${option.key}`" class="sr-only">{{ t("Option Name") }}</label>
           <InputText v-if="option.local" :id="`option-${option.key}`" v-model="option.local.name" class="w-full" :placeholder="t('Option Name')" :disabled="locked || busy" :invalid="duplicateName(option) || (!!actionErrors[option.key] && activeKey !== option.key)" :aria-describedby="duplicateName(option) || (actionErrors[option.key] && activeKey !== option.key) ? `option-error-${option.key}` : undefined" autocomplete="off" />
@@ -188,9 +265,11 @@ const deleteOption = (option: DisplayOption, index: number) => {
         </div>
         <Button v-tooltip.left="t('Delete')" :aria-label="t('Remove option {name}', { name: option.name || index + 1 })" icon="fa fa-trash" text rounded class="col-start-2 row-start-1 md:col-start-3" :disabled="locked || busy" :loading="deletingIndex === index" @click="deleteOption(option, index)" />
         <div class="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
-          <span v-for="(item, valueIndex) in option.values" :key="`${valueIndex}-${item}`" class="inline-flex min-h-[2.625rem] max-w-full items-center gap-2 rounded-md border border-surface-300 px-2 py-1 text-sm dark:border-surface-600">
-            <span class="break-words">{{ item }}</span>
-            <Button v-if="option.local && !locked" icon="fa fa-xmark" text rounded size="small" :aria-label="t('Remove value {value}', { value: item })" :disabled="busy" @click="option.local.values.splice(valueIndex, 1)" />
+          <span v-for="(item, valueIndex) in option.values" :key="item.saved ? `saved-${item.id}` : `draft-${valueIndex}-${item.value}`" class="inline-flex min-h-[2.625rem] min-w-0 max-w-full items-center gap-2 rounded-md border border-surface-300 px-2 py-1 text-sm dark:border-surface-600">
+            <span class="min-w-0 [overflow-wrap:anywhere]">{{ item.value }}</span>
+            <span v-if="item.saved && !locked && !removable(option, item)" v-can="'product.delete'" class="min-w-0 text-surface-700 dark:text-surface-200 [overflow-wrap:anywhere]">{{ usedValueIds.has(item.id) ? t("In use") : t("Last value") }}</span>
+            <Button v-if="!item.saved && option.local && !locked" icon="fa fa-xmark" text rounded size="small" :aria-label="t('Remove value {value}', { value: item.value })" :disabled="busy" @click="option.local.values.splice(valueIndex, 1)" />
+            <Button v-if="item.saved && !locked && removable(option, item)" v-can="'product.delete'" :id="`remove-value-${item.id}`" icon="fa fa-xmark" text rounded size="small" class="shrink-0 !text-surface-700 dark:!text-surface-200" :aria-label="t('Remove {value} from {option}', { value: item.value, option: option.name })" :disabled="busy" @click="confirmRemoveValue(option, item)" />
           </span>
           <Button v-if="activeKey !== option.key && !locked" v-can="'product.edit'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
           <div v-if="activeKey === option.key && !locked" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
@@ -202,6 +281,7 @@ const deleteOption = (option: DisplayOption, index: number) => {
             <small v-if="errors.value || actionErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-500 dark:text-red-300" role="alert">{{ errors.value || actionErrors[option.key] }}</small>
           </div>
           <Button v-if="option.local && !locked" v-can="'product.edit'" :label="t('Save option')" outlined class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="busy || !canAddOption || activeKey === option.key || !option.name.trim() || !option.values.length || duplicateName(option)" @click="saveOption(option)" />
+          <small v-if="removalErrors[option.key]" class="basis-full text-red-700 dark:text-red-300" role="alert">{{ removalErrors[option.key] }}</small>
         </div>
       </div>
       <div v-if="!locked" class="flex">
@@ -213,5 +293,7 @@ const deleteOption = (option: DisplayOption, index: number) => {
       <Button v-if="!locked" :label="t('Confirm Options')" icon="fa fa-lock" :disabled="!canLock || busy" @click="emit('update:locked', true)" />
       <Button v-if="locked" :label="t('Edit Options')" icon="fa fa-pen" severity="secondary" outlined :disabled="busy" @click="emit('update:locked', false); emit('options-unlocked')" />
     </div>
+    <p role="status" aria-live="polite" class="text-sm text-surface-700 dark:text-surface-200">{{ removalStatus }}</p>
+    <ConfirmDialog group="optionValueRemoval" :pt="{ header: { class: 'min-w-0' }, title: { class: 'min-w-0 [overflow-wrap:anywhere]' }, content: { class: 'min-w-0' }, message: { class: 'min-w-0 [overflow-wrap:anywhere]' }, footer: { class: 'flex-wrap' } }" />
   </div>
 </template>

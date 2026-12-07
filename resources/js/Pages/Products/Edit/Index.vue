@@ -98,6 +98,7 @@ const variantSelectorDisabled = computed(() => {
 const localOptions = ref<Array<{ name: string; values: string[]; saved: boolean }>>([]);
 const serverOptions = computed<ProductOption[]>(() => props.product.options ?? []);
 const optionsLocked = ref(true);
+const removingOptionValue = ref(false);
 
 const onOptionsUpdate = (options: Array<{ name: string; values: string[]; saved: boolean }>) => {
   localOptions.value = options;
@@ -195,7 +196,7 @@ const onDescriptionInput = () => {};
 
 // Submit
 const onSubmit = handleSubmit((values) => {
-  if (saving.value) return;
+  if (saving.value || removingOptionValue.value) return;
   if (mediaProcessing.value) {
     toast.add({
       severity: "warn",
@@ -459,6 +460,8 @@ const onSubmit = handleSubmit((values) => {
               v-model:locked="optionsLocked"
               :product-id="props.product.id"
               :server-options="serverOptions"
+              :variants="productVariants"
+              v-model:removing-value="removingOptionValue"
               :can-add-option="canAddProductOption"
               @update:model-value="onOptionsUpdate"
               @options-unlocked="onOptionsUnlocked"
@@ -490,7 +493,7 @@ const onSubmit = handleSubmit((values) => {
         </Card>
     </div>
     <div class="mt-4 flex border-t border-surface-200 pt-4 dark:border-surface-700">
-      <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="edit-save-button uppercase" raised :loading="saving || isSubmitting" :disabled="mediaProcessing || saving" @click="onSubmit()" />
+      <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="edit-save-button uppercase" raised :loading="saving || isSubmitting" :disabled="mediaProcessing || saving || removingOptionValue" @click="onSubmit()" />
     </div>
     <CreateBrandDialog v-model:show-modal="showBrandEditor" @created="onBrandCreated" />
     <CreateCategoryDialog v-model:show-modal="showCategoryEditor" @created="onCategoryCreated" />
