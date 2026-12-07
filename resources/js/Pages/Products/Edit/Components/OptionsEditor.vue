@@ -169,6 +169,7 @@ const deleteOption = (index: number) => {
           <Button
             v-if="isUnsavedOption(option) && !locked"
             v-tooltip.left="t('Save')"
+            :aria-label="t('Save option {name}', { name: option.name || index + 1 })"
             icon="fa fa-floppy-disk"
             variant="text"
             rounded
@@ -178,6 +179,7 @@ const deleteOption = (index: number) => {
           />
           <Button
             v-tooltip.left="t('Delete')"
+            :aria-label="t('Remove option {name}', { name: option.name || index + 1 })"
             icon="fa fa-trash"
             variant="text"
             rounded

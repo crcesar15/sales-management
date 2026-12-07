@@ -194,7 +194,7 @@ const unlockOptions = () => {
               @keydown.esc.stop.prevent="closeValueEditor(index)"
             />
             <Button icon="fa fa-check" outlined :aria-label="t('Add value')" :disabled="option.name.length === 0" @click="addOptionValue(index)" />
-            <Button icon="fa fa-xmark" text severity="secondary" :aria-label="t('Cancel')" @click="closeValueEditor(index)" />
+            <Button icon="fa fa-xmark" outlined severity="secondary" :aria-label="t('Cancel')" @click="closeValueEditor(index)" />
             <small v-if="valueErrors[index]" :id="`option-value-error-${index}`" class="basis-full text-red-500 dark:text-red-300" role="alert">{{ valueErrors[index] }}</small>
           </div>
         </div>

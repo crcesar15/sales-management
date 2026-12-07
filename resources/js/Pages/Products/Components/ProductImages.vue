@@ -333,10 +333,11 @@ const removeFile = (file: MediaItem) => {
           :label="t('Choose image')"
           icon="fa-solid fa-images"
           severity="secondary"
+          outlined
           :disabled="isProcessing"
           @click="openGalleryPicker"
         />
-        <Button :label="t('Take photo')" icon="fa-solid fa-camera" :disabled="isProcessing" @click="openCameraPicker" />
+        <Button :label="t('Take photo')" icon="fa-solid fa-camera" severity="secondary" outlined :disabled="isProcessing" @click="openCameraPicker" />
       </div>
     </div>
 
@@ -358,6 +359,7 @@ const removeFile = (file: MediaItem) => {
           >
             <Button
               v-tooltip.top="t('Preview')"
+              :aria-label="t('Preview image {number}', { number: index + 1 })"
               icon="fa-solid fa-eye"
               rounded
               severity="secondary"
@@ -368,6 +370,7 @@ const removeFile = (file: MediaItem) => {
             />
             <Button
               v-tooltip.top="t('Remove image')"
+              :aria-label="t('Remove image {number}', { number: index + 1 })"
               icon="fa-solid fa-trash"
               rounded
               severity="secondary"
@@ -395,7 +398,7 @@ const removeFile = (file: MediaItem) => {
             :disabled="isProcessing"
             @click="openGalleryPicker"
           />
-          <Button icon="fa-solid fa-camera" text :label="t('Take photo')" :disabled="isProcessing" @click="openCameraPicker" />
+          <Button icon="fa-solid fa-camera" severity="secondary" text :label="t('Take photo')" :disabled="isProcessing" @click="openCameraPicker" />
         </div>
       </div>
     </div>
@@ -441,6 +444,7 @@ const removeFile = (file: MediaItem) => {
         >
           <Button
             v-tooltip.top="t('Flip Vertical')"
+            :aria-label="t('Flip Vertical')"
             icon="fa-solid fa-up-down"
             text
             rounded
@@ -450,6 +454,7 @@ const removeFile = (file: MediaItem) => {
           />
           <Button
             v-tooltip.top="t('Flip Horizontal')"
+            :aria-label="t('Flip Horizontal')"
             icon="fa-solid fa-left-right"
             text
             rounded
@@ -460,6 +465,7 @@ const removeFile = (file: MediaItem) => {
           <div class="mx-1 h-5 w-px bg-white/30" />
           <Button
             v-tooltip.top="t('Rotate Left')"
+            :aria-label="t('Rotate Left')"
             icon="fa-solid fa-rotate-left"
             text
             rounded
@@ -469,6 +475,7 @@ const removeFile = (file: MediaItem) => {
           />
           <Button
             v-tooltip.top="t('Rotate Right')"
+            :aria-label="t('Rotate Right')"
             icon="fa-solid fa-rotate-right"
             text
             rounded

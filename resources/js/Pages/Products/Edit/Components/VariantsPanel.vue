@@ -85,7 +85,7 @@ const onDeleteVariant = (variant: ProductVariantInline) => {
     header: t("Delete Variant"),
     icon: "fa fa-triangle-exclamation",
     rejectProps: { label: t("Cancel"), severity: "secondary", outlined: true },
-    acceptProps: { label: t("Delete"), severity: "danger" },
+    acceptProps: { label: t("Delete Variant"), severity: "danger" },
     accept: () => {
       router.delete(route("variant.destroy", { product: props.productId, variant: variant.id }));
     },
@@ -166,7 +166,7 @@ const onDeleteVariant = (variant: ProductVariantInline) => {
                 text
                 rounded
                 severity="danger"
-                :aria-label="t('Delete Variant')"
+                :aria-label="`${t('Delete Variant')}: ${data.values?.map((value) => `${value.option_name}: ${value.value}`).join(', ') || data.id}`"
                 @click="onDeleteVariant(data)"
               />
             </div>

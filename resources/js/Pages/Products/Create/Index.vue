@@ -191,7 +191,7 @@ const confirmSelectionLoss = (affected: CreateVariant[], action: () => void) => 
       : t("This change removes {count} selected combinations. Continue?", { count: affected.length }),
     icon: "fa fa-triangle-exclamation",
     rejectProps: { label: t("Cancel"), severity: "secondary", outlined: true },
-    acceptProps: { label: t("Continue"), severity: "danger" },
+    acceptProps: { label: affected.length === 1 ? t("Remove combination") : t("Remove {count} combinations", { count: affected.length }), severity: "danger" },
     accept: action,
   });
 };
@@ -240,7 +240,7 @@ watch(hasVariants, (newVal, oldVal) => {
       header: t("Remove Variants?"),
       icon: "fa fa-triangle-exclamation",
       rejectProps: { label: t("Cancel"), severity: "secondary", outlined: true },
-      acceptProps: { label: t("Switch"), severity: "danger" },
+      acceptProps: { label: t("Switch to Simple"), severity: "danger" },
       accept: () => {
         variants.value = [];
         localOptions.value = [];
