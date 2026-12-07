@@ -194,6 +194,15 @@ final class ProductVariantService
             $product = Product::query()->lockForUpdate()->findOrFail($product->id);
             $valueIds = $data['option_value_ids'];
 
+            // The request may have validated before a competing removal committed.
+            $persistedValues = ProductOptionValue::query()
+                ->whereIn('id', $valueIds)
+                ->lockForUpdate()
+                ->get();
+            if ($persistedValues->count() !== count($valueIds)) {
+                throw new InvalidArgumentException('All option values must belong to this product.');
+            }
+
             if ($this->isDuplicateCombination($product, $valueIds)) {
                 throw new InvalidArgumentException('A variant with this combination of option values already exists.');
             }
@@ -434,15 +443,31 @@ final class ProductVariantService
     /**
      * Delete an option value. Blocked if used by any variant.
      */
-    public function destroyOptionValue(ProductOptionValue $value): void
+    public function destroyOptionValue(Product $product, ProductOption $option, ProductOptionValue $value, bool $requireRemainingValue = false): void
     {
-        $isInUse = ProductVariantOptionValue::where('product_option_value_id', $value->id)->exists();
+        DB::transaction(function () use ($product, $option, $value, $requireRemainingValue): void {
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $option = $product->options()->lockForUpdate()->findOrFail($option->id);
+            $value = $option->values()->lockForUpdate()->findOrFail($value->id);
 
-        if ($isInUse) {
-            throw new Exception('Cannot delete option value: it is used by one or more variants.');
-        }
+            // Locking reads see committed changes even inside an older repeatable-read transaction.
+            $references = ProductVariantOptionValue::query()
+                ->where('product_option_value_id', $value->id)
+                ->lockForUpdate()
+                ->get();
+            if ($references->isNotEmpty()) {
+                throw new InvalidArgumentException('This option value is now in use.');
+            }
 
-        DB::transaction(fn () => $value->delete());
+            if ($requireRemainingValue && $option->values()
+                ->whereKeyNot($value->id)
+                ->lockForUpdate()
+                ->first() === null) {
+                throw new InvalidArgumentException('At least one saved option value must remain.');
+            }
+
+            $value->delete();
+        });
     }
 
     private function hasConfiguredVariants(Product $product): bool

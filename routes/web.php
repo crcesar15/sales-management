@@ -155,7 +155,7 @@ Route::group(['middleware' => ['auth']], function (): void {
     Route::put('/products/{product}/options/{option}', [ProductOptionController::class, 'update'])->name('option.update');
     Route::delete('/products/{product}/options/{option}', [ProductOptionController::class, 'destroy'])->name('option.destroy');
     Route::post('/products/{product}/options/{option}/values', [OptionValueController::class, 'store'])->scopeBindings()->name('value.store');
-    Route::delete('/products/{product}/options/{option}/values/{value}', [OptionValueController::class, 'destroy'])->name('value.destroy');
+    Route::delete('/products/{product}/options/{option}/values/{value}', [OptionValueController::class, 'destroy'])->scopeBindings()->name('value.destroy');
     Route::post('/products/{product}/variants/generate', [ProductVariantController::class, 'generate'])->name('variant.generate');
     Route::post('/products/{product}/variants', [ProductVariantController::class, 'store'])->name('variant.store');
 

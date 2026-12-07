@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionsEnum;
+use App\Http\Requests\Products\DestroyOptionValueRequest;
 use App\Http\Requests\Products\StoreOptionValueRequest;
 use App\Models\Product;
 use App\Models\ProductOption;
@@ -29,14 +30,14 @@ final class OptionValueController extends Controller
         return redirect()->route('products.edit', $product);
     }
 
-    public function destroy(Product $product, ProductOption $option, ProductOptionValue $value): RedirectResponse
+    public function destroy(DestroyOptionValueRequest $request, Product $product, ProductOption $option, ProductOptionValue $value): RedirectResponse
     {
         $this->authorize(PermissionsEnum::PRODUCTS_DELETE);
 
         try {
-            $this->variantService->destroyOptionValue($value);
+            $this->variantService->destroyOptionValue($product, $option, $value, (bool) ($request->validated()['require_remaining_value'] ?? false));
         } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors($e->getMessage());
+            return redirect()->back()->withErrors(['optionValueRemoval' => $e->getMessage()]);
         }
 
         return redirect()->route('products.edit', $product);
