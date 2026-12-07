@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import type { ProductOption, ProductVariantInline } from "@app-types/product-types";
 import ManualVariantDialog from "./ManualVariantDialog.vue";
+import VariantCombinationPicker from "./VariantCombinationPicker.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -24,6 +25,20 @@ const { t } = useI18n();
 
 const generating = ref(false);
 const showCreateDialog = ref(false);
+const showPicker = ref(false);
+const selectedCombination = ref<Record<number, number>>({});
+const openPicker = () => {
+  showPicker.value = true;
+  nextTick(() => document.getElementById("edit-picker-heading")?.focus());
+};
+const closePicker = () => {
+  showPicker.value = false;
+  restoreCreateFocus();
+};
+const chooseCombination = (selection: Record<number, number>) => {
+  selectedCombination.value = selection;
+  showCreateDialog.value = true;
+};
 const closeCreateDialog = () => {
   showCreateDialog.value = false;
 };
@@ -118,7 +133,8 @@ const onDeleteVariant = (variant: ProductVariantInline) => {
             icon="fa fa-plus"
             size="small"
             :disabled="disabled"
-            @click="showCreateDialog = true"
+            :aria-expanded="showPicker"
+            @click="openPicker"
           />
         </div>
       </div>
@@ -128,6 +144,7 @@ const onDeleteVariant = (variant: ProductVariantInline) => {
       </p>
     </template>
     <template #content>
+      <VariantCombinationPicker v-if="showPicker" v-can="'product.edit'" :options="options" :variants="variants" :disabled="disabled" @choose="chooseCombination" @cancel="closePicker" />
       <DataTable :value="variants" data-key="id">
         <Column :header="t('Options')">
           <template #body="{ data }: { data: ProductVariantInline }">
@@ -180,6 +197,8 @@ const onDeleteVariant = (variant: ProductVariantInline) => {
       <ManualVariantDialog
         :product-id="productId"
         :options="options"
+        :variants="variants"
+        :initial-selection="selectedCombination"
         :visible="showCreateDialog"
         @close="closeCreateDialog"
         @hide="restoreCreateFocus"

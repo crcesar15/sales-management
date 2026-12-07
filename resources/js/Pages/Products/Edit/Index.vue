@@ -52,6 +52,7 @@ const props = defineProps<{
   categories: Category[];
   measurementUnits: MeasurementUnit[];
   baseUnitChangeNeedsConversionReview: boolean;
+  canAddProductOption: boolean;
 }>();
 const toast = useToast();
 const { t } = useI18n();
@@ -81,10 +82,11 @@ const showCategoryEditor = ref(false);
 const showMeasurementUnitEditor = ref(false);
 
 // Product type selector
-const productTypeOptions = [
+const productTypeOptions = computed(() => [
   { label: t("Simple"), value: false },
-  { label: t("With variants"), value: true },
-];
+  { label: t("With variants"), value: true, disabled: !props.canAddProductOption && props.product.options.length === 0 },
+]);
+const conversionUnavailable = computed(() => !props.canAddProductOption && props.product.options.length === 0);
 
 const hasVariants = ref(props.product.has_variants ?? false);
 
@@ -417,12 +419,17 @@ const onSubmit = handleSubmit((values) => {
                     :disabled="variantSelectorDisabled || saving"
                     option-label="label"
                     option-value="value"
+                    option-disabled="disabled"
                     aria-labelledby="product-type-label"
+                    :aria-describedby="conversionUnavailable ? 'product-type-eligibility' : undefined"
                     fluid
                     :pt="{ pcToggleButton: { root: { class: 'min-w-0 flex-1' }, label: { class: 'whitespace-normal break-words text-center' } } }"
                   />
                   <small v-if="variantSelectorDisabled" class="text-surface-500 dark:text-surface-400">
                     {{ t("Delete all options to switch back to simple product") }}
+                  </small>
+                  <small v-if="conversionUnavailable" id="product-type-eligibility" class="text-surface-700 dark:text-surface-200">
+                    {{ t("Variants cannot be added when the product has existing operations, additional units, or supplier offers.") }}
                   </small>
                 </div>
                 <div class="flex min-w-0 flex-col gap-2">
@@ -452,6 +459,7 @@ const onSubmit = handleSubmit((values) => {
               v-model:locked="optionsLocked"
               :product-id="props.product.id"
               :server-options="serverOptions"
+              :can-add-option="canAddProductOption"
               @update:model-value="onOptionsUpdate"
               @options-unlocked="onOptionsUnlocked"
             />

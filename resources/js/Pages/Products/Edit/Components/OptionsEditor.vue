@@ -1,33 +1,13 @@
 <script setup lang="ts">
-import { Button, InputText, AutoComplete, useToast } from "primevue";
-
+import { Button, InputText, useToast } from "primevue";
 import { router } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
+import { useForm } from "vee-validate";
+import { toTypedSchema } from "@vee-validate/yup";
+import { object, string } from "yup";
 import { route } from "ziggy-js";
 import type { ProductOption } from "@app-types/product-types";
-
-const props = withDefaults(
-  defineProps<{
-    productId: number;
-    modelValue?: LocalOption[];
-    serverOptions?: ProductOption[];
-    locked?: boolean;
-  }>(),
-  {
-    modelValue: () => [],
-    serverOptions: () => [],
-    locked: true,
-  },
-);
-const emit = defineEmits<{
-  (e: "update:modelValue", value: LocalOption[]): void;
-  (e: "option-deleted", option: LocalOption): void;
-  (e: "update:locked", value: boolean): void;
-  (e: "options-unlocked"): void;
-}>();
-const toast = useToast();
-const { t } = useI18n();
 
 interface LocalOption {
   name: string;
@@ -36,199 +16,202 @@ interface LocalOption {
   id?: number;
 }
 
+const props = withDefaults(defineProps<{
+  productId: number;
+  modelValue?: LocalOption[];
+  serverOptions?: ProductOption[];
+  locked?: boolean;
+  canAddOption?: boolean;
+}>(), {
+  modelValue: () => [],
+  serverOptions: () => [],
+  locked: true,
+  canAddOption: true,
+});
+const emit = defineEmits<{
+  (e: "update:modelValue", value: LocalOption[]): void;
+  (e: "option-deleted", option: LocalOption): void;
+  (e: "update:locked", value: boolean): void;
+  (e: "options-unlocked"): void;
+}>();
+const { t, te } = useI18n();
+const message = (value: string) => te(value) ? t(value) : value;
+const toast = useToast();
 const options = ref<LocalOption[]>([...props.modelValue]);
+const keys = new WeakMap<LocalOption, number>();
+let nextKey = 0;
+const draftKey = (option: LocalOption) => {
+  if (!keys.has(option)) keys.set(option, ++nextKey);
+  return `draft-${keys.get(option)}`;
+};
+const displayOptions = computed(() => [
+  ...props.serverOptions.map((option) => ({
+    key: `saved-${option.id}`, id: option.id, name: option.name,
+    values: option.values.map((value) => value.value), saved: true, local: undefined as LocalOption | undefined,
+  })),
+  ...options.value.filter((option) => !option.saved).map((option) => ({
+    key: draftKey(option), id: undefined, name: option.name, values: option.values, saved: false, local: option,
+  })),
+]);
+type DisplayOption = (typeof displayOptions.value)[number];
+const busy = ref(false);
 const deletingIndex = ref<number | null>(null);
-const savingIndex = ref<number | null>(null);
-
-// Single emission point: sync local options to parent on any change
-watch(
-  options,
-  (val) => {
-    emit("update:modelValue", val);
-  },
-  { deep: true },
-);
-
-// Display: merge server options + unsaved local options
-const displayOptions = computed(() => {
-  const server = props.serverOptions.map((o) => ({
-    id: o.id,
-    name: o.name,
-    values: o.values.map((v) => v.value),
-    saved: true,
-  }));
-  // Append unsaved local options (no id, not yet persisted)
-  const unsaved = options.value.filter((o) => !o.saved);
-  return [...server, ...unsaved];
+const actionErrors = ref<Record<string, string>>({});
+const drafts = ref<Record<string, string>>({});
+const activeKey = ref<string | null>(null);
+const { defineField, errors, handleSubmit, setErrors, setFieldValue } = useForm({
+  validationSchema: toTypedSchema(object({
+    value: string().required(t("The value field is required.")).test("nonblank", t("The value field is required."), (value) => !!value?.trim()).max(50),
+  })),
+  initialValues: { value: "" },
 });
-
-const canLock = computed(() => {
-  return (
-    displayOptions.value.length > 0 &&
-    displayOptions.value.every((o) => o.name.length > 0 && o.values.length > 0) &&
-    !displayOptions.value.some((o, i) => hasDuplicateName(i))
-  );
-});
-
+const [value, valueAttrs] = defineField("value");
+watch(options, (current) => emit("update:modelValue", current), { deep: true });
+const canLock = computed(() => displayOptions.value.length > 0 &&
+  displayOptions.value.every((option) => !!option.name.trim() && option.values.length > 0) &&
+  !displayOptions.value.some((option, index) => displayOptions.value.some((other, i) => i !== index && other.name === option.name)));
+const duplicateName = (option: DisplayOption) => !!option.name && displayOptions.value.some((other) => other.key !== option.key && other.name === option.name);
 const addOption = () => {
-  options.value.push({ name: "", values: [], saved: false });
-};
-
-const isSavedServerOption = (option: LocalOption) => {
-  return option.saved && !!option.id;
-};
-
-const isUnsavedOption = (option: LocalOption) => {
-  return !option.saved || !option.id;
-};
-
-const hasDuplicateName = (index: number) => {
-  const current = displayOptions.value[index]?.name;
-  if (!current) return false;
-  return displayOptions.value.some((o, i) => i !== index && o.name === current);
-};
-
-const unlockOptions = () => {
-  emit("update:locked", false);
-  emit("options-unlocked");
-};
-
-const lockOptions = () => {
-  if (canLock.value) {
-    emit("update:locked", true);
+  if (busy.value || !props.canAddOption) return;
+  if (displayOptions.value.length === 0 && props.locked) {
+    emit("update:locked", false);
+    emit("options-unlocked");
   }
+  options.value.push({ name: "", values: [], saved: false });
+  const option = options.value[options.value.length - 1];
+  nextTick(() => document.getElementById(`option-${draftKey(option)}`)?.focus());
 };
-
-// Save a new option to the server
-const saveOption = (index: number) => {
-  const option = displayOptions.value[index];
-  if (!option.name || option.values.length === 0) return;
-
-  savingIndex.value = index;
-  router.post(
-    route("option.store", props.productId),
-    {
-      name: option.name,
-      values: option.values,
-    },
-    {
-      onSuccess: () => {
-        // Remove from local unsaved list after server persistence
-        const localIdx = options.value.findIndex((o) => !o.saved && o.name === option.name);
-        if (localIdx !== -1) options.value.splice(localIdx, 1);
-        toast.add({ severity: "success", summary: t("Success"), detail: t("Option saved"), life: 3000 });
-      },
-      onError: (errs) => {
-        toast.add({
-          severity: "error",
-          summary: t("Error"),
-          detail: t(Object.values(errs)[0] ?? "An error occurred"),
-          life: 3000,
-        });
-      },
-      onFinish: () => {
-        savingIndex.value = null;
-      },
-    },
-  );
+const openValue = (option: DisplayOption) => {
+  if (busy.value) return;
+  activeKey.value = option.key;
+  setFieldValue("value", drafts.value[option.key] ?? "");
+  setErrors({ value: undefined });
+  nextTick(() => document.getElementById(`value-${option.key}`)?.focus());
 };
-
-// Delete option
-const deleteOption = (index: number) => {
-  const option = displayOptions.value[index];
-
+const cancelValue = (option: DisplayOption) => {
+  if (busy.value) return;
+  delete drafts.value[option.key];
+  delete actionErrors.value[option.key];
+  activeKey.value = null;
+  setErrors({ value: undefined });
+  nextTick(() => document.getElementById(`add-value-${option.key}`)?.focus());
+};
+const onValueInput = (option: DisplayOption, event: Event) => {
+  drafts.value[option.key] = (event.target as HTMLInputElement).value;
+  delete actionErrors.value[option.key];
+};
+const submitValue = (option: DisplayOption) => handleSubmit((values) => {
+  if (busy.value || activeKey.value !== option.key) return;
+  const entered = values.value.trim();
+  if (!option.saved && option.local) {
+    if (option.local.values.includes(entered)) {
+      setErrors({ value: t("This value is already in the option.") });
+      return;
+    }
+    option.local.values.push(entered);
+    cancelValue(option);
+    return;
+  }
+  if (option.id === undefined) return;
+  busy.value = true;
+  delete actionErrors.value[option.key];
+  router.post(route("value.store", { product: props.productId, option: option.id }), { value: entered }, {
+    preserveState: true,
+    onSuccess: () => {
+      delete drafts.value[option.key];
+      activeKey.value = null;
+      toast.add({ severity: "success", summary: t("Success"), detail: t("Value saved"), life: 3000 });
+      nextTick(() => document.getElementById(`add-value-${option.key}`)?.focus());
+    },
+    onError: (errs) => {
+      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An error occurred");
+      nextTick(() => document.getElementById(`value-${option.key}`)?.focus());
+    },
+    onFinish: () => { busy.value = false; },
+  });
+}, () => nextTick(() => document.getElementById(`value-${option.key}`)?.focus()))();
+const saveOption = (option: DisplayOption) => {
+  const local = option.local;
+  if (busy.value || !props.canAddOption || activeKey.value === option.key || !local || !local.name.trim() || !local.values.length || duplicateName(option)) return;
+  busy.value = true;
+  delete actionErrors.value[option.key];
+  router.post(route("option.store", props.productId), { name: local.name, values: [...local.values] }, {
+    preserveState: true,
+    onSuccess: () => {
+      const index = options.value.indexOf(local);
+      if (index !== -1) options.value.splice(index, 1);
+      delete drafts.value[option.key];
+      if (activeKey.value === option.key) activeKey.value = null;
+      toast.add({ severity: "success", summary: t("Success"), detail: t("Option saved"), life: 3000 });
+      nextTick(() => document.getElementById("add-another-option")?.focus());
+    },
+    onError: (errs) => {
+      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An error occurred");
+      nextTick(() => document.getElementById(`option-${option.key}`)?.focus());
+    },
+    onFinish: () => { busy.value = false; },
+  });
+};
+const deleteOption = (option: DisplayOption, index: number) => {
+  if (busy.value) return;
   if (option.id) {
     deletingIndex.value = index;
+    busy.value = true;
     router.delete(route("option.destroy", { product: props.productId, option: option.id }), {
-      onFinish: () => {
-        deletingIndex.value = null;
-      },
+      onFinish: () => { deletingIndex.value = null; busy.value = false; },
     });
-  } else {
-    emit("option-deleted", option);
-    const localIdx = options.value.indexOf(option);
-    if (localIdx !== -1) options.value.splice(localIdx, 1);
+  } else if (option.local) {
+    emit("option-deleted", option.local);
+    const localIndex = options.value.indexOf(option.local);
+    if (localIndex !== -1) options.value.splice(localIndex, 1);
+    if (props.serverOptions.length === 0 && options.value.length === 0) {
+      activeKey.value = null;
+      emit("update:locked", true);
+      nextTick(() => document.getElementById("add-first-option")?.focus());
+    }
   }
 };
 </script>
 
 <template>
   <div>
-    <!-- Empty state -->
     <div v-if="displayOptions.length === 0">
-      <div class="flex">
-        <Button icon="fa fa-plus" text :label="t('Add options like size or color')" @click="addOption" />
-      </div>
+      <Button v-can="'product.edit'" id="add-first-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add options like size or color')" :disabled="busy || !canAddOption" @click="addOption" />
     </div>
-
-    <!-- Options list -->
     <div v-else>
-      <div v-for="(option, index) in displayOptions" :key="option.id ?? `local-${index}`" class="grid grid-cols-12 mb-3 gap-3">
-        <!-- Save / Delete buttons -->
-        <div class="col-span-12 flex flex-wrap flex-row justify-end" style="margin-bottom: -35px">
-          <Button
-            v-if="isUnsavedOption(option) && !locked"
-            v-tooltip.left="t('Save')"
-            :aria-label="t('Save option {name}', { name: option.name || index + 1 })"
-            icon="fa fa-floppy-disk"
-            variant="text"
-            rounded
-            :disabled="option.name.length === 0 || option.values.length === 0"
-            :loading="savingIndex === index"
-            @click="saveOption(index)"
-          />
-          <Button
-            v-tooltip.left="t('Delete')"
-            :aria-label="t('Remove option {name}', { name: option.name || index + 1 })"
-            icon="fa fa-trash"
-            variant="text"
-            rounded
-            :disabled="locked"
-            :loading="deletingIndex === index"
-            @click="deleteOption(index)"
-          />
+      <div v-for="(option, index) in displayOptions" :key="option.key" class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-surface-200 py-3 first:pt-0 dark:border-surface-700 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+        <div class="flex min-w-0 flex-col gap-1">
+          <label :for="`option-${option.key}`" class="sr-only">{{ t("Option Name") }}</label>
+          <InputText v-if="option.local" :id="`option-${option.key}`" v-model="option.local.name" class="w-full" :placeholder="t('Option Name')" :disabled="locked || busy" :invalid="duplicateName(option) || (!!actionErrors[option.key] && activeKey !== option.key)" :aria-describedby="duplicateName(option) || (actionErrors[option.key] && activeKey !== option.key) ? `option-error-${option.key}` : undefined" autocomplete="off" />
+          <InputText v-else :id="`option-${option.key}`" :model-value="option.name" class="w-full" disabled />
+          <small v-if="duplicateName(option) || (actionErrors[option.key] && activeKey !== option.key)" :id="`option-error-${option.key}`" class="text-red-500 dark:text-red-300" role="alert">{{ (activeKey !== option.key && actionErrors[option.key]) || t("This option name is already in use.") }}</small>
         </div>
-
-        <!-- Option Name -->
-        <div class="md:col-span-6 col-span-12 flex flex-col gap-3">
-          <label :for="`option-${index}`">{{ t("Option Name") }}</label>
-          <InputText
-            :id="`option-${index}`"
-            v-model="option.name"
-            class="w-full"
-            :invalid="hasDuplicateName(index)"
-            autocomplete="off"
-            :disabled="locked || isSavedServerOption(option)"
-          />
-        </div>
-
-        <!-- Option Values -->
-        <div class="md:col-span-6 col-span-12 flex flex-col gap-3">
-          <label :for="`values-${index}`">{{ t("Option Values") }}</label>
-          <div class="flex flex-row">
-            <AutoComplete
-              v-model="option.values"
-              multiple
-              :typeahead="false"
-              :input-id="`values-${index}`"
-              :disabled="locked || option.name.length === 0"
-              class="w-full block"
-              @option-select="() => {}"
-              @option-unselect="() => {}"
-            />
+        <Button v-tooltip.left="t('Delete')" :aria-label="t('Remove option {name}', { name: option.name || index + 1 })" icon="fa fa-trash" text rounded class="col-start-2 row-start-1 md:col-start-3" :disabled="locked || busy" :loading="deletingIndex === index" @click="deleteOption(option, index)" />
+        <div class="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
+          <span v-for="(item, valueIndex) in option.values" :key="`${valueIndex}-${item}`" class="inline-flex min-h-[2.625rem] max-w-full items-center gap-2 rounded-md border border-surface-300 px-2 py-1 text-sm dark:border-surface-600">
+            <span class="break-words">{{ item }}</span>
+            <Button v-if="option.local && !locked" icon="fa fa-xmark" text rounded size="small" :aria-label="t('Remove value {value}', { value: item })" :disabled="busy" @click="option.local.values.splice(valueIndex, 1)" />
+          </span>
+          <Button v-if="activeKey !== option.key && !locked" v-can="'product.edit'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
+          <div v-if="activeKey === option.key && !locked" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+            <label :for="`value-${option.key}`" class="sr-only">{{ t("Option Values") }}</label>
+            <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!actionErrors[option.key]" :aria-describedby="errors.value || actionErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
+            <Button icon="fa fa-check" outlined class="!border-primary-700 !text-primary-700 dark:!border-primary-300 dark:!text-primary-300" :aria-label="option.saved ? t('Save value') : t('Add value')" :disabled="busy" @click="submitValue(option)" />
+            <Button icon="fa fa-xmark" outlined severity="secondary" class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :aria-label="t('Cancel')" :disabled="busy" @click="cancelValue(option)" />
+            <span class="basis-full text-sm text-surface-600 dark:text-surface-300">{{ option.saved ? t("Save value") : t("Add value to draft") }}</span>
+            <small v-if="errors.value || actionErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-500 dark:text-red-300" role="alert">{{ errors.value || actionErrors[option.key] }}</small>
           </div>
+          <Button v-if="option.local && !locked" v-can="'product.edit'" :label="t('Save option')" outlined class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="busy || !canAddOption || activeKey === option.key || !option.name.trim() || !option.values.length || duplicateName(option)" @click="saveOption(option)" />
         </div>
       </div>
-
       <div v-if="!locked" class="flex">
-        <Button icon="fa fa-plus" text :label="t('Add another option')" @click="addOption" />
+        <Button v-can="'product.edit'" id="add-another-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add another option')" :disabled="busy || !canAddOption" @click="addOption" />
       </div>
     </div>
-
-    <!-- Lock / Unlock buttons -->
-    <div v-if="displayOptions.length > 0" class="flex justify-end mt-3">
-      <Button v-if="!locked" :label="t('Confirm Options')" icon="fa fa-lock" :disabled="!canLock" @click="lockOptions" />
-      <Button v-if="locked" :label="t('Edit Options')" icon="fa fa-pen" severity="secondary" outlined @click="unlockOptions" />
+    <p v-if="!canAddOption" class="mt-2 text-sm text-surface-700 dark:text-surface-200">{{ t("New options cannot be added after variants are configured.") }}</p>
+    <div v-if="displayOptions.length > 0" class="mt-3 flex justify-end">
+      <Button v-if="!locked" :label="t('Confirm Options')" icon="fa fa-lock" :disabled="!canLock || busy" @click="emit('update:locked', true)" />
+      <Button v-if="locked" :label="t('Edit Options')" icon="fa fa-pen" severity="secondary" outlined :disabled="busy" @click="emit('update:locked', false); emit('options-unlocked')" />
     </div>
   </div>
 </template>
