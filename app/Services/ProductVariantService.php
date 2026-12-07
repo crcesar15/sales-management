@@ -355,6 +355,16 @@ final class ProductVariantService
         return $product->getMedia('images');
     }
 
+    public function canAddProductOption(Product $product): bool
+    {
+        if ($this->hasConfiguredVariants($product)) {
+            return false;
+        }
+
+        return $product->options()->exists()
+            || (! $this->hasConversionConfiguration($product) && ! $this->history->productHasOperations($product));
+    }
+
     /**
      * Create an option with its values.
      *
@@ -366,14 +376,12 @@ final class ProductVariantService
             $product = Product::query()->lockForUpdate()->findOrFail($product->id);
             $variants = $this->history->lockVariants($product);
 
-            if ($product->variants()->whereHas('values')->exists()) {
+            if ($this->hasConfiguredVariants($product)) {
                 throw new InvalidArgumentException('Cannot add an option once configured variants exist.');
             }
 
             if (! $product->options()->exists() && (
-                $product->variants()->where(function ($query): void {
-                    $query->whereHas('units')->orWhereHas('catalogEntries');
-                })->exists() || $this->history->hasOperations($variants)
+                $this->hasConversionConfiguration($product) || $this->history->hasOperations($variants)
             )) {
                 throw new InvalidArgumentException('Cannot add an option to a product with operations, additional units, or supplier offers.');
             }
@@ -435,6 +443,18 @@ final class ProductVariantService
         }
 
         DB::transaction(fn () => $value->delete());
+    }
+
+    private function hasConfiguredVariants(Product $product): bool
+    {
+        return $product->variants()->whereHas('values')->exists();
+    }
+
+    private function hasConversionConfiguration(Product $product): bool
+    {
+        return $product->variants()->where(function ($query): void {
+            $query->whereHas('units')->orWhereHas('catalogEntries');
+        })->exists();
     }
 
     /**

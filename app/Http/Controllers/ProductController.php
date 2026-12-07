@@ -17,6 +17,7 @@ use App\Models\ProductOption;
 use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Services\ProductService;
+use App\Services\ProductVariantService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -87,7 +88,7 @@ final class ProductController extends Controller
         return redirect()->route('inventory.variants.show', $product->variants->first());
     }
 
-    public function edit(Product $product): InertiaResponse
+    public function edit(Product $product, ProductVariantService $variantService): InertiaResponse
     {
         $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
 
@@ -133,6 +134,7 @@ final class ProductController extends Controller
 
         return Inertia::render('Products/Edit/Index', [
             'baseUnitChangeNeedsConversionReview' => $this->productService->baseUnitChangeNeedsConversionReview($product),
+            'canAddProductOption' => $variantService->canAddProductOption($product),
             'product' => [
                 ...$product->toArray(),
                 'brand_id' => $product->brand_id,
