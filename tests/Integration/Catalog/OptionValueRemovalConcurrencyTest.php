@@ -217,7 +217,7 @@ test('a committed removal wins against a waiting manual attachment without a par
         $process = new Process([
             PHP_BINARY, __FILE__, '--option-removal-attach-worker', $directory, (string) $user->id,
             (string) $product->id, (string) $day->id,
-        ], getcwd(), null, null, 45);
+        ], $app->basePath(), null, null, 45);
         $process->start();
         $deadline = microtime(true) + 20;
         $workerId = null;
@@ -407,12 +407,12 @@ test('a waiting Edit removal preserves the winner and rejects a stale target', f
         $process = new Process([
             PHP_BINARY, __FILE__, '--option-removal-delete-worker', $directory, (string) $user->id,
             (string) $product->id, (string) $day->id, (string) $option->id,
-        ], getcwd(), null, null, 45);
+        ], $app->basePath(), null, null, 45);
         $process->start();
         $deadline = microtime(true) + 20;
         $workerId = null;
         $lock = null;
-        while ($lock === null) {
+        while (true) {
             clearstatcache();
             if ($workerId === null && is_file($directory . '/connection')) {
                 $marker = file_get_contents($directory . '/connection');
