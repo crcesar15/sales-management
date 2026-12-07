@@ -364,9 +364,18 @@ final class ProductVariantService
     {
         return DB::transaction(function () use ($product, $data): ProductOption {
             $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $variants = $this->history->lockVariants($product);
 
             if ($product->variants()->whereHas('values')->exists()) {
                 throw new InvalidArgumentException('Cannot add an option once configured variants exist.');
+            }
+
+            if (! $product->options()->exists() && (
+                $product->variants()->where(function ($query): void {
+                    $query->whereHas('units')->orWhereHas('catalogEntries');
+                })->exists() || $this->history->hasOperations($variants)
+            )) {
+                throw new InvalidArgumentException('Cannot add an option to a product with operations, additional units, or supplier offers.');
             }
 
             $option = ProductOption::create([
