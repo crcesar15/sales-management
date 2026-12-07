@@ -2,11 +2,13 @@
 
 ### Requirement: Stage complete variants until final Product Edit Save
 
-Product Edit SHALL let an authorized editor stage several missing complete combinations in one local draft. This requirement supersedes the one-at-a-time immediate add, manual-add destination, and Edit table **Configure** behavior of **Edit product options and add one missing variant per action** only for the Product Edit workflow. It SHALL NOT change the separate option/value actions, Product Create, or the independent manual-add channel.
+Product Edit SHALL let an authorized editor stage several missing complete combinations in one local draft. For the Product Edit picker and final Save, this requirement supersedes the one-at-a-time immediate add and its Inventory destination in **Edit product options and add one missing variant per action**; it also supersedes that requirement's Edit table **Configure** behavior. It SHALL NOT change separate option/value saves, saved-value removal, Product Create, or the independent manual-add channel's contract.
 
 The picker SHALL use saved option values and accept exactly one value per current option for each combination. Identity SHALL depend on the exact set of saved value identifiers, not labels or display order. An existing combination, including an archived one, SHALL be identified as **Already exists** and SHALL NOT be selectable. The map and the inline manual fallback SHALL stage and unstage choices without a mutation, a variant modal, SKU/barcode fields, or a separate Add confirmation.
 
 The final product **Save** SHALL commit valid submitted product fields and exactly the staged variants as one database operation. New variants SHALL have no SKU or barcode and use the existing manual-add defaults. The submission SHALL NOT generate other combinations or reassign, replace, or delete existing variants. The write SHALL require existing product edit authority and enforce product/option/value ownership, any applicable assigned-store or record scope, and existing product state, identity and conversion limits. No new grant or store rule is introduced.
+
+The existing Web whole-option removal SHALL remain a separate action requiring `product.delete`, ownership by the requested product, and any existing applicable record or assigned-store scope. In accordance with **Preserve used option records while allowing label corrections**, it SHALL refuse removal if any variant, including an archived variant, references any value of the option. This protection SHALL hold even when final Save and whole-option removal overlap. Authorized removal of an unused owned option SHALL retain its existing success behavior.
 
 #### Scenario: Select and review exact combinations
 - **WHEN** an editor selects only missing Rojo/M and Azul/S in a map that offers other combinations
@@ -55,3 +57,27 @@ The final product **Save** SHALL commit valid submitted product fields and exact
 - **WHEN** an editor separately saves an option or appends or removes a saved value through an existing eligible action
 - **THEN** the action retains its existing save behavior and removal protections and does not submit product fields or staged variants
 - **AND** refreshing the affected Edit data preserves the draft, marking any now-stale selection instead of clearing it or assigning a new value
+
+#### Scenario: Save commits a complete combination before whole-option removal
+- **WHEN** final Save commits Rojo/S before a concurrent authorized request to remove its Color option can decide whether it is used
+- **THEN** the removal is refused with an option-in-use error through the existing Edit response flow, not silent success
+- **AND** the Color option and all its values, the committed product changes, and both associations of Rojo/S remain intact
+
+#### Scenario: Unused whole-option removal commits before a stale Save
+- **WHEN** an authorized removal of unused Color commits before a concurrent final Save with Rojo/S and a new description can validate against committed data
+- **THEN** the removal succeeds and the stale Save creates no variants or associations and leaves the old description and other submitted product fields unchanged
+- **AND** Edit identifies the stale selection and retains the complete draft for correction without substituting S for Rojo/S
+
+#### Scenario: An existing variant protects its whole option
+- **WHEN** an authorized user requests removal of an owned option with any value referenced by an active or archived variant, even with no stock or operations
+- **THEN** the action returns an option-in-use error and preserves the option, its values, the variants and their associations
+
+#### Scenario: An authorized user removes an unused whole option
+- **WHEN** a user with the existing removal authority requests deletion of an owned option with no variant references
+- **THEN** only that option and its values are removed and the action returns to the owning product's Edit page as before
+- **AND** no variant, association or other product data is changed
+
+#### Scenario: Whole-option removal is outside authority or ownership
+- **WHEN** an authenticated user lacks `product.delete` or existing applicable scope, or a user with the grant requests removal of an option owned by a different product
+- **THEN** the server rejects the action without disclosing out-of-scope details
+- **AND** neither the requested product nor any other product's options, values, variants or associations change
