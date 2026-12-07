@@ -1,0 +1,42 @@
+# Stage Product Edit variants until Save
+
+## Why
+
+Catalog editors selecting several combinations must currently confirm and save them one at a time, separately from product edits. They should be able to review exactly what they selected and save it together without leaving Product Edit.
+
+## What Changes
+
+**Owner-confirmed outcome**
+
+- In Product Edit, selecting or deselecting a missing complete combination changes a local draft only. Show each selected combination in the variants table as **Pending save** / **Por guardar**. Keep an equivalent inline manual selection when the map is unsuitable. No variant modal, SKU/barcode fields, separate Add confirmation, or automatic generation.
+- Final product **Save** persists the submitted product fields and exactly the selected variants together and stays in Edit. Each new variant starts with null codes and the existing manual-add defaults. Existing and archived combinations cannot be selected for addition.
+- Reject the whole submission if a submitted change is invalid or unauthorized, or any combination has become stale or already exists. Keep the complete draft and identify the affected fields or combinations; do not silently skip or replace a selection.
+- Remove **Configure** from the entire Edit variants table. Pending rows have no persisted actions. Keep persisted variant deletion unchanged. Authorized users can still manage an existing variant, including optional SKU/barcode, from Inventory detail.
+- For example, select only Rojo/M and Azul/S and change the description. A successful Save creates only those two and updates the description. If another writer saves Azul/S first, this editor's Save creates neither variant, leaves the old description intact and keeps both choices visible for correction.
+
+**Source observations, not runtime acceptance**
+
+- The Edit picker hands one choice to a dialog that posts to `variant.store`. Edit's product fields already save separately through `products.update`, which also handles pending media. Both named mutations remain available; only the Edit selection flow changes.
+- Existing product update and manual creation take a product lock. The new joint save needs authoritative checks under that lock, not just the picker's or existing request's checks. See `design.md` for the writer, media and permission-denial gates.
+
+**Open acceptance evidence**
+
+- Before implementation, reconcile the still-active `align-product-variant-editing` requirement and the separate unaccepted Add-value pilot. Neither is changed or accepted here. Before activation, prove all relevant writers and denial handling preserve the draft and the data boundary. Product/variant database atomicity is not a promise that the filesystem is transactional.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `product-catalog`: Stage missing complete variants in Edit and commit them with final product Save. Replace only the conflicting one-combination immediate-add behavior and its Edit table Configure action from the active alignment change; preserve the rest of its option workflow.
+
+## Non-Goals / Exclusions
+
+No Create or default-variant policy changes, change to separate option/value saves or removal protections, new deletion safeguards, grant redesign, new API or API consumer migration, schema/data changes, upload workflow redesign, live data or deployment. No visual lock/help polish, option-deletion redesign, or acceptance of the separate Add-value pilot. Planning only: no application, demo, baseline, older change, GitHub or board changes; no commit, sync or archive.
+
+## Impact
+
+**Progressive Module Standardization acceptance:** Apply `DESIGN.md`, `PRODUCT.md` and `.opencode/rules/vue-frontend.md` only to the dedicated Product Edit page, picker/fallback, pending and persisted variant rows, Save and conflict feedback. Apply `.opencode/rules/laravel-backend.md` to the touched Catalog Web controller actions, Form Requests, Inertia Edit props and services for the atomic write and its shared manual-writer boundary. Preserve existing channels and Inventory configuration, and regression-check rather than restyle Inventory, Create, and the independent option/value workflow. No standalone list or API layer rewrite.
