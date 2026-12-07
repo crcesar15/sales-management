@@ -363,6 +363,12 @@ final class ProductVariantService
     public function storeOption(Product $product, array $data): ProductOption
     {
         return DB::transaction(function () use ($product, $data): ProductOption {
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+
+            if ($product->variants()->whereHas('values')->exists()) {
+                throw new InvalidArgumentException('Cannot add an option once configured variants exist.');
+            }
+
             $option = ProductOption::create([
                 'product_id' => $product->id,
                 'name' => $data['name'],
