@@ -51,9 +51,9 @@ final class ProductOptionController extends Controller
         $this->authorize(PermissionsEnum::PRODUCTS_DELETE);
 
         try {
-            $this->variantService->destroyOption($option);
+            $this->variantService->destroyOption($product, $option);
         } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors($e->getMessage());
+            return redirect()->back()->withErrors(['optionRemoval' => __($e->getMessage())]);
         }
 
         return redirect()->route('products.edit', $product);

@@ -7,7 +7,10 @@ namespace App\Services;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\MeasurementUnit;
+use App\Models\PendingMediaUpload;
 use App\Models\Product;
+use App\Models\ProductOption;
+use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Support\CatalogIdentityKey;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -81,6 +84,64 @@ final class ProductService
     {
         return $product->variants()->whereHas('units')->exists()
             && $this->history->productHasOperations($product) === false;
+    }
+
+    /** @return array<string, mixed> */
+    public function editProps(Product $product): array
+    {
+        $product->load([
+            'brand',
+            'categories',
+            'measurementUnit',
+            'media',
+            'variants' => fn ($q) => $q->with('values.option'),
+            'options.values',
+        ]);
+
+        $categories = $product->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name]);
+        $media = $product->getMedia('images')->map(fn ($m) => [
+            'id' => $m->id,
+            'thumb_url' => $m->getUrl('thumb'),
+            'full_url' => $m->getUrl(),
+        ]);
+        $variants = $product->variants->map(fn (ProductVariant $variant) => [
+            'id' => $variant->id,
+            'name' => $variant->name,
+            'price' => (float) $variant->price,
+            'stock' => $variant->stock,
+            'status' => $variant->status,
+            'values' => $variant->values->map(fn (ProductOptionValue $value) => [
+                'id' => $value->id,
+                'value' => $value->value,
+                'option_name' => $value->option?->name,
+            ])->all(),
+        ])->all();
+        $options = $product->options->map(fn (ProductOption $option) => [
+            'id' => $option->id,
+            'name' => $option->name,
+            'values' => $option->values->map(fn (ProductOptionValue $value) => [
+                'id' => $value->id,
+                'value' => $value->value,
+            ])->all(),
+        ])->all();
+
+        return [
+            'baseUnitChangeNeedsConversionReview' => $this->baseUnitChangeNeedsConversionReview($product),
+            'canAddProductOption' => $this->variantService->canAddProductOption($product),
+            'product' => [
+                ...$product->toArray(),
+                'brand_id' => $product->brand_id,
+                'measurement_unit_id' => $product->measurement_unit_id,
+                'categories' => $categories,
+                'media' => $media,
+                'variants' => $variants,
+                'options' => $options,
+                'has_variants' => $product->options->isNotEmpty(),
+            ],
+            'brands' => Brand::orderBy('name')->get(),
+            'categories' => Category::orderBy('name')->get(),
+            'measurementUnits' => MeasurementUnit::orderBy('name')->get(),
+        ];
     }
 
     /**
@@ -201,6 +262,10 @@ final class ProductService
             }
             $identity = $this->identity;
             $identity->product($name, (int) $brandId, $product->id);
+            if (! empty($data['pending_variants'])) {
+                $this->validateStagedMedia($product, $data);
+                $this->variantService->storePending($product, $data['pending_variants']);
+            }
             try {
                 $product->update([
                     'brand_id' => $data['brand_id'] ?? $product->brand_id,
@@ -227,7 +292,7 @@ final class ProductService
                 }
             }
 
-            if (empty($data['has_variants'])) {
+            if (empty($data['has_variants']) && empty($data['pending_variants'])) {
                 $defaultVariant = $product->variants()->first();
                 $freshProduct = $product->fresh();
                 if ($defaultVariant && $freshProduct) {
@@ -255,6 +320,46 @@ final class ProductService
         DB::transaction(function () use ($id): void {
             Product::withTrashed()->findOrFail($id)->restore();
         });
+    }
+
+    /** @param array<string, mixed> $data */
+    private function validateStagedMedia(Product $product, array $data): void
+    {
+        $pendingIds = $data['pending_media_ids'] ?? [];
+        $removeIds = $data['remove_media_ids'] ?? [];
+        $errors = [];
+        foreach (['pending_media_ids' => $pendingIds, 'remove_media_ids' => $removeIds] as $field => $ids) {
+            $seen = [];
+            foreach ($ids as $index => $id) {
+                $id = (int) $id;
+                if (isset($seen[$id])) {
+                    $errors["{$field}.{$index}"] = __('Each media item may be selected only once.');
+                }
+                $seen[$id] = true;
+            }
+        }
+
+        $pending = PendingMediaUpload::query()->where('user_id', auth()->id())
+            ->whereIn('id', $pendingIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $availablePending = [];
+        foreach ($pending as $upload) {
+            $availablePending[$upload->id] = $upload->media()
+                ->where('collection_name', 'temp')->orderBy('id')->lockForUpdate()->first(['id']) !== null;
+        }
+        $media = $product->media()->whereIn('id', $removeIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        foreach ($pendingIds as $index => $id) {
+            if (! ($availablePending[(int) $id] ?? false)) {
+                $errors["pending_media_ids.{$index}"] = __('The selected media is no longer available.');
+            }
+        }
+        foreach ($removeIds as $index => $id) {
+            if (! $media->has((int) $id)) {
+                $errors["remove_media_ids.{$index}"] = __('The selected media is no longer available.');
+            }
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     private function validateRequiredFields(mixed $name, mixed $brandId, mixed $unitId, mixed $categories): void

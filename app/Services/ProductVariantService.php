@@ -13,6 +13,7 @@ use Exception;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 final class ProductVariantService
@@ -193,40 +194,30 @@ final class ProductVariantService
         return DB::transaction(function () use ($product, $data): ProductVariant {
             $product = Product::query()->lockForUpdate()->findOrFail($product->id);
             $valueIds = $data['option_value_ids'];
-
-            // The request may have validated before a competing removal committed.
-            $persistedValues = ProductOptionValue::query()
-                ->whereIn('id', $valueIds)
-                ->lockForUpdate()
-                ->get();
-            if ($persistedValues->count() !== count($valueIds)) {
-                throw new InvalidArgumentException('All option values must belong to this product.');
-            }
-
-            if ($this->isDuplicateCombination($product, $valueIds)) {
-                throw new InvalidArgumentException('A variant with this combination of option values already exists.');
-            }
+            $this->validateCurrentCombinations($product, [$valueIds], false);
 
             $identity = $this->identity;
             foreach (['identifier', 'barcode'] as $field) {
                 $identity->code($field, $data[$field] ?? null, $field);
             }
-            try {
-                $variant = ProductVariant::create([
-                    'product_id' => $product->id,
-                    'identifier' => $data['identifier'] ?? null,
-                    'barcode' => $data['barcode'] ?? null,
-                    'price' => $data['price'] ?? 0,
-                    'status' => $data['status'] ?? 'active',
-                ]);
-            } catch (QueryException $exception) {
-                $identity->translate($exception, ['identifier' => 'identifier', 'barcode' => 'barcode']);
-            }
 
-            $variant->values()->sync($valueIds);
-
-            return $variant;
+            return $this->insertManualVariant($product, $valueIds, $data);
         });
+    }
+
+    /**
+     * The caller holds the product lock and owns the transaction.
+     *
+     * @param  array<int, array{option_value_ids: array<int, int|string>}>  $entries
+     */
+    public function storePending(Product $product, array $entries): void
+    {
+        $combinations = array_map(fn (array $entry): array => $entry['option_value_ids'], $entries);
+        $this->validateCurrentCombinations($product, $combinations, true);
+
+        foreach ($combinations as $ids) {
+            $this->insertManualVariant($product, $ids, []);
+        }
     }
 
     /**
@@ -424,9 +415,21 @@ final class ProductVariantService
     /**
      * Delete an option. CASCADE removes values and variant pivot rows.
      */
-    public function destroyOption(ProductOption $option): void
+    public function destroyOption(Product $product, ProductOption $option): void
     {
-        DB::transaction(fn () => $option->delete());
+        DB::transaction(function () use ($product, $option): void {
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $option = $product->options()->lockForUpdate()->findOrFail($option->id);
+            $values = $option->values()->orderBy('id')->lockForUpdate()->get();
+            $references = ProductVariantOptionValue::query()
+                ->whereIn('product_option_value_id', $values->modelKeys())
+                ->orderBy('product_option_value_id')->orderBy('product_variant_id')
+                ->lockForUpdate()->get();
+            if ($references->isNotEmpty()) {
+                throw new InvalidArgumentException('This option is now in use.');
+            }
+            $option->delete();
+        });
     }
 
     /**
@@ -468,6 +471,110 @@ final class ProductVariantService
 
             $value->delete();
         });
+    }
+
+    /**
+     * @param  array<int, array<int, int|string>>  $combinations
+     */
+    private function validateCurrentCombinations(Product $product, array $combinations, bool $pending): void
+    {
+        $options = $product->options()->orderBy('id')->lockForUpdate()->get();
+        $values = ProductOptionValue::query()
+            ->whereIn('product_option_id', $options->modelKeys())
+            ->orderBy('product_option_id')->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $variants = $this->history->lockVariants($product);
+        $references = ProductVariantOptionValue::query()
+            ->whereIn('product_variant_id', $variants->modelKeys())
+            ->orderBy('product_variant_id')->orderBy('product_option_value_id')
+            ->lockForUpdate()->get()->groupBy('product_variant_id');
+        $existing = [];
+        foreach ($references as $rows) {
+            $ids = $rows->pluck('product_option_value_id')->map(fn ($id): int => (int) $id)->all();
+            sort($ids);
+            $existing[implode(',', $ids)] = true;
+        }
+
+        if ($pending && $references->isEmpty() && $variants->isNotEmpty()) {
+            $this->validateFirstConfiguration($variants);
+        }
+
+        foreach ($combinations as $index => $ids) {
+            $ids = array_map(fn ($id): int => (int) $id, $ids);
+            $owned = [];
+            foreach ($ids as $id) {
+                $value = $values->get($id);
+                if ($value === null) {
+                    $this->combinationError($pending, $index, 'All option values must belong to this product.');
+                }
+                $owned[] = (int) $value->product_option_id;
+            }
+            if ($options->isEmpty() || count($ids) !== $options->count()
+                || count(array_unique($ids)) !== count($ids)
+                || count(array_unique($owned)) !== $options->count()) {
+                $this->combinationError($pending, $index, 'Select exactly one value for each product option.');
+            }
+            sort($ids);
+            $key = implode(',', $ids);
+            if (isset($existing[$key])) {
+                $this->combinationError($pending, $index, 'A variant with this combination of option values already exists.');
+            }
+            $existing[$key] = true;
+        }
+    }
+
+    /** @param  \Illuminate\Database\Eloquent\Collection<int, ProductVariant>  $variants */
+    private function validateFirstConfiguration(\Illuminate\Database\Eloquent\Collection $variants): void
+    {
+        try {
+            foreach (['product_variant_units', 'catalog'] as $table) {
+                $query = DB::table($table)->whereIn('product_variant_id', $variants->modelKeys())->orderBy('product_variant_id')->orderBy('id');
+                $driver = DB::connection()->getDriverName();
+                $query->lock($driver === 'mysql' ? 'for update nowait' : true);
+                if ($query->first(['id']) !== null) {
+                    throw ValidationException::withMessages(['pending_variants' => __('Cannot configure a product with operations, additional units, or supplier offers.')]);
+                }
+            }
+        } catch (QueryException $exception) {
+            if (DB::connection()->getDriverName() === 'mysql' && (int) ($exception->errorInfo[1] ?? 0) === 3572) {
+                throw ValidationException::withMessages(['pending_variants' => __('Product configuration is being changed. Please retry saving.')]);
+            }
+
+            throw $exception;
+        }
+        if ($this->history->hasOperations($variants)) {
+            throw ValidationException::withMessages(['pending_variants' => __('Cannot configure a product with operations, additional units, or supplier offers.')]);
+        }
+    }
+
+    private function combinationError(bool $pending, int $index, string $message): never
+    {
+        if ($pending) {
+            throw ValidationException::withMessages(["pending_variants.{$index}.option_value_ids" => __($message)]);
+        }
+
+        throw new InvalidArgumentException($message);
+    }
+
+    /**
+     * @param  array<int, int|string>  $valueIds
+     * @param  array<string, mixed>  $data
+     */
+    private function insertManualVariant(Product $product, array $valueIds, array $data): ProductVariant
+    {
+        try {
+            $variant = ProductVariant::create([
+                'product_id' => $product->id,
+                'identifier' => $data['identifier'] ?? null,
+                'barcode' => $data['barcode'] ?? null,
+                'price' => $data['price'] ?? 0,
+                'status' => $data['status'] ?? 'active',
+            ]);
+        } catch (QueryException $exception) {
+            $this->identity->translate($exception, ['identifier' => 'identifier', 'barcode' => 'barcode']);
+        }
+        $variant->values()->sync($valueIds);
+
+        return $variant;
     }
 
     private function hasConfiguredVariants(Product $product): bool
