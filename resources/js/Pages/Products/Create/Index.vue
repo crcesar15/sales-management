@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Button, Card, ConfirmDialog, InputText, Message, MultiSelect, Select, SelectButton, Textarea, useConfirm, useToast } from "primevue";
+import type { ToastMessageOptions } from "primevue/toast";
 
 import { router } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
@@ -127,6 +128,7 @@ const selectionProblem = ref(false);
 // Variants state
 const variants = ref<CreateVariant[]>([]);
 const saving = ref(false);
+let submitErrorToast: ToastMessageOptions | undefined;
 const variantErrors = ref<Record<string, Record<string, string>>>({});
 const errorSummary = ref<HTMLElement | null>(null);
 const serverSummary = ref<string[]>([]);
@@ -352,6 +354,10 @@ const submitValidated = handleSubmit((values) => {
 
   variantErrors.value = {};
   serverSummary.value = [];
+  if (submitErrorToast) {
+    toast.remove(submitErrorToast);
+    submitErrorToast = undefined;
+  }
   saving.value = true;
   router.post(route("products.store"), payload, {
     onSuccess: (page) => {
@@ -397,12 +403,13 @@ const submitValidated = handleSubmit((values) => {
       variantErrors.value = rows;
       serverSummary.value = Object.entries(errs).filter(([field]) => !/^variants\.\d+\./.test(field)).map(([, value]) => message(value));
       nextTick(() => errorSummary.value?.focus());
-      toast.add({
+      submitErrorToast = {
         severity: "error",
         summary: t("Error"),
         detail: message(Object.values(errs)[0] ?? "An error occurred"),
         life: 3000,
-      });
+      };
+      toast.add(submitErrorToast);
     },
     onFinish: () => { saving.value = false; },
   });
