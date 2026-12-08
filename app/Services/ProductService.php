@@ -49,6 +49,7 @@ final class ProductService
             ->with([
                 'brand:id,name',
                 'categories:id,name',
+                'measurementUnit:id,name',
                 'media',
                 'variants' => fn ($q) => $q
                     ->select(['id', 'product_id', 'identifier', 'status', 'price', 'stock'])

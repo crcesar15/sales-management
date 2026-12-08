@@ -21,6 +21,10 @@ final class ProductCollection extends ResourceCollection
                 'description' => $product->description,
                 'status' => $product->status,
                 'brand' => $product->brand ? ['id' => $product->brand->id, 'name' => $product->brand->name] : null,
+                'measurement_unit' => $product->relationLoaded('measurementUnit') && $product->measurementUnit !== null ? [
+                    'id' => $product->measurementUnit->id,
+                    'name' => $product->measurementUnit->name,
+                ] : null,
                 'categories' => $product->categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name]),
                 'media' => $product->getMedia('images')->map(fn ($m) => [
                     'id' => $m->id,
