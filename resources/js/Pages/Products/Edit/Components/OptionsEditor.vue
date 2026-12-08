@@ -59,9 +59,11 @@ const displayOptions = computed(() => [
 ]);
 type DisplayOption = (typeof displayOptions.value)[number];
 const busy = ref(false);
+watch(busy, (value) => emit("update:removing-value", value), { flush: "sync" });
 const removalErrors = ref<Record<string, string>>({});
 const removalStatus = ref("");
 const usedValueIds = computed(() => new Set(props.variants.flatMap((variant) => (variant.values ?? []).map((item) => item.id))));
+const hasUsedValue = computed(() => props.serverOptions.some((option) => option.values.some((value) => usedValueIds.value.has(value.id))));
 const removable = (option: DisplayOption, item: DisplayValue) =>
   item.saved && option.values.length > 1 && !usedValueIds.value.has(item.id);
 let focusOption = "";
@@ -234,7 +236,12 @@ const deleteOption = (option: DisplayOption, index: number) => {
   if (option.id) {
     deletingIndex.value = index;
     busy.value = true;
+    delete removalErrors.value[option.key];
     router.delete(route("option.destroy", { product: props.productId, option: option.id }), {
+      onError: (errs) => {
+        removalErrors.value[option.key] = message(errs.optionRemoval ?? Object.values(errs)[0] ?? "An error occurred");
+        nextTick(() => document.getElementById(`option-row-${option.key}`)?.focus());
+      },
       onFinish: () => { deletingIndex.value = null; busy.value = false; },
     });
   } else if (option.local) {
@@ -267,7 +274,7 @@ const deleteOption = (option: DisplayOption, index: number) => {
         <div class="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
           <span v-for="(item, valueIndex) in option.values" :key="item.saved ? `saved-${item.id}` : `draft-${valueIndex}-${item.value}`" class="inline-flex min-h-[2.625rem] min-w-0 max-w-full items-center gap-2 rounded-md border border-surface-300 px-2 py-1 text-sm dark:border-surface-600">
             <span class="min-w-0 [overflow-wrap:anywhere]">{{ item.value }}</span>
-            <span v-if="item.saved && !locked && !removable(option, item)" v-can="'product.delete'" class="min-w-0 text-surface-700 dark:text-surface-200 [overflow-wrap:anywhere]">{{ usedValueIds.has(item.id) ? t("In use") : t("Last value") }}</span>
+            <span v-if="item.saved && !locked && !removable(option, item)" v-can="'product.delete'" class="min-w-0 text-surface-700 dark:text-surface-200 [overflow-wrap:anywhere]"><i v-if="usedValueIds.has(item.id)" class="fa fa-lock" role="img" :aria-label="t('In use')" /><template v-else>{{ t("Last value") }}</template></span>
             <Button v-if="!item.saved && option.local && !locked" icon="fa fa-xmark" text rounded size="small" :aria-label="t('Remove value {value}', { value: item.value })" :disabled="busy" @click="option.local.values.splice(valueIndex, 1)" />
             <Button v-if="item.saved && !locked && removable(option, item)" v-can="'product.delete'" :id="`remove-value-${item.id}`" icon="fa fa-xmark" text rounded size="small" class="shrink-0 !text-surface-700 dark:!text-surface-200" :aria-label="t('Remove {value} from {option}', { value: item.value, option: option.name })" :disabled="busy" @click="confirmRemoveValue(option, item)" />
           </span>
@@ -288,6 +295,7 @@ const deleteOption = (option: DisplayOption, index: number) => {
         <Button v-can="'product.edit'" id="add-another-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add another option')" :disabled="busy || !canAddOption" @click="addOption" />
       </div>
     </div>
+    <p v-if="!locked && hasUsedValue" v-can="'product.delete'" class="mt-2 text-sm text-surface-700 dark:text-surface-200"><i class="fa fa-lock" aria-hidden="true" /> {{ t("In use by a saved variant, including archived variants.") }}</p>
     <p v-if="!canAddOption" class="mt-2 text-sm text-surface-700 dark:text-surface-200">{{ t("New options cannot be added after variants are configured.") }}</p>
     <div v-if="displayOptions.length > 0" class="mt-3 flex justify-end">
       <Button v-if="!locked" :label="t('Confirm Options')" icon="fa fa-lock" :disabled="!canLock || busy" @click="emit('update:locked', true)" />
