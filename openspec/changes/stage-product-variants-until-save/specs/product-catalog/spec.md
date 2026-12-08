@@ -12,15 +12,18 @@ The existing Web whole-option removal SHALL remain a separate action requiring `
 
 #### Scenario: Select and review exact combinations
 - **WHEN** an editor selects only missing Rojo/M and Azul/S in a map that offers other combinations
-- **THEN** both appear in the Edit variants table as **Pending save** / **Por guardar**, distinct from saved rows
+- **THEN** both appear in the Edit variants table or compact rows as **Pending save** / **Por guardar**, distinct from saved states
 - **AND** pending rows use the same option-chip presentation as saved rows in each layout, with any row warning independently visible
+- **AND** in compact Edit, saved and pending combinations use the same flat, separated row layout and the same state tag shape and placement; saved tags still show **Active**, **Archived**, or the applicable existing state, without relying on color alone
+- **AND** compact saved rows show price and stock as secondary metadata; compact pending rows do not show price or stock
 - **AND** each pending row has no persisted actions, and selecting either sends no mutation
 - **AND** activating a selected cell again deselects only that combination without a mutation; leaving before Save does not persist the selection
 
 #### Scenario: Remove one pending combination from its row
-- **WHEN** the editor activates the pending Rojo/M row's trash icon, whose accessible name identifies removal of that pending combination
+- **WHEN** an editor with the existing edit permission activates the pending Rojo/M row's trash action, whose accessible name identifies removal of that pending combination
 - **THEN** only Rojo/M is removed from the local draft, with no confirmation or server request
-- **AND** the icon matches the saved-row trash appearance for that layout without changing the saved row's action
+- **AND** in compact Edit, eligible rows have one same-size, aligned trailing trash action, visibly labeled **Remove** / **Quitar** for pending and **Delete** / **Eliminar** for saved; saved deletion retains its existing permissions, state protections, confirmation, and handler
+- **AND** in the wide table, both trash actions remain icon-only and the existing state tags remain unchanged
 
 #### Scenario: Complete manual selection when the map is unsuitable
 - **WHEN** the map cannot be used and the editor selects one saved value for every option using the inline fallback
