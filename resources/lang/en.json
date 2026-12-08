@@ -1,4 +1,13 @@
 {
+  "This page is no longer available": "This page is no longer available",
+  "Go to first page": "Go to first page",
+  "Previous image": "Previous image",
+  "Next image": "Next image",
+  "More actions: {name}": "More actions: {name}",
+  "View product: {name}": "View product: {name}",
+  "View product": "View product",
+  "Could not load products": "Could not load products",
+  "No products match your filters": "No products match your filters",
   "Record": "Record",
   "Previous": "Previous",
   "Next": "Next",

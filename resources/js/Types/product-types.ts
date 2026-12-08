@@ -87,6 +87,7 @@ export interface ProductListResponse {
   description: string | null;
   status: string;
   brand: { id: number; name: string } | null;
+  measurement_unit: { id: number; name: string } | null;
   categories: { id: number; name: string }[];
   media: { id: number; thumb_url: string; full_url: string }[];
   variants: {
@@ -109,6 +110,8 @@ export interface ProductListResponse {
 export interface ProductFilters {
   filter?: string | null;
   status?: string;
+  brand_id?: number | null;
+  category_id?: number | null;
   order_by?: string;
   order_direction?: string;
   per_page?: number;

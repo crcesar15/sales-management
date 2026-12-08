@@ -1,4 +1,13 @@
 {
+  "This page is no longer available": "Esta página ya no está disponible",
+  "Go to first page": "Ir a la primera página",
+  "Previous image": "Imagen anterior",
+  "Next image": "Imagen siguiente",
+  "More actions: {name}": "Más acciones: {name}",
+  "View product: {name}": "Ver producto: {name}",
+  "View product": "Ver producto",
+  "Could not load products": "No se pudieron cargar los productos",
+  "No products match your filters": "Ningún producto coincide con los filtros",
   "Record": "Registro",
   "Previous": "Anterior",
   "Next": "Siguiente",
