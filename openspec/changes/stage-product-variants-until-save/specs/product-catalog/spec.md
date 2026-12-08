@@ -13,8 +13,14 @@ The existing Web whole-option removal SHALL remain a separate action requiring `
 #### Scenario: Select and review exact combinations
 - **WHEN** an editor selects only missing Rojo/M and Azul/S in a map that offers other combinations
 - **THEN** both appear in the Edit variants table as **Pending save** / **Por guardar**, distinct from saved rows
+- **AND** pending rows use the same option-chip presentation as saved rows in each layout, with any row warning independently visible
 - **AND** each pending row has no persisted actions, and selecting either sends no mutation
 - **AND** activating a selected cell again deselects only that combination without a mutation; leaving before Save does not persist the selection
+
+#### Scenario: Remove one pending combination from its row
+- **WHEN** the editor activates the pending Rojo/M row's trash icon, whose accessible name identifies removal of that pending combination
+- **THEN** only Rojo/M is removed from the local draft, with no confirmation or server request
+- **AND** the icon matches the saved-row trash appearance for that layout without changing the saved row's action
 
 #### Scenario: Complete manual selection when the map is unsuitable
 - **WHEN** the map cannot be used and the editor selects one saved value for every option using the inline fallback
@@ -57,6 +63,16 @@ The existing Web whole-option removal SHALL remain a separate action requiring `
 - **WHEN** an editor separately saves an option or appends or removes a saved value through an existing eligible action
 - **THEN** the action retains its existing save behavior and removal protections and does not submit product fields or staged variants
 - **AND** refreshing the affected Edit data preserves the draft, marking any now-stale selection instead of clearing it or assigning a new value
+
+#### Scenario: Read the existing guidance when options need confirmation
+- **WHEN** Product Edit would show **Confirm options to manage variants**
+- **THEN** that same copy is available from an accessibly named `?` next to **Variants** by keyboard focus or activation, pointer hover, and touch activation, rather than as inline copy
+- **AND** button eligibility is unchanged, and all other warnings and critical errors remain visible
+
+#### Scenario: Recognize why a saved option value cannot be removed
+- **WHEN** the options editor indicates that a saved value is referenced by a saved variant, including an archived one
+- **THEN** it shows a non-actionable lock with an accessible **In use** name and one visible legend for the options editor, with no hover required to understand the lock
+- **AND** **Last value** remains a distinct explanation, and removal eligibility, permissions, confirmation and navigation are unchanged
 
 #### Scenario: Save commits a complete combination before whole-option removal
 - **WHEN** final Save commits Rojo/S before a concurrent authorized request to remove its Color option can decide whether it is used
