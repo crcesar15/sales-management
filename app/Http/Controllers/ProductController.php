@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionsEnum;
+use App\Http\Requests\Products\ListProductsRequest;
 use App\Http\Requests\Products\StoreProductRequest;
 use App\Http\Requests\Products\UpdateProductRequest;
 use App\Http\Resources\Product\ProductCollection;
@@ -30,33 +31,25 @@ final class ProductController extends Controller
         $this->productService = $productService;
     }
 
-    public function index(): InertiaResponse
+    public function index(ListProductsRequest $request): InertiaResponse
     {
         $this->authorize(PermissionsEnum::PRODUCTS_VIEW);
 
-        $status = request()->string('status', 'all')->value();
+        $filters = $request->validated();
 
         $products = $this->productService->list(
-            status: $status,
-            filter: request()->string('filter')->value() ?: null,
-            brandId: request()->integer('brand_id') ?: null,
-            categoryId: request()->integer('category_id') ?: null,
-            orderBy: request()->string('order_by', 'name')->value(),
-            orderDirection: request()->string('order_direction', 'asc')->value(),
-            perPage: request()->integer('per_page', 10),
+            status: $filters['status'],
+            filter: $filters['filter'],
+            brandId: $filters['brand_id'],
+            categoryId: $filters['category_id'],
+            orderBy: $filters['order_by'],
+            orderDirection: $filters['order_direction'],
+            perPage: $filters['per_page'],
         );
 
         return Inertia::render('Products/Index', [
             'products' => new ProductCollection($products),
-            'filters' => [
-                'filter' => request()->string('filter')->value() ?: null,
-                'status' => $status,
-                'brand_id' => request()->integer('brand_id') ?: null,
-                'category_id' => request()->integer('category_id') ?: null,
-                'order_by' => request()->string('order_by', 'name')->value(),
-                'order_direction' => request()->string('order_direction', 'asc')->value(),
-                'per_page' => request()->integer('per_page', 20),
-            ],
+            'filters' => $filters,
         ]);
     }
 
