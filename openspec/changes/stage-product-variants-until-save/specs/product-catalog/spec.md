@@ -22,8 +22,9 @@ The existing Web whole-option removal SHALL remain a separate action requiring `
 #### Scenario: Remove one pending combination from its row
 - **WHEN** an editor with the existing edit permission activates the pending Rojo/M row's trash action, whose accessible name identifies removal of that pending combination
 - **THEN** only Rojo/M is removed from the local draft, with no confirmation or server request
-- **AND** in compact Edit, eligible rows have one same-size, aligned trailing trash action, visibly labeled **Remove** / **Quitar** for pending and **Delete** / **Eliminar** for saved; saved deletion retains its existing permissions, state protections, confirmation, and handler
-- **AND** in the wide table, both trash actions remain icon-only and the existing state tags remain unchanged
+- **AND** in compact Edit, eligible rows have one aligned trailing trash action with the same small visual size and a touch target of at least 44 × 44 CSS pixels, visibly labeled **Remove** / **Remover** for pending and **Delete** / **Eliminar** for saved; saved deletion retains its existing permissions, state protections, confirmation, and handler
+- **AND** the compact pending action's accessible name includes the visible verb and identifies the local draft combination
+- **AND** in the wide table, both trash actions remain icon-only and their accessible names and existing state tags remain unchanged
 
 #### Scenario: Complete manual selection when the map is unsuitable
 - **WHEN** the map cannot be used and the editor selects one saved value for every option using the inline fallback
