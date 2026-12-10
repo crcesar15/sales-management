@@ -69,14 +69,18 @@ jobs:
         # The Laravel project is deployed to a sibling directory named "sales".
         # Keep the repository's original public/index.php unchanged.
         sed \
-          -e "s#__DIR__.'/../vendor/autoload.php#__DIR__.'/../sales/vendor/autoload.php#g" \
-          -e "s#__DIR__.'/../bootstrap/app.php#__DIR__.'/../sales/bootstrap/app.php#g" \
-          -e "s#__DIR__.'/../storage/framework/maintenance.php#__DIR__.'/../sales/storage/framework/maintenance.php#g" \
+          -e "s#'/../vendor/autoload.php'#'/../sales/vendor/autoload.php'#g" \
+          -e "s#'/../bootstrap/app.php'#'/../sales/bootstrap/app.php'#g" \
+          -e "s#'/../storage/framework/maintenance.php'#'/../sales/storage/framework/maintenance.php'#g" \
           public/index.php > /tmp/hostinger-index.php
 
         # Fail before deployment if Laravel's required references weren't updated.
-        grep -Fq "__DIR__.'/../sales/vendor/autoload.php'" /tmp/hostinger-index.php
-        grep -Fq "__DIR__.'/../sales/bootstrap/app.php'" /tmp/hostinger-index.php
+        for path in vendor/autoload.php bootstrap/app.php storage/framework/maintenance.php; do
+          grep -Fq "'/../sales/$path'" /tmp/hostinger-index.php || {
+            echo "::error::Required Hostinger path was not updated: $path"
+            exit 1
+          }
+        done
         php -l /tmp/hostinger-index.php
 
     - name: Deploy to Hostinger
