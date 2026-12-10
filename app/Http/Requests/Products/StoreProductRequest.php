@@ -25,7 +25,7 @@ final class StoreProductRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:350'],
+            'description' => ['nullable', 'string'],
             'brand_id' => ['nullable', 'exists:brands,id'],
             'measurement_unit_id' => ['nullable', 'exists:measurement_units,id'],
             'status' => ['required', 'in:active,inactive,archived'],

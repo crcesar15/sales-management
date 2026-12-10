@@ -22,7 +22,7 @@ final class UpdateProductRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:350'],
+            'description' => ['nullable', 'string'],
             'brand_id' => ['nullable', 'exists:brands,id'],
             'measurement_unit_id' => ['nullable', 'exists:measurement_units,id'],
             'status' => ['sometimes', 'in:active,inactive,archived'],
