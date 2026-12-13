@@ -81,16 +81,6 @@ try {
   }
   const locked = readJson(target, "skills-lock.json");
   const boost = readJson(target, "boost.json");
-  const profile = readJson(target, "scripts/ai/openspec-profile.json");
-  const specSkills = {
-    propose: "openspec-propose",
-    explore: "openspec-explore",
-    apply: "openspec-apply-change",
-    update: "openspec-update-change",
-    sync: "openspec-sync-specs",
-    archive: "openspec-archive-change",
-    verify: "openspec-verify-change",
-  };
   const groups = [
     { label: "locked", folder: ".agents/skills", inputs: ["skills-lock.json"], names: Object.keys(locked.skills) },
     { label: "Boost", folder: ".agents/skills", inputs: ["boost.json", "composer.lock"], names: boost.skills, optional: true },
@@ -100,12 +90,6 @@ try {
       packageName: "impeccable",
       names: ["impeccable"],
       optional: true,
-    },
-    {
-      label: "OpenSpec", folder: ".opencode/skills",
-      inputs: ["scripts/ai/openspec-profile.json", "scripts/ai/setup-openspec.mjs"],
-      packageName: "@fission-ai/openspec",
-      names: profile.workflows.map((workflow) => specSkills[workflow]),
     },
   ];
 

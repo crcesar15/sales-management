@@ -109,4 +109,4 @@ Every module layer you create or touch within the authorized change scope **must
 
 1. Run `vendor/bin/pint --test` with the exact changed PHP paths. Give the result to `the-boss`, who owns the shared PHP lint gate and authorized isolated test execution.
 2. Compare the Git status and diff with the handoff baseline to confirm **`tests/` was NOT modified**, including untracked files.
-3. Report completed tasks, verification outputs, and touched files to `the-boss` for **Checkpoint 3B Commit**.
+3. Report completed tasks, verification outputs, and touched files to `the-boss` for the backend implementation checkpoint.

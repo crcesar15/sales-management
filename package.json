@@ -9,14 +9,12 @@
     "lint:fix": "eslint resources/js --ext .js,.ts,.vue --fix",
     "format": "prettier --write \"resources/js/**/*.{js,ts,vue}\"",
     "ai:setup": "node scripts/ai/setup.mjs",
-    "ai:setup:openspec": "node scripts/ai/setup-openspec.mjs",
-    "ai:test:openspec": "node --test scripts/ai/setup-openspec.test.mjs",
+    "ai:test": "node --test scripts/ai/setup.test.mjs",
     "ai:doctor": "node scripts/ai/doctor.mjs"
   },
   "devDependencies": {
     "@babel/eslint-parser": "^7.15.8",
     "@babel/preset-env": "^7.23.7",
-    "@fission-ai/openspec": "1.13.1",
     "@popperjs/core": "^2.11.6",
     "@primevue/mcp": "4.5.5",
     "@types/node": "^24.2.0",

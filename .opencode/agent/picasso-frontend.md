@@ -113,4 +113,4 @@ Every screen and component you create or touch within the authorized change scop
 
 1. Run `npm run type-check` and the non-fixing ESLint check agreed in the handoff. Follow the shared lint-debt rule and give `the-boss` the result for reuse in the final gate.
 2. Compare Git status and diff with the handoff baseline to verify **`tests/` and `app/` were NOT modified**, including untracked files.
-3. Report completed tasks, verification results, and touched files to `the-boss` for **Checkpoint 3C Commit**.
+3. Report completed tasks, verification results, and touched files to `the-boss` for the frontend implementation checkpoint.

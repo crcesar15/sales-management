@@ -94,4 +94,4 @@ Run each preflight and verification command in a separate shell call. These narr
 1. Run `vendor/bin/pint --test` with the exact changed PHP paths.
 2. Run scoped PHPStan only if permitted; `the-boss` owns the shared PHP lint gate.
 3. Confirm only authorized `database/` paths changed and sealed tests remain intact.
-4. Report completed tasks and file paths to `the-boss` for **Checkpoint 3A Commit**.
+4. Report completed tasks and file paths to `the-boss` for the database implementation checkpoint.

@@ -24,9 +24,7 @@ requirePath(".opencode/agent");
 requirePath(".opencode/skills/commit/SKILL.md");
 requirePath(".opencode/skills/impeccable/SKILL.md");
 requirePath("node_modules/.bin/skills");
-requirePath("node_modules/.bin/openspec");
 requirePath("node_modules/@primevue/mcp/package.json");
-requirePath("openspec/config.yaml");
 requirePath("vendor/autoload.php");
 
 function readManifest(path) {
@@ -36,25 +34,8 @@ function readManifest(path) {
 
 const lockedSkills = Object.keys(readManifest("skills-lock.json").skills ?? {});
 const boostSkills = readManifest("boost.json").skills ?? [];
-const openSpecSkills = {
-  propose: "openspec-propose",
-  explore: "openspec-explore",
-  apply: "openspec-apply-change",
-  update: "openspec-update-change",
-  sync: "openspec-sync-specs",
-  archive: "openspec-archive-change",
-  verify: "openspec-verify-change",
-};
 for (const skill of new Set([...lockedSkills, ...boostSkills])) {
   requirePath(`.agents/skills/${skill}/SKILL.md`);
-}
-for (const workflow of readManifest("scripts/ai/openspec-profile.json").workflows ?? []) {
-  const skill = openSpecSkills[workflow];
-  if (skill) {
-    requirePath(`.opencode/skills/${skill}/SKILL.md`);
-  } else {
-    failures.push(`Unknown OpenSpec workflow in project profile: ${workflow}.`);
-  }
 }
 
 if (existsSync("opencode.json")) {
@@ -68,12 +49,9 @@ if (existsSync("opencode.json")) {
     failures.push("opencode.json does not configure the PrimeVue MCP server.");
   }
 
-  for (const name of ["issue", "requirement", "opsx-apply", "opsx-archive", "opsx-explore", "opsx-propose", "opsx-sync", "opsx-update", "opsx-verify"]) {
+  for (const name of ["issue", "requirement"]) {
     if (config.commands?.[name]?.agent !== "the-boss") {
       failures.push(`/${name} must route to the-boss in opencode.json.`);
-    }
-    if (name.startsWith("opsx-") && existsSync(`.opencode/commands/${name}.md`)) {
-      failures.push(`Generated /${name} shadows opencode.json. Run npm run ai:setup:openspec.`);
     }
   }
 }
@@ -86,7 +64,6 @@ for (const path of [".agents/skills", ".ai/skills"]) {
 
 requireCommand("npx", ["--no-install", "skills", "list"]);
 requireCommand("php", ["artisan", "boost:list-skills", "--no-interaction"]);
-requireCommand("npx", ["--no-install", "openspec", "list", "--json"]);
 
 if (failures.length > 0) {
   console.error("AI setup is incomplete:");
