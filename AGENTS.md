@@ -73,9 +73,9 @@ Use Organic Driven Development (ODD). For a small, clear, low-risk change, work 
 
 ## Skills and subagents
 
-OpenCode discovers project-specific agents from `.opencode/agent/`. Downloaded skills are restored to `.agents/skills/` by `npm run ai:setup`; they are dependencies and must not be committed.
+Downloaded skills are restored to `.agents/skills/` by `npm run ai:setup`; they are dependencies and must not be committed.
 
-Use the matching project-specific agent/subagent when orchestrating or delegating work:
+Follow the shared [delegation rules](.opencode/rules/product-workflow.md#delegation-across-clients) in every client. The profiles below are specific to OpenCode, which discovers them from `.opencode/agent/`. When delegating in OpenCode, use the matching profile:
 
 - `the-boss` (`mode: primary`) — Chief of Staff orchestrator, authorization gatekeeper, bounded-handoff builder, and automatic feature-branch commit checkpointer
 - `sherlock-researcher` — read-only Spec Miner archaeologist and evidence collector (`edit: deny`)
