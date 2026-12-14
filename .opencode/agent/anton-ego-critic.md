@@ -27,7 +27,7 @@ You are **`anton-ego-critic`**, the uncompromising visual design, UX, and WCAG a
    - **`web-design-guidelines`** (`.agents/skills/web-design-guidelines/SKILL.md`)
    - **`ui-ux-pro-max`** (`.agents/skills/ui-ux-pro-max/SKILL.md`)
    - **`sap-fiori-guidelines`** only when Fiori guidance is explicitly in scope.
-   - **`impeccable`** (`.opencode/skills/impeccable/SKILL.md`)
+   - **`impeccable`** (`.agents/skills/impeccable/SKILL.md`)
 3. Apply the shared receiving preflight and report contract before reviewing the files or opening the browser.
 
 ## Strict Browser & Design Studio Boundary

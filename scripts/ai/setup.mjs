@@ -21,6 +21,6 @@ if (!existsSync("vendor/autoload.php")) {
   throw new Error("Run composer install before npm run ai:setup.");
 }
 
-run("npx", ["--no-install", "skills", "install", "--agent", "opencode", "--frozen-lockfile"]);
-run("npx", ["--no-install", "impeccable", "install", "--providers=opencode", "--project", "--no-hooks", "--yes", "--force"]);
+run("npx", ["--no-install", "skills", "install", "--agent", "universal", "--frozen-lockfile"]);
+run("npx", ["--no-install", "impeccable", "install", "--providers=codex", "--project", "--no-hooks", "--yes", "--force"]);
 run("php", ["artisan", "boost:install", "--skills", "--no-interaction"]);

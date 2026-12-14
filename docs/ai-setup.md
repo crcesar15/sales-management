@@ -13,9 +13,9 @@ npm run ai:doctor
 
 OpenCode V2 reloads configuration and skills automatically. Reload the client if its command picker is stale; do not restart a healthy server just to apply configuration.
 
-`npm run ai:setup` restores the project skills pinned in `skills-lock.json`, installs the pinned Impeccable package, and generates Laravel Boost skills for installed PHP packages. It does not run OpenSpec, update dependencies, change global settings, or require provider credentials. Previously generated local OpenSpec artifacts may persist; setup does not remove them.
+`npm run ai:setup` restores the skills pinned in `skills-lock.json`, installs Impeccable skills from the pinned package, and generates Laravel Boost skills for installed PHP packages. All three installers place project skills in `.agents/skills/`. Skills CLI uses its `universal` target; Impeccable and Laravel Boost use their `codex` target for the same directory layout. These targets do not require the OpenCode or Codex client. Setup does not run OpenSpec, enable Impeccable hooks, update dependencies, or require provider credentials. Older generated OpenSpec and Impeccable files under `.opencode/` may still be present in existing checkouts.
 
-Sign in to providers separately on each device through OpenCode. Desktop installations may have a different `PATH` than a terminal session; launch `npm run ai:doctor` from the same environment if Laravel Boost is unavailable.
+Sign in to providers separately on each device through the client you use. Desktop installations may have a different `PATH` than a terminal session; launch `npm run ai:doctor` from the same environment if Laravel Boost is unavailable. Doctor checks the local skills and tooling prerequisites; it does not require OpenCode configuration or verify a client's MCP connections or command registration.
 
 ## Prepare a GPUI Worktree
 
@@ -31,7 +31,7 @@ Open the worktree directory as a project in Gentle Shell and confirm `git status
 node scripts/ai/setup-worktree-skills.mjs /absolute/path/to/prepared/checkout
 ```
 
-The script checks the relevant manifests and versions, preserves existing differing skills, and does not run OpenSpec. If reuse fails, use a compatible prepared checkout or install dependencies and run `npm run ai:setup` in the worktree. Full `npm run ai:doctor` requires installed npm and Composer dependencies; it checks the locked and Boost skills, including Laravel, Vue, and Pest. Skill reuse alone is not a full doctor check. Install dependencies only when needed, and do not share dependency directories or copy operational environment files.
+The script checks the relevant manifests and versions, copies compatible skills from `.agents/skills/`, and preserves existing differing skills. If reuse fails, use a compatible prepared checkout or install dependencies and run `npm run ai:setup` in the worktree. Full `npm run ai:doctor` requires installed npm and Composer dependencies; it checks the locked and Boost skills, including Laravel, Vue, and Pest, plus Impeccable. Skill reuse alone is not a full doctor check. Install dependencies only when needed, and do not share dependency directories or copy operational environment files.
 
 Run `npm run ai:test` for the tooling regression tests. They use temporary directories and stand-ins for external installers to verify setup, missing-skill diagnostics, and worktree skill reuse without changing another worktree.
 

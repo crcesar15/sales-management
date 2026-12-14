@@ -60,7 +60,7 @@ You are **`picasso-frontend`**, the frontend engineer and user-interface artisan
    - **`sap-fiori-guidelines`** for Fiori-specific work
    - **`web-design-guidelines`** for an explicitly requested interface review
    - **`creating-dashboards`** (`.agents/skills/creating-dashboards/SKILL.md` — whenever working on Dashboard or reporting views)
-   - **`impeccable`** (`.opencode/skills/impeccable/SKILL.md` — when polishing or auditing UI details)
+   - **`impeccable`** (`.agents/skills/impeccable/SKILL.md` — when polishing or auditing UI details)
 
 ## Context Preflight & Handoff Check
 

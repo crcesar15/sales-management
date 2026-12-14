@@ -17,12 +17,9 @@ function requireCommand(command, args) {
   }
 }
 
-requirePath("opencode.json");
 requirePath("AGENTS.md");
 requirePath(".opencode/rules");
-requirePath(".opencode/agent");
 requirePath(".opencode/skills/commit/SKILL.md");
-requirePath(".opencode/skills/impeccable/SKILL.md");
 requirePath("node_modules/.bin/skills");
 requirePath("node_modules/@primevue/mcp/package.json");
 requirePath("vendor/autoload.php");
@@ -34,26 +31,8 @@ function readManifest(path) {
 
 const lockedSkills = Object.keys(readManifest("skills-lock.json").skills ?? {});
 const boostSkills = readManifest("boost.json").skills ?? [];
-for (const skill of new Set([...lockedSkills, ...boostSkills])) {
+for (const skill of new Set([...lockedSkills, ...boostSkills, "impeccable"])) {
   requirePath(`.agents/skills/${skill}/SKILL.md`);
-}
-
-if (existsSync("opencode.json")) {
-  const config = JSON.parse(readFileSync("opencode.json", "utf8"));
-
-  if (!config.mcp?.servers?.["laravel-boost"]) {
-    failures.push("opencode.json does not configure the laravel-boost MCP server.");
-  }
-
-  if (!config.mcp?.servers?.primevue) {
-    failures.push("opencode.json does not configure the PrimeVue MCP server.");
-  }
-
-  for (const name of ["issue", "requirement"]) {
-    if (config.commands?.[name]?.agent !== "the-boss") {
-      failures.push(`/${name} must route to the-boss in opencode.json.`);
-    }
-  }
 }
 
 for (const path of [".agents/skills", ".ai/skills"]) {

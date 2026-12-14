@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
 
-const skills = ["laravel-best-practices", "vue-best-practices", "pest-testing"];
+const skills = ["laravel-best-practices", "vue-best-practices", "pest-testing", "impeccable"];
 const manifests = ["skills-lock.json", "boost.json", "composer.lock", "package-lock.json"];
 
 function fixture(t) {
@@ -51,7 +51,7 @@ function fixture(t) {
   return { trace, write, copy, project, seedSkills, run };
 }
 
-test("full setup invokes only the remaining installers", (t) => {
+test("full setup restores project skills without an OpenCode provider", (t) => {
   const { trace, write, project, run } = fixture(t);
   const base = project("checkout");
   write(base, "node_modules/.bin/skills");
@@ -61,26 +61,27 @@ test("full setup invokes only the remaining installers", (t) => {
 
   assert.deepEqual(run(base, ["scripts/ai/setup.mjs"]), { status: 0, stdout: "", stderr: "" });
   assert.equal(readFileSync(trace, "utf8"), [
-    "npx --no-install skills install --agent opencode --frozen-lockfile",
-    "npx --no-install impeccable install --providers=opencode --project --no-hooks --yes --force",
+    "npx --no-install skills install --agent universal --frozen-lockfile",
+    "npx --no-install impeccable install --providers=codex --project --no-hooks --yes --force",
     "php artisan boost:install --skills --no-interaction",
     "",
   ].join("\n"));
+  const boost = JSON.parse(readFileSync(join(base, "boost.json"), "utf8"));
+  assert.deepEqual(boost.agents, ["codex"]);
   assert.equal(readFileSync(join(base, "openspec/specs/example/spec.md"), "utf8"), "Approved requirement\n");
 });
 
-test("doctor passes without the retired CLI and diagnoses each missing required skill", (t) => {
+test("doctor passes without OpenCode configuration and diagnoses each missing required skill", (t) => {
   const { trace, write, copy, project, seedSkills, run } = fixture(t);
   const base = project("checkout");
-  for (const path of ["opencode.json", "AGENTS.md", "scripts/ai/doctor.mjs"]) copy(base, path);
-  for (const path of [".opencode/rules/example.md", ".opencode/agent/example.md",
-    ".opencode/skills/commit/SKILL.md", ".opencode/skills/impeccable/SKILL.md",
+  for (const path of ["AGENTS.md", "scripts/ai/doctor.mjs"]) copy(base, path);
+  for (const path of [".opencode/rules/example.md", ".opencode/skills/commit/SKILL.md",
     "node_modules/.bin/skills", "node_modules/@primevue/mcp/package.json", "vendor/autoload.php"]) {
     write(base, path);
   }
   const locked = JSON.parse(readFileSync(join(base, "skills-lock.json"), "utf8"));
   const boost = JSON.parse(readFileSync(join(base, "boost.json"), "utf8"));
-  seedSkills(base, [...Object.keys(locked.skills), ...boost.skills]);
+  seedSkills(base, [...Object.keys(locked.skills), ...boost.skills, "impeccable"]);
 
   assert.deepEqual(run(base, ["scripts/ai/doctor.mjs"]), { status: 0, stdout: "AI setup is ready.\n", stderr: "" });
   for (const name of skills) {
@@ -98,7 +99,7 @@ test("doctor passes without the retired CLI and diagnoses each missing required 
     "npx --no-install skills list",
     "php artisan boost:list-skills --no-interaction",
     "",
-  ].join("\n").repeat(4));
+  ].join("\n").repeat(skills.length + 1));
 });
 
 test("worktree preparation copies compatible skills without dependencies or legacy integration", (t) => {
@@ -108,8 +109,8 @@ test("worktree preparation copies compatible skills without dependencies or lega
   copy(target, "scripts/ai/setup-worktree-skills.mjs");
   const locked = JSON.parse(readFileSync(join(source, "skills-lock.json"), "utf8"));
   const boost = JSON.parse(readFileSync(join(source, "boost.json"), "utf8"));
-  seedSkills(source, [...Object.keys(locked.skills), ...boost.skills]);
-  write(source, ".opencode/skills/impeccable/SKILL.md", "Impeccable\n");
+  seedSkills(source, [...Object.keys(locked.skills), ...boost.skills, "impeccable"]);
+  write(source, ".opencode/skills/impeccable/SKILL.md", "Legacy Impeccable\n");
   write(source, ".opencode/skills/openspec-apply-change/SKILL.md", "Legacy\n");
 
   const expected = { status: 0, stdout: "[worktree skills] Reused compatible project skills. Application dependencies were not installed.\n", stderr: "" };
@@ -119,8 +120,7 @@ test("worktree preparation copies compatible skills without dependencies or lega
     assert.equal(readFileSync(join(target, path), "utf8"), `${name}\n`);
     assert.equal(readFileSync(join(source, path), "utf8"), `${name}\n`);
   }
-  assert.equal(readFileSync(join(target, ".opencode/skills/impeccable/SKILL.md"), "utf8"), "Impeccable\n");
-  for (const path of [".opencode/skills/openspec-apply-change", ".opencode/commands", "node_modules", "vendor"]) {
+  for (const path of [".opencode/skills/impeccable", ".opencode/skills/openspec-apply-change", ".opencode/commands", "node_modules", "vendor"]) {
     assert.equal(existsSync(join(target, path)), false, path);
   }
   assert.equal(existsSync(trace), false);

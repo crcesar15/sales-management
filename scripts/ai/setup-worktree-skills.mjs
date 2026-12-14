@@ -85,7 +85,7 @@ try {
     { label: "locked", folder: ".agents/skills", inputs: ["skills-lock.json"], names: Object.keys(locked.skills) },
     { label: "Boost", folder: ".agents/skills", inputs: ["boost.json", "composer.lock"], names: boost.skills, optional: true },
     {
-      label: "Impeccable", folder: ".opencode/skills",
+      label: "Impeccable", folder: ".agents/skills",
       inputs: ["scripts/ai/setup.mjs"],
       packageName: "impeccable",
       names: ["impeccable"],
