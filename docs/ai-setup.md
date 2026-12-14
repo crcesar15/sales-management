@@ -35,6 +35,12 @@ The script checks the relevant manifests and versions, copies compatible skills 
 
 Run `npm run ai:test` for the tooling regression tests. They use temporary directories and stand-ins for external installers to verify setup, missing-skill diagnostics, and worktree skill reuse without changing another worktree.
 
+### Gentle Shell project MCP
+
+The project configuration is `.pi/mcp.json`. Use `/trust` for the current checkout, then open a new Gentle Shell session and check `/mcp`. No user-level MCP configuration is required. The `commit` skill is tracked in `.agents/skills/commit/SKILL.md`; discovering it does not authorize a commit.
+
+With local npm and Composer dependencies installed, Laravel Boost connects through stdio. Its project entry uses SQLite in memory and exposes only `get-absolute-url` through Code Mode. It does not authorize operational data or log access. PrimeVue MCP is disabled by default; enable it in `/mcp` for component lookups when needed and keep the versioned default disabled.
+
 ### PrimeVue MCP (UI work)
 
 `npm ci` installs `@primevue/mcp` from the project lockfile. Its version is pinned to match the project's PrimeVue version; check both when upgrading PrimeVue. The server provides component API, theming, and usage references.
@@ -48,13 +54,14 @@ PrimeVue MCP 4.5.5 fails during startup with SDK 1.28.0 or later because its com
 | Asset | Owner | Tracked |
 | --- | --- | --- |
 | `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/`, `.opencode/agent/` | This project | Yes |
-| `.opencode/skills/commit/` | This project | Yes |
+| `.agents/skills/commit/SKILL.md` | This project | Yes |
+| `.pi/mcp.json` | This project, Gentle Shell MCP | Yes |
 | `opencode.json` | This project | Yes |
 | Laravel Boost | Composer | `composer.json` and `composer.lock` |
 | Third-party skills | Skills CLI | `skills-lock.json` only |
 | Impeccable | npm | `package.json` and `package-lock.json` only |
 | `openspec/specs/`, previous plans in `openspec/changes/` | This project, Markdown references | Yes |
-| `.agents/skills/`, generated `.opencode/skills/`, `.ai/skills/` | Local installation output | No |
+| Downloaded skills under `.agents/skills/`, generated `.opencode/skills/`, `.ai/skills/` | Local installation output | No |
 
 ## Maintaining Skills
 
@@ -64,7 +71,7 @@ Some `skillPath` values in `skills-lock.json` describe the upstream repository l
 
 Run `npx --no-install skills check` to inspect third-party skill updates. Run `npx --no-install impeccable check` to inspect Impeccable updates. Neither command updates the project automatically.
 
-Project-specific guidance belongs in `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/`, `.opencode/agent/`, or a tracked project skill under `.opencode/skills/`.
+Project-specific guidance belongs in `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/`, `.opencode/agent/`, or a tracked project skill under `.agents/skills/`.
 
 ## Product Improvement Workflow
 

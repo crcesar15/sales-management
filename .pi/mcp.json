@@ -1,0 +1,30 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "laravel-boost": {
+      "command": "php",
+      "args": ["artisan", "boost:mcp"],
+      "cwd": ".",
+      "env": {
+        "APP_ENV": "local",
+        "APP_CONFIG_CACHE": "bootstrap/cache/gpui-probe-config.php",
+        "DB_CONNECTION": "sqlite",
+        "DB_DATABASE": ":memory:",
+        "DB_URL": "",
+        "SESSION_DRIVER": "array",
+        "CACHE_STORE": "array",
+        "QUEUE_CONNECTION": "sync"
+      },
+      "exposure": "hidden",
+      "toolExposure": {
+        "get-absolute-url": "codemode"
+      }
+    },
+    "primevue": {
+      "command": "npm",
+      "args": ["exec", "--no", "--", "primevue-mcp"],
+      "cwd": ".",
+      "enabled": false
+    }
+  }
+}

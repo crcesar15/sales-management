@@ -74,8 +74,8 @@ test("full setup restores project skills without an OpenCode provider", (t) => {
 test("doctor passes without OpenCode configuration and diagnoses each missing required skill", (t) => {
   const { trace, write, copy, project, seedSkills, run } = fixture(t);
   const base = project("checkout");
-  for (const path of ["AGENTS.md", "scripts/ai/doctor.mjs"]) copy(base, path);
-  for (const path of [".opencode/rules/example.md", ".opencode/skills/commit/SKILL.md",
+  for (const path of ["AGENTS.md", ".agents/skills/commit/SKILL.md", "scripts/ai/doctor.mjs"]) copy(base, path);
+  for (const path of [".opencode/rules/example.md",
     "node_modules/.bin/skills", "node_modules/@primevue/mcp/package.json", "vendor/autoload.php"]) {
     write(base, path);
   }

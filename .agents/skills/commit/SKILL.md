@@ -14,7 +14,7 @@ Activate this skill when:
 - The user asks to commit changes
 - The user runs `/commit`
 - The user says "commit this", "make a commit", "let's commit"
-- The orchestrator (`the-boss`) reaches an automatic feature-branch commit checkpoint that the owner-authorized scope permits; skip all commits when explicitly excluded
+- The coordinator reaches an automatic feature-branch commit checkpoint that the owner-authorized scope permits; skip all commits when explicitly excluded
 
 ## Commit Rules
 

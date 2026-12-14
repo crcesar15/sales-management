@@ -19,7 +19,7 @@ function requireCommand(command, args) {
 
 requirePath("AGENTS.md");
 requirePath(".opencode/rules");
-requirePath(".opencode/skills/commit/SKILL.md");
+requirePath(".agents/skills/commit/SKILL.md");
 requirePath("node_modules/.bin/skills");
 requirePath("node_modules/@primevue/mcp/package.json");
 requirePath("vendor/autoload.php");

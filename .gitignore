@@ -20,7 +20,12 @@ yarn-error.log
 /.vscode
 /.tinkerun
 /.agent
-/.agents
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/commit/
+/.agents/skills/commit/*
+!/.agents/skills/commit/SKILL.md
 /.windsurf
 docs/.obsidian/workspace.json
 .playwright-cli
@@ -28,10 +33,8 @@ docs/.obsidian/workspace.json
 /.impeccable
 /.planning/research/.cache
 
-# OpenCode dependencies restored by npm run ai:setup
+# Legacy generated OpenCode skills and commands
 /.opencode/skills/*
-!/.opencode/skills/commit/
-!/.opencode/skills/commit/**
 /.opencode/commands/impeccable.md
 /.opencode/commands/opsx-*.md
 
