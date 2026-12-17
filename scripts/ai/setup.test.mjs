@@ -75,7 +75,7 @@ test("doctor passes without OpenCode configuration and diagnoses each missing re
   const { trace, write, copy, project, seedSkills, run } = fixture(t);
   const base = project("checkout");
   for (const path of ["AGENTS.md", ".agents/skills/commit/SKILL.md", "scripts/ai/doctor.mjs"]) copy(base, path);
-  for (const path of [".opencode/rules/example.md",
+  for (const path of ["docs/workflow/example.md",
     "node_modules/.bin/skills", "node_modules/@primevue/mcp/package.json", "vendor/autoload.php"]) {
     write(base, path);
   }
@@ -100,6 +100,24 @@ test("doctor passes without OpenCode configuration and diagnoses each missing re
     "php artisan boost:list-skills --no-interaction",
     "",
   ].join("\n").repeat(skills.length + 1));
+});
+
+test("doctor diagnoses a missing workflow directory even when legacy rules exist", (t) => {
+  const { write, copy, project, seedSkills, run } = fixture(t);
+  const base = project("checkout");
+  for (const path of ["AGENTS.md", ".agents/skills/commit/SKILL.md", "scripts/ai/doctor.mjs"]) copy(base, path);
+  for (const path of [".opencode/rules/example.md", "node_modules/.bin/skills",
+    "node_modules/@primevue/mcp/package.json", "vendor/autoload.php"]) write(base, path);
+  const locked = JSON.parse(readFileSync(join(base, "skills-lock.json"), "utf8"));
+  const boost = JSON.parse(readFileSync(join(base, "boost.json"), "utf8"));
+  seedSkills(base, [...Object.keys(locked.skills), ...boost.skills, "impeccable"]);
+
+  assert.deepEqual(run(base, ["scripts/ai/doctor.mjs"]), {
+    status: 1,
+    stdout: "",
+    stderr: "AI setup is incomplete:\n- Missing docs/workflow. Run npm run ai:setup.\n",
+  });
+  assert.equal(existsSync(join(base, "docs/workflow")), false);
 });
 
 test("worktree preparation copies compatible skills without dependencies or legacy integration", (t) => {

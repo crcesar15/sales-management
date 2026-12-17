@@ -1,6 +1,6 @@
 # AI Tooling Setup
 
-`AGENTS.md` and the project rules define the workflow for OpenCode and Gentle Shell (GPUI). The OpenCode agent and MCP configuration is committed; downloaded skills and binaries are not.
+`AGENTS.md` and the rules in `docs/workflow/` define the workflow for Gentle Shell (GPUI). Project MCP configuration is tracked; downloaded skills and binaries are not.
 
 ## New Device Setup
 
@@ -10,8 +10,6 @@ npm ci
 npm run ai:setup
 npm run ai:doctor
 ```
-
-OpenCode V2 reloads configuration and skills automatically. Reload the client if its command picker is stale; do not restart a healthy server just to apply configuration.
 
 `npm run ai:setup` restores the skills pinned in `skills-lock.json`, installs Impeccable skills from the pinned package, and generates Laravel Boost skills for installed PHP packages. All three installers place project skills in `.agents/skills/`. Skills CLI uses its `universal` target; Impeccable and Laravel Boost use their `codex` target for the same directory layout. These targets do not require the OpenCode or Codex client. Setup does not run OpenSpec, enable Impeccable hooks, update dependencies, or require provider credentials. Older generated OpenSpec and Impeccable files under `.opencode/` may still be present in existing checkouts.
 
@@ -45,7 +43,7 @@ With local npm and Composer dependencies installed, Laravel Boost connects throu
 
 `npm ci` installs `@primevue/mcp` from the project lockfile. Its version is pinned to match the project's PrimeVue version; check both when upgrading PrimeVue. The server provides component API, theming, and usage references.
 
-The project configures the server with `disabled: true` in `opencode.json`, so OpenCode does not connect to it by default. In OpenCode, use `/mcps` to connect `primevue` when you need it and disconnect it when finished. For persistent activation, set `mcp.servers.primevue.disabled` to `false` locally and restore `true` when done. The [PrimeVue 4 docs](https://v4.primevue.org/) and installed component types remain available with the server disconnected.
+The project configures the server with `disabled: true` in `.pi/mcp.json`. Use `/mcp` in Gentle Shell to enable `primevue` when needed and keep the versioned default disabled. The [PrimeVue 4 docs](https://v4.primevue.org/) and installed component types remain available with the server disconnected.
 
 PrimeVue MCP 4.5.5 fails during startup with SDK 1.28.0 or later because its composable tool registers an incompatible schema. The `package.json` override pins the SDK for `@primeuix/mcp` only. Component lookups work; use the v4 docs for composable lookups. Keep this integration on local stdio and revisit the override when upgrading the MCP.
 
@@ -53,10 +51,9 @@ PrimeVue MCP 4.5.5 fails during startup with SDK 1.28.0 or later because its com
 
 | Asset | Owner | Tracked |
 | --- | --- | --- |
-| `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/`, `.opencode/agent/` | This project | Yes |
+| `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `docs/workflow/` | This project | Yes |
 | `.agents/skills/commit/SKILL.md` | This project | Yes |
 | `.pi/mcp.json` | This project, Gentle Shell MCP | Yes |
-| `opencode.json` | This project | Yes |
 | Laravel Boost | Composer | `composer.json` and `composer.lock` |
 | Third-party skills | Skills CLI | `skills-lock.json` only |
 | Impeccable | npm | `package.json` and `package-lock.json` only |
@@ -71,13 +68,13 @@ Some `skillPath` values in `skills-lock.json` describe the upstream repository l
 
 Run `npx --no-install skills check` to inspect third-party skill updates. Run `npx --no-install impeccable check` to inspect Impeccable updates. Neither command updates the project automatically.
 
-Project-specific guidance belongs in `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `.opencode/rules/`, `.opencode/agent/`, or a tracked project skill under `.agents/skills/`.
+Project-specific guidance belongs in `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `docs/workflow/`, or a tracked project skill under `.agents/skills/`.
 
 ## Product Improvement Workflow
 
-Read `.opencode/rules/product-workflow.md` for task routing, skill selection, discovery interviews, progressive standardization (Option A), and browser/design safeguards.
+Read `docs/workflow/product-workflow.md` for task routing, skill selection, discovery interviews, progressive standardization (Option A), and browser/design safeguards.
 
-- **Design and Architecture Standardization (Option A):** Level 1 standardization establishes the canonical UI blueprint (`DESIGN.md`, `PRODUCT.md`, `.opencode/rules/vue-frontend.md`) and backend module parity (`.opencode/rules/laravel-backend.md`). Under Option A, standardization is applied progressively by module rather than as a global rewrite: every scoped module change must include visual and structural homologation of the screens and layers it touches as an explicit acceptance requirement (Inertia `ResourceCollection` list delivery, canonical `Index.vue` with `DataTable` or stacked rows by task, `Filters` + `Badge` + `Popover` with **Apply** / **Clear** + right-aligned `IconField` search, distinct no-records / no-matches / failure states, usual authorized row action visible, Modal vs. `Create`/`Edit`/`Show` pages with one column by default and **Save** after the last section, flat un-nested `Card`s, `VeeValidate + Yup` forms, `surface-*` / `.app-dark` tokens instead of `gray-*`, and aligned Web/API Controllers, Form Requests, and Services).
+- **Design and Architecture Standardization (Option A):** Level 1 standardization establishes the canonical UI blueprint (`DESIGN.md`, `PRODUCT.md`, `docs/workflow/vue-frontend.md`) and backend module parity (`docs/workflow/laravel-backend.md`). Under Option A, standardization is applied progressively by module rather than as a global rewrite: every scoped module change must include visual and structural homologation of the screens and layers it touches as an explicit acceptance requirement (Inertia `ResourceCollection` list delivery, canonical `Index.vue` with `DataTable` or stacked rows by task, `Filters` + `Badge` + `Popover` with **Apply** / **Clear** + right-aligned `IconField` search, distinct no-records / no-matches / failure states, usual authorized row action visible, Modal vs. `Create`/`Edit`/`Show` pages with one column by default and **Save** after the last section, flat un-nested `Card`s, `VeeValidate + Yup` forms, `surface-*` / `.app-dark` tokens instead of `gray-*`, and aligned Web/API Controllers, Form Requests, and Services).
 
 - **GitHub Issues + Projects:** authoritative improvement backlog. Issues own bounded outcomes, acceptance and dependencies; [Sales Management — Improvements](https://github.com/users/crcesar15/projects/1) owns priority, preparation and execution status. The Project is private, but its issues in `crcesar15/sales-management` are public.
 - **ODD:** small changes work from the issue or request; substantial or resumable changes use one `odd/tasks/<change>.md`. `openspec/specs/` retains approved product behavior and `openspec/changes/` previous plans as Markdown references.
@@ -91,13 +88,13 @@ Read `.opencode/rules/product-workflow.md` for task routing, skill selection, di
 
 The extensions are user/instance installations, not npm dependencies of this application. Installing this repository on another device does not install them. Use **Settings → Extensions** to review permissions, enable/disable, and update them.
 
-Before application implementation, follow the authorization check and delegated-work contract in `.opencode/rules/product-workflow.md`. Extension-generated Apply prompts, Ready status, and tool permissions do not lift the owner's discovery/review gate. Delegated implementation must carry the approval reference, bounded scope, exclusions, relevant context, and verification limits; missing approval is a blocker. Explicitly approved tooling maintenance does not authorize application changes. This is an instruction-level safeguard, not a technical approval lock.
+Before application implementation, follow the authorization check and delegated-work contract in `docs/workflow/product-workflow.md`. Extension-generated Apply prompts, Ready status, and tool permissions do not lift the owner's discovery/review gate. Delegated implementation must carry the approval reference, bounded scope, exclusions, relevant context, and verification limits; missing approval is a blocker. Explicitly approved tooling maintenance does not authorize application changes. This is an instruction-level safeguard, not a technical approval lock.
 
 ### Context Across Sessions and Worktrees
 
 New worktrees normally receive committed repository files through Git at their selected starting ref; an uncommitted ODD task file may be absent. Do not assume the parent conversation or extension instructions automatically reach a child or new-worktree session; automatic delivery has not been behavior-tested.
 
-Use an explicit handoff with the expected directory and branch, relevant specification and ODD task file paths, approved scope and exclusions, acceptance criteria, and verification limits. The receiving agent must confirm its location, read the required sources, and report missing, inaccessible, stale, or conflicting context before implementation. Resolve repository-relative paths against the named checkout. Do not automatically copy, commit, link, or synchronize planning to repair gaps. Follow the context preflight in `.opencode/rules/product-workflow.md` and obtain approval for a bounded remedy.
+Use an explicit handoff with the expected directory and branch, relevant specification and ODD task file paths, approved scope and exclusions, acceptance criteria, and verification limits. The receiving agent must confirm its location, read the required sources, and report missing, inaccessible, stale, or conflicting context before implementation. Resolve repository-relative paths against the named checkout. Do not automatically copy, commit, link, or synchronize planning to repair gaps. Follow the context preflight in `docs/workflow/product-workflow.md` and obtain approval for a bounded remedy.
 
 ### Discovery and Backlog Publication
 
@@ -299,7 +296,7 @@ review — 2026-11-28` to all 13 sibling module `discovery.md` records and to th
 `#27`–`#28`, `#30`–`#31`, `#33`–`#37`, `#39`–`#44`, `#51`, `#58`–`#68`), verified
 by readback with the remaining 33 issues and all Project fields/labels intact.
 Any scoped proposal, investigation, or implementation still requires explicit
-per-task owner authorization under `.opencode/rules/product-workflow.md`;
+per-task owner authorization under `docs/workflow/product-workflow.md`;
 recording this review does not authorize application edits, operational data/log
 access, mutating tests, migrations, commits, pushes, issue closure, or OpenSpec
 archive.
@@ -329,7 +326,7 @@ Kanban is retained below for provenance only; it is no longer installed. It was 
 
 OpenSpec is no longer active project tooling. Prior local generated skills or commands may remain on an existing installation; this migration does not change instance settings or remove those artifacts. Consult approved specifications and previous plans as Markdown without running the CLI.
 
-No business baseline was fabricated during setup. Subsequent owner-led discovery approved baselines across all 14 system modules under `openspec/specs/*/spec.md` (`product-catalog`, `supplier-offers`, `purchase-orders`, `purchase-receptions`, `inventory-lots`, `users-roles`, `stores`, `customers`, `sales-pos`, `collections-debt`, `cash-registers-shifts`, `settings`, `dashboard-reports`, and `audit-activity-logs`); their `discovery.md` records retain evidence, gaps, verification limits, and deferred workflows. These specifications are approved intent, not claims that the implementation conforms. The 49-point cross-module review across all 14 baselined modules and 67 backlog outcomes (`#2`–`#68`) is complete, while all outcomes remain `Backlog` with `execution:on-hold` and still require explicit per-task owner authorization under `.opencode/rules/product-workflow.md`. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
+No business baseline was fabricated during setup. Subsequent owner-led discovery approved baselines across all 14 system modules under `openspec/specs/*/spec.md` (`product-catalog`, `supplier-offers`, `purchase-orders`, `purchase-receptions`, `inventory-lots`, `users-roles`, `stores`, `customers`, `sales-pos`, `collections-debt`, `cash-registers-shifts`, `settings`, `dashboard-reports`, and `audit-activity-logs`); their `discovery.md` records retain evidence, gaps, verification limits, and deferred workflows. These specifications are approved intent, not claims that the implementation conforms. The 49-point cross-module review across all 14 baselined modules and 67 backlog outcomes (`#2`–`#68`) is complete, while all outcomes remain `Backlog` with `execution:on-hold` and still require explicit per-task owner authorization under `docs/workflow/product-workflow.md`. Existing `docs/PRD.md` and phase documentation are historical evidence, not automatically accepted requirements.
 
 Spec Miner is installed project-locally from `Jeffallan/claude-skills`, selecting only `skills/spec-miner`, with its commit and hash pinned in `skills-lock.json`. It is restored by the existing frozen-lockfile setup step, without exposing project skills globally. Related skills mentioned by the vendor are not installed automatically. Its default `specs/*_reverse_spec.md` output and inferred requirements do not override approved project requirements or owner approval. Keep adaptations in project guidance, not downloaded skill files.
 
@@ -354,13 +351,13 @@ Static review of installed Design Studio 0.1.0 identified unresolved activation 
 - `service/harness-plugin.ts` generates `.opencode/plugin/design-studio-harness.ts` with an unconditional project-wide context hook and verification reminders after edits. It is not scoped to a particular visual task. Generated files can be rewritten when a design session starts.
 - No generated harness plugin was present in this checkout at review. This is a filesystem/source check, not a runtime test of Design Mode isolation or toggle-off cleanup.
 
-Keep Design Mode off until explicitly authorized and these conflicts are resolved. Preserve existing PrimeVue themes, shared styles, `DESIGN.md`, `PRODUCT.md`, project rules, and required skills; do not create a replacement `tokens.css` system or apply new fonts/palettes merely to satisfy the harness. Note that `DESIGN.md` and `PRODUCT.md` are committed project-owned files documenting the existing PrimeVue 4 Aura / Operational Navy system (and Noir login exception) alongside `.opencode/rules/vue-frontend.md`. If task isolation cannot be established, continue using the browser provider without installing the project-wide harness. Turning the toggle off is not evidence that a previously generated plugin has been removed or unloaded.
+Keep Design Mode off until explicitly authorized and these conflicts are resolved. Preserve existing PrimeVue themes, shared styles, `DESIGN.md`, `PRODUCT.md`, project rules, and required skills; do not create a replacement `tokens.css` system or apply new fonts/palettes merely to satisfy the harness. Note that `DESIGN.md` and `PRODUCT.md` are committed project-owned files documenting the existing PrimeVue 4 Aura / Operational Navy system (and Noir login exception) alongside `docs/workflow/vue-frontend.md`. If task isolation cannot be established, continue using the browser provider without installing the project-wide harness. Turning the toggle off is not evidence that a previously generated plugin has been removed or unloaded.
 
-Use the actual exposed OpenChamber browser tool and supported provider actions for approved UI checks. Report the viewports and checks actually executed, provider findings versus manual observations, and unavailable checks. Do not broaden scope to fix unrelated findings or treat a gate score as acceptance. See `.opencode/rules/product-workflow.md` for the shared harness boundary. No installed extension files were changed by this review; these are instruction-level safeguards, not a technical block on extension actions.
+Use the actual exposed OpenChamber browser tool and supported provider actions for approved UI checks. Report the viewports and checks actually executed, provider findings versus manual observations, and unavailable checks. Do not broaden scope to fix unrelated findings or treat a gate score as acceptance. See `docs/workflow/product-workflow.md` for the shared harness boundary. No installed extension files were changed by this review; these are instruction-level safeguards, not a technical block on extension actions.
 
-### Skill Bundles Safety
+### Historical OpenCode Skill Bundles Notes
 
-This machine's bundle definitions live in `~/.config/opencode/skill-bundles.json`. No global OpenCode permissions or downloaded skill files were changed, and no bundle defaults were applied.
+These machine-specific notes record the previous OpenCode setup. They are not steps for preparing a GPUI worktree. This machine's bundle definitions live in `~/.config/opencode/skill-bundles.json`. No global OpenCode permissions or downloaded skill files were changed, and no bundle defaults were applied.
 
 The extension requires `~/.config/opencode/opencode.json`; it does not fall back to `opencode.jsonc`. On this machine the original schema-only, valid-JSON `opencode.jsonc` was backed up as `opencode.jsonc.backup-*` and renamed to `opencode.json` with the user's approval. Its contents were preserved and only one active global config file remains. On another device, inspect and back up the existing configuration before making this adjustment; do not create competing active config files.
 
