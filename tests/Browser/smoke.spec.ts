@@ -3,6 +3,7 @@ import { login } from './helpers';
 
 const createUnit = (page: Page) => page.getByRole('button', { name: /^Agregar unidad de medida$/i });
 const unitRow = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) });
+const moreActions = (row: Locator) => row.getByRole('button', { name: /^Más acciones\b/i });
 const unitSearch = (page: Page) => page.getByRole('textbox', { name: /Buscar/ }).or(page.getByRole('searchbox', { name: /Buscar/ }));
 
 function isUnitListRequest(page: Page, url: URL) {
@@ -63,6 +64,15 @@ test('keeps server sort, page size and navigation in the applied query', async (
     && url.searchParams.get('order_direction') === 'desc');
   await expect(unitRow(page, 'Browser Archived')).toBeVisible();
   await expect(unitRow(page, 'Browser Metre')).toHaveCount(0);
+
+  const pageSize = page.getByRole('navigation', { name: 'Paginación' }).getByRole('combobox', { name: 'Por página' });
+  await pageSize.click();
+  await page.getByRole('option', { name: '10', exact: true }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('per_page') === '10' && url.searchParams.get('filter') === 'Browser'
+    && url.searchParams.get('order_direction') === 'desc' && !url.searchParams.has('page'));
+  await expect(table.getByRole('columnheader', { name: 'Nombre', exact: true })).toHaveAttribute('aria-sort', 'descending');
+  await expect(unitRow(page, 'Browser Metre')).toBeVisible();
+  await expect(unitRow(page, 'Browser Archived')).toBeVisible();
 });
 
 test('shows filtered recovery separately from a failed list update and retries the same query', async ({ page }) => {
@@ -136,12 +146,127 @@ test.describe('touch', () => {
       await expect(main.getByText(fact, { exact: true })).toBeVisible();
     }
     const edit = main.getByRole('button', { name: 'Editar', exact: true });
-    await expect(edit).toHaveText('Editar');
+    await expect(edit).toHaveText('');
+    await expect(createUnit(page)).toHaveText(/^(?:\+\s*)?Agregar$/i);
     await expect.poll(async () => (await edit.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
     await expect.poll(async () => (await edit.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(44);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await createUnit(page).tap();
     await expect(page.getByRole('dialog').getByRole('textbox', { name: /Nombre/ })).toBeFocused();
+  });
+
+  test('compact filter and sort applies once, dismisses drafts and preserves search through reset', async ({ page }) => {
+    await login(page);
+    const search = unitSearch(page);
+    const trigger = page.getByRole('button', { name: /^Filtrar y ordenar\b/i });
+    const sheet = page.getByRole('dialog').filter({ has: page.getByRole('combobox', { name: 'Estado', exact: true }) });
+    const count = page.getByRole('main').locator('.p-badge').filter({ hasText: /^\d+$/ });
+    const archived = page.getByText('Browser Archived', { exact: true });
+    const navigation = page.getByRole('navigation', { name: 'Paginación' });
+    await expect(trigger).toBeVisible();
+    await expect.poll(async () => {
+      const box = await trigger.boundingBox();
+      return Math.min(box?.width ?? 0, box?.height ?? 0);
+    }).toBeGreaterThanOrEqual(44);
+    const triggerBox = (await trigger.boundingBox())!;
+    const searchBox = (await search.boundingBox())!;
+    expect(triggerBox.y).toBeLessThan(searchBox.y + searchBox.height);
+    expect(searchBox.y).toBeLessThan(triggerBox.y + triggerBox.height);
+    await expect(navigation.getByRole('combobox', { name: /Por página/i })).toHaveCount(0);
+
+    await search.fill('Browser');
+    await expect(page).toHaveURL(url => url.searchParams.get('filter') === 'Browser');
+    await expect(navigation.getByText('Mostrando 1–2 de 2', { exact: true })).toBeVisible();
+    const visits: URL[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (request.method() === 'GET' && request.headers()['x-inertia'] === 'true' && isUnitListRequest(page, url)) visits.push(url);
+    });
+    const choose = async (name: string | RegExp, option: string | RegExp) => {
+      await sheet.getByRole('combobox', { name, exact: typeof name === 'string' }).click();
+      await page.getByRole('option', { name: option, exact: typeof option === 'string' }).click();
+      await expect(page.getByRole('listbox')).toBeHidden();
+    };
+    const status = sheet.getByRole('combobox', { name: 'Estado', exact: true });
+    const apply = sheet.getByRole('button', { name: 'Aplicar', exact: true });
+
+    await trigger.press('Enter');
+    await choose('Estado', 'Activo');
+    await expect(status).toHaveText('Activo');
+    await expect(count).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(archived).toBeVisible();
+    expect(visits).toHaveLength(0);
+
+    await trigger.press('Enter');
+    await expect(status).toHaveText('Todos');
+    await choose('Estado', 'Activo');
+    await choose('Ordenar por', 'Abreviatura');
+    await choose('Dirección', /Descendente|Z\s*[–-]\s*A/i);
+    await choose(/Por página|Filas por página/i, '10');
+    await expect(archived).toBeVisible();
+    expect(visits).toHaveLength(0);
+    await apply.press('Enter');
+    await expect(sheet).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page).toHaveURL(url => url.searchParams.get('filter') === 'Browser' && url.searchParams.get('status') === 'active'
+      && url.searchParams.get('order_by') === 'abbreviation' && url.searchParams.get('order_direction') === 'desc'
+      && url.searchParams.get('per_page') === '10');
+    await expect(archived).toHaveCount(0);
+    await expect(count).toHaveText('1');
+    expect(visits).toHaveLength(1);
+
+    await trigger.press('Enter');
+    await expect(status).toHaveText('Activo');
+    await expect(sheet.getByRole('combobox', { name: 'Ordenar por', exact: true })).toHaveText('Abreviatura');
+    await expect(sheet.getByRole('combobox', { name: 'Dirección', exact: true })).toContainText(/Descendente|Z\s*[–-]\s*A/i);
+    await expect(sheet.getByRole('combobox', { name: /Por página|Filas por página/i })).toHaveText('10');
+    await sheet.getByRole('button', { name: 'Restablecer', exact: true }).click();
+    await expect(status).toHaveText('Todos');
+    await expect(count).toHaveText('1');
+    expect(visits).toHaveLength(1);
+    await apply.click();
+    await expect(sheet).toBeHidden();
+    await expect(page).toHaveURL(url => url.searchParams.get('filter') === 'Browser' && !url.searchParams.has('status')
+      && (url.searchParams.get('order_by') ?? 'name') === 'name' && (url.searchParams.get('order_direction') ?? 'asc') === 'asc'
+      && (url.searchParams.get('per_page') ?? '20') === '20');
+    await expect(search).toHaveValue('Browser');
+    await expect(archived).toBeVisible();
+    await expect(count).toHaveCount(0);
+    expect(visits).toHaveLength(2);
+  });
+
+  test('compact secondary actions identify the unit in a sheet before centered delete confirmation', async ({ page }) => {
+    await login(page);
+    await page.goto('/measurement-units?filter=Browser');
+    const active = page.getByRole('listitem').filter({ has: page.getByText('Browser Metre', { exact: true }) });
+    const archived = page.getByRole('listitem').filter({ has: page.getByText('Browser Archived', { exact: true }) });
+    const more = moreActions(active);
+    await expect(more).toHaveAccessibleName(/Más acciones.*(?:Browser Metre|BM)/i);
+    await expect(active.getByRole('button', { name: 'Editar', exact: true })).toBeVisible();
+    await expect(active.getByRole('button', { name: 'Eliminar', exact: true })).toHaveCount(0);
+    await expect(archived.getByRole('button', { name: 'Restaurar', exact: true })).toBeVisible();
+    await expect(moreActions(archived)).toHaveCount(0);
+
+    await more.tap();
+    const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Eliminar', exact: true }) });
+    await expect(sheet.getByText('Browser Metre', { exact: true })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Eliminar', exact: true }).tap();
+    await expect(sheet).toBeHidden();
+    const confirmation = page.getByRole('alertdialog');
+    await expect(confirmation.getByText('Browser Metre', { exact: true })).toBeVisible();
+    await expect.poll(() => confirmation.evaluate(dialog => {
+      const { top, height } = dialog.getBoundingClientRect();
+      return Math.abs(top + height / 2 - window.innerHeight / 2);
+    })).toBeLessThanOrEqual(8);
+    const cancel = confirmation.getByRole('button', { name: 'Cancelar', exact: true });
+    await expect(cancel).toBeFocused();
+    await cancel.tap();
+    await expect(confirmation).toBeHidden();
+    await expect(more).toBeFocused();
+    await expect(active.getByText('Activo', { exact: true })).toBeVisible();
   });
 });
 
@@ -199,7 +324,7 @@ test('reflows the workspace across representative widths without clipping the re
 test('keeps required fields, keyboard focus and validation feedback accessible in the editor', async ({ page }) => {
   await login(page);
   const create = createUnit(page);
-  await expect(create).toHaveText(/^(?:\+\s*)?Unidad$/i);
+  await expect(create).toHaveText(/^(?:\+\s*)?Agregar$/i);
   await create.press('Enter');
   const dialog = page.getByRole('dialog', { name: /Unidad de Medida/i });
   const name = dialog.getByRole('textbox', { name: /Nombre/ });
@@ -268,15 +393,21 @@ test('creates once while saving, then edits, archives and restores a synthetic u
   await expect(editor).toBeHidden();
   await expect(row.getByRole('cell', { name: 'V02E', exact: true })).toBeVisible();
 
-  const remove = row.getByRole('button', { name: 'Eliminar', exact: true });
+  const more = moreActions(row);
+  const menu = page.getByRole('menu');
+  const remove = menu.getByRole('menuitem', { name: 'Eliminar', exact: true });
+  await more.press('Enter');
   await remove.press('Enter');
+  await expect(menu).toBeHidden();
   const confirm = page.getByRole('alertdialog');
   await expect(confirm.getByText('¿Estás seguro de que deseas eliminar esta unidad de medida?', { exact: true })).toBeVisible();
+  await expect(confirm.getByText(label, { exact: true })).toBeVisible();
   await expect(confirm.getByRole('button', { name: 'Cancelar', exact: true })).toBeFocused();
   await confirm.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
   await expect(confirm).toBeHidden();
-  await expect(remove).toBeFocused();
+  await expect(more).toBeFocused();
   await expect(row.getByText('Activo', { exact: true })).toBeVisible();
+  await more.click();
   await remove.click();
   await confirm.getByRole('button', { name: /^Eliminar(?: unidad(?: de medida)?)?$/i }).click();
   await expect(row.getByText('Archivado', { exact: true })).toBeVisible();
@@ -451,13 +582,23 @@ test('renders the no-register POS dialog and shift bar at 390px', async ({ page 
   await expect(openShift).toBeDisabled();
 });
 
-test('exposes translated accessible names for measurement unit row actions', async ({ page }) => {
+test('wide rows expose primary actions and keep Delete in a dismissible keyboard menu', async ({ page }) => {
   await login(page);
-  const archived = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Browser Archived', exact: true }) });
-  const active = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Browser Metre', exact: true }) });
-  await expect.soft(archived.getByRole('button', { name: 'Restaurar', exact: true })).toBeVisible();
-  await expect.soft(active.getByRole('button', { name: 'Editar', exact: true })).toBeVisible();
-  await expect.soft(active.getByRole('button', { name: 'Eliminar', exact: true })).toBeVisible();
+  const archived = unitRow(page, 'Browser Archived');
+  const active = unitRow(page, 'Browser Metre');
+  const more = moreActions(active);
+  await expect(archived.getByRole('button', { name: 'Restaurar', exact: true })).toBeVisible();
+  await expect(moreActions(archived)).toHaveCount(0);
+  await expect(active.getByRole('button', { name: 'Editar', exact: true })).toBeVisible();
+  await expect.soft(active.getByRole('button', { name: 'Eliminar', exact: true })).toHaveCount(0);
+  await expect(more).toHaveAccessibleName(/Más acciones.*(?:Browser Metre|BM)/i);
+  await more.press('Enter');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Eliminar', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+  await expect(active.getByText('Activo', { exact: true })).toBeVisible();
 });
 
 test('preserves the Inertia login’s Navy primary button and Lato styling', async ({ page }) => {
