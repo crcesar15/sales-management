@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PermissionsEnum;
 use App\Enums\RolesEnum;
 use App\Models\Brand;
 use App\Models\MeasurementUnit;
@@ -98,7 +99,7 @@ it('search by abbreviation filters correctly', function () {
         );
 });
 
-it('soft-deleted records excluded from default list', function () {
+it('defaults to all measurement units with active and archived status data', function () {
     $admin = User::factory()->create();
     $admin->assignRole(RolesEnum::ADMIN);
 
@@ -111,8 +112,12 @@ it('soft-deleted records excluded from default list', function () {
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('MeasurementUnits/Index')
-            ->where('measurementUnits.meta.total', 1)
+            ->where('filters.status', 'all')
+            ->where('measurementUnits.meta.total', 2)
             ->where('measurementUnits.data.0.name', 'Active')
+            ->where('measurementUnits.data.0.deleted_at', null)
+            ->where('measurementUnits.data.1.name', 'Deleted')
+            ->where('measurementUnits.data.1.deleted_at', $unit->deleted_at->toISOString())
         );
 });
 
@@ -134,13 +139,45 @@ it('status=archived returns only soft-deleted records', function () {
         );
 });
 
+it('combines archived status with matches in either the name or the abbreviation', function () {
+    $viewer = User::factory()->create();
+    $viewer->givePermissionTo(PermissionsEnum::MEASUREMENT_UNITS_VIEW->value);
+
+    MeasurementUnit::factory()->create(['name' => 'Match active name', 'abbreviation' => 'AN']);
+    MeasurementUnit::factory()->create(['name' => 'Active code', 'abbreviation' => 'MATCH-A']);
+    $byName = MeasurementUnit::factory()->trashed()->create(['name' => 'Match archived name', 'abbreviation' => 'BN']);
+    $byAbbreviation = MeasurementUnit::factory()->trashed()->create(['name' => 'Archived code', 'abbreviation' => 'MATCH-B']);
+    MeasurementUnit::factory()->trashed()->create(['name' => 'Unrelated archived', 'abbreviation' => 'UA']);
+
+    actingAs($viewer)
+        ->get(route('measurement-units', ['status' => 'archived', 'filter' => 'MATCH']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('MeasurementUnits/Index')
+            ->where('filters.status', 'archived')
+            ->where('filters.filter', 'MATCH')
+            ->where('measurementUnits.meta.total', 2)
+            ->where('measurementUnits.data.0.id', $byAbbreviation->id)
+            ->where('measurementUnits.data.1.id', $byName->id)
+        );
+});
+
+dataset('measurement unit mutation access', [
+    'admin role' => [true],
+    'individual permission only' => [false],
+]);
+
 // ─── Create ───────────────────────────────────────────────────────────────────
 
-it('admin creates a measurement unit', function () {
-    $admin = User::factory()->create();
-    $admin->assignRole(RolesEnum::ADMIN);
+it('creates a measurement unit', function (bool $asAdmin) {
+    $user = User::factory()->create();
+    if ($asAdmin) {
+        $user->assignRole(RolesEnum::ADMIN);
+    } else {
+        $user->givePermissionTo(PermissionsEnum::MEASUREMENT_UNITS_CREATE->value);
+    }
 
-    actingAs($admin)
+    actingAs($user)
         ->post(route('measurement-units.store'), [
             'name' => 'Kilograms',
             'abbreviation' => 'KG',
@@ -149,7 +186,7 @@ it('admin creates a measurement unit', function () {
 
     expect(MeasurementUnit::where('name', 'Kilograms')->exists())->toBeTrue();
     expect(MeasurementUnit::where('abbreviation', 'KG')->exists())->toBeTrue();
-});
+})->with('measurement unit mutation access');
 
 it('missing name returns validation error', function () {
     $admin = User::factory()->create();
@@ -229,13 +266,17 @@ it('duplicate abbreviation returns validation error', function () {
 
 // ─── Update ───────────────────────────────────────────────────────────────────
 
-it('admin updates a measurement unit', function () {
-    $admin = User::factory()->create();
-    $admin->assignRole(RolesEnum::ADMIN);
+it('updates a measurement unit', function (bool $asAdmin) {
+    $user = User::factory()->create();
+    if ($asAdmin) {
+        $user->assignRole(RolesEnum::ADMIN);
+    } else {
+        $user->givePermissionTo(PermissionsEnum::MEASUREMENT_UNITS_EDIT->value);
+    }
 
     $unit = MeasurementUnit::factory()->create(['name' => 'Old', 'abbreviation' => 'OL']);
 
-    actingAs($admin)
+    actingAs($user)
         ->put(route('measurement-units.update', $unit), [
             'name' => 'New',
             'abbreviation' => 'NW',
@@ -245,7 +286,7 @@ it('admin updates a measurement unit', function () {
     $unit->refresh();
     expect($unit->name)->toBe('New');
     expect($unit->abbreviation)->toBe('NW');
-});
+})->with('measurement unit mutation access');
 
 it('updating with the same name and abbreviation passes unique rule', function () {
     $admin = User::factory()->create();
@@ -281,18 +322,22 @@ it('renaming to an existing name returns validation error', function () {
 
 // ─── Soft Delete ──────────────────────────────────────────────────────────────
 
-it('admin deletes a measurement unit', function () {
-    $admin = User::factory()->create();
-    $admin->assignRole(RolesEnum::ADMIN);
+it('deletes a measurement unit', function (bool $asAdmin) {
+    $user = User::factory()->create();
+    if ($asAdmin) {
+        $user->assignRole(RolesEnum::ADMIN);
+    } else {
+        $user->givePermissionTo(PermissionsEnum::MEASUREMENT_UNITS_DELETE->value);
+    }
 
     $unit = MeasurementUnit::factory()->create();
 
-    actingAs($admin)
+    actingAs($user)
         ->delete(route('measurement-units.destroy', $unit))
         ->assertRedirect(route('measurement-units'));
 
     assertSoftDeleted($unit);
-});
+})->with('measurement unit mutation access');
 
 it('measurement unit with active products cannot be deleted', function () {
     $admin = User::factory()->create();
@@ -300,35 +345,46 @@ it('measurement unit with active products cannot be deleted', function () {
 
     $unit = MeasurementUnit::factory()->create();
     $brand = Brand::factory()->create();
-    Product::factory()->create(['measurement_unit_id' => $unit->id, 'brand_id' => $brand->id]);
+    $product = Product::factory()->create(['measurement_unit_id' => $unit->id, 'brand_id' => $brand->id]);
+    $list = route('measurement-units', ['status' => 'active']);
 
     actingAs($admin)
+        ->from($list)
         ->delete(route('measurement-units.destroy', $unit))
-        ->assertRedirect()
-        ->assertSessionHas('error');
+        ->assertRedirect($list)
+        ->assertSessionHas('error', 'Cannot delete measurement unit: it is assigned to one or more active products.')
+        ->assertSessionMissing('success');
 
-    $unit->refresh();
-    expect($unit->deleted_at)->toBeNull();
+    get($list)->assertOk()->assertInertia(fn ($page) => $page
+        ->where('measurementUnits.meta.total', 1)
+        ->where('measurementUnits.data.0.id', $unit->id)
+        ->where('measurementUnits.data.0.deleted_at', null)
+    );
+    expect($product->refresh()->measurement_unit_id)->toBe($unit->id);
 });
 
 // ─── Restore ──────────────────────────────────────────────────────────────────
 
-it('admin restores a soft-deleted measurement unit', function () {
-    $admin = User::factory()->create();
-    $admin->assignRole(RolesEnum::ADMIN);
+it('restores a soft-deleted measurement unit', function (bool $asAdmin) {
+    $user = User::factory()->create();
+    if ($asAdmin) {
+        $user->assignRole(RolesEnum::ADMIN);
+    } else {
+        $user->givePermissionTo(PermissionsEnum::MEASUREMENT_UNITS_RESTORE->value);
+    }
 
     $unit = MeasurementUnit::factory()->create();
     $unit->delete();
 
     assertSoftDeleted($unit);
 
-    actingAs($admin)
+    actingAs($user)
         ->put(route('measurement-units.restore', $unit->id))
         ->assertRedirect(route('measurement-units'));
 
     $unit->refresh();
     expect($unit->deleted_at)->toBeNull();
-});
+})->with('measurement unit mutation access');
 
 // ─── Permission Denials ──────────────────────────────────────────────────────
 
@@ -373,6 +429,25 @@ it('non-admin cannot restore measurement units', function () {
     actingAs($user)
         ->put(route('measurement-units.restore', $unit->id))
         ->assertForbidden();
+});
+
+it('requires the independent unit create permission for both catalog and inline product creation', function () {
+    $productEditor = User::factory()->create();
+    $productEditor->givePermissionTo(PermissionsEnum::PRODUCTS_CREATE->value, PermissionsEnum::PRODUCTS_EDIT->value, PermissionsEnum::MEASUREMENT_UNITS_VIEW->value);
+    $payload = ['name' => 'Inline litre', 'abbreviation' => 'IL'];
+
+    actingAs($productEditor)
+        ->post(route('measurement-units.store'), $payload)
+        ->assertForbidden();
+    $this->postJson(route('api.v1.measurement-units.store'), $payload)->assertForbidden();
+    get(route('measurement-units'))->assertOk()->assertInertia(fn ($page) => $page
+        ->where('measurementUnits.meta.total', 0)
+    );
+
+    $productEditor->givePermissionTo(PermissionsEnum::MEASUREMENT_UNITS_CREATE->value);
+    $this->postJson(route('api.v1.measurement-units.store'), $payload)
+        ->assertCreated()
+        ->assertJsonFragment($payload);
 });
 
 // ─── Migration Bug Guard ─────────────────────────────────────────────────────

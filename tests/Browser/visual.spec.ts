@@ -13,8 +13,8 @@ test.describe('touch', () => {
 
   test('mobile dark dialog screenshot', async ({ page }) => {
     await login(page);
-    await page.locator('.p-button-raised').tap();
-    await expect(page.locator('[role=dialog] input#name')).toBeVisible();
+    await page.getByRole('button', { name: /^Agregar unidad de medida$/i }).tap();
+    await expect(page.getByRole('dialog').getByRole('textbox', { name: /Nombre/ })).toBeVisible();
     await expect(page).toHaveScreenshot('measurement-units-mobile-dialog.png', {
       animations: 'disabled',
     });
