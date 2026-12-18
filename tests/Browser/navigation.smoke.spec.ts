@@ -339,3 +339,54 @@ test('synthetic props: stock.adjust exposes Ajustes as the stock adjustments des
   expect(await adjustments.evaluate(link => (link as HTMLAnchorElement).href))
     .toBe(new URL('/stock-adjustments', page.url()).href);
 });
+
+test('Más keeps account and destination groups mutually exclusive', async ({ page }) => {
+  await resize(page, 390);
+  await login(page);
+  await more(page).click();
+
+  const dialog = sheet(page);
+  const products = button(dialog, 'Productos');
+  const purchases = button(dialog, 'Compras');
+  const accountGroup = account(dialog);
+  await expect(products).toHaveAttribute('aria-expanded', 'true');
+  await expect(accountGroup).toHaveAttribute('aria-expanded', 'false');
+
+  await accountGroup.click();
+  await expect(accountGroup).toHaveAttribute('aria-expanded', 'true');
+  await expect.soft(products).toHaveAttribute('aria-expanded', 'false');
+
+  await purchases.click();
+  await expect(purchases).toHaveAttribute('aria-expanded', 'true');
+  await expect(accountGroup).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the rail account has a tooltip and Escape dismisses its popup before the rail', async ({ page }) => {
+  await resize(page, 1024);
+  await login(page);
+  const trigger = account(page);
+  const expand = button(page, 'Expandir barra lateral');
+  const close = button(page, 'Cerrar navegación');
+  const tooltip = page.getByRole('tooltip').filter({ hasText: /^Browser Admin$/ });
+
+  await trigger.hover();
+  await expect.soft(tooltip).toBeVisible({ timeout: 1500 });
+  await page.mouse.move(1000, 1);
+  await expect(tooltip).toBeHidden();
+  await trigger.focus();
+  await expect.soft(tooltip).toBeVisible({ timeout: 1500 });
+
+  await expand.click();
+  await expect(close).toHaveAttribute('aria-expanded', 'true');
+  await trigger.click();
+  const popup = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: 'Perfil', exact: true }) });
+  await expect(popup).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(close).toHaveAttribute('aria-expanded', 'true');
+
+  await page.keyboard.press('Escape');
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(expand).toBeFocused();
+});
