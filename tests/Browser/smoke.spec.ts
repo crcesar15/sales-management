@@ -472,3 +472,49 @@ test('preserves the Inertia login’s Navy primary button and Lato styling', asy
   await expect(signIn).toHaveCSS('background-color', 'rgb(0, 83, 155)');
   await expect(page.locator('body')).toHaveCSS('font-family', /^"?Lato"?, sans-serif$/);
 });
+
+test('VIS-02 review: Escape dismisses the keyboard status draft and returns focus', async ({ page }) => {
+  await login(page);
+  const filters = page.getByRole('button', { name: 'Filtros', exact: true });
+  const popover = page.getByRole('dialog', { name: 'Filtros', exact: true });
+  const status = popover.getByRole('combobox', { name: 'Estado', exact: true });
+  const listbox = page.getByRole('listbox');
+
+  await filters.press('Enter');
+  await status.press('Enter');
+  await expect(listbox).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(listbox).toBeHidden();
+  await expect(status).toHaveText('Activo');
+
+  await page.keyboard.press('Escape');
+  await expect.soft(popover).toBeHidden();
+  await expect.soft(filters).toBeFocused();
+  await expect(page).toHaveURL(url => !url.searchParams.has('status'));
+  await expect(unitRow(page, 'Browser Archived')).toBeVisible();
+});
+
+test('VIS-02 review: a server duplicate keeps the editor open with an accessible focused error', async ({ page }) => {
+  await login(page);
+  await createUnit(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Unidad de Medida', exact: true });
+  const name = dialog.getByRole('textbox', { name: 'Nombre', exact: true });
+  const abbreviation = dialog.getByRole('textbox', { name: 'Abreviatura', exact: true });
+  const save = dialog.getByRole('button', { name: 'Guardar', exact: true });
+  await name.fill('Browser Metre');
+  await abbreviation.fill('V02DUP');
+
+  await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' && isUnitListRequest(page, new URL(response.url()))),
+    save.click(),
+  ]);
+
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription(/name has already been taken|nombre ya ha sido tomado/i);
+  await expect(dialog).toBeVisible();
+  await expect(name).toHaveValue('Browser Metre');
+  await expect(abbreviation).toHaveValue('V02DUP');
+  await expect.soft(name).toBeFocused();
+  await expect(save).toBeEnabled();
+});
