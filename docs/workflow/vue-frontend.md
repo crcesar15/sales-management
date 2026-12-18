@@ -61,14 +61,14 @@ Admin list pages (`Index.vue`) follow this blueprint. `Brands/Index.vue` and `Sa
    - Search, applied filters, sorting, and pagination use `router.visit(route("..."), { data: { ... }, preserveState: true, replace: true })` with a 300ms debounce on text search. The URL and controls reflect the applied query; verify that the server uses the indicated sort.
    - Do not load primary list table rows via client-side Axios on mount on an Inertia page.
 2. **Page Header**:
-   - Show one visible module title in the page or compact header. Keep the authorized create action on the page. When unambiguous, use a plus icon and a localized noun (e.g. **+ Producto**) with a complete accessible name (e.g. **Agregar producto**).
+   - Show one visible module title in the page or compact header. Keep the authorized create action on the page. Follow [the creation label rule](../../DESIGN.md#8-actions-and-controls): **+ Agregar** for a single clear context, with a complete accessible name. Preserve module-specific labels such as **+ Producto**.
 3. **Flat `Card` + Responsive Results**:
    - Include `<ConfirmDialog />` when row delete/restore confirmations are used.
    - Use a flat `<Card>` for the results. Use a lazy `DataTable` with `paginator` and `resizable-columns` when aligned columns support comparison; default to stacked rows when columns cannot keep essential data and actions available without horizontal scrolling. Align numbers right and use horizontal separators rather than default grids or stripes.
    - For `DataTable`, keep server-backed sorting and pagination wired to the controls. Both presentations consume the same results and keep essential data, query controls, pagination, and permission checks consistent.
 4. **Toolbar (`<template #header>` for `DataTable`)**:
    - Use `<div class="flex items-center gap-2">` containing:
-     - Filter toggle button: keep an accessible **Filters** name even if only the icon is visible. Use outlined styling and primary severity when filters are applied.
+     - Filter toggle button: keep an accessible **Filters** name even if only the icon is visible. For a combined settings sheet, name both functions (e.g. **Filtrar y ordenar**). Use outlined styling and primary severity when filters are applied.
      - Active count badge: `<Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />`
      - Right-aligned search input where space permits: use `IconField` with a leading `fa-search` icon and give `InputText` an accessible name independent of its placeholder.
    - Use an accessibly labeled overlay with **Apply** and **Clear**. Default to `Popover` on wider workspaces. A bottom sheet can present reversible choices on mobile only where permitted. [Products](../../openspec/specs/product-catalog/spec.md) requires `Popover` at all widths. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. Preserve approved **Clear** and dismissal behavior; where unspecified, both remain open.
@@ -76,7 +76,7 @@ Admin list pages (`Index.vue`) follow this blueprint. `Brands/Index.vue` and `Sa
 5. **Result States**:
    - Use static skeletons and a message for initial loading. Keep layout stable with discreet progress during updates. Use icon and text for initial empty, with **Create** only if appropriate and authorized. Use text and a query adjustment action for no matches. Replace failed results with an error and **Retry**; honor any approved module-specific exception, such as Dashboard stale results.
 6. **Row Actions**:
-   - Keep the usual authorized action visible in both presentations. In tables, an unambiguous icon action uses `text`, `rounded`, `size="large"`, and an accessible name; a tooltip can supplement it. Use visible text for the usual action in stacked rows. Move secondary actions to a labeled menu only where permitted. Products keeps equally styled direct desktop icons and a separate secondary menu beside **Ver** in compact rows. Apply `v-can` and record-state guards in either presentation.
+   - Keep the usual authorized action visible in stacked rows. In tables and stacked rows, an unambiguous icon action uses `text`, `rounded`, `size="large"`, and an accessible name; a tooltip can supplement it. Keep text when the icon alone is unclear. Follow the [desktop action limit](../../DESIGN.md#8-actions-and-controls) after permission and record-state checks: render no controls for zero actions, all direct buttons for one to three, or one labeled menu containing every action for four or more. Never mix both in a desktop row. Do not apply this limit to stacked rows. Products keeps equally styled direct desktop icons and a separate secondary menu beside **Ver** in compact rows. Apply `v-can` and record-state guards in either presentation.
 
 ## Layouts
 

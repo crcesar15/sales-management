@@ -228,14 +228,18 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 | Intent | Default treatment |
 | --- | --- |
-| Create | Plus icon and noun when unambiguous: **+ Producto**, accessible name **Agregar producto** |
+| Create | Use **+ Agregar** when the heading identifies a single entity and creation action. Otherwise name the object, e.g. **+ Variante**. Always name the object for assistive technology, e.g. **Agregar unidad de medida**. Preserve [Products’ **+ Producto** exception](openspec/specs/product-catalog/spec.md). |
 | Save | Solid primary after the final form section |
 | Cancel | Neutral outline |
 | Filter | Outline with active primary treatment and a count when applied |
 | Initiate deletion | Danger outline unless a module specifies another row treatment |
 | Confirm deletion | Solid danger with the specific action, such as **Eliminar producto** |
 
-**Row actions:** Keep the usual authorized action visible. In a table, use an icon-only button (`text`, `rounded`, `size="large"`) only when the action is recognizable without a tooltip. In stacked rows, use a visible text label for the usual action. Group secondary actions in a labeled menu when needed. Use visible text or a labeled menu for ambiguous or consequential actions.
+**Row actions:** A recognizable action such as **Edit** may use an accessible icon alone in either layout. Use text for ambiguous actions and explicit verbs in sensitive confirmations. Never style deletion as the primary action just because it is the only permission granted.
+
+**Desktop tables:** Count the actions available for each record after applying its state and the user's permissions. Show no controls for zero actions. For one to three, show all actions directly with accessible names and tooltips on icon buttons. For four or more, put **all** actions in one labeled **⋯** menu. Never mix direct actions and an overflow menu in the same desktop row.
+
+**Stacked rows:** Keep the usual authorized action visible beside the record identity. Show **⋯** only for authorized secondary actions. Name the trigger for the record and identify it in the bottom sheet. Close the sheet before opening a centered confirmation. Return focus to the trigger on dismissal. Preserve explicit module requirements such as [Products](openspec/specs/product-catalog/spec.md).
 
 ## 9. Forms and validation
 
@@ -250,7 +254,8 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 Use aligned columns when comparison depends on them. On list pages, place the DataTable in the Card’s `#content` slot. Use a primary Badge for active filter counts and a secondary Tag for informational counts. Align text left and numbers right. Separate rows horizontally without default gridlines or stripes. Keep the list on one flat surface. Use compact, moderately rounded status labels with visible text, including cancelled states. Show workflow stages only when useful and distinguish them from interactive steps.
 
-- **Reflow pagination before removing controls.** Keep the results range, page-size selector, and page navigation usable at narrow widths. Where they do not fit together, the range and selector can share one line, with numbered navigation below. Preserve an accessible name for the selector if its visible label is hidden.
+- **Keep search visible.** In the Measurement Units pilot, place search on the left and labeled filters on the right in wide layouts. In compact layouts, pair search with a single settings icon. Draft status, sort field, direction and page size in a bottom sheet. Reset changes the draft; Apply submits once. Preserve search and count only applied filters.
+- **Reflow pagination before removing controls.** For nonempty result pages in Measurement Units, keep the range and navigation visible even on one page. Disable unavailable directions. In compact layouts, center the range above navigation and keep page size in the settings sheet. Keep the results range, page-size selector, and page navigation usable at narrow widths. Where they do not fit together, the range and selector can share one line, with numbered navigation below. Preserve an accessible name for the selector if its visible label is hidden.
 - **Verify the complete filter interaction.** Selecting an option inside a filter popover must not dismiss it before the user can choose **Apply**. Confirm that the applied filter changes the results. Use representative sample data, including multiple pages, when reviewing these controls.
 
 ## 11. Navigation and layout shells
