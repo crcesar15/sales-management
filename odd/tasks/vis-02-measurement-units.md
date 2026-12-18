@@ -1,0 +1,20 @@
+# VIS-02 · Measurement Units (#70)
+Base: development 1e232d03. Branch feat/vis-02-measurement-units. Local only.
+Approved pilot: PRODUCT.md, DESIGN.md, docs/workflow/vue-frontend.md, openspec/specs/product-catalog/spec.md:472. No global, Products, API, business, auth or production PHP changes; no operational data, integration, push or closure.
+
+## Specs
+S1. “Todas (recomendado)” — default All (active and archived), visible status. “Preserve existing permissions, deletion and restoration behavior.” Independent catalog permissions including inline creation. Cover combined name/abbreviation and status, protected delete and no false success. Report reproduced backend conflicts before expanding scope.
+S2. “Apply the approved administrative list and editor patterns.” “Provide meaningful page landmarks and heading hierarchy.” “Resolve the previously identified unnamed Edit, Delete and Restore controls.” Preserve existing names, one heading, flat + Unidad, explicit centered confirmations, keyboard focus and return.
+S3. “Preserve server-driven pagination, filtering, search and authorized actions.” Inertia URL, history, 300ms search, independent draft status Apply/Clear and count, sort and page size. “Keep essential data and actions accessible without horizontal scrolling on narrow workspaces.” “Implement stacked rows where aligned columns no longer fit.” Retain dates, sort, range, page size and navigation.
+S4. “Verify empty, filtered, loading and failure states.” Separate initial skeleton where observable, pending update, empty catalog with permitted creation, no matches with recovery, persistent failure and retry same query.
+S5. “Correct insufficient dark-mode help-text contrast.” “Preserve user input and accessible validation feedback.” Two-field dialog, required and error associations, focus, real pending state, no double submit.
+S6. “Verify authorized CRUD operations using synthetic data, both themes, representative widths, keyboard navigation and axe.” 390/768/1024/1280, landscape tablet, 287px results and transition boundaries, zoom, 4.5:1 text and 3:1 focus/boundaries. Isolated Pest, build, smoke, audit, visual review before snapshots, type-check, scoped lint + baseline delta, independent UI review and owner acceptance before visual seal.
+
+## Tasks
+T1 [S1–S6] Test writer: verify baseline, isolate regression tests and seal — in progress; commit pending.
+T2 [S1–S5] Frontend writer: list, editor and translations, preserve tests — pending; commit pending visual acceptance.
+T3 [S1–S6] Coordinator and independent reviewer: verify, present preview, review and seal — pending; commit pending.
+
+## Log
+L1. Iniciá en esta nueva sesión dedicada el issue #70 — VIS-02, Unidades de Medida como piloto de adopción visual. Respondé en español. Registrá el tema VIS-02 · Unidades de Medida con work.refs de issue 70 en github.com/crcesar15/sales-management. El usuario pidió iniciar #70 en una nueva sesión GPUI tras acordar investigación y propuesta antes de implementar. Confirmá el checkout development local 1e232d03 y consultá el issue completo, comentarios y campos actuales de Project #1. Leé AGENTS.md, las reglas compartidas, PRODUCT.md, DESIGN.md, las specs y skills aplicables. Contexto: Engram 33, 36, 37, 38 y 39. VIS-01 #69 quedó integrado localmente, aceptado y cerrado, sin push. Investigá el estado real del módulo, qué hereda de VIS-01, brechas, excepciones y riesgos. Presentá en esta pestaña la propuesta de alcance, cambios por archivo, criterios de aceptación y verificación en ambos temas y tamaños. Si hace falta una decisión de producto, consultala. Mantené GitHub al día solo en los hitos autorizados según las reglas del proyecto. No levantes execution:on-hold, no implementes ni crees worktree, rama o archivos hasta autorización explícita. No accedas a datos operativos ni inicies otros issues.
+L2. 2026-12-18: “Todas (recomendado)”; “Aprobar el plan, sin implementar”; then “Lo autorizo”, “Sí, usar esa ruta”, “Sí, levantar la pausa solo para #70”, “Autorizar seguimiento directo para #70”. Discovery and cross-review confirmed. In progress verified, comment 7843490626. Next: isolated baseline.
