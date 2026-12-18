@@ -21,6 +21,13 @@ test('desktop defaults to all and applies or clears a draft status independently
   await search.fill('Browser');
   await expect(page).toHaveURL(/filter=Browser/);
   const filters = page.getByRole('button', { name: /Filtros/ });
+  await expect(filters).toHaveText('Filtros');
+  const results = page.getByRole('region', { name: 'Unidades de Medida', exact: true });
+  await expect.soft.poll(async () => {
+    const [area, field, button] = await Promise.all([results.boundingBox(), search.boundingBox(), filters.boundingBox()]);
+    return area && field && button
+      ? Math.max(Math.abs(field.x - area.x), Math.abs(button.x + button.width - (area.x + area.width))) : Infinity;
+  }, { message: 'Desktop search aligns left and labeled Filters aligns right' }).toBeLessThanOrEqual(2);
   const appliedCount = page.getByRole('main').locator('.p-badge').filter({ hasText: /^\d+$/ });
   await expect(appliedCount).toHaveCount(0);
   await filters.click();
@@ -73,6 +80,9 @@ test('keeps server sort, page size and navigation in the applied query', async (
   await expect(table.getByRole('columnheader', { name: 'Nombre', exact: true })).toHaveAttribute('aria-sort', 'descending');
   await expect(unitRow(page, 'Browser Metre')).toBeVisible();
   await expect(unitRow(page, 'Browser Archived')).toBeVisible();
+  const pagination = page.getByRole('navigation', { name: 'Paginación' });
+  await expect(pagination.getByText('Mostrando 1–2 de 2', { exact: true })).toBeVisible();
+  await expect(pagination.getByRole('button', { name: /^(?:Siguiente|Página siguiente|Siguiente página|Next Page)$/i })).toBeDisabled();
 });
 
 test('shows filtered recovery separately from a failed list update and retries the same query', async ({ page }) => {
@@ -228,9 +238,8 @@ test.describe('touch', () => {
 
     await search.fill('Browser');
     await expect(page).toHaveURL(url => url.searchParams.get('filter') === 'Browser');
-    const total = main.getByText('2 resultados', { exact: true });
-    await expect.soft.poll(async () => await total.isVisible() ? resultTextOffset(total) : Infinity, { message: 'centered compact total: 2 resultados' }).toBeLessThanOrEqual(2);
-    await expect.soft(main.getByRole('button', { name: /página|page/i })).toHaveCount(0);
+    const range = main.getByText('Mostrando 1–2 de 2', { exact: true });
+    await expect.soft.poll(async () => await range.isVisible() ? resultTextOffset(range) : Infinity, { message: 'centered compact range: Mostrando 1–2 de 2' }).toBeLessThanOrEqual(2);
     const visits: URL[] = [];
     page.on('request', request => {
       const url = new URL(request.url());
@@ -269,7 +278,7 @@ test.describe('touch', () => {
       && url.searchParams.get('order_by') === 'abbreviation' && url.searchParams.get('order_direction') === 'desc'
       && url.searchParams.get('per_page') === '10');
     await expect(archived).toHaveCount(0);
-    await expect.soft(main.getByText('1 resultado', { exact: true })).toBeVisible();
+    await expect.soft(main.getByText('Mostrando 1–1 de 1', { exact: true })).toBeVisible();
     await expect(count).toHaveText('1');
     expect(visits).toHaveLength(1);
 
@@ -340,8 +349,12 @@ test.describe('touch', () => {
     await remove.tap();
     await expect(sheet).toBeHidden();
     const confirmation = page.getByRole('alertdialog');
+    await expect.soft(confirmation).toHaveAccessibleName('Eliminar');
     await expect(confirmation.getByText('Browser Metre', { exact: true })).toBeVisible();
-    const commit = confirmation.getByRole('button', { name: 'Eliminar unidad', exact: true });
+    await expect(confirmation.getByText('Abreviatura: BM', { exact: true })).toBeVisible();
+    await expect(confirmation.getByText('¿Estás seguro de que deseas eliminar esta unidad de medida?', { exact: true })).toBeVisible();
+    await expect(confirmation.getByText('La unidad pasará a la lista de archivadas.', { exact: true })).toBeVisible();
+    const commit = confirmation.getByRole('button', { name: 'Eliminar', exact: true });
     await expect.soft(commit).toHaveClass(/\bp-button-danger\b/);
     await expect.soft(commit).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect.poll(() => confirmation.evaluate(dialog => {
@@ -368,12 +381,13 @@ async function resultTextOffset(label: Locator) {
 }
 
 for (const width of [1280, 390]) {
-  test(`${width}px retains named, tooltip-labelled, touch-sized Edit and Restore icons and confirms Restore`, async ({ page }) => {
+  test(`${width}px retains named, tooltip-labelled, touch-sized direct action icons and confirms Restore`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await login(page);
     await page.goto('/measurement-units?filter=Browser');
     const main = page.getByRole('main');
-    for (const name of ['Editar', 'Restaurar']) {
+    const directActions = width === 1280 ? ['Editar', 'Eliminar', 'Restaurar'] : ['Editar', 'Restaurar'];
+    for (const name of directActions) {
       const action = main.getByRole('button', { name, exact: true });
       await expect(action).toBeVisible();
       await expect.soft(action).toHaveText('');
@@ -389,9 +403,13 @@ for (const width of [1280, 390]) {
     }
     const restore = main.getByRole('button', { name: 'Restaurar', exact: true });
     await restore.press('Enter');
-    const confirmation = page.getByRole('alertdialog', { name: 'Restaurar unidad', exact: true });
+    const confirmation = page.getByRole('alertdialog');
+    await expect.soft(confirmation).toHaveAccessibleName('Restaurar');
     await expect(confirmation.getByText('Browser Archived', { exact: true })).toBeVisible();
-    await expect(confirmation.getByRole('button', { name: 'Restaurar unidad', exact: true })).toBeVisible();
+    await expect(confirmation.getByText('Abreviatura: BA', { exact: true })).toBeVisible();
+    await expect(confirmation.getByText('¿Estás seguro de que deseas restaurar esta unidad de medida?', { exact: true })).toBeVisible();
+    await expect(confirmation.getByText('La unidad volverá a la lista de activas.', { exact: true })).toBeVisible();
+    await expect.soft(confirmation.getByRole('button', { name: 'Restaurar', exact: true })).toBeVisible();
     await confirmation.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
     await expect(confirmation).toBeHidden();
     await expect(restore).toBeFocused();
@@ -521,29 +539,29 @@ test('creates once while saving, then edits, archives and restores a synthetic u
   await expect(editor).toBeHidden();
   await expect(row.getByRole('cell', { name: 'V02E', exact: true })).toBeVisible();
 
-  const more = moreActions(row);
-  const menu = page.getByRole('menu');
-  const remove = menu.getByRole('menuitem', { name: 'Eliminar', exact: true });
-  await more.press('Enter');
+  const remove = row.getByRole('button', { name: 'Eliminar', exact: true });
+  await expect(remove).toBeVisible();
   await remove.press('Enter');
-  await expect(menu).toBeHidden();
   const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toHaveAccessibleName('Eliminar');
   await expect(confirm.getByText('¿Estás seguro de que deseas eliminar esta unidad de medida?', { exact: true })).toBeVisible();
+  await expect(confirm.getByText('La unidad pasará a la lista de archivadas.', { exact: true })).toBeVisible();
   await expect(confirm.getByText(label, { exact: true })).toBeVisible();
+  await expect(confirm.getByText('Abreviatura: V02E', { exact: true })).toBeVisible();
   await expect(confirm.getByRole('button', { name: 'Cancelar', exact: true })).toBeFocused();
   await confirm.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
   await expect(confirm).toBeHidden();
-  await expect(more).toBeFocused();
+  await expect(remove).toBeFocused();
   await expect(row.getByText('Activo', { exact: true })).toBeVisible();
-  await more.click();
   await remove.click();
-  await confirm.getByRole('button', { name: /^Eliminar(?: unidad(?: de medida)?)?$/i }).click();
+  await confirm.getByRole('button', { name: 'Eliminar', exact: true }).click();
   await expect(row.getByText('Archivado', { exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0);
 
   await row.getByRole('button', { name: 'Restaurar', exact: true }).click();
+  await expect(confirm).toHaveAccessibleName('Restaurar');
   await expect(confirm.getByText('¿Estás seguro de que deseas restaurar esta unidad de medida?', { exact: true })).toBeVisible();
-  await confirm.getByRole('button', { name: /^Restaurar(?: unidad(?: de medida)?)?$/i }).click();
+  await confirm.getByRole('button', { name: 'Restaurar', exact: true }).click();
   await expect(row.getByText('Activo', { exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Restaurar', exact: true })).toHaveCount(0);
 });
@@ -710,22 +728,24 @@ test('renders the no-register POS dialog and shift bar at 390px', async ({ page 
   await expect(openShift).toBeDisabled();
 });
 
-test('wide rows expose primary actions and keep Delete in a dismissible keyboard menu', async ({ page }) => {
+test('wide rows show only their direct actions and return focus on Escape from Delete confirmation', async ({ page }) => {
   await login(page);
+  await page.goto('/measurement-units?filter=Browser');
   const archived = unitRow(page, 'Browser Archived');
   const active = unitRow(page, 'Browser Metre');
-  const more = moreActions(active);
+  const remove = active.getByRole('button', { name: 'Eliminar', exact: true });
+  await expect.soft(archived.getByRole('button')).toHaveCount(1);
   await expect(archived.getByRole('button', { name: 'Restaurar', exact: true })).toBeVisible();
-  await expect(moreActions(archived)).toHaveCount(0);
+  await expect.soft(active.getByRole('button')).toHaveCount(2);
   await expect(active.getByRole('button', { name: 'Editar', exact: true })).toBeVisible();
-  await expect.soft(active.getByRole('button', { name: 'Eliminar', exact: true })).toHaveCount(0);
-  await expect(more).toHaveAccessibleName(/Más acciones.*(?:Browser Metre|BM)/i);
-  await more.press('Enter');
-  const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem', { name: 'Eliminar', exact: true })).toBeVisible();
+  await expect.soft(moreActions(active)).toHaveCount(0);
+  await expect(remove).toBeVisible();
+  await remove.press('Enter');
+  const confirmation = page.getByRole('alertdialog');
+  await expect(confirmation.getByText('Browser Metre', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(menu).toBeHidden();
-  await expect(more).toBeFocused();
+  await expect(confirmation).toBeHidden();
+  await expect(remove).toBeFocused();
   await expect(active.getByText('Activo', { exact: true })).toBeVisible();
 });
 
@@ -835,11 +855,13 @@ test('VIS-02 round two review: Escape closes the compact status listbox before t
 });
 
 for (const width of [1280, 390]) {
-  test(`VIS-02 round two review: ${width}px dismisses row actions when pending search removes the unit`, async ({ page }) => {
+  test(`${width}px dismisses the row action overlay when pending search removes the unit`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await login(page);
-    const active = width === 1280 ? unitRow(page, 'Browser Metre') : page.getByRole('listitem').filter({ hasText: 'Browser Metre' });
-    const actions = width === 1280 ? page.getByRole('menu') : page.getByRole('dialog', { name: 'Browser Metre', exact: true });
+    const wide = width === 1280;
+    const active = wide ? unitRow(page, 'Browser Metre') : page.getByRole('listitem').filter({ hasText: 'Browser Metre' });
+    const opener = wide ? active.getByRole('button', { name: 'Eliminar', exact: true }) : moreActions(active);
+    const actions = wide ? page.getByRole('alertdialog') : page.getByRole('dialog', { name: 'Browser Metre', exact: true });
     const isArchivedSearch = (url: URL) => isUnitListRequest(page, url) && url.searchParams.get('filter') === 'Archived';
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
@@ -853,8 +875,9 @@ for (const width of [1280, 390]) {
         page.waitForRequest(request => request.method() === 'GET' && isArchivedSearch(new URL(request.url()))),
         unitSearch(page).fill('Archived'),
       ]);
-      await moreActions(active).click();
-      await expect(actions).toBeVisible();
+      await expect(opener).toBeVisible();
+      await opener.click();
+      await expect(actions.getByText('Browser Metre', { exact: true })).toBeVisible();
     } finally {
       release();
     }
@@ -867,28 +890,31 @@ for (const width of [1280, 390]) {
   });
 }
 
-test('VIS-02 round two review: clicking another wide row switches the open actions menu directly', async ({ page }) => {
+test('wide Delete confirmation targets the selected row after an earlier cancellation', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page);
-  const secondName = 'VIS-02 Menu Target';
+  const secondName = 'VIS-02 Delete Target';
   await createUnit(page).click();
   const editor = page.getByRole('dialog', { name: 'Unidad de Medida', exact: true });
   await editor.getByRole('textbox', { name: 'Nombre', exact: true }).fill(secondName);
-  await editor.getByRole('textbox', { name: 'Abreviatura', exact: true }).fill('V02MENU');
+  await editor.getByRole('textbox', { name: 'Abreviatura', exact: true }).fill('V02TARGET');
   await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(editor).toBeHidden();
-  const first = moreActions(unitRow(page, 'Browser Metre'));
-  const second = moreActions(unitRow(page, secondName));
-  const menu = page.getByRole('menu');
-  await expect(second).toBeVisible();
-  await first.click();
-  await expect(first).toHaveAttribute('aria-expanded', 'true');
-  await expect(menu).toBeVisible();
-
-  await second.click();
-  await expect.soft(second).toHaveAttribute('aria-expanded', 'true');
-  await expect.soft(first).toHaveAttribute('aria-expanded', 'false');
-  await expect.soft(menu.getByRole('menuitem', { name: 'Eliminar', exact: true })).toBeVisible();
+  const confirmation = page.getByRole('alertdialog');
+  for (const [name, code] of [['Browser Metre', 'BM'], [secondName, 'V02TARGET']]) {
+    const row = unitRow(page, name);
+    const remove = row.getByRole('button', { name: 'Eliminar', exact: true });
+    await expect(remove).toBeVisible();
+    await remove.click();
+    await expect.soft(confirmation).toHaveAccessibleName('Eliminar');
+    await expect(confirmation.getByText(name, { exact: true })).toBeVisible();
+    await expect(confirmation.getByText(`Abreviatura: ${code}`, { exact: true })).toBeVisible();
+    await expect(confirmation.getByText(name === secondName ? 'Browser Metre' : secondName, { exact: true })).toHaveCount(0);
+    await confirmation.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(remove).toBeFocused();
+    await expect(row.getByText('Activo', { exact: true })).toBeVisible();
+  }
 });
 
 test('compact stale result page offers first-page recovery without losing the query', async ({ page }) => {
@@ -908,6 +934,25 @@ test('compact stale result page offers first-page recovery without losing the qu
     && url.searchParams.get('order_by') === 'name' && url.searchParams.get('order_direction') === 'desc');
   await expect(unitSearch(page)).toHaveValue('Browser');
   await expect(main.getByRole('heading', { name: /^Browser (?:Metre|Archived)$/ })).toHaveText(['Browser Metre', 'Browser Archived']);
-  await expect(main.getByText('2 resultados', { exact: true })).toBeVisible();
-  await expect(main.getByRole('button', { name: /página|page/i })).toHaveCount(0);
+  const range = main.getByText('Mostrando 1–2 de 2', { exact: true });
+  const pagination = main.getByRole('navigation', { name: 'Paginación' });
+  await expect.soft(main.getByText('2 resultados', { exact: true })).toHaveCount(0);
+  await expect.soft(range).toBeVisible();
+  await expect(pagination).toBeVisible();
+  for (const name of [/First Page|Primera página/i, /Previous Page|Página anterior|Anterior/i,
+    /Next Page|Página siguiente|Siguiente/i, /Last Page|Última página/i]) {
+    await expect(pagination.getByRole('button', { name })).toBeDisabled();
+  }
+  await expect(pagination.getByRole('button', { name: /^(?:Page|Página) 1$/i })).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => resultTextOffset(range)).toBeLessThanOrEqual(2);
+  const controls = await pagination.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+    const { left, right, top, width, height } = button.getBoundingClientRect();
+    return { left, right, top, width, height };
+  }).filter(button => button.width && button.height));
+  const results = (await main.getByRole('region', { name: 'Unidades de Medida', exact: true }).boundingBox())!;
+  const rangeBox = (await range.boundingBox())!;
+  const center = (Math.min(...controls.map(button => button.left)) + Math.max(...controls.map(button => button.right))) / 2;
+  expect.soft(Math.abs(center - (results.x + results.width / 2))).toBeLessThanOrEqual(2);
+  expect.soft(Math.min(...controls.map(button => Math.min(button.width, button.height)))).toBeGreaterThanOrEqual(44);
+  expect.soft(Math.min(...controls.map(button => button.top))).toBeGreaterThanOrEqual(rangeBox.y + rangeBox.height - 1);
 });
