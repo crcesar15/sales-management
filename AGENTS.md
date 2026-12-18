@@ -8,7 +8,7 @@ This is a sales management application. Read the shared [product workflow](docs/
 - Inertia.js v3 (Laravel and Vue adapters)
 - Vue 3 + TypeScript
 - PrimeVue 4
-- Tailwind CSS 3
+- Tailwind CSS 4
 - Pest 4
 - spatie/laravel-permission + spatie/laravel-activitylog + spatie/laravel-medialibrary
 
@@ -72,6 +72,8 @@ Use Organic Driven Development (ODD). For a small, clear, low-risk change, work 
   - `commands.md` — build, dev, lint, artisan, and database commands
 
 ## Skills and subagents
+
+Before work, apply the [skill activation matrix](docs/workflow/product-workflow.md#skill-selection). Read the applicable skills and state which you used and why; report unavailable ones. Pass the exact paths to delegated agents.
 
 Downloaded skills are restored to `.agents/skills/` by `npm run ai:setup`; they are dependencies and must not be committed.
 

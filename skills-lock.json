@@ -1,35 +1,14 @@
 {
   "version": 2,
   "skills": {
-    "caveman": {
-      "source": "JuliusBrussee/caveman",
-      "ref": "a8c62ab1661162dab985d7a0473a1d0ee122624c",
-      "commit": "a8c62ab1661162dab985d7a0473a1d0ee122624c",
+    "playwright-skill": {
+      "source": "testdino-hq/playwright-skill",
+      "ref": "0560e624476a14b9e5de2a25ebc71a22cdc8a3fc",
+      "commit": "0560e624476a14b9e5de2a25ebc71a22cdc8a3fc",
       "sourceType": "github",
-      "skillPath": "skills/caveman/SKILL.md",
-      "computedHash": "b51af74aacdadbc3c2d6bb79f05db58dc521854b87f7ffabd48faf286a81ed31"
-    },
-    "creating-dashboards": {
-      "source": "ancoleman/ai-design-components",
-      "commit": "76551b7b19ebc667764ec75da14990d0aef8b6e5",
-      "sourceType": "github",
-      "skillPath": "skills/creating-dashboards/SKILL.md",
-      "computedHash": "90eede70683f3617679e3236a4e2f706d16eddc6c2f600833c9e05b70db6e998"
-    },
-    "prd": {
-      "source": "github/awesome-copilot",
-      "commit": "b0b0948ece4c25a83fe1243c400f57ae28afefaf",
-      "sourceType": "github",
-      "skillPath": "skills/prd/SKILL.md",
-      "computedHash": "424b3e518d548708e4a2d3124ab9b7b57c0f0d9261bef6e7c91ad4dd7c9e0840"
-    },
-    "sap-fiori-guidelines": {
-      "source": "SAP/ai-skills-library",
-      "ref": "34999d15a5eccef0e56b285093c343ab0de564ed",
-      "commit": "34999d15a5eccef0e56b285093c343ab0de564ed",
-      "sourceType": "github",
-      "skillPath": "skills/sap-fiori-guidelines/SKILL.md",
-      "computedHash": "43f007506ea9bfeeaa3f1d58d1c9f9f90a4cd178b4ca515f633dc6bc2c32f320"
+      "skillPath": "SKILL.md",
+      "computedHash": "6df5991dcb229b17bb9926d8601533e96d14c38464074424ac29ebdf21c828fc",
+      "installMode": "copy"
     },
     "spec-miner": {
       "source": "Jeffallan/claude-skills",
@@ -38,12 +17,50 @@
       "skillPath": "skills/spec-miner/SKILL.md",
       "computedHash": "37392b319f293dc204e1631f664d9825c07fd7dabf167c1a99d173b3081f88d0"
     },
-    "ui-ux-pro-max": {
-      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
-      "commit": "2de1134dc4d1cfe112934611ae5803ae17a1bd7e",
+    "ux-dashboard": {
+      "source": "Uxcel-Lab/product-skills",
+      "ref": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "commit": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
       "sourceType": "github",
-      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
-      "computedHash": "605686282fb6812d8e3f4b1a06c9fb8ba7be4d7395090f41f221a9ba5a3dbe6b"
+      "skillPath": "ux/screens/dashboard/SKILL.md",
+      "computedHash": "5af6ea2e197609157dc4530c14343c11f024a9f74c32f2623ccf901d30600e3a",
+      "installMode": "copy"
+    },
+    "ux-inputs-and-forms": {
+      "source": "Uxcel-Lab/product-skills",
+      "ref": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "commit": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "sourceType": "github",
+      "skillPath": "ux/components/inputs-and-forms/SKILL.md",
+      "computedHash": "d5b999cc46f348a91a379cb960d7e46a3c5017b3b6820d20fc75123be763aa82",
+      "installMode": "copy"
+    },
+    "ux-mobile-responsiveness-audit": {
+      "source": "Uxcel-Lab/product-skills",
+      "ref": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "commit": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "sourceType": "github",
+      "skillPath": "ux/audits/mobile-responsiveness/SKILL.md",
+      "computedHash": "9d65f867e03ce490abae2dfb2f6edf306cb4db7fdd333f849f72ce87f767cbe3",
+      "installMode": "copy"
+    },
+    "ux-search": {
+      "source": "Uxcel-Lab/product-skills",
+      "ref": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "commit": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "sourceType": "github",
+      "skillPath": "ux/components/search/SKILL.md",
+      "computedHash": "67b840c05cc87417fb2f8746d3747b472a330cb9030f0e76097d60439c89c493",
+      "installMode": "copy"
+    },
+    "ux-tables": {
+      "source": "Uxcel-Lab/product-skills",
+      "ref": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "commit": "5007cd0241ccaa51ae2e4681f9618912dc10e239",
+      "sourceType": "github",
+      "skillPath": "ux/components/tables/SKILL.md",
+      "computedHash": "14b0f89845ad88129bb18e7eb896ae6e3e69d787b6b96773846052b9ac812996",
+      "installMode": "copy"
     },
     "vue-best-practices": {
       "source": "vuejs-ai/skills",
@@ -51,13 +68,6 @@
       "sourceType": "github",
       "skillPath": "skills/vue-best-practices/SKILL.md",
       "computedHash": "2b4ee45c8b9d77d99896c510ca1c0ecb56914b7bdda84dcbd872f3941d3b9f54"
-    },
-    "web-design-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
-      "sourceType": "github",
-      "skillPath": "skills/web-design-guidelines/SKILL.md",
-      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71"
     }
   }
 }

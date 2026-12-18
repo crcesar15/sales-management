@@ -26,6 +26,12 @@ yarn-error.log
 !/.agents/skills/commit/
 /.agents/skills/commit/*
 !/.agents/skills/commit/SKILL.md
+!/.agents/skills/primevue-v4/
+/.agents/skills/primevue-v4/*
+!/.agents/skills/primevue-v4/SKILL.md
+!/.agents/skills/vue-visual-context/
+/.agents/skills/vue-visual-context/*
+!/.agents/skills/vue-visual-context/SKILL.md
 /.windsurf
 docs/.obsidian/workspace.json
 .playwright-cli

@@ -200,22 +200,41 @@ default output to the authorized ODD scope and retain the approval gates below.
 
 ## Skill Selection
 
-- Honor explicitly requested skills and the installed skills' mandatory activation rules. Mention missing skills instead of silently pretending to use them.
-- Laravel PHP: `laravel-best-practices`.
-- Vue / TypeScript components: `vue-best-practices`; add `inertia-vue-development` for Inertia pages, forms, and navigation.
-- Tailwind styling: `tailwindcss-development`.
-- UI design and review: `impeccable`, `ui-ux-pro-max`, `sap-fiori-guidelines`, and `web-design-guidelines` when their activation rules apply.
-- Dashboard work: `creating-dashboards` when applicable.
-- Pest tests: `pest-testing`.
-- Spatie media features: `medialibrary-development`.
-- Commits: `commit`, when a commit is requested by the owner or at an authorized feature-branch checkpoint executed by the coordinator.
-- When Spec Miner is installed, use it for evidence gathering together with this discovery interview loop. Link its evidence to the issue or single ODD task file rather than creating a competing specifications tree.
-- Task descriptions should name explicitly required skills and acceptance criteria. Selecting one skill does not waive other mandatory triggers.
-- Skill Bundles must not disable required skills or edit downloaded skill metadata behind `ai:setup`. Review changes before applying a bundle.
+Match the actual work, not the module name. Before acting, read `.agents/skills/<name>/SKILL.md` for each matching row unless already loaded and current. Direct triggers apply to the operation; specialist triggers apply when the decision in the row is in scope. Both are required when matched. Honor explicit requests and mandatory runtime triggers too. Do not run unrelated audits for a minor change.
+
+| Skill | Trigger | Use when | Not just because |
+| --- | --- | --- | --- |
+| `laravel-best-practices` | Direct | Writing or reviewing Laravel PHP | A page consumes server props |
+| `medialibrary-development` | Specialist | Configuring media collections, conversions or file handling with Spatie | A page shows an image |
+| `pest-testing` | Direct | Writing or diagnosing PHP tests | Running an unchanged suite |
+| `vue-best-practices` | Direct | Writing or reviewing Vue components | A server response names a page |
+| `inertia-vue-development` | Direct | Implementing Inertia pages, forms, navigation or prop lifecycles | A child renders static content |
+| `tailwindcss-development` | Direct | Working with Tailwind 4 styling, layout or responsive utilities | Only JavaScript logic changes |
+| `primevue-v4` | Direct | Implementing or reviewing PrimeVue APIs, controls or themes | A page already imports a control |
+| `impeccable` | Direct | Designing, refining or auditing interface quality | A backend change affects the UI |
+| `ux-inputs-and-forms` | Specialist | Deciding form structure, input ergonomics or validation feedback | Changing a validation rule on the server |
+| `ux-tables` | Specialist | Designing list presentation, data comparison or row interactions | Changing a query |
+| `ux-search` | Specialist | Designing search, suggestions, filters or zero-result recovery | Reusing an unchanged search bar |
+| `ux-dashboard` | Specialist | Choosing KPIs, chart types or analytical hierarchy | A screen displays a number |
+| `ux-mobile-responsiveness-audit` | Specialist | Evaluating mobile usability, touch, orientation or reflow | Running an existing mobile test |
+| `playwright-skill` | Direct | Writing, configuring or troubleshooting browser tests | Inspecting a page interactively |
+| `vue-visual-context` | Specialist | Tracing a visually selected element to its Vue owner | The source location is already known |
+| `spec-miner` | Specialist | Discovering existing behavior or undocumented rules in the discovery interview | Implementing an already understood change |
+| `commit` | Direct | Creating an authorized commit | Editing files or discovering the skill |
+
+State the skills actually consulted and their purpose in one brief update. Report missing or incompatible skills; do not claim they ran. Pass exact applicable paths and acceptance checks to each delegate. Link discovery evidence to the issue or single ODD task, not a second specification. Product rules and the design system own decisions; skills guide execution.
+
+Review this table with each skill change. On stack changes check project-owned skills and update affected instructions. Do not edit downloaded skills in place or let bundles disable required ones. Setup checks inventory, not whether an agent used a skill.
 
 ## Browser and Design Work
 
-- Design Studio is the preferred browser provider. Server Browser may remain installed but disabled as a fallback.
+Within ODD, apply these steps to the UI work in scope, not as separate approvals:
+
+1. **Design** for mobile and desktop from the start. `PRODUCT.md` and `DESIGN.md` govern the product and its identity. Optional Gentle Design prototypes and `design/system.*` are derived references, not competing specifications.
+2. **Implement** in real Vue components using the existing PrimeVue preset and Tailwind layout. For a visual selection in Gentle Shell, the agent initiates Gentle Browser `pick` and follows `vue-visual-context` with Vite Inspector and HMR. No extra MCP, variants or mandatory visual sign-off.
+3. **Validate** the affected states at relevant sizes and themes. Use Pest for Laravel behavior and [direct Playwright and axe](testing.md#browser-validation) for repeatable browser checks. Report findings without silently changing the design.
+
+For clients using Design Studio, keep its provider separate from the Gentle Shell workflow:
 - Keep Design Mode off until a design task is requested and the generated harness has been reviewed for conflicts.
 - Prefer existing PrimeVue props, theme tokens, configuration, and shared styles before introducing custom components or wrappers.
 - Confirm whether a visual change is local, shared, or application-wide before making broad configuration changes.
