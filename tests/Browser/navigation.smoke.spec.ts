@@ -208,7 +208,7 @@ test('pilot pages reachable without record fixtures render a single semantic tit
     await test.step(path, async () => {
       const response = await page.goto(path);
       expect.soft(response?.status()).toBe(200);
-      await expect.soft(page.getByRole('heading', { level: 1 }), { timeout: 2000 }).toHaveText([title]);
+      await expect.soft(page.getByRole('heading', { level: 1 })).toHaveText([title], { timeout: 2000 });
     });
   }
 });
@@ -326,4 +326,16 @@ test('synthetic refreshed props remove revoked list navigation and contextual ac
   await expectShortcuts(page, ['Inicio']);
   await expect(back(page)).toHaveCount(0);
   await expect(viewList(page)).toHaveCount(0);
+});
+
+test('synthetic props: stock.adjust exposes Ajustes as the stock adjustments destination', async ({ page }) => {
+  await resize(page, 390);
+  await login(page);
+  await replaceNextPermissions(page, '/home', ['stock.adjust']);
+  await page.goto('/home');
+
+  await expectShortcuts(page, ['Inicio', 'Ajustes']);
+  const adjustments = navigation(page).getByRole('link', { name: 'Ajustes', exact: true });
+  expect(await adjustments.evaluate(link => (link as HTMLAnchorElement).href))
+    .toBe(new URL('/stock-adjustments', page.url()).href);
 });
