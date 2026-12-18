@@ -66,7 +66,7 @@ export default [
     languageOptions: {
       parser: tsParser,
       parserOptions: {
-        projectService: { allowDefaultProject: ["vite.config.ts"] },
+        projectService: { allowDefaultProject: ["vite.config.ts", "playwright.config.ts"] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -147,6 +147,7 @@ export default [
   {
     files: ["tests/**/*.{js,ts}", "**/*.spec.{js,ts}", "**/*.test.{js,ts}"],
     ...jestPlugin.configs["flat/recommended"],
+    ignores: ["tests/Browser/**"],
     rules: {
       ...jestPlugin.configs["flat/recommended"].rules,
     },

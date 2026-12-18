@@ -10,11 +10,14 @@
     "format": "prettier --write \"resources/js/**/*.{js,ts,vue}\"",
     "ai:setup": "node scripts/ai/setup.mjs",
     "ai:test": "node --test scripts/ai/setup.test.mjs",
+    "test:e2e": "playwright test",
     "ai:doctor": "node scripts/ai/doctor.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
     "@babel/eslint-parser": "^7.15.8",
     "@babel/preset-env": "^7.23.7",
+    "@playwright/test": "1.66.1",
     "@popperjs/core": "^2.11.6",
     "@primevue/mcp": "4.5.5",
     "@tailwindcss/vite": "^4.0.0",

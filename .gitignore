@@ -35,6 +35,8 @@ yarn-error.log
 /.windsurf
 docs/.obsidian/workspace.json
 .playwright-cli
+/test-results/browser/
+/tests/Browser/__screenshots__/
 /.ai/skills
 /.impeccable
 /.planning/research/.cache

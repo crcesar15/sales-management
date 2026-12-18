@@ -14,6 +14,30 @@ php artisan test --compact --filter=testName         # Single test
 php artisan test --compact --filter=UsersTest        # Single file
 ```
 
+## Browser validation
+
+Run browser validation only in an isolated checkout with installed dependencies and a built frontend. Do not use an operational `.env`, database, or server. `public/hot` must be absent; the launcher refuses to run otherwise. The launcher creates a temporary application root and a new file-backed SQLite database, verifies the SQLite connection before migrations, seeds synthetic data, and starts Laravel on `127.0.0.1:31847`. It does not reuse a server. The browser blocks requests outside that origin, including remote fonts. The temporary application root is removed when the launcher stops normally.
+
+```bash
+npx playwright install chromium --only-shell
+npm run build
+npm run test:e2e
+```
+
+The default Chromium smoke checks use a real synthetic login, desktop filtering and editor, and the mobile dark editor. Port 31847 must be free. Install the matching Playwright Chromium browser separately if it is missing; do not run the tests against a different application.
+
+### Visual comparison and accessibility audit
+
+These are explicit local checks, not CI gates. Visual baselines are machine-specific local files in `tests/Browser/__screenshots__/`, not repository artifacts. Generate and compare on the same machine, browser version, fonts and viewport:
+
+```bash
+npm run test:e2e -- --project=visual --update-snapshots
+npm run test:e2e -- --project=visual
+npm run test:e2e -- --project=audit
+```
+
+Inspect differences before updating snapshots; remove temporary snapshots when finished. The axe audit prints and attaches all violations for the list and dialog; serious or critical findings fail the audit without waivers. Results and failure artifacts are written to `test-results/browser/` and replaced on the next run; inspect and remove them when finished. A forced termination may also leave a `sales-browser-*` application root in the system temp directory; remove it after confirming the server stopped.
+
 ## Test Conventions
 
 - Use `RefreshDatabase` trait for database tests
