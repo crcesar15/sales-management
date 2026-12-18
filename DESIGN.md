@@ -232,14 +232,18 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 | Save | Solid primary after the final form section |
 | Cancel | Neutral outline |
 | Filter | Outline with active primary treatment and a count when applied |
-| Initiate deletion | Danger outline unless a module specifies another row treatment |
-| Confirm deletion | Solid danger with the specific action, such as **Eliminar producto** |
+| Initiate deletion | Danger outline for labeled buttons. For direct desktop row icons, use the neutral treatment below. |
+| Confirm deletion | Solid danger with an explicit verb, such as **Eliminar** |
 
 **Row actions:** A recognizable action such as **Edit** may use an accessible icon alone in either layout. Use text for ambiguous actions and explicit verbs in sensitive confirmations. Never style deletion as the primary action just because it is the only permission granted.
 
 **Desktop tables:** Count the actions available for each record after applying its state and the user's permissions. Show no controls for zero actions. For one to three, show all actions directly with accessible names and tooltips on icon buttons. For four or more, put **all** actions in one labeled **⋯** menu. Never mix direct actions and an overflow menu in the same desktop row.
 
+**Desktop Delete:** For direct actions in administrative lists, match the Edit icon color at rest unless the module specifies a different treatment. Use red on hover, keyboard focus and press, with a subtle red background on hover and a visible keyboard focus ring. Keep the accessible name and tooltip in every state. Check both themes.
+
 **Stacked rows:** Keep the usual authorized action visible beside the record identity. Show **⋯** only for authorized secondary actions. Name the trigger for the record and identify it in the bottom sheet. Close the sheet before opening a centered confirmation. Return focus to the trigger on dismissal. Preserve explicit module requirements such as [Products](openspec/specs/product-catalog/spec.md).
+
+**Mobile action sheets:** Separate the record details from the actions with a subtle divider with 16 px of space above and below it. Stack full-width buttons at least 48 px tall with an 8 px gap. Keep **Eliminar** outlined in red and reserve solid red for confirmation. These spacing rules do not apply to filter or settings sheets.
 
 ## 9. Forms and validation
 
@@ -254,8 +258,11 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 Use aligned columns when comparison depends on them. On list pages, place the DataTable in the Card’s `#content` slot. Use a primary Badge for active filter counts and a secondary Tag for informational counts. Align text left and numbers right. Separate rows horizontally without default gridlines or stripes. Keep the list on one flat surface. Use compact, moderately rounded status labels with visible text, including cancelled states. Show workflow stages only when useful and distinguish them from interactive steps.
 
-- **Keep search visible.** In the Measurement Units pilot, place search on the left and labeled filters on the right in wide layouts. In compact layouts, pair search with a single settings icon. Draft status, sort field, direction and page size in a bottom sheet. Reset changes the draft; Apply submits once. Preserve search and count only applied filters.
-- **Reflow pagination before removing controls.** For nonempty result pages in Measurement Units, keep the range and navigation visible even on one page. Disable unavailable directions. In compact layouts, center the range above navigation and keep page size in the settings sheet. Keep the results range, page-size selector, and page navigation usable at narrow widths. Where they do not fit together, the range and selector can share one line, with numbered navigation below. Preserve an accessible name for the selector if its visible label is hidden.
+For administrative lists, use these defaults unless an approved module requirement specifies otherwise:
+
+- **Wide layouts:** Align search on the left and the labeled filter button with its applied count on the right. Keep sorting in the column headers and page size in the footer.
+- **Compact layouts:** Keep search and a single settings button on one line. In the bottom sheet, let users adjust the available filters, sort field, direction and page size. **Reset** changes the draft; **Apply** submits once. Preserve the search term and count only applied filters.
+- **Pagination:** Show the range and navigation for every nonempty page, even when there is only one page. Disable unavailable directions. In compact layouts, center the range above navigation. Keep the page-size selector accessible by name wherever it appears. For an out-of-range page with matching records, offer a return to the first page without losing the query instead of showing an empty state or a misleading range.
 - **Verify the complete filter interaction.** Selecting an option inside a filter popover must not dismiss it before the user can choose **Apply**. Confirm that the applied filter changes the results. Use representative sample data, including multiple pages, when reviewing these controls.
 
 ## 11. Navigation and layout shells
@@ -276,7 +283,9 @@ Preserve approved cashier, shift, and payment rules. The wider workspace and exa
 
 ## 12. Dialogs and overlays
 
-Use a dialog for a brief edit or focused action. Keep sensitive decisions and discard confirmations centered. Explain the consequence and name both actions explicitly. Match confirmation severity to the action; keep cancellation neutral.
+Use a dialog for a brief edit or focused action. Keep sensitive decisions and discard confirmations centered. Match confirmation severity to the action; keep cancellation neutral.
+
+For administrative row confirmations, identify the record and explain the consequence in the body. When the target is clear, use the same short verb for the title and confirm button (**Eliminar** or **Restaurar**). Include the object when needed to avoid ambiguity. Label the alternative explicitly, such as **Cancelar**.
 
 On mobile, a bottom sheet can present reversible choices or filters where permitted. Preserve draft, apply, and clear behavior. Adapt the presentation without changing the task. Use dedicated pages for multiple sections, line items, uploads, and multi-step work.
 

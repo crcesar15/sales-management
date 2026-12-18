@@ -54,7 +54,7 @@ Use Operational Navy sparingly (roughly 10% is a guide, not a quota). Follow the
 
 ## Canonical List View Blueprint (`Index.vue`)
 
-Admin list pages (`Index.vue`) follow this blueprint. `Brands/Index.vue` and `SalesOrders/Index.vue` show the existing Inertia and PrimeVue structure; their current interactions do not supersede this blueprint.
+Admin list pages (`Index.vue`) follow this blueprint. For comparable administrative CRUD modules, use the Measurement Units [list](../../resources/js/Pages/MeasurementUnits/Index.vue) and [editor](../../resources/js/Pages/MeasurementUnits/List/ItemEditor.vue) as the reference implementation. Follow the [shared layout defaults](../../DESIGN.md#10-data-presentation) while preserving approved module requirements, permissions and business behavior. Use the editor example only when a dialog fits the task.
 
 1. **Data Delivery via Inertia `ResourceCollection`**:
    - Web controllers deliver `{ data: T[], meta: { current_page, last_page, per_page, total } }` plus `filters`.
@@ -63,20 +63,21 @@ Admin list pages (`Index.vue`) follow this blueprint. `Brands/Index.vue` and `Sa
 2. **Page Header**:
    - Show one visible module title in the page or compact header. Keep the authorized create action on the page. Follow [the creation label rule](../../DESIGN.md#8-actions-and-controls): **+ Agregar** for a single clear context, with a complete accessible name. Preserve module-specific labels such as **+ Producto**.
 3. **Flat `Card` + Responsive Results**:
-   - Include `<ConfirmDialog />` when row delete/restore confirmations are used.
+   - Include `<ConfirmDialog />` for row delete/restore confirmations. Follow the [confirmation wording and severity rules](../../DESIGN.md#12-dialogs-and-overlays).
    - Use a flat `<Card>` for the results. Use a lazy `DataTable` with `paginator` and `resizable-columns` when aligned columns support comparison; default to stacked rows when columns cannot keep essential data and actions available without horizontal scrolling. Align numbers right and use horizontal separators rather than default grids or stripes.
    - For `DataTable`, keep server-backed sorting and pagination wired to the controls. Both presentations consume the same results and keep essential data, query controls, pagination, and permission checks consistent.
-4. **Toolbar (`<template #header>` for `DataTable`)**:
-   - Use `<div class="flex items-center gap-2">` containing:
-     - Filter toggle button: keep an accessible **Filters** name even if only the icon is visible. For a combined settings sheet, name both functions (e.g. **Filtrar y ordenar**). Use outlined styling and primary severity when filters are applied.
-     - Active count badge: `<Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />`
-     - Right-aligned search input where space permits: use `IconField` with a leading `fa-search` icon and give `InputText` an accessible name independent of its placeholder.
-   - Use an accessibly labeled overlay with **Apply** and **Clear**. Default to `Popover` on wider workspaces. A bottom sheet can present reversible choices on mobile only where permitted. [Products](../../openspec/specs/product-catalog/spec.md) requires `Popover` at all widths. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. Preserve approved **Clear** and dismissal behavior; where unspecified, both remain open.
+4. **Toolbar and pagination**:
+   - Follow the [wide and compact layouts](../../DESIGN.md#10-data-presentation) for both table and stacked results. Use `IconField` with a leading `fa-search` icon and give `InputText` an accessible name independent of its placeholder.
+   - Group the filter toggle and its badge. Keep an accessible **Filters** name even if only the icon is visible. For a combined settings sheet, name both functions (e.g. **Filtrar y ordenar**). Use outlined styling and primary severity when filters are applied.
+   - Active count badge: `<Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />`
+   - Use a labeled `Popover` with **Apply** and **Clear** on wider workspaces. In compact layouts, default to a labeled settings sheet with **Apply** and **Reset**. [Products](../../openspec/specs/product-catalog/spec.md) requires `Popover` at all widths. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. Preserve approved **Clear** and dismissal behavior; where unspecified, both remain open.
    - Do not place inline `SelectButton` or `Select` filter grids directly in `<template #header>`.
 5. **Result States**:
    - Use static skeletons and a message for initial loading. Keep layout stable with discreet progress during updates. Use icon and text for initial empty, with **Create** only if appropriate and authorized. Use text and a query adjustment action for no matches. Replace failed results with an error and **Retry**; honor any approved module-specific exception, such as Dashboard stale results.
 6. **Row Actions**:
-   - Keep the usual authorized action visible in stacked rows. In tables and stacked rows, an unambiguous icon action uses `text`, `rounded`, `size="large"`, and an accessible name; a tooltip can supplement it. Keep text when the icon alone is unclear. Follow the [desktop action limit](../../DESIGN.md#8-actions-and-controls) after permission and record-state checks: render no controls for zero actions, all direct buttons for one to three, or one labeled menu containing every action for four or more. Never mix both in a desktop row. Do not apply this limit to stacked rows. Products keeps equally styled direct desktop icons and a separate secondary menu beside **Ver** in compact rows. Apply `v-can` and record-state guards in either presentation.
+   - Count only actions allowed by permissions and record state. Enforce both with `v-can` and record-state guards in either layout. Follow the [desktop action limit, Delete states and mobile action sheet rules](../../DESIGN.md#8-actions-and-controls). Do not apply the desktop limit to stacked rows.
+   - For recognizable icons, use `text`, `rounded`, `size="large"`, an accessible name and a tooltip. Keep text when the icon alone is unclear. For direct desktop Delete, keep `severity="danger"` and scope the neutral color to the resting state rather than changing the global theme.
+   - Preserve explicit exceptions: Products keeps equally styled direct desktop icons and a separate secondary menu beside **Ver** in compact rows.
 
 ## Layouts
 
