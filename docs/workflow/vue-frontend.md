@@ -2,12 +2,19 @@
 
 ## Design System & Product Alignment
 
-- Follow `DESIGN.md` ("The Shop Floor Instrument") and `PRODUCT.md` as authoritative specifications alongside these rules:
-  - **Two registers**: `AppLayout` serves admin density (tables, filters, multi-card forms); `PosLayout` serves POS counter speed (large hit targets, cart-first compact workflow, instant/crossfade motion budget, `prefers-reduced-motion`).
-  - **The One Instrument & No-Wash Rules**: Operational Navy (`#00539b`, hover `#003d74`, active `#002d57`, active sidebar fill Instrument 50 `#edf3fa`) covers ≤10% of any screen — primary actions, active states, and key status only, never section washes or gradients.
-  - **The Status-Pairs Rule**: Status colors (`success`, `warn`, `danger`) are never the sole carrier of state; always pair color with a text label or icon.
-  - **The One-Family & No-Kicker Rules**: `Lato` only, using weight and size for hierarchy. Use sentence-case 14px/500 labels (`text-sm font-medium`); never add uppercase tracked eyebrow kickers.
-  - **The Flat-By-Default & Tonal-Layering Rules**: Resting `Card` surfaces have no shadow and rely on surface tokens plus a 1px border (`border-surface-200 dark:border-surface-700`). Shadows belong only to elevated overlays (`Dialog`, `Popover`, dropdowns). Never nest a `Card` inside another `Card`.
+Follow `PRODUCT.md` and `DESIGN.md` for the target experience. Preserve approved module exceptions. Existing pages illustrate implementation, not necessarily the target styling.
+
+| Layer | Responsibility |
+| --- | --- |
+| PrimeVue Aura and semantic tokens | Component appearance, surfaces, focus, and interaction states in both themes |
+| Tailwind CSS | Composition, spacing, and responsive layout |
+| Shared CSS | Typography, density, and cross-component treatments |
+| Vue and layouts | Component behavior, navigation, and workspace structure |
+| Inertia | Page data, navigation, and mutations |
+
+Prefer installed component APIs and native tokens. Use Pass Through where the component contract supports it. Never patch a local issue with a global override.
+
+Use Operational Navy sparingly (roughly 10% is a guide, not a quota). Follow the theme-specific solid button states in `DESIGN.md`; do not reuse light-theme colors indiscriminately. Avoid decorative washes and gradients. Show business status in visible words, not just icons or color.
 
 ## Page Structure
 
@@ -54,28 +61,29 @@ Admin list pages (`Index.vue`) follow this blueprint. `Brands/Index.vue` and `Sa
    - Search, applied filters, sorting, and pagination use `router.visit(route("..."), { data: { ... }, preserveState: true, replace: true })` with a 300ms debounce on text search. The URL and controls reflect the applied query; verify that the server uses the indicated sort.
    - Do not load primary list table rows via client-side Axios on mount on an Inertia page.
 2. **Page Header**:
-   - Show one visible module title, in the page header or the compact contextual header. Keep the authorized primary create action in the page, styled `raised` and `uppercase`.
+   - Show one visible module title in the page or compact header. Keep the authorized create action on the page. When unambiguous, use a plus icon and a localized noun (e.g. **+ Producto**) with a complete accessible name (e.g. **Agregar producto**).
 3. **Flat `Card` + Responsive Results**:
    - Include `<ConfirmDialog />` when row delete/restore confirmations are used.
-   - Use a flat `<Card>` for the results. Use a lazy `DataTable` when aligned columns support comparison; use stacked rows when they meet the same task needs at the available width.
+   - Use a flat `<Card>` for the results. Use a lazy `DataTable` with `paginator` and `resizable-columns` when aligned columns support comparison; default to stacked rows when columns cannot keep essential data and actions available without horizontal scrolling. Align numbers right and use horizontal separators rather than default grids or stripes.
    - For `DataTable`, keep server-backed sorting and pagination wired to the controls. Both presentations consume the same results and keep essential data, query controls, pagination, and permission checks consistent.
 4. **Toolbar (`<template #header>` for `DataTable`)**:
    - Use `<div class="flex items-center gap-2">` containing:
      - Filter toggle button: keep an accessible **Filters** name even if only the icon is visible. Use outlined styling and primary severity when filters are applied.
      - Active count badge: `<Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />`
-     - Right-aligned search input where space permits: use `IconField` with a search icon and give `InputText` an accessible name independent of its placeholder.
-   - Place all structured table filters in a labeled `Popover` with **Apply** and **Clear**. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. Exact **Clear** and unapplied-dismissal behavior are still open.
+     - Right-aligned search input where space permits: use `IconField` with a leading `fa-search` icon and give `InputText` an accessible name independent of its placeholder.
+   - Use an accessibly labeled overlay with **Apply** and **Clear**. Default to `Popover` on wider workspaces. A bottom sheet can present reversible choices on mobile only where permitted. [Products](../../openspec/specs/product-catalog/spec.md) requires `Popover` at all widths. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. Preserve approved **Clear** and dismissal behavior; where unspecified, both remain open.
    - Do not place inline `SelectButton` or `Select` filter grids directly in `<template #header>`.
 5. **Result States**:
-   - Distinguish loading, initial empty, no matches, and failure. Use icon and text for initial empty, with **Create** only if appropriate and authorized. Use text and a query adjustment action for no matches. Replace failed results with an error and **Retry**; honor any approved module-specific exception, such as Dashboard stale results.
+   - Use static skeletons and a message for initial loading. Keep layout stable with discreet progress during updates. Use icon and text for initial empty, with **Create** only if appropriate and authorized. Use text and a query adjustment action for no matches. Replace failed results with an error and **Retry**; honor any approved module-specific exception, such as Dashboard stale results.
 6. **Row Actions**:
-   - Keep the usual authorized action visible in both presentations. In tables, an unambiguous icon action uses `text`, `rounded`, `size="large"`, and an accessible name; a tooltip can supplement it. Use visible text for the usual action in stacked rows. Move secondary actions to a labeled menu as needed. Apply `v-can` and record-state guards in either presentation.
+   - Keep the usual authorized action visible in both presentations. In tables, an unambiguous icon action uses `text`, `rounded`, `size="large"`, and an accessible name; a tooltip can supplement it. Use visible text for the usual action in stacked rows. Move secondary actions to a labeled menu only where permitted. Products keeps equally styled direct desktop icons and a separate secondary menu beside **Ver** in compact rows. Apply `v-can` and record-state guards in either presentation.
 
 ## Layouts
 
-- Two layouts: `AppLayout` (admin, sidebar-based) from `resources/js/Layouts/admin.vue` and `PosLayout` (POS, shift bar) from `resources/js/Layouts/pos.vue`
+- Use `AppLayout` from `resources/js/Layouts/admin.vue` for administration and `PosLayout` from `resources/js/Layouts/pos.vue` for streamlined sales orders. Preserve the POS shift context, generous targets, and instant or crossfade transitions. Respect `prefers-reduced-motion` throughout.
 - Set layout via `defineOptions({ layout: AppLayout })` or `defineOptions({ layout: PosLayout })`
 - Follow the three admin navigation modes in `DESIGN.md`. Expanding the intermediate sidebar must not resize or reset the task underneath. In compact mode, the same contextual header serves lists, forms, and details; show **Back** only when there is a return destination.
+- Use the adaptive admin sidebar on wide and intermediate workspaces. Compact navigation uses authorized bottom destinations and **Más**, separate from form actions. In compact POS, keep the current order through search, with scrollable lines, a fixed total and available action, and dedicated bottom navigation. Allow for safe areas and the virtual keyboard.
 - **Back** returns to a relevant internal origin with its context. Use an explicit in-flow fallback for direct or external entry rather than relying only on browser history. A named flow action such as **Back to sale** keeps its own destination. Within the same record, keep unsaved edits across tabs and indicate where they are pending. Warn before leaving or switching records if edits would be lost.
 - **Escape** closes overlays subject to the task's protection for unsaved work. Outside clicks close only non-modal overlays. On close, restore focus to the opener when it still exists.
 - Login pages use a **separate Vue app** (`resources/js/login/index.js`) with Noir (zinc-based) theme, Options API, no i18n/Inertia/Pinia
@@ -142,6 +150,7 @@ const [firstName, firstNameAttrs] = defineField("first_name");
 
 - Submit via Inertia `router.post()` or `router.put()` with `onSuccess`/`onError` callbacks
 - During submission, disable **Save**, show a spinner beside **Saving…**, and prevent duplicate submissions. Pause only actions that interfere with the request; keep reading and scrolling available.
+- Associate visible labels, help, and errors with their controls. Explain the required asterisk and expose required and invalid states programmatically. Keep read-only values legible and copyable with a lock indicator; disable only unavailable interactions.
 - On validation errors, preserve input and use `setErrors()` for server field errors. Show the message next to its field. For errors across sections, focus a summary that links to the affected fields; for an isolated error, focus the first invalid control. A toast does not replace either message.
 - Allow typing dates as well as selecting them in a calendar. Use associated labels and show the expected format. Explain invalid ranges without clearing the input. Allow direct input of quantities and amounts; add increment/decrement controls for frequent adjustments. Show units and applicable precision and limits.
 - A normal product search requires explicit selection. Only an explicitly enabled scan mode may add an exact match automatically when the product and unit are unambiguous; otherwise prompt for selection. Announce or show what was added.
@@ -216,23 +225,23 @@ toast.add({ severity: "success", summary: t("Success"), detail: t("Brand deleted
 
 Severity values: `"success"`, `"error"`, `"warn"`, `"info"`. Life defaults to 3000ms.
 
-Use the shared position for the screen size, not a per-form position. Verify that the toast and any fixed bar leave the focused control and primary actions unobstructed, including with an on-screen keyboard.
+Place shared toasts at the top center of the viewport, never per form. Retain the existing service and POS group. Clear the shift bar and safe area. Verify that the toast and any fixed bar leave the focused control and primary actions unobstructed, including with an on-screen keyboard.
 
 ### Confirm Dialog
 
 ```typescript
 const confirm = useConfirm();
 confirm.require({
-  message: t("Are you sure?"),
-  header: t("Confirmation"),
+  message: t("The brand will no longer appear in the active list."),
+  header: t("Delete brand?"),
   icon: "fa fa-triangle-exclamation",
   rejectLabel: t("Cancel"),
-  acceptLabel: t("Delete Brand"),
+  acceptLabel: t("Delete brand"),
   accept: () => { /* action */ },
 });
 ```
 
-Use visible text on both buttons by default. Reserve button icons for cases where they add meaning; the warning icon may accompany the message instead.
+Keep sensitive confirmations centered. State the actual consequence, match severity to the action, and keep cancellation neutral. Use visible text on both buttons by default. Reserve button icons for cases where they add meaning; the warning icon may accompany the message instead.
 
 ## v-can Directive
 
@@ -284,24 +293,20 @@ Use visible text on both buttons by default. Reserve button icons for cases wher
 ## Dark Mode
 
 - Dual trigger: `["class", ".app-dark"]` — toggles via both class and CSS selector
-- PrimeVue Aura theme with custom blue primary palette (`#00539b`)
-- Login app uses Noir (zinc-based) theme (`resources/js/login/`) — do not mix Noir/zinc tokens into the admin/POS app surface or Operational Navy into login
+- Keep the login Noir preset independent of the application Aura preset even though both use Zinc neutrals.
 
 ## Styling
 
-- Font Awesome 6 for icons (`fa fa-xxx` class prefix)
+- Use Font Awesome Free 6, primarily Solid. Give icon-only controls accessible names independent of tooltips.
 - PrimeVue components imported directly from `primevue`
 - `moment-timezone` for date handling (via `useDatetimeFormatter`)
 - Grid layout: `grid grid-cols-12 gap-4` with responsive columns (`md:col-span-6 lg:col-span-4`)
-- Validation errors: `text-red-400 dark:text-red-300`, `p-invalid` class on inputs
-- Semantic surface tokens ONLY (paired with `.app-dark` / `dark:` variants) — **never** use hardcoded `gray-*`, `slate-*`, or `zinc-*` classes on the admin or POS surfaces:
-  - Muted / empty-state icon & copy: `text-surface-400` or `text-surface-500 dark:text-surface-400`
-  - Secondary body text: `text-surface-600 dark:text-surface-300` or `text-surface-700 dark:text-surface-200`
-  - Page ground: `bg-surface-100 dark:bg-surface-950` (cards use PrimeVue `surface-card` / `surface-800` in dark)
-  - Borders & dividers: `border-surface-200 dark:border-surface-700` (1px only; never add side-stripe accent borders)
+- Pair PrimeVue invalid styling with a visible boundary, icon, and associated error message. Check contrast in both themes.
+- Use semantic `surface-*` tokens with `.app-dark` / `dark:` variants, never hardcoded `gray-*`, `slate-*`, or `zinc-*` utilities. Map Zinc in the shared theme. Use the text and surface roles in `DESIGN.md`, including for secondary and empty-state copy.
+- Keep structural separators thin and neutral. Do not use them as the sole boundary of editable controls or add colored side stripes.
 - Flat resting cards (`DESIGN.md`): no resting `shadow-*` on `Card`, no `hover:shadow-*` on buttons/icons, and **never** nest a `Card` inside another `Card`
-- Typography: `Lato` only; sentence-case labels (`text-sm font-medium`), no uppercase tracked eyebrow kickers
-- Primary buttons: `uppercase` class and `raised` attribute. Check visible focus, accessible names, keyboard and touch operation, and contrast in both themes across desktop, tablet, and phone. Essential actions must work without hover.
+- Use locally served Atkinson Hyperlegible Next. Establish hierarchy with size and weight, use sentence-case labels, and apply tabular numerals to comparable amounts and quantities. Avoid external font providers, extra typefaces, and decorative uppercase headings.
+- Use flat, sentence-case buttons. Check visible focus, accessible names, keyboard and touch operation, and contrast in both themes across desktop, tablet, and phone. Essential actions must work without hover.
 
 ## Scoped Verification
 

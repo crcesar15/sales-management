@@ -70,10 +70,11 @@ For issue work, authorization of the phase covers the corresponding tracking tra
 ### Progressive Module Standardization
 
 - Design and architecture standardization is executed **progressively by module** inside each scoped change, not as an isolated global rewrite across untouched modules.
-- Every scoped change must include as an explicit acceptance requirement the visual (`DESIGN.md`, `PRODUCT.md`) and structural (`docs/workflow/vue-frontend.md`, `docs/workflow/laravel-backend.md`) homologation of the screens and backend layers of the module it touches:
-  - **UI / Frontend**: Canonical `Index.vue` list blueprint (data via Inertia `ResourceCollection`, one visible module title + `uppercase raised` primary `Button`, flat `Card` holding a lazy `DataTable` or stacked rows by task, `DataTable` `#header` with an accessibly named `Filters` `Button` + `Badge` + labeled `Popover` with draft values, **Apply**, and **Clear** + right-aligned `IconField` search with an accessible name, distinct no-records / no-matches / failure states, and the usual authorized row action visible — accessibly named icon `Button` `text rounded size="large"` in tables, visible text in stacked rows), Modal (`Dialog` for simple 1–4 field catalog/auxiliary CRUD) vs. `Create/Index.vue` / `Edit/Index.vue` / `Show/Index.vue` pages (one column by default, 8+4 only when the summary helps during the task and fits, **Save** after the last section in the page flow, **Back** only when there is a return destination), flat `Card` containers (no resting shadows, no nested cards), forms exclusively with `VeeValidate + Yup`, and strict semantic `surface-*` / `.app-dark` tokens (eliminating `gray-*`).
+- Identify the authorized screens and backend layers. Make the applicable visual and structural standards explicit acceptance criteria in the existing issue, request, or ODD task file:
+  - **UI / Frontend**: Apply `PRODUCT.md`, `DESIGN.md`, and `docs/workflow/vue-frontend.md` to the affected tasks. Name the applicable list, form, or interaction patterns, responsive behavior, accessibility checks, and approved module exceptions. Preserve permissions and functional contracts. Backend-only work does not require a UI redesign.
   - **Backend**: `final` Web and API controllers delegating to `app/Services/{Module}Service.php`, aligned Web/API Form Requests with `PermissionsEnum` authorization and array rules, and `ResourceCollection` `{ data, meta }` contract for both Inertia list props and API responses.
 - Progressive homologation remains strictly bounded to the module screens and backend layers authorized for that change; it does not lift the implementation gate for unrelated modules or authorize unapproved application-wide restyling.
+- Changes to shared presets, typography, global CSS, navigation shells, or shared interactions require explicit scope and checks across representative consumers. A module change alone does not authorize them.
 - When refactoring a module with existing APIs, include a scoped retain, migrate, or retire review in the plan. Follow the consumer and verification checks in `docs/workflow/routes-and-api.md`. Moving the UI to Inertia does not authorize endpoint removal.
 
 ## Global Discovery and Implementation Gate
@@ -201,6 +202,8 @@ default output to the authorized ODD scope and retain the approval gates below.
 ## Skill Selection
 
 Match the actual work, not the module name. Before acting, read `.agents/skills/<name>/SKILL.md` for each matching row unless already loaded and current. Direct triggers apply to the operation; specialist triggers apply when the decision in the row is in scope. Both are required when matched. Honor explicit requests and mandatory runtime triggers too. Do not run unrelated audits for a minor change.
+
+Historical issues may name retired skills. Select skills from the current matrix for the actual work. Preserve functional requirements, review responsibilities, and verification obligations. Report any capability without a current equivalent rather than skipping it.
 
 | Skill | Trigger | Use when | Not just because |
 | --- | --- | --- | --- |

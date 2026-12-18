@@ -38,6 +38,21 @@ npm run test:e2e -- --project=audit
 
 Inspect differences before updating snapshots; remove temporary snapshots when finished. The axe audit prints and attaches all violations for the list and dialog; serious or critical findings fail the audit without waivers. Results and failure artifacts are written to `test-results/browser/` and replaced on the next run; inspect and remove them when finished. A forced termination may also leave a `sales-browser-*` application root in the system temp directory; remove it after confirming the server stopped.
 
+### Design System Verification
+
+Select checks by the affected task and risk. Record what was actually exercised, what remains unverified, and why. These checks use the isolated browser setup above, not a new CI gate.
+
+| Scope | Check |
+| --- | --- |
+| Controls | Accessible names, keyboard and touch operation, visible focus, and contrast in both themes at rest, on hover, and when pressed. Check invalid and read-only states for legibility and disabled controls for recognizable unavailability. |
+| Forms and dialogs | Associated labels and errors, preserved input, focus entry and return, Escape and unsaved-work protections. |
+| Lists | Search, draft and applied filters, sorting, pagination, and reachable authorized actions after reflow. |
+| Pages and navigation | Heading hierarchy, permitted destinations, return context, and essential actions at representative widths. Check safe areas, fixed bars, toasts, and the on-screen keyboard where relevant. |
+| Shared theme or typography | Representative consumers in light and dark themes. Before font-sensitive captures, verify that the local font loaded and rendered the sample text; a CSS declaration alone is not proof. |
+| POS | Preserve the shift and current order through product search. Check that lines, totals, and the available action remain usable. |
+
+Use `DESIGN.md` for contrast targets and distinguish control boundaries from decorative separators. Check applicable states in the rendered interface; calculated token contrast alone does not verify a component.
+
 ## Test Conventions
 
 - Use `RefreshDatabase` trait for database tests
