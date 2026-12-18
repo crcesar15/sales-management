@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\RolesEnum;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
+use App\Models\Batch;
 use App\Models\MeasurementUnit;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -58,5 +59,11 @@ if (getenv('PW_NAVIGATION_RETURN_FIXTURE') === '1') {
     SalesOrderItem::factory()->create([
         'sales_order_id' => $order->id, 'product_variant_id' => $variant->id,
         'quantity' => 10, 'unit_price' => 10, 'line_total' => 100, 'net_sales_amount' => 100,
+    ]);
+    Batch::factory()->create([
+        'product_variant_id' => $variant->id, 'store_id' => $store->id, 'reception_order_id' => null,
+        'batch_identifier' => 'VIS03-RETURN-BATCH', 'status' => 'active', 'expiry_date' => null,
+        'initial_quantity' => 20, 'remaining_quantity' => 10, 'sold_quantity' => 10,
+        'missing_quantity' => 0, 'transferred_quantity' => 0,
     ]);
 }
