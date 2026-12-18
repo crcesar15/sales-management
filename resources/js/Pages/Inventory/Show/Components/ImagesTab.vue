@@ -118,7 +118,7 @@ const onSave = () => {
           <img :src="media.thumb_url" :alt="t('Product image')" class="h-24 w-24 object-cover sm:h-32 sm:w-32" />
           <span
             v-if="selectedMediaIds.includes(media.id)"
-            class="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white"
+            class="absolute right-1 top-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-contrast"
             aria-hidden="true"
           >
             <i class="fa fa-check text-xs" />

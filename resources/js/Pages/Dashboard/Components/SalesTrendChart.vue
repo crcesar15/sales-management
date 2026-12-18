@@ -49,7 +49,7 @@ const options = computed<ChartOptions<"line">>(() => ({
   animation: false,
   interaction: { intersect: false, mode: "index" },
   plugins: {
-    legend: { display: true, position: "bottom", labels: { color: isDarkMode.value ? "#f8fafc" : "#1e293b", font: { family: "Lato" } } },
+    legend: { display: true, position: "bottom", labels: { color: isDarkMode.value ? "#f8fafc" : "#1e293b", font: { family: getComputedStyle(document.body).fontFamily } } },
     tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${formatCurrency(String(context.parsed.y ?? 0))}` } },
   },
   scales: {

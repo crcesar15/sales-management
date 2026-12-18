@@ -39,6 +39,30 @@ h6 {
     font-size: 1rem;
 }
 
+:where(.app-operational .layout-main) {
+    h1, h2, h3, h4, h5, h6 {
+        line-height: 1.25;
+    }
+
+    h1 {
+        font-size: 1.75rem;
+    }
+
+    h2 {
+        font-size: 1.5rem;
+    }
+
+    h3, h4 {
+        font-size: 1.25rem;
+        font-weight: 600;
+    }
+
+    h5, h6 {
+        font-size: 1rem;
+        font-weight: 600;
+    }
+}
+
 mark {
     background: #fff8e1;
     padding: 0.25rem 0.4rem;

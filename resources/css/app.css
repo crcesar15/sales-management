@@ -33,6 +33,19 @@
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
 
+@font-face {
+    font-family: "Atkinson Hyperlegible Next";
+    src: url("../fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext.woff2") format("woff2");
+    font-weight: 200 800;
+    font-style: normal;
+    font-display: swap;
+}
+
+html.app-operational {
+    --font-sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
 /* v3 defaults still used by existing templates, including the POS payment panel. */
 *, ::before, ::after, ::backdrop, ::file-selector-button {
     border-color: #e5e7eb;
@@ -62,13 +75,56 @@ th, td {
     font-size: 0.95rem;
 }
 
-.p-datatable-header {
+/* Aura Card has no border token; use the shared structural separator. */
+.app-operational .p-card {
+    border: 1px solid var(--p-content-border-color);
+}
+
+/* Keep the legacy cascade only outside the operational theme. */
+:where(html:not(.app-operational)) .p-datatable-header {
     padding-right: 0 !important;
     padding-left: 0 !important;
 }
 
-.p-datatable-table-container {
+:where(html:not(.app-operational)) .p-datatable-table-container {
     @apply border-x;
     @apply border-slate-300;
     @apply dark:border-slate-700;
+}
+
+/* Switch the sorted label and icon with the surface, without a low-contrast crossfade. */
+.app-operational .p-datatable-column-sorted {
+    --p-datatable-transition-duration: 0s;
+}
+
+.app-operational .p-datatable-table-container {
+    border-inline: 1px solid var(--p-datatable-border-color);
+}
+
+/* Admin density applies in the workspace and its portalled controls, not in POS. */
+.app-operational :is(.layout-main, body:has(.layout-main) > :is(.p-dialog-mask, .p-popover)) {
+    --admin-control-min: 2.75rem;
+
+    :where(.p-button, .p-inputtext, .p-select, .p-multiselect, .p-datepicker-dropdown, .p-paginator button) {
+        min-block-size: var(--admin-control-min);
+    }
+
+    :where(.p-button-icon-only, .p-paginator button) {
+        min-inline-size: var(--admin-control-min);
+    }
+
+    .p-button-raised {
+        box-shadow: none;
+    }
+}
+
+.app-operational .layout-main {
+    .p-datatable-thead {
+        font-size: 0.875rem;
+    }
+
+    /* A table row's specified height is a minimum; cells can still wrap and grow. */
+    .p-datatable-tbody > tr {
+        height: 3rem;
+    }
 }

@@ -10,8 +10,6 @@
 
     <title>{{ config('app.name', 'Laravel') }}</title>
 
-    <link href="https://fonts.cdnfonts.com/css/lato" rel="stylesheet">
-
     <!-- CSS yield -->
     @yield('css')
 
