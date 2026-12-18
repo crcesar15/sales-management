@@ -1,6 +1,7 @@
 import { defineConfig, normalizePath } from "vite";
 import laravel from "laravel-vite-plugin";
 import vue from "@vitejs/plugin-vue";
+import Inspector from "vite-plugin-vue-inspector";
 import path from "path";
 import fs from "fs";
 import os from "os";
@@ -34,6 +35,14 @@ export default defineConfig({
       },
     },
     tailwindcss(),
+    // The plugin applies only to serve. Gentle Browser owns selection, not the editor overlay.
+    Inspector({
+      appendTo: /resources\/js\/(app\.ts|login\/index\.js)$/,
+      toggleButtonVisibility: "never",
+      toggleComboKey: false,
+      viteDevtools: false,
+      launchEditor: "",
+    }),
     laravel({
       input: [
         "resources/js/app.ts",
