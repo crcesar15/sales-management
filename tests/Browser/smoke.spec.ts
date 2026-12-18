@@ -618,6 +618,57 @@ for (const theme of themes) {
       await expect.poll(() => dialogSurfaceContrast(save, 'outline-color')).toBeGreaterThanOrEqual(3);
     });
 
+    test('VIS-02 S16: desktop Delete is neutral at rest and red on hover and keyboard focus', async ({ page }) => {
+      const row = unitRow(page, 'Browser Metre');
+      const edit = row.getByRole('button', { name: 'Editar', exact: true });
+      const remove = row.getByRole('button', { name: 'Eliminar', exact: true });
+      const rendered = (button: Locator) => button.evaluate(async element => {
+        await Promise.all(element.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition)
+          .map(animation => animation.finished.catch(() => undefined)));
+        const style = getComputedStyle(element);
+        const icon = getComputedStyle(element.querySelector('.p-button-icon') ?? element).color;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const pixel = canvas.getContext('2d')!;
+        const channels = (color: string) => {
+          pixel.clearRect(0, 0, 1, 1);
+          pixel.fillStyle = color;
+          pixel.fillRect(0, 0, 1, 1);
+          return pixel.getImageData(0, 0, 1, 1).data;
+        };
+        const redStrength = (color: string) => {
+          const [red, green, blue, alpha] = channels(color);
+          return (red - Math.max(green, blue)) * alpha / 255;
+        };
+        return {
+          icon, background: style.backgroundColor, foregroundRed: redStrength(icon), backgroundRed: redStrength(style.backgroundColor),
+          visibleOutline: !['none', 'hidden'].includes(style.outlineStyle) && parseFloat(style.outlineWidth) > 0 && channels(style.outlineColor)[3] > 0,
+          shadow: style.boxShadow,
+        };
+      });
+
+      await page.mouse.move(0, 0);
+      await expect(remove).toHaveClass(/\bp-button-danger\b/);
+      const neutral = await rendered(edit);
+      const rest = await rendered(remove);
+      expect.soft({ icon: rest.icon, background: rest.background }, 'Delete matches Edit at rest').toEqual({ icon: neutral.icon, background: neutral.background });
+
+      await remove.hover();
+      await expect.soft.poll(async () => {
+        const hover = await rendered(remove);
+        return hover.foregroundRed > 0 && hover.backgroundRed > 0 && hover.backgroundRed < hover.foregroundRed;
+      }, { message: 'Hover uses a red icon with a subtler red background' }).toBe(true);
+
+      await page.mouse.move(0, 0);
+      await edit.press('Tab');
+      await expect(remove.and(page.locator(':focus-visible'))).toBeFocused();
+      await expect.soft.poll(async () => (await rendered(remove)).foregroundRed, { message: 'Keyboard focus uses a red icon' }).toBeGreaterThan(0);
+      await expect.soft.poll(async () => {
+        const focus = await rendered(remove);
+        return focus.visibleOutline || (focus.shadow !== 'none' && focus.shadow !== rest.shadow);
+      }, { message: 'Keyboard focus draws a visible ring' }).toBe(true);
+    });
+
     test('distinguishes the editable field boundary from the card separator', async ({ page }) => {
       const card = page.locator('.p-card').filter({ has: page.getByRole('table') });
       await expect.soft(card).toHaveCSS('border-top-color', theme.separator);
