@@ -390,3 +390,57 @@ test('the rail account has a tooltip and Escape dismisses its popup before the r
   await expect(expand).toHaveAttribute('aria-expanded', 'false');
   await expect(expand).toBeFocused();
 });
+
+test('measurement unit sortable headers fit without horizontal overflow across rail and wide layouts', async ({ page }) => {
+  await resize(page, 1024, 720);
+  await login(page);
+  const table = page.getByRole('region', { name: 'Unidades de Medida', exact: true }).getByRole('table');
+
+  for (const width of [1024, 1280, 1366, 1440]) {
+    await test.step(`${width}×720`, async () => {
+      await resize(page, width, 720);
+      await expect(button(page, width === 1024 ? 'Expandir barra lateral' : 'Contraer barra lateral')).toBeVisible();
+      await expect(table.getByRole('columnheader', { name: 'Fecha de Actualización', exact: true })).toBeVisible();
+      await page.evaluate(async () => { await document.fonts.ready; });
+
+      await expect.soft.poll(() => table.evaluate(el => {
+        const issues: string[] = [];
+        const pageRoot = document.documentElement;
+        const container = el.closest('.p-datatable-table-container');
+        if (pageRoot.scrollWidth > pageRoot.clientWidth + 1) issues.push('page scrolls horizontally');
+        if (!container || container.scrollWidth > container.clientWidth + 1) issues.push('table scrolls horizontally');
+
+        const sortableHeaders = el.querySelectorAll('th[data-p-sortable-column="true"]');
+        if (!sortableHeaders.length) issues.push('no sortable headers found');
+        for (const cell of Array.from(sortableHeaders)) {
+          const title = cell.querySelector('.p-datatable-column-title');
+          const icon = cell.querySelector('.p-datatable-sort-icon');
+          if (!title || !icon) {
+            issues.push(`${cell.textContent?.trim()}: missing label or sort icon`);
+            continue;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(title);
+          const parts = [
+            { kind: 'label', node: title, rects: Array.from(range.getClientRects()) },
+            { kind: 'sort icon', node: icon, rects: [icon.getBoundingClientRect()] },
+          ];
+          for (const { kind, node, rects } of parts) {
+            const boundaries: { left: number; right: number }[] = [cell.getBoundingClientRect()];
+            for (let parent: Element | null = node; parent && cell.contains(parent); parent = parent.parentElement) {
+              if (parent.clientWidth && getComputedStyle(parent).overflowX !== 'visible') {
+                const left = parent.getBoundingClientRect().left + parent.clientLeft;
+                boundaries.push({ left, right: left + parent.clientWidth });
+              }
+            }
+            if (getComputedStyle(node).visibility !== 'visible' || !rects.length || rects.some(rect =>
+              rect.width <= 0 || rect.height <= 0 || boundaries.some(edge => rect.left < edge.left - 1 || rect.right > edge.right + 1))) {
+              issues.push(`${title.textContent?.trim()}: clipped ${kind}`);
+            }
+          }
+        }
+        return issues;
+      }), { message: `${width}px: sortable labels and icons fit their cells without scrolling` }).toEqual([]);
+    });
+  }
+});
