@@ -956,3 +956,27 @@ test('compact stale result page offers first-page recovery without losing the qu
   expect.soft(Math.min(...controls.map(button => Math.min(button.width, button.height)))).toBeGreaterThanOrEqual(44);
   expect.soft(Math.min(...controls.map(button => button.top))).toBeGreaterThanOrEqual(rangeBox.y + rangeBox.height - 1);
 });
+
+test('desktop stale result page offers first-page recovery without losing the query', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  await page.goto('/measurement-units?filter=Browser&page=2&per_page=20');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('button', { name: 'Filtros', exact: true })).toBeVisible();
+  const recover = main.getByRole('button', { name: 'Volver a la primera página', exact: true });
+  await expect.soft(main.getByText('No se encontraron unidades de medida', { exact: true })).toHaveCount(0);
+  await expect.soft(main.getByText('No se encontraron resultados', { exact: true })).toHaveCount(0);
+  await expect.soft(main.getByText(/^(?:\d+ resultados?|Mostrando \d)/i)).toHaveCount(0);
+  await expect(recover).toBeVisible();
+  await recover.click();
+
+  await expect(page).toHaveURL(url => isUnitListRequest(page, url) && (url.searchParams.get('page') ?? '1') === '1'
+    && url.searchParams.get('filter') === 'Browser' && url.searchParams.get('per_page') === '20');
+  await expect(unitSearch(page)).toHaveValue('Browser');
+  await expect(recover).toBeHidden();
+  await expect(unitRow(page, 'Browser Archived')).toBeVisible();
+  await expect(unitRow(page, 'Browser Metre')).toBeVisible();
+  const pagination = main.getByRole('navigation', { name: 'Paginación' });
+  await expect(pagination.getByText('Mostrando 1–2 de 2', { exact: true })).toBeVisible();
+  await expect(pagination.getByRole('combobox', { name: 'Por página', exact: true })).toHaveText('20');
+});
