@@ -1,7 +1,3 @@
-// ========== Sidebar Variables (must match _menu.scss) ==========
-$sidebar-width-expanded: 15rem;
-$sidebar-width-collapsed: 4rem;
-
 @media screen and (min-width: 1960px) {
   .layout-main,
   .landing-wrapper {
@@ -11,239 +7,74 @@ $sidebar-width-collapsed: 4rem;
   }
 }
 
-// ========== Desktop (992px and up) ==========
-@media (min-width: 992px) {
-  .layout-wrapper {
-    // Hide mobile menu toggle on desktop
-    .mobile-menu-toggle {
-      display: none;
-    }
-
-    // Sidebar is always visible on desktop
-    .layout-sidebar {
-      transform: translateX(0);
-
-      // Show collapse toggle button on desktop
-      .sidebar-collapse-btn {
-        display: flex;
-      }
-    }
-
-    // Main container adjusts based on sidebar state
-    .layout-main-container {
-      margin-left: $sidebar-width-expanded;
-      transition: margin-left 200ms ease;
-    }
-
-    // Collapsed state
-    &.layout-sidebar-collapsed {
-      .layout-main-container {
-        margin-left: $sidebar-width-collapsed;
-      }
-    }
-
-    // Overlay mode (if needed)
-    &.layout-overlay {
-      .layout-main-container {
-        margin-left: 0;
-        padding-left: 2rem;
-      }
-
-      .layout-sidebar {
-        transform: translateX(-100%);
-        box-shadow:
-          0px 3px 5px rgba(0, 0, 0, 0.02),
-          0px 0px 2px rgba(0, 0, 0, 0.05),
-          0px 1px 4px rgba(0, 0, 0, 0.08);
-      }
-
-      &.layout-overlay-active {
-        .layout-sidebar {
-          transform: translateX(0);
-        }
-      }
-    }
-
-    .layout-mask {
-      display: none;
-    }
+@media (768px <= width < 1280px) {
+  .layout-wrapper .layout-main-container {
+    margin-inline-start: var(--admin-rail-width);
   }
 }
 
-// ========== Mobile (991px and below) ==========
-@media (max-width: 991px) {
-  .blocked-scroll {
-    overflow: hidden;
-  }
-
+@media (width < 768px) {
   .layout-wrapper {
-    .mobile-topbar {
-      position: fixed;
-      top: 0;
-      right: 0;
-      left: 0;
-      z-index: 997;
-      display: grid;
-      grid-template-columns: 44px minmax(0, 1fr) 44px;
-      align-items: center;
-      height: calc(56px + env(safe-area-inset-top));
-      padding-top: env(safe-area-inset-top);
-      padding-right: max(12px, env(safe-area-inset-right));
-      padding-left: max(12px, env(safe-area-inset-left));
-      background: var(--surface-card);
-      border-bottom: 1px solid var(--surface-border);
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
 
-      .mobile-topbar-title {
-        overflow: hidden;
-        padding: 0 0.75rem;
-        color: var(--text-color);
-        font-size: 0.875rem;
-        font-weight: 600;
-        text-align: center;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-    }
-
-    // Show mobile menu toggle inside the top bar.
-    .mobile-menu-toggle {
-      display: flex;
-    }
-
-    // Main container takes full width on mobile
     .layout-main-container {
-      margin-left: 0;
-      padding-left: 1.5rem;
-      padding-right: 1.5rem;
-      padding-top: calc(56px + env(safe-area-inset-top) + 1.5rem);
-    }
-
-    // Sidebar hidden by default on mobile
-    .layout-sidebar {
-      transform: translateX(-100%);
-      width: $sidebar-width-expanded; // Always expanded width on mobile
-      border-radius: 0;
-      transition: transform 0.3s cubic-bezier(0.05, 0.74, 0.2, 0.99);
-      box-shadow: 4px 0 12px rgba(0, 0, 0, 0.15);
-
-      // Show logo on mobile (always expanded)
-      .sidebar-header {
-        .logo-link {
-          display: flex;
-        }
-
-        .sidebar-collapse-btn {
-          display: flex;
-          width: 44px;
-          height: 44px;
-        }
-      }
-
-      .sidebar-user {
-        display: none;
-      }
-
-      // Reset collapsed state on mobile (always show full sidebar)
-      &.sidebar-collapsed {
-        width: $sidebar-width-expanded;
-
-        .sidebar-header {
-          justify-content: flex-start;
-          padding: 0.75rem 0.5rem;
-
-          .logo-link {
-            display: flex;
-          }
-
-          .sidebar-collapse-btn {
-            display: flex;
-            width: 44px;
-            height: 44px;
-          }
-        }
-
-        .sidebar-user .user-info,
-        .sidebar-user .user-menu-icon {
-          opacity: 1;
-          width: auto;
-        }
-
-        .sidebar-user .user-info {
-          margin-left: 0.75rem;
-        }
-
-        .sidebar-user .user-button {
-          justify-content: flex-start;
-        }
-
-        .sidebar-direct-links .menu-label,
-        .layout-panel-menu .menu-label,
-        .layout-panel-menu .menu-chevron {
-          opacity: 1;
-          width: auto;
-        }
-
-        .sidebar-direct-links .menu-label,
-        .layout-panel-menu .menu-label {
-          margin-left: 0.75rem;
-        }
-
-        .sidebar-direct-links .menu-item,
-        .layout-panel-menu .menu-item {
-          justify-content: flex-start;
-          padding: 0.625rem 1rem;
-        }
-
-        .layout-panel-menu .p-panelmenu-content {
-          display: block;
-        }
-      }
-    }
-
-    // Navigation rows remain easy to use with a coarse pointer.
-    .sidebar-direct-links .menu-item,
-    .layout-panel-menu .menu-item {
-      min-height: 44px;
-    }
-
-    .layout-panel-menu .menu-parent {
-      position: relative;
-      padding-right: 2.5rem;
-
-      .menu-chevron {
-        position: absolute;
-        right: 0.5rem;
-        margin-left: 0;
-      }
-    }
-
-    // Overlay mask
-    .layout-mask {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      z-index: 998;
-      width: 100%;
-      height: 100%;
-      background-color: var(--maskbg);
-    }
-
-    // Mobile active state (sidebar visible)
-    &.layout-mobile-active {
-      .layout-sidebar {
-        transform: translateX(0);
-      }
-
-      .layout-mask {
-        display: block;
-      }
+      flex: 1 0 auto;
+      min-height: 0;
+      margin-inline-start: 0;
+      padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .layout-wrapper .layout-sidebar {
-      transition-duration: 0.01ms;
-    }
+  html:has(.layout-bottom-navigation) {
+    --admin-bottom-clearance: calc(4.25rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: var(--admin-bottom-clearance);
+  }
+}
+
+html:has(.more-sheet[open]) {
+  overflow: hidden;
+}
+
+.layout-bottom-navigation {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  min-height: var(--admin-bottom-clearance);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--surface-card);
+  border-block-start: 1px solid var(--surface-border);
+}
+
+.bottom-destination {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: .25rem;
+  padding: .25rem .125rem .5rem;
+  border: 0;
+  border-block-start: 3px solid transparent;
+  background: transparent;
+  color: var(--text-color);
+  text-align: center;
+  text-decoration: none;
+  font-size: .75rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  i { font-size: 1rem; }
+  &:hover { background: var(--surface-hover); }
+  &:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+  &[aria-current] {
+    border-block-start-color: var(--primary-color);
+    background: var(--p-highlight-background);
+    font-weight: 700;
   }
 }
