@@ -17,6 +17,7 @@ import {
 } from "primevue";
 
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useI18n } from "vue-i18n";
 import { computed, ref, watch } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -147,11 +148,7 @@ const onSort = (event: DataTableSortEvent) => {
 
 <template>
   <div>
-    <div class="flex justify-between mb-3">
-      <h2 class="text-2xl font-bold flex items-center m-0">
-        {{ t("Inventory") }}
-      </h2>
-    </div>
+    <AdminPageHeader :title="t('Inventory')" class="mb-3" />
 
     <Card>
       <template #content>

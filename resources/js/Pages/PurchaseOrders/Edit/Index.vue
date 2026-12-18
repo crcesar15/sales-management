@@ -8,6 +8,7 @@ import { object, number, string, date, mixed } from "yup";
 import { route } from "ziggy-js";
 import { ref, computed, nextTick } from "vue";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import POLineItemsTable from "../Components/POLineItemsTable.vue";
 import POFinancialSummary from "../Components/POFinancialSummary.vue";
@@ -197,21 +198,11 @@ const submit = handleSubmit((formValues) => {
     },
   });
 });
-
-function goBack() {
-  window.history.back();
-}
 </script>
 
 <template>
   <div>
-    <div class="mb-6 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <Button icon="fa fa-arrow-left" text rounded severity="secondary" :aria-label="t('Back')" @click="goBack" />
-        <h2 class="text-2xl font-bold m-0">{{ t("Edit Purchase Order") }}</h2>
-      </div>
-      <Button icon="fa fa-save" :label="t('Save')" raised class="uppercase" @click="submit" />
-    </div>
+    <AdminPageHeader :title="t('Edit Purchase Order')" class="mb-6" />
 
     <ConfirmDialog />
 
@@ -355,6 +346,9 @@ function goBack() {
           />
         </div>
       </aside>
+    </div>
+    <div class="mt-6 flex justify-end">
+      <Button icon="fa fa-save" :label="t('Save')" raised class="uppercase" @click="submit" />
     </div>
   </div>
 </template>

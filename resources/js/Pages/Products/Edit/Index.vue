@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { goBack } from "@composables/goBack";
 import { Button, Card, InputText, MultiSelect, Select, SelectButton, Textarea, useToast } from "primevue";
 
 import { router } from "@inertiajs/vue3";
@@ -18,6 +17,7 @@ import type { MeasurementUnit } from "@app-types/measurement-unit-types";
 import type { MeasurementUnitResponse } from "@app-types/measurement-unit-types";
 import type { ProductOption, ProductVariantInline } from "@app-types/product-types";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import CreateBrandDialog from "@pages/Products/Components/CreateBrandDialog.vue";
 import CreateCategoryDialog from "@pages/Products/Components/CreateCategoryDialog.vue";
 import CreateMeasurementUnitDialog from "@pages/Products/Components/CreateMeasurementUnitDialog.vue";
@@ -82,10 +82,6 @@ const summaryFields = [
   { field: "measurement_unit_id", id: "measurement-unit", label: "Measurement Unit" },
   { field: "status", id: "status", label: "Status" },
 ] as const;
-const back = () => {
-  if (document.referrer && new URL(document.referrer).origin === window.location.origin && window.history.length > 1) goBack();
-  else router.visit(route("products"));
-};
 configureYupLocale(t);
 
 const brands = ref<Array<Pick<Brand, "id" | "name">>>([...props.brands]);
@@ -383,14 +379,7 @@ const onSubmit = handleSubmit((values) => {
 
 <template>
   <div ref="editorRoot" class="mx-auto w-full max-w-6xl">
-    <div class="flex justify-between mb-3">
-      <div class="flex">
-        <Button icon="fa fa-arrow-left" text severity="secondary" class="mr-2" :aria-label="t('Back')" @click="back" />
-        <h4 class="text-2xl font-bold flex items-center m-0">
-          {{ t("Edit Product") }}
-        </h4>
-      </div>
-    </div>
+    <AdminPageHeader :title="t('Edit Product')" class="mb-3" />
 
     <div v-if="serverSummary.length || clientSummary" ref="errorSummary" tabindex="-1" role="alert" class="mb-4">
       <p>{{ t("Please review the errors in the form") }}</p>

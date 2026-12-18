@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useAuth } from "@composables/useAuth";
 import type { InventoryProductDetail, InventoryVariantDetail, VariantNavigationItem } from "@app-types/inventory-variant-types";
 import type { MeasurementUnitResponse } from "@app-types/measurement-unit-types";
@@ -55,11 +56,7 @@ const visitVariant = (variantId: number) => {
   router.visit(route("inventory.variants.show", { variant: variantId, tab: activeTab.value }));
 };
 
-const goBack = () => {
-  if (isPageDirty.value && !window.confirm(t("You have unsaved changes. Leave this page without saving?"))) return;
-
-  window.history.back();
-};
+const confirmLeaving = () => !isPageDirty.value || window.confirm(t("You have unsaved changes. Leave this page without saving?"));
 
 const handleBeforeUnload = (event: BeforeUnloadEvent) => {
   if (!isPageDirty.value) return;
@@ -72,9 +69,7 @@ let removeBeforeListener: (() => void) | undefined;
 
 onMounted(() => {
   removeBeforeListener = router.on("before", (event) => {
-    if (!isPageDirty.value || event.detail.visit.method !== "get") return;
-
-    return window.confirm(t("You have unsaved changes. Leave this page without saving?"));
+    if (event.detail.visit.method === "get") return confirmLeaving();
   });
   window.addEventListener("beforeunload", handleBeforeUnload);
 });
@@ -89,45 +84,40 @@ onUnmounted(() => {
   <div>
     <Head :title="`${t('Configure Variant')} · ${product.name}`" />
 
-    <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex min-w-0 items-center gap-2">
-        <Button icon="fa fa-arrow-left" text rounded :aria-label="t('Back')" @click="goBack" />
-        <div class="min-w-0">
-          <h1 class="m-0 truncate text-2xl font-bold">{{ product.name }}</h1>
+    <AdminPageHeader :title="product.name" :may-leave="confirmLeaving" class="mb-4">
+      <template v-if="siblings.length > 1" #actions>
+        <div class="flex w-full items-center gap-2 sm:w-auto">
+          <Button
+            icon="fa fa-chevron-left"
+            text
+            rounded
+            :aria-label="t('Previous variant')"
+            :disabled="previousSibling === null"
+            @click="previousSibling && visitVariant(previousSibling.id)"
+          />
+          <Select
+            :model-value="variant.id"
+            :options="siblings"
+            option-label="label"
+            option-value="id"
+            class="min-w-0 flex-1 sm:w-72 sm:flex-none"
+            :aria-label="t('Select variant')"
+            @update:model-value="visitVariant"
+          />
+          <Button
+            icon="fa fa-chevron-right"
+            text
+            rounded
+            :aria-label="t('Next variant')"
+            :disabled="nextSibling === null"
+            @click="nextSibling && visitVariant(nextSibling.id)"
+          />
+          <span class="hidden text-sm text-surface-500 dark:text-surface-400 lg:inline">
+            {{ t("Variant {current} of {total}", { current: currentSiblingIndex + 1, total: siblings.length }) }}
+          </span>
         </div>
-      </div>
-
-      <div v-if="siblings.length > 1" class="flex w-full items-center gap-2 sm:w-auto">
-        <Button
-          icon="fa fa-chevron-left"
-          text
-          rounded
-          :aria-label="t('Previous variant')"
-          :disabled="previousSibling === null"
-          @click="previousSibling && visitVariant(previousSibling.id)"
-        />
-        <Select
-          :model-value="variant.id"
-          :options="siblings"
-          option-label="label"
-          option-value="id"
-          class="min-w-0 flex-1 sm:w-72 sm:flex-none"
-          :aria-label="t('Select variant')"
-          @update:model-value="visitVariant"
-        />
-        <Button
-          icon="fa fa-chevron-right"
-          text
-          rounded
-          :aria-label="t('Next variant')"
-          :disabled="nextSibling === null"
-          @click="nextSibling && visitVariant(nextSibling.id)"
-        />
-        <span class="hidden text-sm text-surface-500 dark:text-surface-400 lg:inline">
-          {{ t("Variant {current} of {total}", { current: currentSiblingIndex + 1, total: siblings.length }) }}
-        </span>
-      </div>
-    </header>
+      </template>
+    </AdminPageHeader>
 
     <div class="grid grid-cols-12 gap-4">
       <main class="col-span-12 lg:col-span-8" aria-label="Variant configuration">

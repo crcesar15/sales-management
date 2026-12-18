@@ -18,6 +18,7 @@ import type { CategoryResponse } from "@app-types/category-types";
 import type { MeasurementUnit } from "@app-types/measurement-unit-types";
 import type { MeasurementUnitResponse } from "@app-types/measurement-unit-types";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import CreateBrandDialog from "@pages/Products/Components/CreateBrandDialog.vue";
 import CreateCategoryDialog from "@pages/Products/Components/CreateCategoryDialog.vue";
 import CreateMeasurementUnitDialog from "@pages/Products/Components/CreateMeasurementUnitDialog.vue";
@@ -54,7 +55,7 @@ const resettingAfterSave = ref(false);
 const freshEditorKey = ref(0);
 const savedNotice = ref(false);
 const savedNoticeElement = ref<HTMLElement | null>(null);
-const pageHeading = ref<HTMLElement | null>(null);
+const pageHeading = ref<InstanceType<typeof AdminPageHeader> | null>(null);
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let noticeStarted = 0;
 let noticeRemaining = 8000;
@@ -142,8 +143,6 @@ const summaryFields = [
   { field: "brand_id", id: "brand", label: "Brand" },
   { field: "measurement_unit_id", id: "measurement-unit", label: "Measurement Unit" },
 ] as const;
-const back = () => router.visit(route("products"));
-
 const confirmedOptions = computed(() => localOptions.value.map((o) => ({ name: o.name, values: o.values })));
 const selectionKey = (values: Record<string, string>) => JSON.stringify(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)));
 const optionsReady = computed(() => localOptions.value.length > 0 &&
@@ -424,14 +423,7 @@ const onSubmit = () => {
 
 <template>
   <div class="mx-auto w-full max-w-6xl">
-    <div class="flex justify-between mb-3">
-      <div class="flex">
-        <Button v-can="'product.view'" icon="fa fa-arrow-left" text severity="secondary" class="mr-2" :aria-label="t('Back')" @click="back" />
-        <h4 ref="pageHeading" tabindex="-1" class="text-2xl font-bold flex items-center m-0">
-          {{ t("Add Product") }}
-        </h4>
-      </div>
-    </div>
+    <AdminPageHeader :title="t('Add Product')" ref="pageHeading" class="mb-3" />
 
     <div role="status" aria-live="polite" aria-atomic="true" class="sr-only">{{ savedNotice ? t("Product saved. You do not have access to configure its variants.") : "" }}</div>
     <div v-if="savedNotice" ref="savedNoticeElement" class="mb-4" @pointerenter="onNoticePointer(true)" @pointerleave="onNoticePointer(false)" @focusin="onNoticeFocusIn" @focusout="onNoticeFocusOut">

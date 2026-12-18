@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { goBack } from "@composables/goBack";
 import { Badge, Card, Button, DataTable, Column, Popover, Stepper, StepList, Step, Tag } from "primevue";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
@@ -218,20 +218,15 @@ function formatFileSize(bytes: number): string {
 
 <template>
   <div>
-    <div class="flex justify-between mb-3">
-      <div class="flex items-center gap-3">
-        <Button icon="fa fa-arrow-left" text rounded :aria-label="t('Back')" @click="goBack" />
-        <h2 class="text-2xl font-bold m-0">{{ t("Purchase Order") }} #{{ purchaseOrder.id }}</h2>
-      </div>
-      <div v-if="nextAction" class="flex items-center gap-2">
+    <AdminPageHeader :title="`${t('Purchase Order')} #${purchaseOrder.id}`" class="mb-3">
+      <template v-if="nextAction && can(advancePermission)" #actions>
         <Button
-          v-can="advancePermission"
           :label="t(nextAction.label)"
           icon="fa fa-arrow-right"
           @click="openAdvanceModal(nextAction.status)"
         />
-      </div>
-    </div>
+      </template>
+    </AdminPageHeader>
 
     <Stepper :value="activeStepValue" :pt="stepperPt" class="mb-4 hidden xl:block">
       <StepList>

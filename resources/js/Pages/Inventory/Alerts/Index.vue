@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Select, Tab, TabList, TabPanel, TabPanels, Tabs } from "primevue";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useI18n } from "vue-i18n";
 import { computed, shallowRef } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -82,24 +83,23 @@ function onExpiryPage(page: number, perPage: number) {
 
 <template>
   <div>
-    <header class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <h2 class="m-0 flex items-center gap-2 text-2xl font-bold">
-        {{ t("Stock Alerts") }}
-      </h2>
-      <div class="flex w-full flex-col gap-1 sm:w-64">
-        <label for="stock-alert-store" class="text-sm font-medium text-surface-700 dark:text-surface-200">{{ t("Store") }}</label>
-        <Select
-          v-model="storeId"
-          input-id="stock-alert-store"
-          :options="storeOptions"
-          option-label="label"
-          option-value="value"
-          :placeholder="t('All Stores')"
-          class="w-full"
-          @change="onStoreChange"
-        />
-      </div>
-    </header>
+    <AdminPageHeader :title="t('Stock Alerts')" class="mb-4">
+      <template #actions>
+        <div class="flex w-full flex-col gap-1 sm:w-64">
+          <label for="stock-alert-store" class="text-sm font-medium text-surface-700 dark:text-surface-200">{{ t("Store") }}</label>
+          <Select
+            v-model="storeId"
+            input-id="stock-alert-store"
+            :options="storeOptions"
+            option-label="label"
+            option-value="value"
+            :placeholder="t('All Stores')"
+            class="w-full"
+            @change="onStoreChange"
+          />
+        </div>
+      </template>
+    </AdminPageHeader>
 
     <StockAlertSummary :summary="summary" class="mb-4" />
 

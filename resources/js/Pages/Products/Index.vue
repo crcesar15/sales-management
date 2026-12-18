@@ -5,6 +5,7 @@ import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
 import { Button, Card, Column, ConfirmDialog, DataTable, Menu, Paginator, Select, Tag, useConfirm, useToast, type DataTableSortEvent } from "primevue";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import ItemViewer from "@pages/Products/List/ItemViewer.vue";
 import ProductListToolbar from "@pages/Products/List/ProductListToolbar.vue";
 import type { ProductListResponse, ProductFilters } from "@/Types/product-types";
@@ -183,10 +184,11 @@ function openMenu(product: ProductListResponse, event: Event) {
 
 <template>
   <div>
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h2 class="m-0 text-2xl font-bold">{{ t("Products") }}</h2>
-      <Button v-can="'product.create'" :label="t('Product')" :aria-label="t('Add Product')" icon="fa fa-add" raised class="uppercase" @click="router.visit(route('products.create'))" />
-    </div>
+    <AdminPageHeader :title="t('Products')" class="mb-3">
+      <template #actions>
+        <Button v-can="'product.create'" :label="t('Product')" :aria-label="t('Add Product')" icon="fa fa-add" raised class="uppercase" @click="router.visit(route('products.create'))" />
+      </template>
+    </AdminPageHeader>
     <ConfirmDialog />
     <Card class="border border-surface-200 !shadow-none dark:border-surface-700">
       <template #content>

@@ -5,6 +5,7 @@ import { Button, Message } from "primevue";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@/Layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useDatetimeFormatter } from "@/Composables/useDatetimeFormatter";
 import { useDashboard } from "@/Composables/useDashboard";
 import type { DashboardData, DashboardStore } from "@/Types/dashboard-types";
@@ -59,17 +60,15 @@ function closedShifts() {
 <template>
   <Head :title="t('Dashboard')" />
   <div class="flex min-w-0 flex-col gap-5 text-surface-900 dark:text-surface-0" :aria-busy="loading">
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="m-0 text-3xl font-bold">{{ t("Dashboard") }}</h1>
-        <p class="mb-0 mt-1 text-surface-600 dark:text-surface-300">{{ t("Trading performance and store operations") }}</p>
-      </div>
-      <p class="m-0 text-sm text-surface-600 dark:text-surface-300" aria-live="polite">
-        {{ t("Updated {time}", { time: formatDatetime(dashboard.generated_at) }) }}
-        <br />
-        {{ t("Refreshes every five minutes") }}
-      </p>
-    </header>
+    <AdminPageHeader :title="t('Dashboard')" :description="t('Trading performance and store operations')">
+      <template #actions>
+        <p class="m-0 text-sm text-surface-600 dark:text-surface-300" aria-live="polite">
+          {{ t("Updated {time}", { time: formatDatetime(dashboard.generated_at) }) }}
+          <br />
+          {{ t("Refreshes every five minutes") }}
+        </p>
+      </template>
+    </AdminPageHeader>
     <DashboardFilters :filters="dashboard.filters" :stores="stores" :loading="loading" :errors="errors" @apply="apply" @refresh="refresh" />
     <Message v-if="stale" severity="warn" :closable="false" role="alert">
       <div class="flex flex-wrap items-center gap-3">

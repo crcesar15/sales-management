@@ -8,6 +8,7 @@ import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import ItemEditor from "@pages/MeasurementUnits/List/ItemEditor.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useAuth } from "@composables/useAuth";
@@ -363,10 +364,11 @@ function focusResultsIfUnfocused() {
 
 <template>
   <main class="min-w-0">
-    <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h1 id="measurement-units-title" class="m-0 text-2xl font-bold">{{ t("Measurement Units") }}</h1>
-      <Button v-can="'measurement_unit.create'" :label="t('Add')" :aria-label="t('Add Measurement Unit')" icon="fa fa-plus" @click="openEditor(null)" />
-    </header>
+    <AdminPageHeader :title="t('Measurement Units')" title-id="measurement-units-title" class="mb-4">
+      <template #actions>
+        <Button v-can="'measurement_unit.create'" :label="t('Add')" :aria-label="t('Add Measurement Unit')" icon="fa fa-plus" @click="openEditor(null)" />
+      </template>
+    </AdminPageHeader>
     <ConfirmDialog
       :draggable="false"
       :pt="{ root: { style: { width: 'min(30rem, calc(100% - 2rem))' }, 'aria-describedby': 'measurement-units-confirm-message' } }"
@@ -488,7 +490,19 @@ function focusResultsIfUnfocused() {
               :pt="{ table: { class: 'w-full table-fixed' } }"
               @sort="sortTable"
             >
-              <Column v-for="column in columns" :key="column.field" :field="column.field" :header="t(column.label)" sortable class="wrap-anywhere" />
+              <Column
+                v-for="column in columns"
+                :key="column.field"
+                :field="column.field"
+                :header="t(column.label)"
+                :pt="{
+                  columnHeaderContent: { class: 'min-w-0 flex-wrap gap-y-1' },
+                  columnTitle: { class: 'min-w-0 whitespace-normal wrap-anywhere' },
+                  sort: { class: 'shrink-0' },
+                }"
+                sortable
+                class="wrap-anywhere"
+              />
               <Column :header="t('Status')" class="w-28">
                 <template #body="{ data }">
                   <Tag :value="t(data.deleted_at ? 'Archived' : 'Active')" :severity="data.deleted_at ? 'secondary' : 'success'" />

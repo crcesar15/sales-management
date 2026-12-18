@@ -14,6 +14,7 @@ import {
 } from "primevue";
 
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 
@@ -146,19 +147,18 @@ const editOrder = (po: PurchaseOrderResponse) => {
 
 <template>
   <div>
-    <div class="flex flex-row justify-between mb-3">
-      <h2 class="text-2xl font-bold flex items-end m-0">
-        {{ t("Purchase Orders") }}
-      </h2>
-      <Button
-        v-can="'purchase_order.create'"
-        :label="t('Create Purchase Order')"
-        icon="fa fa-add"
-        raised
-        class="ml-2 uppercase"
-        @click="$inertia.visit(route('purchase-orders.create'))"
-      />
-    </div>
+    <AdminPageHeader :title="t('Purchase Orders')" class="mb-3">
+      <template #actions>
+        <Button
+          v-can="'purchase_order.create'"
+          :label="t('Create Purchase Order')"
+          icon="fa fa-add"
+          raised
+          class="ml-2 uppercase"
+          @click="$inertia.visit(route('purchase-orders.create'))"
+        />
+      </template>
+    </AdminPageHeader>
     <Card>
       <template #content>
         <DataTable
