@@ -36,6 +36,8 @@ npm run test:e2e -- --project=visual
 npm run test:e2e -- --project=audit
 ```
 
+Run `npm run test:e2e -- --project=navigation-return` separately for Dashboard → variant → Dashboard. Only this standalone invocation seeds a fulfilled sale in the launcher's temporary database. The default smoke suite requires an empty product catalog.
+
 Inspect differences before updating snapshots; remove temporary snapshots when finished. The axe audit prints and attaches all violations for the list and dialog; serious or critical findings fail the audit without waivers. Results and failure artifacts are written to `test-results/browser/` and replaced on the next run; inspect and remove them when finished. A forced termination may also leave a `sales-browser-*` application root in the system temp directory; remove it after confirming the server stopped.
 
 ### Design System Verification

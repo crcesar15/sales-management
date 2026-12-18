@@ -40,7 +40,10 @@ try {
     MAIL_MAILER: 'array',
     QUEUE_CONNECTION: 'sync',
   };
-  const setup = spawnSync('php', [path.join(root, 'tests/Browser/setup.php')], { cwd: sandbox, env, stdio: 'inherit' });
+  const setupEnv = process.env.PW_NAVIGATION_RETURN_FIXTURE === '1'
+    ? { ...env, PW_NAVIGATION_RETURN_FIXTURE: '1' }
+    : env;
+  const setup = spawnSync('php', [path.join(root, 'tests/Browser/setup.php')], { cwd: sandbox, env: setupEnv, stdio: 'inherit' });
   if (setup.status !== 0) throw new Error(`Browser setup failed: ${setup.error ?? setup.status}`);
   // Own the server process directly so stopping the launcher cannot orphan an Artisan child.
   const router = path.join(root, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');

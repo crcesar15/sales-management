@@ -1,5 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const returnProject = 'navigation-return';
+const args = process.argv.slice(2);
+// The web server is shared by all selected projects. Opt in only to a standalone CLI run.
+const seedNavigationReturn = args[0] === 'test' && (
+  (args.length === 2 && args[1] === `--project=${returnProject}`)
+  || (args.length === 3 && args[1] === '--project' && args[2] === returnProject)
+);
+
 export default defineConfig({
   testDir: './tests/Browser',
   workers: 1,
@@ -15,9 +23,17 @@ export default defineConfig({
     { name: 'smoke', testMatch: /smoke\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'visual', default: false, testMatch: /visual\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'audit', default: false, testMatch: /audit\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: returnProject,
+      default: false,
+      // Keep the project ID stable when a worker reloads config and runs the file already selected by the runner.
+      testMatch: seedNavigationReturn ? '**/navigation-return.spec.ts' : [],
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
   webServer: {
     command: 'node tests/Browser/serve.mjs',
+    env: { PW_NAVIGATION_RETURN_FIXTURE: seedNavigationReturn ? '1' : '0' },
     port: 31847,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     reuseExistingServer: false,

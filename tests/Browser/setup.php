@@ -3,7 +3,14 @@
 declare(strict_types=1);
 
 use App\Enums\RolesEnum;
+use App\Enums\SalesOrderPaymentStatus;
+use App\Enums\SalesOrderStatus;
 use App\Models\MeasurementUnit;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\SalesOrder;
+use App\Models\SalesOrderItem;
+use App\Models\Store;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -31,7 +38,25 @@ if (Artisan::call('migrate', ['--force' => true, '--no-interaction' => true]) !=
 }
 (new RoleSeeder)->run();
 (new PermissionSeeder)->run();
-User::factory()->create(['username' => 'browser-admin', 'first_name' => 'Browser', 'last_name' => 'Admin', 'theme' => 'dark'])->assignRole(RolesEnum::ADMIN->value);
+$admin = User::factory()->create(['username' => 'browser-admin', 'first_name' => 'Browser', 'last_name' => 'Admin', 'theme' => 'dark']);
+$admin->assignRole(RolesEnum::ADMIN->value);
 $dates = ['created_at' => '2025-01-01 00:00:00', 'updated_at' => '2025-01-01 00:00:00'];
 MeasurementUnit::factory()->create(['name' => 'Browser Metre', 'abbreviation' => 'BM'] + $dates);
 MeasurementUnit::factory()->trashed()->create(['name' => 'Browser Archived', 'abbreviation' => 'BA'] + $dates);
+
+if (getenv('PW_NAVIGATION_RETURN_FIXTURE') === '1') {
+    $store = Store::factory()->create(['name' => 'Browser Return Store', 'code' => 'VIS03', 'status' => 'active']);
+    $product = Product::factory()->create(['name' => 'Browser Return Product', 'status' => 'active']);
+    $variant = ProductVariant::factory()->create([
+        'product_id' => $product->id, 'identifier' => 'VIS03-ORIGINAL', 'price' => 10, 'status' => 'active',
+    ]);
+    $order = SalesOrder::factory()->create([
+        'store_id' => $store->id, 'user_id' => $admin->id,
+        'status' => SalesOrderStatus::FULFILLED->value, 'payment_status' => SalesOrderPaymentStatus::PENDING->value,
+        'fulfilled_at' => '2025-02-12 12:00:00', 'sub_total' => 100, 'total' => 100, 'tax_amount' => 0,
+    ]);
+    SalesOrderItem::factory()->create([
+        'sales_order_id' => $order->id, 'product_variant_id' => $variant->id,
+        'quantity' => 10, 'unit_price' => 10, 'line_total' => 100, 'net_sales_amount' => 100,
+    ]);
+}
