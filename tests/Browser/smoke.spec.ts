@@ -155,8 +155,60 @@ test.describe('touch', () => {
     await expect(page.getByRole('dialog').getByRole('textbox', { name: /Nombre/ })).toBeFocused();
   });
 
+  test('compact results center the range above touch-sized navigation when paginated', async ({ page }) => {
+    await login(page);
+    await page.goto('/measurement-units?filter=Browser&per_page=1');
+    const main = page.getByRole('main');
+    const range = main.getByText('Mostrando 1–1 de 2', { exact: true });
+    const navigation = main.getByRole('navigation', { name: 'Paginación' });
+    const next = navigation.getByRole('button', { name: /^(?:Siguiente|Página siguiente|Siguiente página|Next Page)$/i });
+    await expect(range).toBeVisible();
+    await expect(next).toBeEnabled();
+    await expect.soft.poll(() => resultTextOffset(range)).toBeLessThanOrEqual(2);
+    const controls = await navigation.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+      const { left, right, top, width, height } = button.getBoundingClientRect();
+      return { left, right, top, width, height };
+    }).filter(button => button.width && button.height));
+    expect(controls.length).toBeGreaterThan(0);
+    const bounds = (await range.boundingBox())!;
+    const controlsCenter = (Math.min(...controls.map(button => button.left)) + Math.max(...controls.map(button => button.right))) / 2;
+    const results = (await main.getByRole('region', { name: 'Unidades de Medida', exact: true }).boundingBox())!;
+    expect.soft(Math.abs(controlsCenter - (results.x + results.width / 2))).toBeLessThanOrEqual(2);
+    expect.soft(Math.min(...controls.map(button => Math.min(button.width, button.height)))).toBeGreaterThanOrEqual(44);
+    expect.soft(Math.min(...controls.map(button => button.top))).toBeGreaterThanOrEqual(bounds.y + bounds.height - 1);
+
+    await next.tap();
+    await expect(page).toHaveURL(url => url.searchParams.get('page') === '2' && url.searchParams.get('per_page') === '1'
+      && url.searchParams.get('filter') === 'Browser');
+    await expect(main.getByText('Mostrando 2–2 de 2', { exact: true })).toBeVisible();
+    await expect(main.getByText('Browser Metre', { exact: true })).toBeVisible();
+    await expect(main.getByText('Browser Archived', { exact: true })).toHaveCount(0);
+  });
+
+  test('compact row titles and primary and secondary actions share a vertical center', async ({ page }) => {
+    await login(page);
+    await page.goto('/measurement-units?filter=Browser');
+    for (const [name, primary] of [['Browser Metre', 'Editar'], ['Browser Archived', 'Restaurar']]) {
+      const title = page.getByRole('heading', { name, exact: true });
+      const row = page.getByRole('listitem').filter({ has: title });
+      await expect(title).toBeVisible();
+      await expect.soft(title).toHaveCSS('margin-bottom', '0px');
+      const controls = [row.getByRole('button', { name: primary, exact: true })];
+      if (primary === 'Editar') controls.push(moreActions(row));
+      for (const control of controls) {
+        await expect(control).toBeVisible();
+        await expect.soft.poll(async () => {
+          const heading = (await title.boundingBox())!;
+          const button = (await control.boundingBox())!;
+          return Math.abs(heading.y + heading.height / 2 - (button.y + button.height / 2));
+        }).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
   test('compact filter and sort applies once, dismisses drafts and preserves search through reset', async ({ page }) => {
     await login(page);
+    const main = page.getByRole('main');
     const search = unitSearch(page);
     const trigger = page.getByRole('button', { name: /^Filtrar y ordenar\b/i });
     const sheet = page.getByRole('dialog').filter({ has: page.getByRole('combobox', { name: 'Estado', exact: true }) });
@@ -176,7 +228,9 @@ test.describe('touch', () => {
 
     await search.fill('Browser');
     await expect(page).toHaveURL(url => url.searchParams.get('filter') === 'Browser');
-    await expect(navigation.getByText('Mostrando 1–2 de 2', { exact: true })).toBeVisible();
+    const total = main.getByText('2 resultados', { exact: true });
+    await expect.soft.poll(async () => await total.isVisible() ? resultTextOffset(total) : Infinity, { message: 'centered compact total: 2 resultados' }).toBeLessThanOrEqual(2);
+    await expect.soft(main.getByRole('button', { name: /página|page/i })).toHaveCount(0);
     const visits: URL[] = [];
     page.on('request', request => {
       const url = new URL(request.url());
@@ -215,6 +269,7 @@ test.describe('touch', () => {
       && url.searchParams.get('order_by') === 'abbreviation' && url.searchParams.get('order_direction') === 'desc'
       && url.searchParams.get('per_page') === '10');
     await expect(archived).toHaveCount(0);
+    await expect.soft(main.getByText('1 resultado', { exact: true })).toBeVisible();
     await expect(count).toHaveText('1');
     expect(visits).toHaveLength(1);
 
@@ -253,10 +308,42 @@ test.describe('touch', () => {
     await more.tap();
     const sheet = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Eliminar', exact: true }) });
     await expect(sheet.getByText('Browser Metre', { exact: true })).toBeVisible();
-    await sheet.getByRole('button', { name: 'Eliminar', exact: true }).tap();
+    const info = sheet.getByText('Abreviatura: BM', { exact: true });
+    const remove = sheet.getByRole('button', { name: 'Eliminar', exact: true });
+    await expect(info).toBeVisible();
+    await expect(remove).toBeVisible();
+    await expect.soft(remove).toHaveClass(/\bp-button-danger\b/);
+    await expect.soft(remove).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect.soft.poll(async () => (await remove.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
+    const content = sheet.locator('.p-dialog-content');
+    const actionBounds = (await remove.boundingBox())!;
+    const infoBounds = (await info.boundingBox())!;
+    const geometry = await content.evaluate((element, { action, informationBottom }) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const left = rect.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+      const right = rect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+      const between = (y: number) => y - informationBottom >= 15 && action.y - y >= 15;
+      const spacedDivider = Array.from(element.querySelectorAll('*')).some(child => {
+        const bounds = child.getBoundingClientRect();
+        if (bounds.width < (right - left) / 2) return false;
+        const css = getComputedStyle(child);
+        const border = (width: string, style: string) => parseFloat(width) > 0 && !['none', 'hidden'].includes(style);
+        return (child.matches('hr,[role="separator"]') && bounds.height > 0 && between(bounds.top))
+          || (border(css.borderTopWidth, css.borderTopStyle) && between(bounds.top))
+          || (border(css.borderBottomWidth, css.borderBottomStyle) && between(bounds.bottom));
+      });
+      return { edgeError: Math.max(Math.abs(action.x - left), Math.abs(action.x + action.width - right)), spacedDivider };
+    }, { action: actionBounds, informationBottom: infoBounds.y + infoBounds.height });
+    expect.soft(geometry.edgeError, 'Delete spans the sheet content width').toBeLessThanOrEqual(1);
+    expect.soft(geometry.spacedDivider, 'Visible divider with approximately 16px on each side').toBe(true);
+    await remove.tap();
     await expect(sheet).toBeHidden();
     const confirmation = page.getByRole('alertdialog');
     await expect(confirmation.getByText('Browser Metre', { exact: true })).toBeVisible();
+    const commit = confirmation.getByRole('button', { name: 'Eliminar unidad', exact: true });
+    await expect.soft(commit).toHaveClass(/\bp-button-danger\b/);
+    await expect.soft(commit).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect.poll(() => confirmation.evaluate(dialog => {
       const { top, height } = dialog.getBoundingClientRect();
       return Math.abs(top + height / 2 - window.innerHeight / 2);
@@ -269,6 +356,47 @@ test.describe('touch', () => {
     await expect(active.getByText('Activo', { exact: true })).toBeVisible();
   });
 });
+
+async function resultTextOffset(label: Locator) {
+  return label.evaluate(element => {
+    const resultSection = element.closest('section')!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect();
+    return Math.abs(text.left + text.width / 2 - (resultSection.left + resultSection.width / 2));
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`${width}px retains named, tooltip-labelled, touch-sized Edit and Restore icons and confirms Restore`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await login(page);
+    await page.goto('/measurement-units?filter=Browser');
+    const main = page.getByRole('main');
+    for (const name of ['Editar', 'Restaurar']) {
+      const action = main.getByRole('button', { name, exact: true });
+      await expect(action).toBeVisible();
+      await expect.soft(action).toHaveText('');
+      await expect.soft.poll(async () => {
+        const box = await action.boundingBox();
+        return Math.min(box?.width ?? 0, box?.height ?? 0);
+      }).toBeGreaterThanOrEqual(44);
+      await action.hover();
+      const tooltip = page.getByRole('tooltip').filter({ hasText: new RegExp(`^${name}$`) });
+      await expect(tooltip).toBeVisible();
+      await page.mouse.move(0, 0);
+      await expect(tooltip).toBeHidden();
+    }
+    const restore = main.getByRole('button', { name: 'Restaurar', exact: true });
+    await restore.press('Enter');
+    const confirmation = page.getByRole('alertdialog', { name: 'Restaurar unidad', exact: true });
+    await expect(confirmation.getByText('Browser Archived', { exact: true })).toBeVisible();
+    await expect(confirmation.getByRole('button', { name: 'Restaurar unidad', exact: true })).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
+    await expect(confirmation).toBeHidden();
+    await expect(restore).toBeFocused();
+  });
+}
 
 async function dialogSurfaceContrast(control: Locator, property: 'outline-color' | 'border-top-color' | 'color') {
   return control.evaluate((element, colorProperty) => {
