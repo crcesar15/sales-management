@@ -890,3 +890,24 @@ test('VIS-02 round two review: clicking another wide row switches the open actio
   await expect.soft(first).toHaveAttribute('aria-expanded', 'false');
   await expect.soft(menu.getByRole('menuitem', { name: 'Eliminar', exact: true })).toBeVisible();
 });
+
+test('compact stale result page offers first-page recovery without losing the query', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.goto('/measurement-units?filter=Browser&page=2&per_page=20&order_by=name&order_direction=desc');
+  const main = page.getByRole('main');
+  const recover = main.getByRole('button', { name: 'Volver a la primera página', exact: true });
+  await expect.soft(main.getByText('No se encontraron unidades de medida', { exact: true })).toHaveCount(0);
+  await expect.soft(main.getByText('No se encontraron resultados', { exact: true })).toHaveCount(0);
+  await expect.soft(main.getByText(/^(?:\d+ resultados?|Mostrando \d)/i)).toHaveCount(0);
+  await expect(recover).toBeVisible();
+  await recover.click();
+
+  await expect(page).toHaveURL(url => isUnitListRequest(page, url) && (url.searchParams.get('page') ?? '1') === '1'
+    && url.searchParams.get('filter') === 'Browser' && url.searchParams.get('per_page') === '20'
+    && url.searchParams.get('order_by') === 'name' && url.searchParams.get('order_direction') === 'desc');
+  await expect(unitSearch(page)).toHaveValue('Browser');
+  await expect(main.getByRole('heading', { name: /^Browser (?:Metre|Archived)$/ })).toHaveText(['Browser Metre', 'Browser Archived']);
+  await expect(main.getByText('2 resultados', { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: /página|page/i })).toHaveCount(0);
+});
