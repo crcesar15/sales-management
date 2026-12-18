@@ -151,5 +151,5 @@ function onDocumentKeydown(event: KeyboardEvent): void {
     </div>
     <div class="layout-mask animate-fadein" @click="closeMobileMenu" />
   </div>
-  <Toast />
+  <Toast position="top-center" />
 </template>

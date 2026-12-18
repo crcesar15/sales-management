@@ -3,7 +3,6 @@ import {
   DataTable,
   Card,
   Column,
-  Toast,
   Button,
   InputText,
   IconField,
@@ -177,7 +176,6 @@ const goBack = () => {
     </div>
 
     <ConfirmDialog />
-    <Toast />
 
     <Card>
       <template #content>

@@ -16,10 +16,17 @@
     }
 }
 
-.p-toast {
-    &.p-toast-top-right,
-    &.p-toast-top-left,
-    &.p-toast-top-center {
-        top: 100px;
+// Toast is portalled to the body, outside the scoped layout styles.
+.app-operational .p-toast.p-toast-top-center {
+    // PrimeVue sets top: 20px inline, including on devices with a safe area.
+    top: calc(var(--toast-offset, 1rem) + env(safe-area-inset-top)) !important;
+    max-width: calc(100vw - 2rem);
+
+    &.pos-toast-offset {
+        --toast-offset: 4rem;
+    }
+
+    @media (max-width: 991px) {
+        --toast-offset: 4rem;
     }
 }

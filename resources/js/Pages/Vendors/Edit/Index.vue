@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Card, InputText, Textarea, Select, Button, ToggleSwitch, Toast, useToast } from "primevue";
+import { Card, InputText, Textarea, Select, Button, ToggleSwitch, useToast } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import AdditionalContactsEditor from "../Components/AdditionalContactsEditor.vue";
 import { useForm } from "vee-validate";
@@ -113,7 +113,6 @@ const submit = handleSubmit((formValues) => {
         </div>
       </div>
     </div>
-    <Toast />
 
     <div class="grid grid-cols-12 gap-4">
       <div class="md:col-span-8 col-span-12">

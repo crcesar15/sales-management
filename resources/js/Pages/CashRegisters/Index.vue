@@ -3,7 +3,6 @@ import {
   DataTable,
   Card,
   Column,
-  Toast,
   Button,
   InputText,
   IconField,
@@ -199,7 +198,6 @@ function shiftStatusLabel(shiftStatus: string | null | undefined) {
       />
     </div>
     <ConfirmDialog />
-    <Toast />
     <Card>
       <template #content>
         <DataTable

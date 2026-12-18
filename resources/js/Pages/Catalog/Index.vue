@@ -3,7 +3,6 @@ import {
   DataTable,
   Card,
   Column,
-  Toast,
   Button,
   InputText,
   IconField,
@@ -121,7 +120,6 @@ const viewDetails = (productVariantId: number) => {
       <h2 class="text-2xl font-bold flex items-center m-0">{{ t("Catalog") }}</h2>
     </div>
 
-    <Toast />
 
     <Card>
       <template #content>

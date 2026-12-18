@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { goBack } from "@composables/goBack";
-import { Card, Button, Tag, DataTable, Column, Toast } from "primevue";
+import { Card, Button, Tag, DataTable, Column } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import MovementForm from "@/Pages/CashRegisterShifts/Show/Components/MovementForm.vue";
 import CloseShiftDialog from "@/Pages/CashRegisterShifts/Show/Components/CloseShiftDialog.vue";
@@ -103,7 +103,6 @@ const openCloseDialog = (force: boolean) => {
       />
     </div>
 
-    <Toast />
 
     <div class="grid grid-cols-12 gap-4">
       <!-- Main column: Movements -->

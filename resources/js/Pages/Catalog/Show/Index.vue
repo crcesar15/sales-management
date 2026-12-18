@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Badge, DataTable, Column, Card, Button, Tag, Toast, ConfirmDialog, SelectButton, useConfirm, useToast } from "primevue";
+import { Badge, DataTable, Column, Card, Button, Tag, ConfirmDialog, SelectButton, useConfirm, useToast } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import { router, useForm } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
@@ -116,7 +116,6 @@ const formatPaymentTerms = (terms: string | null): string => {
       </div>
     </div>
 
-    <Toast />
     <ConfirmDialog />
 
     <div class="grid grid-cols-12 gap-4 mb-4">

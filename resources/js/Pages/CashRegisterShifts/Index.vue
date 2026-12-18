@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DataTable, Card, Column, Toast, Button, Select, DatePicker, Popover, Badge, Tag, type DataTablePageEvent } from "primevue";
+import { DataTable, Card, Column, Button, Select, DatePicker, Popover, Badge, Tag, type DataTablePageEvent } from "primevue";
 
 import AppLayout from "@layouts/admin.vue";
 import OpenShiftDialog from "@pages/CashRegisterShifts/Components/OpenShiftDialog.vue";
@@ -169,7 +169,6 @@ const onShiftOpened = () => {
         @click="showOpenDialog = true"
       />
     </div>
-    <Toast />
     <p v-if="filters.date_basis === 'closed'" class="text-sm text-surface-600 dark:text-surface-300">{{ t("Shifts closed in the selected period") }}<span v-if="filters.report_to"> · {{ t("Before {time}", { time: formatDatetime(filters.report_to) }) }}</span></p>
     <Card>
       <template #content>

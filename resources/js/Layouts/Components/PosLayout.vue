@@ -91,10 +91,6 @@ const containerClass = computed(() => [
   padding-bottom: 0 !important;
 }
 
-.pos-toast-offset {
-  top: calc(64px + env(safe-area-inset-top)) !important;
-}
-
 /* Skip link for accessibility */
 .skip-link {
   @apply absolute -top-10 left-0 z-[9999] px-4 py-2 bg-primary-500 text-white no-underline;
