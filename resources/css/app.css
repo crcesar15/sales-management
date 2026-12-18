@@ -1,7 +1,62 @@
-/* Import Tailwind PrimeUI for PrimeVue 4 */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Keep Preflight and utilities unlayered, as in v3, alongside Sass and PrimeVue. */
+@import "@fortawesome/fontawesome-free/css/all.min.css";
+@import "tailwindcss/theme.css";
+@import "tailwindcss/preflight.css";
+@import "tailwindcss/utilities.css" source(none);
+@import "tailwindcss-primeui";
+@config "../../tailwind.config.js";
+
+@source "../**/*.blade.php";
+@source "../**/*.vue";
+@source "../**/*.js";
+
+@custom-variant dark (&:is(.app-dark *));
+@custom-variant hover (&:hover);
+
+@theme {
+    --breakpoint-sm: 640px;
+    --breakpoint-md: 768px;
+    --breakpoint-lg: 1024px;
+    --breakpoint-xl: 1280px;
+    --breakpoint-2xl: 1536px;
+    --font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    /* Keep inherited line heights fixed when a PrimeVue child changes font size. */
+    --text-xs--line-height: 1rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base--line-height: 1.5rem;
+    --text-lg--line-height: 1.75rem;
+    --text-xl--line-height: 1.75rem;
+    --text-2xl--line-height: 2rem;
+    --text-3xl--line-height: 2.25rem;
+    --text-4xl--line-height: 2.5rem;
+    --radius-sm: 0.125rem;
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+/* v3 defaults still used by existing templates, including the POS payment panel. */
+*, ::before, ::after, ::backdrop, ::file-selector-button {
+    border-color: #e5e7eb;
+}
+
+/* Restore v3 button affordances without overriding explicit cursor utilities. */
+@layer base {
+    button, [role="button"] {
+        cursor: pointer;
+    }
+
+    :disabled {
+        cursor: default;
+    }
+}
+
+/* v3 left native table cell padding intact. */
+th, td {
+    padding: 1px;
+}
+
+.outline-none {
+    @apply outline-hidden;
+}
 
 .p-badge {
     font-size: 0.95rem;

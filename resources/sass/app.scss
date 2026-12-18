@@ -1,5 +1,2 @@
 @use "sass:meta";
-// Bootstrap
-@import "@fortawesome/fontawesome-free/css/all.min.css";
 @include meta.load-css("layout/layout.scss");
-@import "../css/app.css";

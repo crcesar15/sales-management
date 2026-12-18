@@ -1,10 +1,10 @@
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath } from "vite";
 import laravel from "laravel-vite-plugin";
 import vue from "@vitejs/plugin-vue";
 import path from "path";
 import fs from "fs";
 import os from "os";
-import tailwindcss from "tailwindcss";
+import tailwindcss from "@tailwindcss/vite";
 
 const tlsKey = path.join(os.homedir(), ".config/sales-management/sales.local.key");
 const tlsCert = "/etc/ssl/certs/sales.local.crt";
@@ -21,24 +21,25 @@ export default defineConfig({
           host: useLocalTls ? '192.168.1.68' : '192.168.31.95'
       }
   },
-  css: {
-    preprocessorOptions: {
-      scss: {
-        api: "modern", // or "modern"
+  plugins: [
+    {
+      // Share tokens with existing Vue @apply styles without emitting global CSS in each component.
+      name: "sales:tailwind-vue-reference",
+      enforce: "pre",
+      transform(code, id) {
+        if (id.includes(".vue?vue&type=style&") && code.includes("@apply")) {
+          const stylesheet = normalizePath(path.resolve(__dirname, "resources/css/app.css"));
+          return `@reference ${JSON.stringify(stylesheet)};${code}`;
+        }
       },
     },
-    postcss: {
-      plugins: [
-        tailwindcss,
-      ],
-    },
-  },
-  plugins: [
+    tailwindcss(),
     laravel({
       input: [
         "resources/js/app.ts",
         "resources/js/login/index.js",
         "resources/sass/app.scss",
+        "resources/css/app.css",
       ],
       refresh: true,
     }),

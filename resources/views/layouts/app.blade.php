@@ -18,7 +18,7 @@
     @routes
 
     <!-- Scripts -->
-    @vite(['resources/sass/app.scss'])
+    @vite(['resources/css/app.css', 'resources/sass/app.scss'])
     @inertiaHead
 </head>
 
