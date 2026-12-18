@@ -1,15 +1,28 @@
-import { computed, shallowRef, watch } from "vue";
+import { computed } from "vue";
+import { useAuth } from "@/Composables/useAuth";
 import { usePage } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
 import type { SidebarMenuItem } from "../Types/menu";
 
-// Permission caching for performance
-const permissionCache = new Map<string, boolean>();
+// Ordered independently of sidebar grouping; only authorized catalog leaves qualify.
+const shortcutOrder = [
+  ["dashboard", "Home"],
+  ["sales-orders", "Sales"],
+  ["inventory-variants", "Inventory"],
+  ["products-list", "Products"],
+  ["purchases-orders", "Purchases"],
+  ["sales-customers", "Customers"],
+  ["purchases-receptions", "Receptions"],
+  ["purchases-vendors", "Vendors"],
+  ["inventory-stock-transfers", "Transfers"],
+  ["inventory-adjustments", "Adjustments"],
+] as const;
 
 export function useMenuItems() {
   const page = usePage();
   const { t } = useI18n();
+  const { can } = useAuth();
 
   // ========================================
   // Menu Items Definition
@@ -246,18 +259,8 @@ export function useMenuItems() {
   // ========================================
   // Permission Filtering
   // ========================================
-  const userPermissions = computed<string[]>(() => (page.props.auth?.user?.permissions || []) as string[]);
-
-  const permissionSet = computed(() => new Set(userPermissions.value));
-
   function hasPermission(permission?: string): boolean {
-    if (!permission) return true;
-
-    const cacheKey = `${permission}-${userPermissions.value.join(",")}`;
-    if (!permissionCache.has(cacheKey)) {
-      permissionCache.set(cacheKey, permissionSet.value.has(permission));
-    }
-    return permissionCache.get(cacheKey) ?? false;
+    return !permission || can(permission);
   }
 
   const filteredMenuItems = computed<SidebarMenuItem[]>(() => {
@@ -323,47 +326,27 @@ export function useMenuItems() {
     return item.items?.some((child) => isActiveRoute(child)) ?? false;
   }
 
-  const activeGroupKey = computed<string | null>(() => {
-    const activeGroup = groupedMenuItems.value.find((item) => isActiveGroup(item));
+  const shortcuts = computed(() => shortcutOrder.flatMap(([key, label]) => {
+    const item = visibleLeafItems.value.find((leaf) => leaf.key === key);
+    return item ? [{ ...item, label: t(label) }] : [];
+  }).slice(0, 4));
 
-    return typeof activeGroup?.key === "string" ? activeGroup.key : null;
+  const remainingItems = computed<SidebarMenuItem[]>(() => {
+    const shortcutKeys = new Set(shortcuts.value.map((item) => item.key));
+    return filteredMenuItems.value.flatMap((item) => {
+      if (!item.items) return shortcutKeys.has(item.key) ? [] : [item];
+
+      const items = item.items.filter((leaf) => !shortcutKeys.has(leaf.key));
+      return items.length ? [{ ...item, items }] : [];
+    });
   });
 
-  const expandedKeys = shallowRef<Record<string, boolean>>({});
-
-  function visibleGroupKeys(): Set<string> {
-    return new Set(groupedMenuItems.value.map((item) => item.key).filter((key): key is string => typeof key === "string"));
-  }
-
-  function expandedGroupKey(keys: Record<string, boolean>, groupKeys: Set<string>): string | null {
-    return Object.keys(keys).find((key) => keys[key] && groupKeys.has(key)) ?? null;
-  }
-
-  function synchronizeExpandedKeys(): void {
-    expandedKeys.value = activeGroupKey.value ? { [activeGroupKey.value]: true } : {};
-  }
-
-  function updateExpandedKeys(nextKeys: Record<string, boolean>): void {
-    const groupKeys = visibleGroupKeys();
-    const currentGroupKey = expandedGroupKey(expandedKeys.value, groupKeys);
-    const requestedGroupKeys = Object.keys(nextKeys).filter((key) => nextKeys[key] && groupKeys.has(key));
-    const newlyOpenedGroupKey = requestedGroupKeys.find((key) => key !== currentGroupKey);
-    const nextGroupKey = newlyOpenedGroupKey ?? (currentGroupKey && requestedGroupKeys.includes(currentGroupKey) ? currentGroupKey : null);
-
-    expandedKeys.value = nextGroupKey ? { [nextGroupKey]: true } : {};
-  }
-
-  watch([() => page.url, groupedMenuItems], synchronizeExpandedKeys, { immediate: true });
-
   return {
-    menuItems,
-    filteredMenuItems,
     directMenuItems,
     groupedMenuItems,
-    expandedKeys,
-    updateExpandedKeys,
+    shortcuts,
+    remainingItems,
     isActiveRoute,
     isActiveGroup,
-    hasPermission,
   };
 }

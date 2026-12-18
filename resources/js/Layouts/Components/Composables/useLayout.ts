@@ -1,4 +1,4 @@
-import { ref, computed, reactive, readonly, watch } from "vue";
+import { ref, watch } from "vue";
 
 // ========================================
 // Dark Mode Management
@@ -30,7 +30,7 @@ const toggleDarkMode = (): void => {
 // ========================================
 const SIDEBAR_KEY = "app-sidebar-collapsed";
 
-const isSidebarCollapsed = ref<boolean>(localStorage.getItem(SIDEBAR_KEY) !== "false");
+const isSidebarCollapsed = ref(localStorage.getItem(SIDEBAR_KEY) === "true");
 
 // Persist changes
 watch(isSidebarCollapsed, (newValue) => {
@@ -42,48 +42,14 @@ const toggleSidebar = (): void => {
 };
 
 // ========================================
-// Layout State (Mobile Menu, etc.)
-// ========================================
-interface LayoutState {
-  staticMenuDesktopInactive: boolean;
-  overlayMenuActive: boolean;
-  profileSidebarVisible: boolean;
-  configSidebarVisible: boolean;
-  staticMenuMobileActive: boolean;
-  menuHoverActive: boolean;
-  activeMenuItem: string | null;
+// Administrative workspace modes (CSS uses the same boundaries)
+export type NavigationMode = "mobile" | "rail" | "wide";
+
+export function navigationMode(width: number): NavigationMode {
+  if (width < 768) return "mobile";
+  if (width < 1280) return "rail";
+  return "wide";
 }
-
-const layoutState = reactive<LayoutState>({
-  staticMenuDesktopInactive: false,
-  overlayMenuActive: false,
-  profileSidebarVisible: false,
-  configSidebarVisible: false,
-  staticMenuMobileActive: false,
-  menuHoverActive: false,
-  activeMenuItem: null,
-});
-
-const setActiveMenuItem = (item: { value?: string } | string): void => {
-  layoutState.activeMenuItem = typeof item === "string" ? item : item.value || null;
-};
-
-const onMenuToggle = () => {
-  // Simplified responsive: desktop = static, mobile = overlay
-  if (window.innerWidth > 991) {
-    layoutState.staticMenuDesktopInactive = !layoutState.staticMenuDesktopInactive;
-  } else {
-    layoutState.staticMenuMobileActive = !layoutState.staticMenuMobileActive;
-  }
-};
-
-const resetMenu = () => {
-  layoutState.overlayMenuActive = false;
-  layoutState.staticMenuMobileActive = false;
-  layoutState.menuHoverActive = false;
-};
-
-const isSidebarActive = computed(() => layoutState.overlayMenuActive || layoutState.staticMenuMobileActive);
 
 // ========================================
 // Export Single Composable
@@ -97,11 +63,5 @@ export function useLayout() {
     // Sidebar collapse
     isSidebarCollapsed,
     toggleSidebar,
-    // Layout state
-    layoutState: readonly(layoutState),
-    onMenuToggle,
-    isSidebarActive,
-    setActiveMenuItem,
-    resetMenu,
   };
 }
