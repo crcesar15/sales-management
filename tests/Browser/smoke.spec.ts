@@ -479,7 +479,7 @@ test('keeps required fields, keyboard focus and validation feedback accessible i
 
 test('creates once while saving, then edits, archives and restores a synthetic unit', async ({ page }) => {
   await login(page);
-  const label = 'VIS-02 browser lifecycle';
+  const label = 'VIS-02 unit lifecycle';
   await createUnit(page).click();
   const editor = page.getByRole('dialog');
   const name = editor.getByRole('textbox', { name: /Nombre/ });
