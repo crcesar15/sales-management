@@ -270,6 +270,7 @@ const restoreMeasurementUnit = (id: number) => {
                   v-if="!row.data.deleted_at"
                   v-can="'measurement_unit.edit'"
                   v-tooltip.top="t('Edit')"
+                  :aria-label="t('Edit')"
                   icon="fa fa-edit"
                   text
                   size="large"
@@ -280,6 +281,7 @@ const restoreMeasurementUnit = (id: number) => {
                   v-if="row.data.deleted_at"
                   v-can="'measurement_unit.restore'"
                   v-tooltip.top="t('Restore')"
+                  :aria-label="t('Restore')"
                   icon="fa fa-trash-arrow-up"
                   text
                   size="large"
@@ -290,6 +292,7 @@ const restoreMeasurementUnit = (id: number) => {
                   v-if="!row.data.deleted_at"
                   v-can="'measurement_unit.delete'"
                   v-tooltip.top="t('Delete')"
+                  :aria-label="t('Delete')"
                   icon="fa fa-trash"
                   text
                   size="large"
