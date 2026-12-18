@@ -659,3 +659,106 @@ test('VIS-02 review: a server duplicate keeps the editor open with an accessible
   await expect.soft(name).toBeFocused();
   await expect(save).toBeEnabled();
 });
+
+test('VIS-02 round two review: wide Restore fits within its own control and table cell', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  const restoreButton = page.getByRole('button', { name: 'Restaurar', exact: true });
+  const actionCell = unitRow(page, 'Browser Archived').getByRole('cell').filter({ has: restoreButton });
+  const restore = actionCell.getByRole('button', { name: 'Restaurar', exact: true });
+  await expect(restore).toBeVisible();
+  await expect.soft.poll(() => restore.evaluate(element => element.scrollWidth - element.clientWidth), { message: 'Restore button overflow' }).toBeLessThanOrEqual(1);
+  await expect.soft.poll(() => actionCell.evaluate(element => element.scrollWidth - element.clientWidth), { message: 'Restore cell overflow' }).toBeLessThanOrEqual(1);
+});
+
+test('VIS-02 round two review: resizing dismisses the wide filter and focuses the compact trigger', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  const status = page.getByRole('combobox', { name: 'Estado', exact: true });
+  const overlay = page.getByRole('dialog').filter({ has: status });
+  await page.getByRole('button', { name: 'Filtros', exact: true }).press('Enter');
+  await expect(overlay).toBeVisible();
+  await expect(status).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const compactTrigger = page.getByRole('button', { name: /^Filtrar y ordenar\b/i });
+  await expect(compactTrigger).toBeVisible();
+  await expect.soft(overlay).toBeHidden();
+  await expect.soft(compactTrigger).toBeFocused();
+});
+
+test('VIS-02 round two review: Escape closes the compact status listbox before the filter sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  const trigger = page.getByRole('button', { name: /^Filtrar y ordenar\b/i });
+  const status = page.getByRole('combobox', { name: 'Estado', exact: true });
+  const sheet = page.getByRole('dialog').filter({ has: status });
+  const listbox = page.getByRole('listbox');
+  await trigger.press('Enter');
+  await status.press('Enter');
+  await expect(listbox).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect.soft(listbox).toBeHidden();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect.soft(sheet).toBeHidden();
+  await expect.soft(trigger).toBeFocused();
+});
+
+for (const width of [1280, 390]) {
+  test(`VIS-02 round two review: ${width}px dismisses row actions when pending search removes the unit`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await login(page);
+    const active = width === 1280 ? unitRow(page, 'Browser Metre') : page.getByRole('listitem').filter({ hasText: 'Browser Metre' });
+    const actions = width === 1280 ? page.getByRole('menu') : page.getByRole('dialog', { name: 'Browser Metre', exact: true });
+    const isArchivedSearch = (url: URL) => isUnitListRequest(page, url) && url.searchParams.get('filter') === 'Archived';
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route(isArchivedSearch, async route => {
+      await pending;
+      await route.fallback();
+    }, { times: 1 });
+
+    try {
+      await Promise.all([
+        page.waitForRequest(request => request.method() === 'GET' && isArchivedSearch(new URL(request.url()))),
+        unitSearch(page).fill('Archived'),
+      ]);
+      await moreActions(active).click();
+      await expect(actions).toBeVisible();
+    } finally {
+      release();
+    }
+
+    await expect(page).toHaveURL(isArchivedSearch);
+    await expect(active).toHaveCount(0);
+    await expect(page.getByText('Browser Archived', { exact: true })).toBeVisible();
+    await expect.soft(actions).toBeHidden();
+    await expect.soft(page.getByRole('alertdialog')).toHaveCount(0);
+  });
+}
+
+test('VIS-02 round two review: clicking another wide row switches the open actions menu directly', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  const secondName = 'VIS-02 Menu Target';
+  await createUnit(page).click();
+  const editor = page.getByRole('dialog', { name: 'Unidad de Medida', exact: true });
+  await editor.getByRole('textbox', { name: 'Nombre', exact: true }).fill(secondName);
+  await editor.getByRole('textbox', { name: 'Abreviatura', exact: true }).fill('V02MENU');
+  await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(editor).toBeHidden();
+  const first = moreActions(unitRow(page, 'Browser Metre'));
+  const second = moreActions(unitRow(page, secondName));
+  const menu = page.getByRole('menu');
+  await expect(second).toBeVisible();
+  await first.click();
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toBeVisible();
+
+  await second.click();
+  await expect.soft(second).toHaveAttribute('aria-expanded', 'true');
+  await expect.soft(first).toHaveAttribute('aria-expanded', 'false');
+  await expect.soft(menu.getByRole('menuitem', { name: 'Eliminar', exact: true })).toBeVisible();
+});
