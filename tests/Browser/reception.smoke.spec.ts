@@ -794,6 +794,13 @@ function fieldErrorPopover(page: Page, message: string) {
   return page.getByRole('dialog').and(page.locator('.p-popover')).filter({ hasText: message });
 }
 
+async function expectErrorTargetSize(trigger: Locator) {
+  await expect.soft.poll(async () => {
+    const bounds = await trigger.boundingBox();
+    return bounds ? Math.min(bounds.width, bounds.height) : 0;
+  }, { message: 'Rendered error button is at least 44 × 44 CSS pixels' }).toBeGreaterThanOrEqual(44);
+}
+
 async function expectRedMarkers(scope: Locator, count: number) {
   const markers = scope.getByText('*', { exact: true });
   await expect.soft(markers).toHaveCount(count);
@@ -909,6 +916,7 @@ test('Create Products C aligns desktop lot inputs with required and explanatory 
   await expect.soft(visibleFieldError(distribution, explanation)).toHaveCount(0);
   await expect(secondQuantity).toHaveAccessibleDescription(explanation);
   await expect(secondQuantity).toHaveAttribute('aria-invalid', 'true');
+  await expectErrorTargetSize(quantityErrorButton);
   await quantityErrorButton.hover();
   await expect(popover).toBeVisible();
   const outside = lots.nth(1).getByText('Lote 2', { exact: true });
@@ -1010,12 +1018,24 @@ test('Create Products C marks required expiry and preserves unrelated local erro
     await expect(input).toHaveAccessibleDescription(message);
     await expect(input).toHaveAttribute('aria-invalid', 'true');
     await expect.soft(visibleFieldError(form, message)).toHaveCount(0);
+    await expectErrorTargetSize(trigger);
     await trigger.hover();
     const popover = fieldErrorPopover(page, message);
     await expect(popover).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(popover).toBeHidden();
   }
+
+  await identifierErrorButton.click();
+  const pinnedIdentifierHelp = fieldErrorPopover(page, identifierError);
+  await expect(pinnedIdentifierHelp).toBeVisible();
+  const receivedHelp = fieldErrorPopover(page, quantityError);
+  await receivedErrorButton.focus();
+  await expect(receivedErrorButton).toBeFocused();
+  await expect(receivedHelp).toBeVisible();
+  await expect(pinnedIdentifierHelp).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(receivedHelp).toBeHidden();
 
   await expect(store).toHaveAccessibleDescription(storeError);
   await store.click();
@@ -1140,6 +1160,7 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
   const secondLot = distribution.getByRole('listitem').nth(1);
   const trigger = fieldErrorButton(secondLot, /Identificador de Lote/);
   const popover = fieldErrorPopover(page, error);
+  await expectErrorTargetSize(trigger);
   await trigger.tap();
   await expect(popover).toBeVisible();
   await secondLot.getByText('Lote 2', { exact: true }).tap();
