@@ -10,10 +10,13 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PreventRequestForgery;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Services\AccountAccessService;
+use App\Services\UserService;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -27,11 +30,27 @@ use Symfony\Component\Console\Output\BufferedOutput;
  * Readiness is separate from provisioning and narrowly confined dispatch.
  * Every request bootstraps and verifies its own kernel.
  */
+/** @phpstan-assert true $condition */
 function auth01Require(bool $condition): void
 {
     if (! $condition) {
         throw new RuntimeException('Readiness prerequisite unavailable.');
     }
+}
+
+function auth01RequireUserService(mixed $service, string $failure): UserService
+{
+    if (! $service instanceof UserService) {
+        throw new RuntimeException($failure);
+    }
+
+    return $service;
+}
+
+/** @param list<string> $expected */
+function auth01RequireConnections(DatabaseManager $db, array $expected): void
+{
+    auth01Require(array_keys($db->getConnections()) === $expected);
 }
 
 function auth01Directory(string $path): void
@@ -64,7 +83,7 @@ function auth01ValidateScratch(string $scratch): void
     auth01Directory($scratch);
 }
 
-function auth01Configuration($app, string $scratch, string $database, string $url): void
+function auth01Configuration(Application $app, string $scratch, string $database, string $url): void
 {
     $config = $app->make('config');
     auth01Require($app->publicPath() === $scratch . '/public');
@@ -84,7 +103,14 @@ function auth01Configuration($app, string $scratch, string $database, string $ur
     auth01Require($config->get('queue.default') === 'sync');
 }
 
-function auth01RouteOrder($router, RoutingRoute $route, bool $sanctum, bool $inertia): void
+function auth01RequireRoute(mixed $route): RoutingRoute
+{
+    auth01Require($route instanceof RoutingRoute);
+
+    return $route;
+}
+
+function auth01RouteOrder(Router $router, RoutingRoute $route, bool $sanctum, bool $inertia): void
 {
     $stack = $router->gatherRouteMiddleware($route);
     $identity = array_search(Authenticate::class . ($sanctum ? ':sanctum' : ''), $stack, true);
@@ -128,13 +154,15 @@ function auth01VerifiedKernel(string $scratch, string $database, string $url): K
     $web = $router->getRoutes()->getByName('home');
     $versioned = $router->getRoutes()->getByName('api.v1.users');
     $identity = null;
-    foreach ($router->getRoutes() as $route) {
+    foreach ($router->getRoutes()->getRoutes() as $route) {
         if ($route->uri() === 'api/user' && in_array('GET', $route->methods(), true)) {
             $identity = $route;
             break;
         }
     }
-    auth01Require($web instanceof RoutingRoute && $versioned instanceof RoutingRoute && $identity instanceof RoutingRoute);
+    $web = auth01RequireRoute($web);
+    $versioned = auth01RequireRoute($versioned);
+    $identity = auth01RequireRoute($identity);
     auth01RouteOrder($router, $web, false, true);
     auth01SessionIdentityOrder($app, $router, $identity);
     auth01RouteOrder($router, $versioned, true, false);
@@ -168,6 +196,7 @@ try {
     if (! is_string($url)) {
         throw new RuntimeException('Readiness prerequisite unavailable.');
     }
+    $challenge = null;
     if (! $provision && ! $replacement && ! $effects && $accountOperation === null) {
         auth01Require(PHP_SAPI === 'cli-server');
         auth01Require(($_SERVER['REMOTE_ADDR'] ?? '') === '127.0.0.1');
@@ -209,7 +238,7 @@ try {
     if ($effects) {
         $pipe = fopen('php://fd/3', 'wb');
         $pipeStat = $pipe === false ? false : fstat($pipe);
-        auth01Require($pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
+        auth01Require($pipe !== false && $pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
         $result = (require __DIR__ . '/auth01-browser-effects.php')(Container::getInstance(), $database);
         $encoded = json_encode($result, JSON_THROW_ON_ERROR);
         auth01Require(fwrite($pipe, $encoded) === mb_strlen($encoded, '8bit'));
@@ -220,7 +249,7 @@ try {
     if ($replacement) {
         $pipe = fopen('php://fd/3', 'wb');
         $pipeStat = $pipe === false ? false : fstat($pipe);
-        auth01Require($pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
+        auth01Require($pipe !== false && $pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
         $result = (require __DIR__ . '/auth01-browser-replacement.php')(Container::getInstance(), $database);
         $encoded = json_encode($result, JSON_THROW_ON_ERROR);
         auth01Require(fwrite($pipe, $encoded) === mb_strlen($encoded, '8bit'));
@@ -231,7 +260,7 @@ try {
     if ($accountOperation !== null) {
         $pipe = fopen('php://fd/3', 'wb');
         $pipeStat = $pipe === false ? false : fstat($pipe);
-        auth01Require($pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
+        auth01Require($pipe !== false && $pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
         $states = (require __DIR__ . '/auth01-browser-account-state.php')(Container::getInstance(), $database, $accountOperation);
         $encoded = json_encode($states, JSON_THROW_ON_ERROR);
         auth01Require(fwrite($pipe, $encoded) === mb_strlen($encoded, '8bit'));
@@ -248,15 +277,15 @@ try {
         $pipe = fopen('php://fd/3', 'wb');
         $pipeStat = $pipe === false ? false : fstat($pipe);
         // Node's inherited stdio pipe is a Unix-domain socket on Linux.
-        auth01Require($pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
+        auth01Require($pipe !== false && $pipeStat !== false && ($pipeStat['mode'] & 0170000) === 0140000);
         $app = Container::getInstance();
         $app->instance('log', new NullLogger);
         $db = $app->make('db');
-        auth01Require($db->getConnections() === []);
+        auth01RequireConnections($db, []);
         $console = $app->make(ConsoleKernel::class);
         $output = new BufferedOutput;
         auth01Require($console->call('migrate', ['--database' => 'sqlite', '--force' => true, '--no-interaction' => true], $output) === 0);
-        auth01Require(array_keys($db->getConnections()) === ['sqlite']);
+        auth01RequireConnections($db, ['sqlite']);
         Role::create(['name' => RolesEnum::SALESMAN->value, 'guard_name' => 'web']);
         $db->purge('sqlite');
         $fixtures = (require __DIR__ . '/auth01-browser-provision.php')($app, $database);
@@ -283,6 +312,7 @@ try {
         return;
     }
 
+    auth01Require(is_string($challenge));
     $allowed = [
         'GET /login' => 'login',
         'POST /login' => 'login.store',
@@ -313,7 +343,7 @@ try {
 
     $app = Container::getInstance();
     $db = $app->make('db');
-    auth01Require($db->getConnections() === []);
+    auth01RequireConnections($db, []);
     clearstatcache(true, $database);
     $current = lstat($database);
     auth01Require($current !== false && is_file($database) && ! is_link($database) && realpath($database) === $database);
@@ -344,8 +374,8 @@ try {
     $request = Request::capture();
     auth01Require($request->getMethod() === $method && $request->getPathInfo() === $uri);
     $router = $app->make('router');
-    $route = $router->getRoutes()->match($request);
-    auth01Require($route instanceof RoutingRoute && $route->getName() === $allowed[$method . ' ' . $uri]);
+    $route = auth01RequireRoute($router->getRoutes()->match($request));
+    auth01Require($route->getName() === $allowed[$method . ' ' . $uri]);
     auth01Require('/' . $route->uri() === $uri && in_array($method, $route->methods(), true));
     $stack = $router->gatherRouteMiddleware($route);
     if ($uri === '/api/user') {

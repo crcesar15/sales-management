@@ -41,18 +41,26 @@ return static function (Application $app, string $database, string $operation): 
     $require($scratch === getenv('AUTH01_SCRATCH') && $database === $scratch . '/isolated.sqlite');
     auth01ValidateScratch($scratch);
     $fileStat = lstat($database);
-    $require($fileStat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database);
+    if (! ($fileStat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database)) {
+        throw new RuntimeException('AUTH-01 account fixture prerequisites unavailable.');
+    }
     $require($fileStat['uid'] === posix_geteuid() && $fileStat['nlink'] === 1 && ($fileStat['mode'] & 0077) === 0);
     $require((string) $fileStat['dev'] === getenv('AUTH01_DB_DEV') && (string) $fileStat['ino'] === getenv('AUTH01_DB_INO'));
 
     $challenge = getenv('AUTH01_CHALLENGE');
-    $require(is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge) === 1);
+    if (! (is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge) === 1)) {
+        throw new RuntimeException('AUTH-01 account fixture prerequisites unavailable.');
+    }
     $markerPath = $scratch . '/provisioned';
     $markerStat = lstat($markerPath);
-    $require($markerStat !== false && is_file($markerPath) && ! is_link($markerPath) && realpath($markerPath) === $markerPath);
+    if (! ($markerStat !== false && is_file($markerPath) && ! is_link($markerPath) && realpath($markerPath) === $markerPath)) {
+        throw new RuntimeException('AUTH-01 account fixture prerequisites unavailable.');
+    }
     $require($markerStat['uid'] === posix_geteuid() && $markerStat['nlink'] === 1 && ($markerStat['mode'] & 0077) === 0 && $markerStat['size'] <= 1024);
     $proof = file_get_contents($markerPath);
-    $require(is_string($proof));
+    if (! is_string($proof)) {
+        throw new RuntimeException('AUTH-01 account fixture prerequisites unavailable.');
+    }
     $parts = explode("\n", $proof, 2);
     $require(count($parts) === 2 && hash_equals(hash_hmac('sha256', $parts[1], $challenge), $parts[0]));
     $marker = json_decode($parts[1], true, 4, JSON_THROW_ON_ERROR);
@@ -66,14 +74,16 @@ return static function (Application $app, string $database, string $operation): 
     $home = $router->getRoutes()->getByName('home');
     $versioned = $router->getRoutes()->getByName('api.v1.users');
     $identity = null;
-    foreach ($router->getRoutes() as $route) {
+    foreach ($router->getRoutes()->getRoutes() as $route) {
         if ($route->uri() === 'api/user' && in_array('GET', $route->methods(), true)) {
             $identity = $route;
             break;
         }
     }
     foreach ([[$home, false, true], [$versioned, true, false], [$identity, true, false]] as [$route, $sanctum, $inertia]) {
-        $require($route instanceof Route);
+        if (! $route instanceof Route) {
+            throw new RuntimeException('AUTH-01 account fixture prerequisites unavailable.');
+        }
         $stack = $router->gatherRouteMiddleware($route);
         $authenticated = array_search(Authenticate::class . ($sanctum ? ':sanctum' : ''), $stack, true);
         $access = array_search(EnsureAccountAccess::class, $stack, true);
@@ -91,12 +101,13 @@ return static function (Application $app, string $database, string $operation): 
         $users = User::withTrashed()->whereKey($ids)->get(['id', 'status', 'deleted_at'])->keyBy('id');
         $affected = $users->get($ids[0]);
         $unchanged = $users->get($ids[1]);
-        $require($users->count() === 2 && $affected instanceof User && $unchanged instanceof User);
+        if (! ($users->count() === 2 && $affected instanceof User && $unchanged instanceof User)) {
+            throw new RuntimeException('AUTH-01 account fixture prerequisites unavailable.');
+        }
         $require($unchanged->status === 'active' && ! $unchanged->trashed());
         if ($operation !== 'observe') {
             $require($affected->status === 'active' && ! $affected->trashed());
-            $service = $app->make(UserService::class);
-            $require($service instanceof UserService);
+            $service = auth01RequireUserService($app->make(UserService::class), 'AUTH-01 account fixture prerequisites unavailable.');
             if ($operation === 'inactive') {
                 $service->updateStatus($affected, 'inactive');
             } else {

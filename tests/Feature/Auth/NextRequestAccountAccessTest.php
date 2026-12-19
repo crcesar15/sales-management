@@ -33,8 +33,9 @@ use Spatie\Permission\Models\Role;
  * Stop before protected HTTP requests unless the agreed control is installed
  * and ordered after identity resolution on every route exercised by this file.
  */
-function requireAccountAccessPipeline(RoutingRoute $route): void
+function requireAccountAccessPipeline(?RoutingRoute $route): void
 {
+    Assert::assertInstanceOf(RoutingRoute::class, $route, 'Missing protected route prerequisite.');
     Assert::assertTrue(class_exists(EnsureAccountAccess::class), 'Missing account access middleware prerequisite.');
     Assert::assertTrue(class_exists(AccountAccessService::class), 'Missing account access service prerequisite.');
     Assert::assertTrue(Schema::hasColumn('users', 'admin_password_generation'), 'Missing administrative generation schema prerequisite.');
@@ -61,7 +62,7 @@ function requireAccountAccessPipeline(RoutingRoute $route): void
 
 function accountAccessIdentityRoute(): RoutingRoute
 {
-    foreach (Route::getRoutes() as $route) {
+    foreach (Route::getRoutes()->getRoutes() as $route) {
         if ($route->uri() === 'api/user' && in_array('GET', $route->methods(), true)) {
             return $route;
         }
@@ -104,11 +105,11 @@ it('rejects the next web mutation for an ineligible cashier without changing pre
         'username' => $user->username,
         'password' => 'SyntheticCashier42!',
     ])->assertRedirect(route('home'));
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->patch(route('user-preferences.update'), ['locale' => UserLocale::SPANISH->value])
         ->assertSessionHasNoErrors()
         ->assertRedirect();
-    expect($user->fresh()->locale)->toBe(UserLocale::SPANISH);
+    expect(User::query()->findOrFail($user->id)->locale)->toBe(UserLocale::SPANISH);
 
     $shiftBefore = CashRegisterShift::query()->whereKey($shift->getKey())->firstOrFail()->getRawOriginal();
     $history = static fn (): array => [
@@ -128,17 +129,17 @@ it('rejects the next web mutation for an ineligible cashier without changing pre
     $ineligible = User::withTrashed()->findOrFail($user->id);
     expect($ineligible->status)->toBe($state)
         ->and($ineligible->trashed())->toBe($state === 'archived');
-    expect($shift->fresh()->getRawOriginal())->toBe($shiftBefore)
+    expect(CashRegisterShift::query()->findOrFail($shift->id)->getRawOriginal())->toBe($shiftBefore)
         ->and($history())->toBe($historyBefore);
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->patch(route('user-preferences.update'), ['locale' => UserLocale::ENGLISH->value])
         ->assertRedirect(route('login'));
 
     expect(User::withTrashed()->findOrFail($user->id)->locale)->toBe(UserLocale::SPANISH)
-        ->and($shift->fresh()->getRawOriginal())->toBe($shiftBefore)
-        ->and($shift->fresh()->status)->toBe(CashRegisterShiftStatus::OPEN)
-        ->and($shift->fresh()->user_id)->toBe($user->id)
-        ->and($shift->fresh()->closed_at)->toBeNull()
+        ->and(CashRegisterShift::query()->findOrFail($shift->id)->getRawOriginal())->toBe($shiftBefore)
+        ->and(CashRegisterShift::query()->findOrFail($shift->id)->status)->toBe(CashRegisterShiftStatus::OPEN)
+        ->and(CashRegisterShift::query()->findOrFail($shift->id)->user_id)->toBe($user->id)
+        ->and(CashRegisterShift::query()->findOrFail($shift->id)->closed_at)->toBeNull()
         ->and($history())->toBe($historyBefore);
 })->with(['inactive', 'archived']);
 
@@ -151,7 +152,7 @@ it('allows an eligible account to update its own preferences', function () {
         ->patch(route('user-preferences.update'), ['locale' => UserLocale::ENGLISH->value])
         ->assertRedirect();
 
-    expect($user->fresh()->locale)->toBe(UserLocale::ENGLISH);
+    expect(User::query()->findOrFail($user->id)->locale)->toBe(UserLocale::ENGLISH);
 });
 
 it('denies remembered web authentication after the account becomes ineligible', function (string $state) {
@@ -252,7 +253,7 @@ it('preserves inactive status and denies operation after a valid account-holder 
         'password_confirmation' => $password,
     ])->assertSessionHasNoErrors();
 
-    $recovered = $user->fresh();
+    $recovered = User::query()->findOrFail($user->id);
     expect(Hash::check($password, $recovered->password))->toBeTrue()
         ->and($recovered->status)->toBe('inactive')
         ->and($recovered->deleted_at)->toBeNull()
@@ -260,9 +261,9 @@ it('preserves inactive status and denies operation after a valid account-holder 
 
     // Authentication may reject earlier; only the final operational boundary
     // is prescribed. The recovery flow's own session policy is not assumed.
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->post(route('login.store'), ['username' => $user->username, 'password' => $password]);
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertRedirect(route('login'));
     $after = User::withTrashed()->findOrFail($user->id);
     expect($after->status)->toBe('inactive')
@@ -290,7 +291,7 @@ it('allows an eligible account to sign in with its definitive recovered password
         'password_confirmation' => $password,
     ])->assertSessionHasNoErrors();
 
-    $recovered = $user->fresh();
+    $recovered = User::query()->findOrFail($user->id);
     expect($recovered->status)->toBe('active')
         ->and($recovered->trashed())->toBeFalse()
         ->and($recovered->getRawOriginal('must_change_password'))->not->toBeNull()
@@ -298,16 +299,16 @@ it('allows an eligible account to sign in with its definitive recovered password
         ->and(Hash::check($password, $recovered->password))->toBeTrue();
 
     // Recovery's session policy is not under test; start a normal login either way.
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     if (auth()->check()) {
         $this->post(route('logout'))->assertRedirect();
     }
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->post(route('login.store'), [
         'username' => $user->username,
         'password' => $password,
     ])->assertRedirect(route('home'));
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Dashboard/Index')

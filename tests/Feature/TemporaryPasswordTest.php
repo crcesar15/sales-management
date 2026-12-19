@@ -438,6 +438,7 @@ it('preserves the same bearer credential through administrative replacement whil
         ->assertOk()->assertJsonPath('data.status', 'active');
     Auth::forgetGuards();
     if ($requireChange) {
+        Auth::shouldUse('web');
         $this->post(route('login.store'), ['username' => $target->username, 'password' => $password])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertAuthenticatedAs($target, 'web');

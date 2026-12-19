@@ -28,18 +28,26 @@ return static function (Application $app, string $database): array {
 
     clearstatcache(true);
     $stat = lstat($database);
-    $require($stat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database);
+    if (! ($stat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database)) {
+        throw new RuntimeException('AUTH-01 replacement fixture prerequisites unavailable.');
+    }
     $require($stat['uid'] === posix_geteuid() && $stat['nlink'] === 1 && ($stat['mode'] & 0077) === 0);
     $require((string) $stat['dev'] === getenv('AUTH01_DB_DEV') && (string) $stat['ino'] === getenv('AUTH01_DB_INO'));
 
     $markerPath = dirname($database) . '/provisioned';
     $markerStat = lstat($markerPath);
-    $require($markerStat !== false && is_file($markerPath) && ! is_link($markerPath) && realpath($markerPath) === $markerPath);
+    if (! ($markerStat !== false && is_file($markerPath) && ! is_link($markerPath) && realpath($markerPath) === $markerPath)) {
+        throw new RuntimeException('AUTH-01 replacement fixture prerequisites unavailable.');
+    }
     $require($markerStat['uid'] === posix_geteuid() && $markerStat['nlink'] === 1 && ($markerStat['mode'] & 0077) === 0 && $markerStat['size'] <= 1024);
     $challenge = getenv('AUTH01_CHALLENGE');
-    $require(is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge) === 1);
+    if (! (is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge) === 1)) {
+        throw new RuntimeException('AUTH-01 replacement fixture prerequisites unavailable.');
+    }
     $proof = file_get_contents($markerPath);
-    $require(is_string($proof));
+    if (! is_string($proof)) {
+        throw new RuntimeException('AUTH-01 replacement fixture prerequisites unavailable.');
+    }
     $parts = explode("\n", $proof, 2);
     $require(count($parts) === 2 && hash_equals(hash_hmac('sha256', $parts[1], $challenge), $parts[0]));
     $marker = json_decode($parts[1], true, 4, JSON_THROW_ON_ERROR);
@@ -63,7 +71,9 @@ return static function (Application $app, string $database): array {
             ])->keyBy('id');
             $affected = $users->get($ids[0]);
             $unchanged = $users->get($ids[1]);
-            $require($users->count() === 2 && $affected instanceof User && $unchanged instanceof User);
+            if (! ($users->count() === 2 && $affected instanceof User && $unchanged instanceof User)) {
+                throw new RuntimeException('AUTH-01 replacement fixture prerequisites unavailable.');
+            }
             $require($affected->status === 'active' && ! $affected->trashed());
             $require($unchanged->status === 'active' && ! $unchanged->trashed());
             $generation = $affected->getRawOriginal('admin_password_generation');
@@ -71,8 +81,7 @@ return static function (Application $app, string $database): array {
             $otherPassword = $unchanged->getRawOriginal('password');
             $secret = bin2hex(random_bytes(32));
 
-            $service = $app->make(UserService::class);
-            $require($service instanceof UserService);
+            $service = auth01RequireUserService($app->make(UserService::class), 'AUTH-01 replacement fixture prerequisites unavailable.');
             $service->update($affected, ['password' => $secret]);
             $affected->refresh();
             $unchanged->refresh();

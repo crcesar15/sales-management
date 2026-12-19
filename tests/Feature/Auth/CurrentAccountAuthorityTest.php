@@ -97,6 +97,7 @@ it('applies changed role permissions on the next request without removing retain
 
     $actor = User::factory()->create();
     $role = Role::create(['name' => 'synthetic-role-reader', 'guard_name' => 'web']);
+    Assert::assertInstanceOf(Role::class, $role);
     $role->givePermissionTo(PermissionsEnum::ROLES_VIEW);
     $actor->assignRole($role);
     $this->actingAs($actor);
@@ -127,11 +128,12 @@ it('rejects a stock adjustment submitted from a form opened before the permissio
 
     $actor = User::factory()->create();
     $role = Role::create(['name' => 'synthetic-stock-adjuster', 'guard_name' => 'web']);
+    Assert::assertInstanceOf(Role::class, $role);
     $role->givePermissionTo([PermissionsEnum::STOCK_ADJUST, PermissionsEnum::SALES_VIEW]);
     $actor->assignRole($role);
     $store = Store::factory()->create(['status' => 'active']);
     $actor->stores()->attach($store);
-    $variant = ProductVariant::factory()->create();
+    $variant = ProductVariant::factory()->create(['product_id' => Product::factory()]);
     $batch = Batch::factory()->create([
         'product_variant_id' => $variant->id,
         'store_id' => $store->id,
@@ -164,7 +166,7 @@ it('rejects a stock adjustment submitted from a form opened before the permissio
     $this->postJson(route('stock-adjustments.store'), $payload)->assertForbidden();
 
     expect($adjustments->sole()->getRawOriginal())->toBe($beforeAdjustment)
-        ->and($batch->fresh()->getRawOriginal())->toBe($beforeBatch);
+        ->and(Batch::query()->findOrFail($batch->id)->getRawOriginal())->toBe($beforeBatch);
 });
 
 it('applies store assignment gains and losses to scoped sales reads without relogin', function () {
@@ -238,14 +240,14 @@ it('preserves the POS draft action boundary across cashiers and stores without m
         ->and($own->cash_register_shift_id)->toBe($ownShift->id)
         ->and($other->cash_register_shift_id)->toBe($otherShift->id);
 
-    $before = $other->fresh()->getRawOriginal();
+    $before = SalesOrder::query()->findOrFail($other->id)->getRawOriginal();
     $beforeItems = $other->items()->orderBy('id')->get()->map(fn ($row) => $row->getRawOriginal())->all();
-    $beforeShift = $otherShift->fresh()->getRawOriginal();
+    $beforeShift = CashRegisterShift::query()->findOrFail($otherShift->id)->getRawOriginal();
     expect(fn () => $service->updatePosDraft($other, $data, $cashier))
         ->toThrow(InvalidArgumentException::class, 'This POS draft is not available for the current shift.');
-    expect($other->fresh()->getRawOriginal())->toBe($before)
+    expect(SalesOrder::query()->findOrFail($other->id)->getRawOriginal())->toBe($before)
         ->and($other->items()->orderBy('id')->get()->map(fn ($row) => $row->getRawOriginal())->all())->toBe($beforeItems)
-        ->and($otherShift->fresh()->getRawOriginal())->toBe($beforeShift);
+        ->and(CashRegisterShift::query()->findOrFail($otherShift->id)->getRawOriginal())->toBe($beforeShift);
 });
 
 it('preserves the eligible superadministrator global-store exception for scoped sales reads', function () {
@@ -253,7 +255,7 @@ it('preserves the eligible superadministrator global-store exception for scoped 
 
     $actor = User::factory()->create();
     $actor->assignRole(RolesEnum::ADMIN);
-    $order = SalesOrder::factory()->create();
+    $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::COMPLETED->value]);
 
     $this->actingAs($actor)->getJson(route('sales-orders.show', $order))->assertSuccessful();
 });
@@ -297,10 +299,10 @@ it('keeps completed reception history immutable for a superadministrator with gl
     $beforeAllocations = $reception->lineItems->flatMap(
         fn ($line) => $line->batchAllocations->map(fn ($row) => $row->getRawOriginal()),
     )->all();
-    $beforePurchase = $purchase->fresh()->getRawOriginal();
+    $beforePurchase = PurchaseOrder::query()->findOrFail($purchase->id)->getRawOriginal();
     $beforeReception = $reception->getRawOriginal();
     $beforeBatch = $batch->getRawOriginal();
-    $beforeVariant = $variant->fresh()->getRawOriginal();
+    $beforeVariant = ProductVariant::query()->findOrFail($variant->id)->getRawOriginal();
     $beforeBatches = Batch::query()->where('reception_order_id', $reception->id)->count();
     expect($beforeBatches)->toBe(1)
         ->and($beforeLines)->toHaveCount(1)
@@ -315,10 +317,10 @@ it('keeps completed reception history immutable for a superadministrator with gl
         ->assertRedirect(route('reception-orders.show', $reception))
         ->assertSessionHasErrors('status');
 
-    expect($reception->fresh()->getRawOriginal())->toBe($beforeReception)
-        ->and($purchase->fresh()->getRawOriginal())->toBe($beforePurchase)
-        ->and($batch->fresh()->getRawOriginal())->toBe($beforeBatch)
-        ->and($variant->fresh()->getRawOriginal())->toBe($beforeVariant)
+    expect(ReceptionOrder::query()->findOrFail($reception->id)->getRawOriginal())->toBe($beforeReception)
+        ->and(PurchaseOrder::query()->findOrFail($purchase->id)->getRawOriginal())->toBe($beforePurchase)
+        ->and(Batch::query()->findOrFail($batch->id)->getRawOriginal())->toBe($beforeBatch)
+        ->and(ProductVariant::query()->findOrFail($variant->id)->getRawOriginal())->toBe($beforeVariant)
         ->and(Batch::query()->where('reception_order_id', $reception->id)->count())->toBe($beforeBatches)
         ->and($reception->lineItems()->orderBy('id')->get()->map(fn ($row) => $row->getRawOriginal())->all())->toBe($beforeLines)
         ->and($reception->lineItems()->with('batchAllocations')->get()->flatMap(
@@ -344,5 +346,5 @@ it('does not let global user administration expose a reception in an unassigned 
     $response = $this->getJson(route('reception-orders.show', $reception));
 
     expect($response->status())->toBeIn([403, 404])
-        ->and($reception->fresh()->getRawOriginal())->toBe($before);
+        ->and(ReceptionOrder::query()->findOrFail($reception->id)->getRawOriginal())->toBe($before);
 });

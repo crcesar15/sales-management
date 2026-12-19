@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\AccountAccessService;
 use App\Services\UserService;
 use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
@@ -54,7 +55,7 @@ function requireIntegratedAdministrativeEditContract(string $channel): void
     requireAdministrativeInvalidationControl($channel === 'web' ? 'users.update' : 'api.v1.users.update');
     Assert::assertTrue(Schema::hasColumn('users', 'must_change_password'), 'Missing AUTH-02 edit state prerequisite.');
 
-    $request = $channel === 'web' ? app(WebUpdateUserRequest::class) : app(ApiUpdateUserRequest::class);
+    $request = $channel === 'web' ? new WebUpdateUserRequest : new ApiUpdateUserRequest;
     $rules = $request->rules();
     Assert::assertArrayHasKey('require_password_change', $rules, 'Missing AUTH-02 edit input prerequisite.');
     Assert::assertIsArray($rules['require_password_change']);
@@ -85,7 +86,10 @@ it('persists an authorized administrative replacement and its forced-change opti
 
     expect($target->getRawOriginal('admin_password_generation'))->toBeNull()
         ->and($target->getRememberToken())->not->toBeEmpty();
-    $targetRememberFingerprint = hash('sha256', $target->getRememberToken());
+    $rememberToken = $target->getRememberToken();
+    Assert::assertIsString($rememberToken, 'Missing synthetic remember credential.');
+    $targetRememberFingerprint = hash('sha256', $rememberToken);
+    $other->refresh();
     $otherGeneration = $other->getRawOriginal('admin_password_generation');
     $otherPasswordFingerprint = hash('sha256', $other->getRawOriginal('password'));
     $otherState = $other->getRawOriginal('must_change_password');
@@ -230,7 +234,7 @@ it('authenticates the eligible account with its current replacement password and
         'password' => 'SyntheticCurrentPassword42!',
     ])->assertRedirect(route('home'));
 
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Dashboard/Index')
@@ -262,15 +266,10 @@ it('rolls back the password, generation and remembered credential together', fun
     $beforePassword = $user->getRawOriginal('password');
     $beforeRemember = $user->getRememberToken();
 
-    try {
-        DB::transaction(function () use ($user): void {
-            app(UserService::class)->update($user, ['password' => 'SyntheticReplacement42!']);
-            throw new RuntimeException('Roll back the synthetic replacement.');
-        });
-        Assert::fail('The synthetic transaction must roll back.');
-    } catch (RuntimeException $exception) {
-        expect($exception->getMessage())->toBe('Roll back the synthetic replacement.');
-    }
+    expect(fn () => DB::transaction(function () use ($user): never {
+        app(UserService::class)->update($user, ['password' => 'SyntheticReplacement42!']);
+        throw new RuntimeException('Roll back the synthetic replacement.');
+    }))->toThrow(new RuntimeException('Roll back the synthetic replacement.'));
 
     $user->refresh();
     expect($user->getRawOriginal('admin_password_generation'))->toBe($beforeGeneration)
@@ -332,11 +331,11 @@ it('preserves the normally authenticated editor after a failed own-account edit'
         'username' => $user->username,
         'password' => 'SyntheticSelfEditor42!',
     ])->assertRedirect(route('home'));
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $user->id));
 
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->from(route('home'))->put(route('users.update', $user), [
         'first_name' => $user->first_name,
         'last_name' => $user->last_name,
@@ -348,9 +347,9 @@ it('preserves the normally authenticated editor after a failed own-account edit'
         'password_confirmation' => 'SyntheticMismatch42!',
     ])->assertRedirect(route('home'))->assertSessionHasErrors('password');
 
-    expect($user->fresh()->getRawOriginal())->toBe($before)
+    expect(User::query()->findOrFail($user->id)->getRawOriginal())->toBe($before)
         ->and($user->roles()->orderBy('roles.id')->pluck('roles.id')->all())->toBe($beforeRoleIds);
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $user->id));
 });
@@ -371,7 +370,7 @@ it('preserves the normally authenticated editor after an ordinary own-account ed
         'username' => $user->username,
         'password' => 'SyntheticOrdinaryEditor42!',
     ])->assertRedirect(route('home'));
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $user->id));
 
@@ -379,7 +378,7 @@ it('preserves the normally authenticated editor after an ordinary own-account ed
     $generationBefore = $user->getRawOriginal('admin_password_generation');
     $passwordFingerprint = hash('sha256', $user->getRawOriginal('password'));
     $rememberFingerprint = hash('sha256', (string) $user->getRememberToken());
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->put(route('users.update', $user), [
         'first_name' => 'SyntheticOrdinary',
         'last_name' => $user->last_name,
@@ -396,7 +395,7 @@ it('preserves the normally authenticated editor after an ordinary own-account ed
         ->and(hash_equals($rememberFingerprint, hash('sha256', (string) $user->getRememberToken())))->toBeTrue()
         ->and($user->hasRole($role))->toBeTrue()
         ->and($user->status)->toBe('active');
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $user->id));
 });
@@ -412,8 +411,8 @@ it('retains an unaffected eligible synthetic legacy-session fixture after anothe
     expect($unaffected->getRawOriginal('admin_password_generation'))->toBeNull();
 
     app(UserService::class)->update($changed, ['password' => 'SyntheticReplacement42!']);
-    expect($changed->fresh()->getRawOriginal('admin_password_generation'))->not->toBeNull()
-        ->and($unaffected->fresh()->getRawOriginal('admin_password_generation'))->toBeNull();
+    expect(User::query()->findOrFail($changed->id)->getRawOriginal('admin_password_generation'))->not->toBeNull()
+        ->and(User::query()->findOrFail($unaffected->id)->getRawOriginal('admin_password_generation'))->toBeNull();
 
     // This is an injected fixture, not evidence of a real pre-cutover session.
     $this->withSession([auth()->guard('web')->getName() => $unaffected->id])
@@ -437,14 +436,14 @@ it('retains the normally authenticated unaffected account without a recorded rep
     $this->post(route('login.store'), [
         'username' => $unaffected->username, 'password' => 'SyntheticUnaffectedLogin42!',
     ])->assertRedirect(route('home'));
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $unaffected->id));
 
     app(UserService::class)->update($changed, ['password' => 'SyntheticOtherReplacement42!']);
-    expect($changed->fresh()->getRawOriginal('admin_password_generation'))->not->toBeNull()
-        ->and($unaffected->fresh()->getRawOriginal('admin_password_generation'))->toBeNull();
-    $this->app->make('auth')->forgetGuards();
+    expect(User::query()->findOrFail($changed->id)->getRawOriginal('admin_password_generation'))->not->toBeNull()
+        ->and(User::query()->findOrFail($unaffected->id)->getRawOriginal('admin_password_generation'))->toBeNull();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $unaffected->id));
 });
@@ -461,21 +460,16 @@ it('preserves a normally authenticated account after a rolled-back replacement',
     $this->post(route('login.store'), [
         'username' => $user->username, 'password' => 'SyntheticRollbackLogin42!',
     ])->assertRedirect(route('home'));
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $user->id));
 
-    try {
-        DB::transaction(function () use ($user): void {
-            app(UserService::class)->update($user, ['password' => 'SyntheticRolledBack42!']);
-            throw new RuntimeException('Roll back the synthetic continuity fixture.');
-        });
-        Assert::fail('The synthetic transaction must roll back.');
-    } catch (RuntimeException $exception) {
-        expect($exception->getMessage())->toBe('Roll back the synthetic continuity fixture.');
-    }
-    expect($user->fresh()->getRawOriginal('admin_password_generation'))->toBe($before);
-    $this->app->make('auth')->forgetGuards();
+    expect(fn () => DB::transaction(function () use ($user): never {
+        app(UserService::class)->update($user, ['password' => 'SyntheticRolledBack42!']);
+        throw new RuntimeException('Roll back the synthetic continuity fixture.');
+    }))->toThrow(new RuntimeException('Roll back the synthetic continuity fixture.'));
+    expect(User::query()->findOrFail($user->id)->getRawOriginal('admin_password_generation'))->toBe($before);
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('auth.user.id', $user->id));
 });
@@ -535,14 +529,14 @@ it('keeps the same normally authenticated account after it replaces another acco
     ])->assertRedirect(route('home'));
 
     // Resolve the next request from the ordinary session, not a cached guard.
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Dashboard/Index')
             ->where('auth.user.id', $editor->id)
             ->where('auth.user.email', $editor->email));
 
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->put(route('users.update', $target), [
         'first_name' => $target->first_name,
         'last_name' => $target->last_name,
@@ -557,9 +551,9 @@ it('keeps the same normally authenticated account after it replaces another acco
     $target->refresh();
     expect($target->getRawOriginal('admin_password_generation'))->not->toBeNull()
         ->and(Hash::check('SyntheticTargetCurrent42!', $target->password))->toBeTrue()
-        ->and($editor->fresh()->getRawOriginal('admin_password_generation'))->toBe($generation);
+        ->and(User::query()->findOrFail($editor->id)->getRawOriginal('admin_password_generation'))->toBe($generation);
 
-    $this->app->make('auth')->forgetGuards();
+    Auth::forgetGuards();
     $this->get(route('home'))->assertSuccessful()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Dashboard/Index')

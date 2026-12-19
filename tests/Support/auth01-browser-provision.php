@@ -40,7 +40,9 @@ return static function (Application $app, string $database): array {
     $require($scratch === getenv('AUTH01_SCRATCH') && $database === $scratch . '/isolated.sqlite');
     auth01ValidateScratch($scratch);
     $fileStat = lstat($database);
-    $require($fileStat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database);
+    if (! ($fileStat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database)) {
+        throw new RuntimeException('AUTH-01 fixture prerequisites unavailable.');
+    }
     $require($fileStat['uid'] === posix_geteuid() && $fileStat['nlink'] === 1 && ($fileStat['mode'] & 0077) === 0);
     $device = getenv('AUTH01_DB_DEV');
     $inode = getenv('AUTH01_DB_INO');
@@ -60,9 +62,11 @@ return static function (Application $app, string $database): array {
         'unchanged' => bin2hex(random_bytes(32)),
     ];
 
-    return $db->transaction(static function () use ($credentials, $require): array {
+    return $db->transaction(static function () use ($credentials): array {
         $role = Role::query()->where('name', RolesEnum::SALESMAN->value)->where('guard_name', 'web')->first();
-        $require($role !== null && ! $role->permissions()->exists());
+        if ($role === null || $role->permissions()->exists()) {
+            throw new RuntimeException('AUTH-01 fixture prerequisites unavailable.');
+        }
 
         return User::withoutEvents(static function () use ($credentials, $role): array {
             $fixtures = [];

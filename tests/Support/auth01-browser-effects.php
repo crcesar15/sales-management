@@ -23,17 +23,25 @@ return static function (Application $app, string $database): array {
     (require __DIR__ . '/auth01-browser-account-state.php')($app, $database, 'observe');
     clearstatcache(true);
     $stat = lstat($database);
-    $require($stat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database);
+    if (! ($stat !== false && is_file($database) && ! is_link($database) && realpath($database) === $database)) {
+        throw new RuntimeException('AUTH-01 effect observation unavailable.');
+    }
     $require($stat['uid'] === posix_geteuid() && $stat['nlink'] === 1 && ($stat['mode'] & 0077) === 0);
     $require((string) $stat['dev'] === getenv('AUTH01_DB_DEV') && (string) $stat['ino'] === getenv('AUTH01_DB_INO'));
     $challenge = getenv('AUTH01_CHALLENGE');
-    $require(is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge) === 1);
+    if (! (is_string($challenge) && preg_match('/^[a-f0-9]{64}$/D', $challenge) === 1)) {
+        throw new RuntimeException('AUTH-01 effect observation unavailable.');
+    }
     $markerPath = dirname($database) . '/provisioned';
     $markerStat = lstat($markerPath);
-    $require($markerStat !== false && is_file($markerPath) && ! is_link($markerPath) && realpath($markerPath) === $markerPath);
+    if (! ($markerStat !== false && is_file($markerPath) && ! is_link($markerPath) && realpath($markerPath) === $markerPath)) {
+        throw new RuntimeException('AUTH-01 effect observation unavailable.');
+    }
     $require($markerStat['uid'] === posix_geteuid() && $markerStat['nlink'] === 1 && ($markerStat['mode'] & 0077) === 0 && $markerStat['size'] <= 1024);
     $proof = file_get_contents($markerPath);
-    $require(is_string($proof));
+    if (! is_string($proof)) {
+        throw new RuntimeException('AUTH-01 effect observation unavailable.');
+    }
     $parts = explode("\n", $proof, 2);
     $require(count($parts) === 2 && hash_equals(hash_hmac('sha256', $parts[1], $challenge), $parts[0]));
     $marker = json_decode($parts[1], true, 4, JSON_THROW_ON_ERROR);
@@ -50,7 +58,9 @@ return static function (Application $app, string $database): array {
 
     return $connection->transaction(static function () use ($ids, $challenge, $require): array {
         $user = User::withTrashed()->whereKey($ids[0])->first(['id', 'locale', 'theme']);
-        $require($user instanceof User);
+        if (! $user instanceof User) {
+            throw new RuntimeException('AUTH-01 effect observation unavailable.');
+        }
         $shifts = CashRegisterShift::query()->where('user_id', $ids[0])->get();
         $require($shifts->count() === 1);
         $shift = $shifts->sole();
