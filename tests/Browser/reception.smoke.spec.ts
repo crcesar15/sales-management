@@ -737,7 +737,7 @@ test('Create Products C on desktop previews, restores and submits a partial rece
   await openCreateWithTwoProducts(page);
   // The omitted tea has a required expiry that must not prevent saving the coffee.
   await button(page, 'Omitir · REC-03 Té').click();
-  const quantity = page.getByRole('spinbutton', { name: 'Caja', exact: true });
+  const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
   const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
   await expect(quantity).toHaveValue('3');
   await expect(identifier).toHaveValue('');
@@ -786,7 +786,7 @@ test('Create Products C on desktop marks required expiry and preserves unrelated
   await expect.soft(tea.getByText('*', { exact: true })).toBeInViewport();
 
   await button(page, 'Omitir · REC-03 Té').click();
-  const quantity = page.getByRole('spinbutton', { name: 'Caja', exact: true });
+  const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
   const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
   await quantity.fill('2');
   await quantity.press('Tab');
@@ -910,7 +910,8 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await openCreate(page, [active]);
   const selector = combo(page, /^Orden de Compra/);
   const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
-  const quantity = page.getByRole('spinbutton', { name: 'Caja', exact: true });
+  const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
+  const replacementQuantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Té (Caja)', exact: true });
   const decision = page.getByRole('alertdialog').or(page.getByRole('dialog'))
     .filter({ has: button(page, /^(Cancelar|No)$/) });
 
@@ -938,7 +939,7 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await expect(page.getByText('REC-03 Café', { exact: true })).toHaveCount(0);
   await expect(page.getByText('REC-03 Té', { exact: true })).toBeVisible();
   await expect(identifier).toHaveValue('');
-  await expect(quantity).toHaveValue('2');
+  await expect(replacementQuantity).toHaveValue('2');
   await expect(page.getByText('USD 100.00', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/reception-orders\/create$/);
   await identifier.scrollIntoViewIfNeeded();
