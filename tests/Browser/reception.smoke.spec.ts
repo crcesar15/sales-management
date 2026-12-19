@@ -709,6 +709,135 @@ async function selectPurchase(page: Page, id: number) {
   await page.getByRole('option').filter({ hasText: `#${id}` }).click();
 }
 
+const splitUnit = { ...unit, conversion_factor: 6 };
+const splitVariant = replacement.line_items[0].product_variant;
+const splitPurchaseItem = {
+  ...replacement.line_items[0], unit: splitUnit, catalog_entry: { unit: splitUnit },
+  product_variant: { ...splitVariant, has_expiration: true, product: {
+    ...splitVariant.product, measurement_unit: { id: 2, name: 'Paquete', abbreviation: 'paq' },
+  } },
+};
+
+async function openCreateWithTwoProducts(page: Page) {
+  await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
+    purchaseOrders: [{ ...original, line_items: [original.line_items[0], splitPurchaseItem] }],
+    stores: [active],
+  }), purchaseGrants);
+  await page.goto(createPath);
+  await selectPurchase(page, original.id);
+  await combo(page, /^Tienda Destino/).click();
+  await page.getByRole('option', { name: active.name, exact: true }).click();
+}
+
+test('Create Products C on desktop restores an omitted product and submits its partial receipt', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const endpoint = new URL(listPath, page.url()).href;
+  await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
+  await openCreateWithTwoProducts(page);
+  // The omitted tea has a required expiry that must not prevent saving the coffee.
+  await button(page, 'Omitir · REC-03 Té').click();
+  const quantity = page.getByRole('spinbutton', { name: 'Caja', exact: true });
+  const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  await expect(quantity).toHaveValue('3');
+  await expect(identifier).toHaveValue('');
+  await quantity.fill('2');
+  await quantity.press('Tab');
+  await identifier.fill('REC-03-PARCIAL');
+  await button(page, 'Omitir · REC-03 Café').click();
+  await expect(identifier).toBeHidden();
+  await button(page, 'Restaurar · REC-03 Café').click();
+  await expect(quantity).toHaveValue('2');
+  await expect(identifier).toHaveValue('REC-03-PARCIAL');
+
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST'),
+    button(page, 'Guardar').click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({
+    purchase_order_id: original.id, store_id: active.id, reception_date: null, notes: null,
+    items: [{ purchase_order_item_id: original.line_items[0].id, batches: [
+      { purchase_unit_quantity: 2, loose_unit_quantity: 0, batch_identifier: 'REC-03-PARCIAL', expiry_date: null },
+    ] }],
+  });
+});
+
+test('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCreateWithTwoProducts(page);
+  const error = 'REC-03: revisa el identificador del segundo lote.';
+  const samePage = JSON.parse((await page.locator('script[data-page="app"][type="application/json"]').textContent()) ?? '');
+  const posts: unknown[] = [];
+  const endpoint = new URL(listPath, page.url()).href;
+  await page.route(endpoint, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    posts.push(route.request().postDataJSON());
+    await route.fulfill({ headers: { 'x-inertia': 'true' }, json: {
+      ...samePage, props: { ...samePage.props, errors: { 'items.0.batches.1.batch_identifier': error } },
+    } });
+  });
+
+  await button(page, 'Omitir · REC-03 Café').click();
+  const expiry = /^(Fecha de )?Vencimiento\b/i;
+  const firstExpiry = '2028-02-14';
+  const secondExpiry = '2028-04-09';
+  const inlineExpiry = page.getByLabel(expiry);
+  await expect(inlineExpiry).toHaveValue('');
+  await inlineExpiry.fill(firstExpiry);
+  await inlineExpiry.press('Tab');
+  await page.getByRole('textbox', { name: 'Identificador de Lote', exact: true }).fill('REC-03-A');
+  await button(page, 'Dividir en lotes · REC-03 Té').press('Enter');
+
+  const distribution = page.getByRole('region', { name: 'Distribución por lote · REC-03 Té', exact: true });
+  const boxes = distribution.getByRole('spinbutton', { name: /^Cajas?\b/ });
+  const loose = distribution.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ });
+  const codes = distribution.getByRole('textbox', { name: /^Identificador de Lote\b/ });
+  const dates = distribution.getByLabel(expiry);
+  await expect(codes).toHaveCount(2);
+  await expect(codes.nth(0)).toHaveValue('REC-03-A');
+  await expect(dates.nth(0)).toHaveValue(firstExpiry);
+  await expect(dates.nth(1)).toHaveValue('');
+  await dates.nth(1).fill(secondExpiry);
+  await dates.nth(1).press('Tab');
+  await codes.nth(1).fill('REC-03-B');
+  await boxes.nth(0).fill('1');
+  await boxes.nth(0).press('Tab');
+  await loose.nth(0).fill('2');
+  await loose.nth(0).press('Tab');
+  await expect(boxes.nth(1)).toHaveValue('0');
+  await loose.nth(1).fill('3');
+  await loose.nth(1).press('Tab');
+  await expect(distribution.getByText(/\bFalta(?:n)? 1\b/i)).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  const save = button(page, 'Guardar');
+  if (await save.isEnabled()) await save.click();
+  await expect(distribution.getByText(/\bFalta(?:n)? 1\b/i)).toBeVisible();
+  expect(posts).toEqual([]);
+
+  await button(page, 'Ocultar lotes · REC-03 Té').click();
+  await expect(distribution).toBeHidden();
+  await button(page, 'Ver lotes · REC-03 Té').click();
+  await expect(loose.nth(1)).toHaveValue('3');
+  await expect(codes.nth(1)).toHaveValue('REC-03-B');
+  await expect(dates.nth(1)).toHaveValue(secondExpiry);
+  await loose.nth(1).fill('4');
+  await loose.nth(1).press('Tab');
+  await button(page, 'Ocultar lotes · REC-03 Té').click();
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: error })).toBeVisible();
+  const showLots = button(page, 'Ver lotes · REC-03 Té');
+  if (await showLots.isVisible()) await showLots.click();
+  await expect(codes.nth(1)).toHaveAccessibleDescription(error);
+  await expect(codes.nth(0)).not.toHaveAccessibleDescription(error);
+  expect(posts).toEqual([{
+    purchase_order_id: original.id, store_id: active.id, reception_date: null, notes: null,
+    items: [{ purchase_order_item_id: splitPurchaseItem.id, batches: [
+      { purchase_unit_quantity: 1, loose_unit_quantity: 2, batch_identifier: 'REC-03-A', expiry_date: firstExpiry },
+      { purchase_unit_quantity: 0, loose_unit_quantity: 4, batch_identifier: 'REC-03-B', expiry_date: secondExpiry },
+    ] }],
+  }]);
+});
+
 test('declining a purchase switch keeps edited lots; confirming replaces them with the new available quantity', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openCreate(page, [active]);
