@@ -1973,8 +1973,21 @@ const editReceptionItems = [editCoffeeBatches, editTeaBatches].map((batches, ind
   };
 });
 
-async function openEditProducts(page: Page, { errors = {}, pending, mayViewPurchase = true }: {
-  errors?: Record<string, string>; pending?: Promise<void>; mayViewPurchase?: boolean;
+const unlinkedEditItem = {
+  ...editReceptionItems[0],
+  id: reception.line_items[0].id + 2,
+  purchase_order_item_id: null,
+  purchase_order_item: null,
+  product_variant_id: editPurchaseItems[2].product_variant_id,
+  product_variant: editPurchaseItems[2].product_variant,
+  batch_allocations: [{
+    ...editReceptionItems[0].batch_allocations[0], id: 8605, reception_order_product_id: reception.line_items[0].id + 2,
+    expiry_date: null, batch_identifier: 'REC-03-SIN-VINCULO',
+  }],
+};
+
+async function openEditProducts(page: Page, { errors = {}, pending, mayViewPurchase = true, hasUnlinkedItem = false }: {
+  errors?: Record<string, string>; pending?: Promise<void>; mayViewPurchase?: boolean; hasUnlinkedItem?: boolean;
 } = {}) {
   const grants = mayViewPurchase ? listGrants : listGrants.filter(grant => grant !== 'purchase_order.view');
   await syntheticPage(page, editPath, 'ReceptionOrders/Edit/Index', () => ({
@@ -1982,7 +1995,8 @@ async function openEditProducts(page: Page, { errors = {}, pending, mayViewPurch
       id: reception.id, purchase_order_id: original.id, status: 'pending', store_id: active.id, store: active,
       vendor, vendor_id: vendor.id, user, user_id: user.id, reception_date: editWebDate(date), notes: editNotes,
       created_at: `${date} 12:00`, updated_at: `${date} 12:00`,
-      purchase_order: { ...original, line_items: editPurchaseItems }, line_items: editReceptionItems,
+      purchase_order: { ...original, line_items: editPurchaseItems },
+      line_items: hasUnlinkedItem ? [...editReceptionItems, unlinkedEditItem] : editReceptionItems,
     },
     stores: [active],
   }), grants, listPath, 'YYYY-MM-DD');
@@ -2164,6 +2178,39 @@ test('Edit Products restores and omits rows, preserves duplication, and maps a r
       ] },
     ],
   } }]);
+});
+
+test('Edit Products blocks Save when a persisted reception line is not linked to the purchase order', async ({ page }) => {
+  const { writes } = await openEditProducts(page, { hasUnlinkedItem: true });
+  const products = createProductsCard(page);
+  await expect(editLotIdentifier(editProductRow(page, 'REC-03 Café'))).toHaveValue('REC-03-CAFE');
+  const explanation = page.getByText('No se puede guardar porque hay productos de la recepción sin vincular a la orden de compra.', { exact: true });
+  await expect(explanation).toBeVisible();
+  const save = button(products, 'Guardar');
+  await expect(save).toBeDisabled();
+  await save.scrollIntoViewIfNeeded();
+  const { left, right, centerY } = await renderedBox(save);
+  await page.mouse.click((left + right) / 2, centerY);
+  await expect(save).toBeDisabled();
+  await expect(explanation).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test('Edit Products displays the exact status-only PUT rejection and retains notes', async ({ page }) => {
+  // The reception was pending when opened but no longer qualifies when saved.
+  const status = 'Only pending reception orders can be updated.';
+  const { endpoint, writes } = await openEditProducts(page, { errors: { status } });
+  const notes = desktopCreateNotes(page);
+  const draft = 'REC-03 NOTAS TRAS RECHAZO DE ESTADO';
+  await notes.fill(draft);
+  const products = createProductsCard(page);
+  const save = button(products, 'Guardar');
+  await save.click();
+  await expect(page.getByText(status, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await expect(notes).toHaveValue(draft);
+  await expect(save).toBeEnabled();
+  await expect(button(products, 'Guardando…')).toHaveCount(0);
+  expect(writes).toEqual([{ method: 'PUT', url: endpoint, body: expect.objectContaining({ notes: draft }) }]);
 });
 
 test('an archived destination remains in history, not in eligibility controls', async ({ page }, testInfo) => {
