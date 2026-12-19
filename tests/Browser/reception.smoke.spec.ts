@@ -781,6 +781,11 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   expect(writes).toEqual([endpoint]);
 });
 
+function visibleRequiredText(scope: Locator, name: string | RegExp = 'Requerido') {
+  // Visually hidden descriptions still belong in the accessibility tree.
+  return scope.getByText(name, { exact: true }).and(scope.locator(':not(.sr-only, .sr-only *)')).filter({ visible: true });
+}
+
 test('Create Products C warns about three missing fields and focuses the first', async ({ page }) => {
   const writes = observeRequests(page, listPath, 'POST');
   const endpoint = new URL(listPath, page.url()).href;
@@ -797,20 +802,86 @@ test('Create Products C warns about three missing fields and focuses the first',
   const warning = page.locator('.p-toast-message-warn').getByText('Hay 3 campos pendientes de completar', { exact: true });
   await expect(warning).toBeVisible();
   await expect(store).toBeFocused();
-  const storeMessage = page.locator('.p-card').filter({ has: store }).locator('.p-message-error');
-  const productMessages = products.locator('.p-message-error').getByText('Requerido', { exact: true });
-  await expect(storeMessage).toBeVisible();
+  const details = page.locator('.p-card').filter({ has: store });
+  const storeIcon = details.locator('.fa-circle-exclamation');
+  const productIcons = products.locator('.fa-circle-exclamation');
+  await expect.soft(visibleRequiredText(details, /^(Requerido|La tienda es requerida|store_id is a required field)$/i)).toHaveCount(0);
+  await expect.soft(visibleRequiredText(products)).toHaveCount(0);
+  await expect(storeIcon).toBeVisible();
   await expect(store).toHaveAccessibleDescription(/\S/);
-  await expect(productMessages).toHaveCount(2);
+  await expect(productIcons).toHaveCount(2);
+  await expect(productIcons.nth(0)).toBeVisible();
+  await expect(productIcons.nth(1)).toBeVisible();
   await expect(quantity).toHaveAccessibleDescription('Requerido');
   await expect(expiry).toHaveAccessibleDescription('Requerido');
 
   await store.click();
   await page.getByRole('option', { name: active.name, exact: true }).click();
-  await expect(storeMessage).toHaveCount(0);
-  await expect(productMessages).toHaveCount(2);
+  await expect(storeIcon.filter({ visible: true })).toHaveCount(0);
+  await expect(productIcons).toHaveCount(2);
+  await expect(productIcons.nth(0)).toBeVisible();
+  await expect(productIcons.nth(1)).toBeVisible();
   await expect(quantity).toHaveAccessibleDescription('Requerido');
   await expect(expiry).toHaveAccessibleDescription('Requerido');
+  expect(writes).toEqual([]);
+});
+
+test('Create Products C aligns desktop lot inputs with required and explanatory errors', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const writes = observeRequests(page, listPath, 'POST');
+  const endpoint = new URL(listPath, page.url()).href;
+  await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
+  await openCreateWithTwoProducts(page);
+  await button(page, 'Omitir · REC-03 Café').click();
+  await button(page, 'Dividir en lotes · REC-03 Té').click();
+
+  const distribution = page.getByRole('region', { name: 'Distribución por lote · REC-03 Té', exact: true });
+  const lots = distribution.getByRole('listitem');
+  await expect(lots).toHaveCount(2);
+  const fields = (lot: Locator) => [
+    lot.getByRole('spinbutton', { name: /^Cajas?\b/ }),
+    lot.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ }),
+    lot.getByRole('textbox', { name: /^Identificador de Lote\b/ }),
+    lot.getByLabel(/^Fecha de Vencimiento\b/),
+  ];
+  const firstLot = fields(lots.nth(0));
+  const secondLot = fields(lots.nth(1));
+  const [secondQuantity] = secondLot;
+  await secondQuantity.clear();
+  for (const [, , identifier, expiry] of [firstLot, secondLot]) {
+    await expect(identifier).toHaveValue('');
+    await expect(identifier).toHaveJSProperty('required', false);
+    await expect(expiry).toHaveValue('');
+  }
+  await button(page, 'Guardar').click();
+  await expect(secondQuantity).toHaveAccessibleDescription('Requerido');
+  await expect.soft(visibleRequiredText(distribution)).toHaveCount(0);
+
+  const expectAligned = async (inputs: Locator[], label: string) => {
+    await expect.soft.poll(async () => {
+      const boxes = await Promise.all(inputs.map(input => input.boundingBox()));
+      const rendered = boxes.filter(box => box !== null);
+      if (rendered.length !== boxes.length) return Infinity;
+      const tops = rendered.map(box => box.y);
+      const heights = rendered.map(box => box.height);
+      return Math.max(Math.max(...tops) - Math.min(...tops), Math.max(...heights) - Math.min(...heights));
+    }, { message: `${label}: input tops and heights match` }).toBeLessThanOrEqual(0.5);
+  };
+  await Promise.all([
+    expectAligned(firstLot, 'Lot 1 with a missing expiry'),
+    expectAligned(secondLot, 'Lot 2 with a missing expiry and quantity'),
+  ]);
+  await distribution.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'reception-create-c-required-lots-desktop-dark');
+
+  await secondQuantity.fill('3');
+  const explanation = 'Ingresa un número entero de 0 a 2.';
+  await expect(distribution.getByText(explanation, { exact: true })).toBeVisible();
+  await expect(secondQuantity).toHaveAccessibleDescription(explanation);
+  await Promise.all([
+    expectAligned(firstLot, 'Lot 1 with the adjacent explanatory error'),
+    expectAligned(secondLot, 'Lot 2 with the explanatory quantity error'),
+  ]);
   expect(writes).toEqual([]);
 });
 
