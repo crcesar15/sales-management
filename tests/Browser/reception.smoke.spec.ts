@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { login } from './helpers';
 
@@ -106,6 +107,45 @@ async function lightTheme(page: Page) {
   // Preview light without writing the shared browser-admin's preference.
   await root.evaluate(element => element.classList.remove('app-dark'));
   await expect(root).not.toHaveClass(/\bapp-dark\b/);
+}
+
+async function expectDarkContrast(page: Page, testInfo: TestInfo, label: string, targets: Locator[]) {
+  await expect(page.locator('html')).toHaveClass(/\bapp-dark\b/);
+  // Resolve the exact user-facing text with Playwright; give axe a plain attribute selector.
+  const marker = 'data-rec03-contrast-target';
+  const scope = `[${marker}]`;
+  try {
+    for (const target of targets) {
+      await expect(target).toBeVisible();
+      await target.evaluate((element, attribute) => element.setAttribute(attribute, ''), marker);
+    }
+    await page.locator(scope).evaluateAll(async elements => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      const animations = new Set<Animation>();
+      for (const element of elements) {
+        for (let current: Element | null = element; current; current = current.parentElement) {
+          for (const animation of current.getAnimations({ subtree: current === element })) animations.add(animation);
+        }
+      }
+      await Promise.allSettled(Array.from(animations)
+        .filter(animation => animation instanceof CSSTransition
+          && (animation.pending || animation.playState === 'running')
+          && Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map(animation => animation.finished));
+    });
+    const { passes, violations, incomplete } = await new AxeBuilder({ page }).include(scope).withRules(['color-contrast']).analyze();
+    expect.soft([...passes, ...violations, ...incomplete].flatMap(result => result.nodes),
+      `${label}: axe evaluates every targeted text`).toHaveLength(targets.length);
+    await testInfo.attach(`${label}-contrast.json`, {
+      body: JSON.stringify({ violations, incomplete }, null, 2), contentType: 'application/json',
+    });
+    expect.soft(violations, `${label}: WCAG AA text contrast`).toEqual([]);
+    expect.soft(incomplete, `${label}: text contrast requiring manual confirmation`).toEqual([]);
+  } finally {
+    await page.locator(scope).evaluateAll((elements, attribute) => {
+      elements.forEach(element => element.removeAttribute(attribute));
+    }, marker);
+  }
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -707,6 +747,10 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await expect(page).toHaveURL(/\/reception-orders\/create$/);
   await identifier.scrollIntoViewIfNeeded();
   await expectNoHorizontalOverflow(page);
+  const summary = page.locator('.p-card').filter({ has: page.getByRole('textbox', { name: 'Notas', exact: true }) });
+  await expectDarkContrast(page, testInfo, 'reception-create-populated-dark',
+    ['Orden de Compra', 'Proveedor', 'Total OC', 'Total Artículos']
+      .map(name => summary.getByText(name, { exact: true })));
   await capture(page, testInfo, 'reception-create-replacement-lots-phone-dark');
 });
 
@@ -835,6 +879,10 @@ test('an archived destination remains in history, not in eligibility controls', 
   await expect(page.getByText(`Sucursal actual: ${historical.name}`, { exact: true })).toBeVisible();
   await expect(page.getByText('La sucursal actual no es un destino habilitado. Selecciona una sucursal habilitada.', { exact: true })).toBeVisible();
   await expect(destination).toHaveText('Seleccionar Tienda');
+  await expectDarkContrast(page, testInfo, 'reception-edit-purchase-dark', [
+    page.getByRole('link', { name: `#${original.id}`, exact: true }),
+    page.getByText('(no se puede cambiar)', { exact: true }),
+  ]);
   await destination.press('Enter');
   const options = page.getByRole('listbox').getByRole('option');
   await expect(options).toHaveText([active.name]);
