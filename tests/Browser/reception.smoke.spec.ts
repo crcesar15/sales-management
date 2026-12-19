@@ -100,6 +100,24 @@ async function lightTheme(page: Page) {
   await expect(root).not.toHaveClass(/\bapp-dark\b/);
 }
 
+async function expectNoHorizontalOverflow(page: Page) {
+  await expect.soft.poll(() => page.evaluate(() => {
+    const root = document.documentElement;
+    const content = document.querySelector<HTMLElement>('.layout-main');
+    return Math.max(root.scrollWidth - root.clientWidth, content ? content.scrollWidth - content.clientWidth : 0);
+  }), { message: 'The reception workspace fits without horizontal scrolling' }).toBeLessThanOrEqual(1);
+}
+
+function observeRequests(page: Page, path: string, method: string) {
+  const seen: string[] = [];
+  const origin = new URL(page.url()).origin;
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin === origin && url.pathname === path && request.method() === method) seen.push(url.href);
+  });
+  return seen;
+}
+
 async function openList(page: Page, permissions: string[], visits: string[] = [], query = '') {
   await syntheticPage(page, listPath, 'ReceptionOrders/Index', (url, inertiaVisit) => {
     const status = url.searchParams.get('status') || '';
@@ -203,6 +221,31 @@ test.describe('compact reception settings', () => {
     await expect(finished).toBeVisible();
     expect(visits).toEqual(['pending', '']);
   });
+
+  test('a reversed date range stays in the draft with visible feedback and sends no request', async ({ page }) => {
+    await openList(page, listGrants);
+    const initial = page.url();
+    const requests = observeRequests(page, listPath, 'GET');
+    await button(page, /^Filtrar y ordenar\b/).tap();
+    const sheet = page.getByRole('dialog', { name: 'Filtrar y ordenar', exact: true });
+    const from = sheet.getByRole('combobox', { name: 'Fecha Desde', exact: true });
+    const to = sheet.getByRole('combobox', { name: 'Fecha Hasta', exact: true });
+    await from.fill('2025-02-12');
+    await to.fill('2025-02-10');
+    await to.press('Tab');
+    await button(sheet, 'Aplicar').tap();
+
+    await expect.soft(sheet).toBeVisible();
+    await expect.soft(page).toHaveURL(initial);
+    expect(requests).toEqual([]);
+    const feedback = sheet.getByRole('alert').filter({ hasText: /fecha/i });
+    await expect(feedback).toBeVisible();
+    await expect(from).toHaveValue('2025-02-12');
+    await expect(to).toHaveValue('2025-02-10');
+    await from.focus();
+    await expect(feedback).toBeVisible();
+    expect(requests).toEqual([]);
+  });
 });
 
 test('reception rows keep authorized actions reachable on phone, landscape tablet and desktop', async ({ page }, testInfo) => {
@@ -235,10 +278,9 @@ test('reception rows keep authorized actions reachable on phone, landscape table
       }
       await button(pending, 'Ver').scrollIntoViewIfNeeded();
       await expect(button(pending, 'Ver')).toBeInViewport();
-      if (viewport.width !== 390) {
-        if (viewport.width === 1600) await lightTheme(page);
-        await capture(page, testInfo, `reception-list-${viewport.width}-${viewport.width === 1600 ? 'light' : 'dark'}`);
-      }
+      if (viewport.width === 1600) await lightTheme(page);
+      await expectNoHorizontalOverflow(page);
+      await capture(page, testInfo, `reception-list-${viewport.width}-${viewport.width === 1600 ? 'light' : 'dark'}`);
     });
   }
 });
@@ -252,6 +294,7 @@ test('a view-only reception list exposes records, not Edit, Create or a purchase
     await expect(button(pending, 'Ver')).toBeVisible();
     await expect(button(pending, /^(Editar|Más acciones:)/)).toHaveCount(0);
     await expect(button(page, 'Crear Orden de Recepción')).toHaveCount(0);
+    await expect(button(page, 'Agregar orden de recepción')).toHaveCount(0);
     await expect(pending.getByRole('link', { name: '#8101', exact: true })).toHaveCount(0);
     await expect(pending.getByText('#8101', { exact: true }).filter({ visible: true })).toBeVisible();
   }
@@ -265,26 +308,27 @@ async function openCreate(page: Page, stores: typeof active[]) {
   await expect(title(page, 'Crear Orden de Recepción')).toBeVisible();
 }
 
+async function selectPurchase(page: Page, id: number) {
+  await combo(page, /^Orden de Compra/).click();
+  await page.getByRole('option').filter({ hasText: `#${id}` }).click();
+}
+
 test('declining a purchase switch keeps edited lots; confirming replaces them with the new available quantity', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openCreate(page, [active]);
   const selector = combo(page, /^Orden de Compra/);
-  const pick = async (id: number) => {
-    await selector.click();
-    await page.getByRole('option').filter({ hasText: `#${id}` }).click();
-  };
   const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
   const quantity = page.getByRole('spinbutton', { name: 'Caja', exact: true });
   const decision = page.getByRole('alertdialog').or(page.getByRole('dialog'))
     .filter({ has: button(page, /^(Cancelar|No)$/) });
 
-  await pick(original.id);
+  await selectPurchase(page, original.id);
   await expect(quantity).toHaveValue('3');
   await identifier.fill('REC-03-EDITADO');
   await quantity.fill('1');
   await quantity.press('Tab');
   await expect(quantity).toHaveValue('1');
-  await pick(replacement.id);
+  await selectPurchase(page, replacement.id);
   await expect(decision).toBeVisible({ timeout: 3000 });
   await expect(decision).toHaveAccessibleName(/\S/);
   await capture(decision, testInfo, 'purchase-switch-confirmation-phone-dark');
@@ -295,7 +339,7 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await expect(identifier).toHaveValue('REC-03-EDITADO');
   await expect(quantity).toHaveValue('1');
 
-  await pick(replacement.id);
+  await selectPurchase(page, replacement.id);
   await button(decision, /^(Cambiar|Confirmar|Descartar|Sí)(\b|,)/).click();
   await expect(decision).toBeHidden();
   await expect(selector).toContainText('#8102');
@@ -305,7 +349,72 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await expect(quantity).toHaveValue('2');
   await expect(page).toHaveURL(/\/reception-orders\/create$/);
   await identifier.scrollIntoViewIfNeeded();
+  await expectNoHorizontalOverflow(page);
   await capture(page, testInfo, 'reception-create-replacement-lots-phone-dark');
+});
+
+test('declining to leave a dirty reception preserves its unsaved lot', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await openCreate(page, [active]);
+  await selectPurchase(page, original.id);
+  const lot = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  await lot.fill('REC-03-SIN-GUARDAR');
+  const originalUrl = page.url();
+  const home = page.getByRole('navigation', { name: 'Navegación principal', exact: true })
+    .getByRole('link', { name: 'Panel', exact: true });
+  const requests = observeRequests(page, '/home', 'GET');
+  const nativePrompts: string[] = [];
+  page.on('dialog', async dialog => {
+    nativePrompts.push(dialog.message());
+    await dialog.dismiss();
+  });
+  const confirmation = page.getByRole('alertdialog').or(page.getByRole('dialog'))
+    .filter({ hasText: /cambios sin guardar/i });
+  await home.click();
+  await expect.poll(async () => nativePrompts.length > 0 || await confirmation.isVisible()).toBe(true);
+  if (nativePrompts.length) {
+    expect(nativePrompts).toEqual(['Tienes cambios sin guardar. ¿Salir de esta página sin guardarlos?']);
+  } else {
+    await button(confirmation, 'Cancelar').press('Enter');
+    await expect(confirmation).toBeHidden();
+  }
+  await expect(page).toHaveURL(originalUrl);
+  await expect(combo(page, /^Orden de Compra/)).toContainText(`#${original.id}`);
+  await expect(lot).toHaveValue('REC-03-SIN-GUARDAR');
+  expect(requests).toEqual([]);
+});
+
+test('a pending reception save disables Save and inputs that could change its payload', async ({ page }) => {
+  await openCreate(page, [active]);
+  await selectPurchase(page, original.id);
+  const store = combo(page, /^Tienda Destino/);
+  const date = combo(page, 'Fecha de Recepción');
+  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  const lot = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  await store.click();
+  await page.getByRole('option', { name: active.name, exact: true }).click();
+  await lot.fill('REC-03-ENVIADO');
+  const endpoint = new URL(listPath, page.url()).href;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(endpoint, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await pending;
+    await route.abort();
+  });
+
+  try {
+    await Promise.all([
+      page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST'),
+      button(page, 'Guardar').click(),
+    ]);
+    for (const control of [button(page, 'Guardando…'), combo(page, /^Orden de Compra/), store, date, notes, lot]) {
+      await expect.soft(control).toBeDisabled();
+    }
+    await expect(lot).toHaveValue('REC-03-ENVIADO');
+  } finally {
+    release();
+  }
 });
 
 test('create explains when there are no eligible destinations', async ({ page }) => {
@@ -329,6 +438,7 @@ test('an archived destination remains in history, not in eligibility controls', 
   const options = page.getByRole('listbox').getByRole('option');
   await expect(options).toHaveText([active.name]);
   await page.keyboard.press('Escape');
+  await expectNoHorizontalOverflow(page);
   await capture(page, testInfo, 'reception-edit-historical-store-tablet-dark');
 
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -340,12 +450,18 @@ test('an archived destination remains in history, not in eligibility controls', 
   await expect(complete).toBeVisible();
   await expect(complete).toBeDisabled();
   await expect(page.getByText('REC-03-LOTE', { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await capture(page, testInfo, 'reception-detail-historical-store-desktop-light');
+  const writes = observeRequests(page, `${showPath}/cancel`, 'PATCH');
   await button(page, 'Cancelar').press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Cancelar Orden de Recepción', exact: true });
   await expect(dialog.getByRole('textbox', { name: 'Razón de Cancelación', exact: true })).toBeVisible();
   await capture(dialog, testInfo, 'reception-cancel-dialog-desktop-light');
-  await button(dialog, 'No').click();
+  const keepPending = button(dialog, 'Mantener la recepción pendiente');
+  await expect(keepPending).toBeVisible();
+  await expect(keepPending).toHaveText('Mantener la recepción pendiente');
+  await keepPending.click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/\/reception-orders\/8201$/);
+  expect(writes).toEqual([]);
 });
