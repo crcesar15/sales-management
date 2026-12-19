@@ -908,6 +908,7 @@ async function expectRedMarkers(scope: Locator, count: number) {
 }
 
 test('Create Products C warns about three missing fields and focuses the first', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
   const writes = observeRequests(page, listPath, 'POST');
   const endpoint = new URL(listPath, page.url()).href;
   await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
@@ -923,12 +924,30 @@ test('Create Products C warns about three missing fields and focuses the first',
   await expect.soft(page.getByText(/^\*\s*Vencimiento obligatorio$/)).toHaveCount(0);
   await expect(quantity).toHaveJSProperty('required', true);
   await expect(expiry).toHaveJSProperty('required', true);
+  const notes = desktopCreateNotes(page);
+  await notes.fill('REC-03 BORRADOR LOCAL');
+  const save = button(page, 'Guardar');
+  await save.evaluate(element => {
+    const observer = new MutationObserver(records => {
+      const loadingIcon = '.p-button-loading-icon';
+      if (records.some(record => Array.from(record.addedNodes).some(node =>
+        node instanceof Element && (node.matches(loadingIcon) || node.querySelector(loadingIcon))))) {
+        element.setAttribute('data-test-validation-spun', 'true');
+        observer.disconnect();
+      }
+    });
+    observer.observe(element, { childList: true, subtree: true });
+  });
   await quantity.clear();
-  await button(page, 'Guardar').click();
+  await save.click();
 
   const warning = page.locator('.p-toast-message-warn').getByText('Hay 3 campos pendientes de completar', { exact: true });
   await expect(warning).toBeVisible();
   await expect(store).toBeFocused();
+  await expect(save).toBeEnabled();
+  await expect(save).not.toHaveAttribute('data-test-validation-spun', 'true');
+  await expect(save.locator('.p-button-loading-icon')).toHaveCount(0);
+  await expect(notes).toHaveValue('REC-03 BORRADOR LOCAL');
   await expectRedMarkers(details, 2);
   await expect.soft(products.getByText('*', { exact: true })).toHaveCount(0);
   await expect.soft(visibleFieldError(details, /^(Requerido|La tienda es requerida|store_id is a required field)$/i)).toHaveCount(0);
@@ -1219,15 +1238,25 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   const identifierErrorButton = fieldErrorButton(products, /Identificador de Lote/);
   const receivedErrorButton = fieldErrorButton(products, /Recibido/);
   const notesErrorButton = button(closingCard, 'Error: Notas');
-  const errorLink = (name: string) => closingCard.getByRole('link', { name, exact: true });
+  const errorNavigation = closingCard.getByRole('navigation', { name: 'Por favor revisa los errores en el formulario', exact: true });
+  const errorLink = (name: string) => errorNavigation.getByRole('link', { name, exact: true });
   const identifierLink = errorLink(identifierError);
   const quantityLink = errorLink(quantityError);
   const notesLink = errorLink(notesError);
-  // Cross-section navigation stays in the closing card, not the header.
+  await expect(page.locator('.p-toast-message-warn').getByText('Hay 4 campos pendientes de completar', { exact: true })).toBeVisible();
+  await expect(store).toBeFocused();
+  // Role-based lookup confirms that collapsed navigation stays exposed to assistive technology.
   for (const message of [identifierError, quantityError, notesError]) {
     await expect.soft(page.getByRole('link', { name: message, exact: true })).toHaveCount(1);
+    await expect(errorLink(message)).toHaveCount(1);
   }
-  await expectDarkContrast(page, testInfo, 'reception-create-c-summary-error-links-dark', [identifierLink, quantityLink, notesLink]);
+  const expectCollapsedErrorNavigation = async () => {
+    await expect.soft.poll(async () => {
+      const bounds = await errorNavigation.boundingBox();
+      return bounds ? Math.min(bounds.width, bounds.height) : Infinity;
+    }, { message: 'Unfocused error navigation is visually collapsed, not removed' }).toBeLessThanOrEqual(1);
+  };
+  await expectCollapsedErrorNavigation();
   for (const [input, trigger, message] of [
     [store, storeErrorButton, storeError],
     [identifier, identifierErrorButton, identifierError],
@@ -1270,14 +1299,23 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   await expect.soft(identifier).toHaveAccessibleDescription(identifierError);
   await expect.soft(quantity).toHaveAccessibleDescription(quantityError);
 
+  await notes.press('Tab');
+  await expect(errorNavigation.getByRole('link').first()).toBeFocused();
+  for (const [name, link] of [['quantity', quantityLink], ['notes', notesLink], ['identifier', identifierLink]] as const) {
+    await link.focus();
+    await expect(link).toBeFocused();
+    await expect(link).toBeInViewport({ ratio: 0.9 });
+    await expectDarkContrast(page, testInfo, `reception-create-c-summary-error-link-${name}-dark`, [link]);
+  }
   await identifierLink.press('Enter');
   await expect(identifier).toBeFocused();
   await identifier.fill('REC-03-CORREGIDO');
   await expect(identifier).not.toHaveAccessibleDescription(identifierError);
   await expect(identifierErrorButton).toHaveCount(0);
   await expect(identifierLink).toHaveCount(0);
-  await expect.soft(quantityLink).toBeVisible();
-  await expect.soft(notesLink).toBeVisible();
+  await expect.soft(quantityLink).toHaveCount(1);
+  await expect.soft(notesLink).toHaveCount(1);
+  await expectCollapsedErrorNavigation();
   await expect(receivedErrorButton).toBeVisible();
   await expect(notesErrorButton).toBeVisible();
   await expect(quantity).toHaveAccessibleDescription(quantityError);
@@ -1599,27 +1637,62 @@ test('a pending reception save disables Save and inputs that could change its pa
   await store.click();
   await page.getByRole('option', { name: active.name, exact: true }).click();
   await lot.fill('REC-03-ENVIADO');
+  await notes.fill('REC-03 NOTAS PARA REINTENTAR');
   const endpoint = new URL(listPath, page.url()).href;
+  const writes = observeRequests(page, listPath, 'POST');
+  const samePage = JSON.parse((await page.locator('script[data-page="app"][type="application/json"]').textContent()) ?? '');
+  const rejection = 'REC-03: revisa el lote antes de guardar.';
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   await page.route(endpoint, async route => {
     if (route.request().method() !== 'POST') return route.fallback();
     await pending;
-    await route.abort();
+    await route.fulfill({ headers: { 'x-inertia': 'true' }, json: {
+      ...samePage, props: { ...samePage.props, errors: { 'items.0.batches.0.batch_identifier': rejection } },
+    } });
+  });
+
+  const save = button(page, 'Guardar');
+  const saving = button(page, 'Guardando…');
+  const idle = await renderedBox(save);
+  await save.evaluate(element => {
+    let requestStarted = false;
+    document.addEventListener('inertia:start', () => { requestStarted = true; }, { once: true });
+    element.addEventListener('click', () => queueMicrotask(() => {
+      // Observe the first DOM flush, not the disabled state reached after interception.
+      const disabled = (element as HTMLButtonElement).disabled;
+      element.setAttribute('data-test-first-save-lock', `${disabled}:${requestStarted}`);
+    }), { once: true });
   });
 
   try {
     await Promise.all([
       page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST'),
-      button(page, 'Guardar').click(),
+      save.dblclick(),
     ]);
-    for (const control of [button(page, 'Guardando…'), combo(page, /^Orden de Compra/), store, date, notes, lot]) {
+    await expect.soft(saving).toHaveAttribute('data-test-first-save-lock', 'true:false');
+    expect.soft(writes).toEqual([endpoint]);
+    for (const control of [saving, combo(page, /^Orden de Compra/), store, date, notes, lot]) {
       await expect.soft(control).toBeDisabled();
     }
+    await expect(saving.locator('.p-button-loading-icon')).toBeVisible();
+    const busy = await renderedBox(saving);
+    expect(Math.abs(busy.height - idle.height)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((busy.right - busy.left) - (idle.right - idle.left))).toBeLessThanOrEqual(0.5);
     await expect(lot).toHaveValue('REC-03-ENVIADO');
   } finally {
     release();
   }
+
+  await expect(lot).toHaveAccessibleDescription(rejection);
+  await expect(lot).toBeFocused();
+  for (const control of [save, combo(page, /^Orden de Compra/), store, date, notes, lot]) {
+    await expect.soft(control).toBeEnabled();
+  }
+  await expect(save.locator('.p-button-loading-icon')).toHaveCount(0);
+  await expect(notes).toHaveValue('REC-03 NOTAS PARA REINTENTAR');
+  await expect(lot).toHaveValue('REC-03-ENVIADO');
+  expect(writes).toEqual([endpoint]);
 });
 
 test('create-only users are warned about new edits after a successful save returns to the form', async ({ page }) => {
