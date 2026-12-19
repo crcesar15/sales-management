@@ -718,10 +718,10 @@ const splitPurchaseItem = {
   } },
 };
 
-async function openCreateWithTwoProducts(page: Page, { secondItem = splitPurchaseItem, chooseStore = true } = {}) {
+async function openCreateWithTwoProducts(page: Page, { secondItem = splitPurchaseItem, chooseStore = true, stores = [active] } = {}) {
   await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
     purchaseOrders: [{ ...original, line_items: [original.line_items[0], secondItem] }],
-    stores: [active],
+    stores,
   }), purchaseGrants);
   await page.goto(createPath);
   await selectPurchase(page, original.id);
@@ -816,7 +816,8 @@ test('Create Products C warns about three missing fields and focuses the first',
 
 test('Create Products C marks required expiry and preserves unrelated local errors and summary links', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await openCreateWithTwoProducts(page);
+  const otherStore = { ...active, id: 8303, name: 'REC-03 Sur', code: 'SUR' };
+  await openCreateWithTwoProducts(page, { stores: [active, otherStore] });
   const products = page.getByRole('table', { name: 'Productos', exact: true });
   const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
   await tea.scrollIntoViewIfNeeded();
@@ -833,6 +834,7 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   const identifierError = 'REC-03: revisa el identificador de lote.';
   const quantityError = 'REC-03: revisa la cantidad recibida.';
   const notesError = 'REC-03: revisa las notas.';
+  const storeError = 'REC-03: selecciona otro destino.';
   const samePage = JSON.parse((await page.locator('script[data-page="app"][type="application/json"]').textContent()) ?? '');
   const endpoint = new URL(listPath, page.url()).href;
   await page.route(endpoint, async route => {
@@ -842,6 +844,7 @@ test('Create Products C marks required expiry and preserves unrelated local erro
         'items.0.batches.0.batch_identifier': identifierError,
         'items.0.batches.0.purchase_unit_quantity': quantityError,
         notes: notesError,
+        store_id: storeError,
       } },
     } });
   });
@@ -859,6 +862,19 @@ test('Create Products C marks required expiry and preserves unrelated local erro
     await expect.soft(page.getByRole('link', { name: message, exact: true })).toHaveCount(1);
   }
   await expectDarkContrast(page, testInfo, 'reception-create-c-summary-error-links-dark', [identifierLink, quantityLink, notesLink]);
+
+  const store = combo(page, /^Tienda Destino/);
+  await expect(store).toHaveAccessibleDescription(storeError);
+  await store.click();
+  await page.getByRole('option', { name: otherStore.name, exact: true }).click();
+  await expect(store).toContainText(otherStore.name);
+  // Wait for the destination's error to clear before checking the unrelated messages.
+  await expect(localError(storeError)).toHaveCount(0);
+  await expect.soft(localError(notesError)).toBeVisible();
+  await expect.soft(notes).toHaveAccessibleDescription(notesError);
+  await expect.soft(identifier).toHaveAccessibleDescription(identifierError);
+  await expect.soft(quantity).toHaveAccessibleDescription(quantityError);
+
   await identifierLink.press('Enter');
   await expect(identifier).toBeFocused();
   await identifier.fill('REC-03-CORREGIDO');
@@ -871,6 +887,11 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   await expect(localError(notesError)).toBeVisible();
   await expect(quantity).toHaveAccessibleDescription(quantityError);
   await expect(notes).toHaveAccessibleDescription(notesError);
+  await notes.fill('REC-03-NOTAS-CORREGIDAS');
+  await expect(localError(notesError)).toHaveCount(0);
+  await expect(notes).not.toHaveAccessibleDescription(notesError);
+  await expect(localError(quantityError)).toBeVisible();
+  await expect(quantity).toHaveAccessibleDescription(quantityError);
 });
 
 test('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }, testInfo) => {
@@ -923,8 +944,24 @@ test('Create Products C on phone preserves an inline split and maps a posted lot
 
   const save = button(page, 'Guardar');
   if (await save.isEnabled()) await save.click();
-  await expect(distribution.getByText(/\bFalta(?:n)? 1\b/i)).toBeVisible();
+  const shortfall = distribution.getByText(/\bFalta(?:n)? 1\b/i);
+  await expect(shortfall).toBeVisible();
   expect(posts).toEqual([]);
+
+  await dates.nth(0).clear();
+  await dates.nth(1).clear();
+  await save.click();
+  const warning = page.locator('.p-toast-message-warn').getByText('Hay 2 campos pendientes de completar', { exact: true });
+  await expect.soft(warning).toBeVisible();
+  await expect.soft(dates.nth(0)).toBeFocused();
+  await expect(dates.nth(0)).toHaveAccessibleDescription('Requerido');
+  await expect(dates.nth(1)).toHaveAccessibleDescription('Requerido');
+  await expect(shortfall).toBeVisible();
+  expect(posts).toEqual([]);
+  await dates.nth(0).fill(firstExpiry);
+  await dates.nth(0).press('Tab');
+  await dates.nth(1).fill(secondExpiry);
+  await dates.nth(1).press('Tab');
 
   await button(page, 'Ocultar lotes · REC-03 Té').click();
   await expect(distribution).toBeHidden();
