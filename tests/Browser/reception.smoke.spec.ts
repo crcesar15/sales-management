@@ -400,8 +400,13 @@ test('a nondefault list URL displays its applied settings and stale-page recover
   await expect(page.getByText('Esta página ya no está disponible', { exact: true })).toBeVisible();
   await expect(listPagination(page)).toHaveCount(0);
   await button(page, 'Volver a la primera página').click();
-  await expect(page).toHaveURL(url => [...new URLSearchParams(query)].every(([key, value]) => url.searchParams.get(key) === value)
-    && Number(url.searchParams.get('page') ?? 1) === 1);
+  await expect(page).toHaveURL(url => {
+    let matches = Number(url.searchParams.get('page') ?? 1) === 1;
+    new URLSearchParams(query).forEach((value, key) => {
+      if (url.searchParams.get(key) !== value) matches = false;
+    });
+    return matches;
+  });
   await expectPageRange(page, '1', 'Mostrando 1–2 de 3');
   await expect(size).toHaveText('2');
   await expect(sort).toHaveAttribute('aria-sort', 'ascending');
@@ -517,6 +522,26 @@ test('Volver from reception creation preserves the draft when declined and resto
   await expect(page).toHaveURL(origin);
   await expect(title(page, `Orden de Compra #${original.id}`)).toBeVisible();
   expect(prompts).toEqual([warning, warning]);
+});
+
+test('Volver from authorized reception history restores the matching purchase detail', async ({ page }) => {
+  const historyPath = `${listPath}/${completed.id}`;
+  await syntheticPage(page, purchasePath, 'PurchaseOrders/Show/Index', () => ({
+    purchaseOrder: { ...original, can_view_reception_history: true, reception_orders: [completed] },
+    proofOfPaymentMedia: null,
+  }), purchaseGrants, '/purchase-orders');
+  await syntheticPage(page, historyPath, 'ReceptionOrders/Show/Index', () => ({ receptionOrder: completed }), purchaseGrants, listPath);
+  await page.goto(purchasePath);
+  const origin = page.url();
+  const historyLink = page.getByRole('link', { name: `#${completed.id}`, exact: true });
+  await historyLink.click();
+  await expect(page).toHaveURL(new URL(historyPath, origin).href);
+  await expect(title(page, `Orden de Recepción #${completed.id}`)).toBeVisible();
+
+  await button(page, 'Volver').click();
+  await expect(page).toHaveURL(origin);
+  await expect(title(page, `Orden de Compra #${original.id}`)).toBeVisible();
+  await expect(historyLink).toBeVisible();
 });
 
 test('an unconfirmed store-scoped origin falls back to the authorized reception list', async ({ page }) => {
@@ -655,6 +680,50 @@ test('a pending reception save disables Save and inputs that could change its pa
   } finally {
     release();
   }
+});
+
+test('create-only users are warned about new edits after a successful save returns to the form', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await mockCreate(page, [active], ['reception_order.create']);
+  await page.goto(createPath);
+  await expect(title(page, 'Crear Orden de Recepción')).toBeVisible();
+  const origin = page.url();
+  const envelope = page.locator('script[data-page="app"][type="application/json"]');
+  const samePage = JSON.parse((await envelope.textContent()) ?? '');
+  await selectPurchase(page, original.id);
+  await combo(page, /^Tienda Destino/).click();
+  await page.getByRole('option', { name: active.name, exact: true }).click();
+  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  await notes.fill('REC-03 GUARDADO');
+
+  const endpoint = new URL(listPath, origin).href;
+  await page.route(endpoint, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    // Reply with the same Inertia page, as after a successful create-only redirect back.
+    await route.fulfill({ json: samePage, headers: { 'x-inertia': 'true' } });
+  });
+  const [response] = await Promise.all([
+    page.waitForResponse(reply => reply.url() === endpoint && reply.request().method() === 'POST'),
+    button(page, 'Guardar').click(),
+  ]);
+  expect(response.status()).toBe(200);
+  await expect(page.getByText('Orden de recepción creada exitosamente', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(origin);
+  await expect(button(page, 'Guardar')).toBeEnabled();
+  await notes.fill('REC-03 NUEVO BORRADOR');
+
+  const requests = observeRequests(page, '/home', 'GET');
+  const warnings: string[] = [];
+  page.on('dialog', async dialog => {
+    warnings.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await page.getByRole('navigation', { name: 'Navegación principal', exact: true })
+    .getByRole('link', { name: 'Panel', exact: true }).click();
+  await expect.poll(() => warnings).toEqual(['Tienes cambios sin guardar. ¿Salir de esta página sin guardarlos?']);
+  await expect(page).toHaveURL(origin);
+  await expect(notes).toHaveValue('REC-03 NUEVO BORRADOR');
+  expect(requests).toEqual([]);
 });
 
 test('create explains when there are no eligible destinations', async ({ page }) => {
