@@ -54,7 +54,8 @@ for (const theme of ['light', 'dark'] as const) {
             'Report all scoped findings; do not waive serious or critical violations.').toEqual([]);
           await expect.soft.poll(() => page.evaluate(() => {
             const root = document.documentElement;
-            const content = document.querySelector<HTMLElement>('.layout-main')!;
+            const content = document.querySelector<HTMLElement>('.layout-main');
+            if (!content) throw new Error('Reception workspace (.layout-main) is missing');
             return Math.max(root.scrollWidth - root.clientWidth, content.scrollWidth - content.clientWidth);
           }), { message: 'The reception workspace fits without horizontal scrolling' }).toBeLessThanOrEqual(1);
         });

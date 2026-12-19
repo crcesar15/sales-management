@@ -69,12 +69,19 @@ async function syntheticPage(
     });
     expect(response.status()).toBe(200);
     const pageProps = await propsFor(url, inertiaVisit);
-    const replacePage = (inertia: { component: string; url: string; props: { auth: { user: { permissions: string[] } } } }) => ({
-      ...inertia, component, url: url.pathname + url.search,
-      props: { ...inertia.props, ...pageProps, auth: {
-        ...inertia.props.auth, user: { ...inertia.props.auth.user, permissions },
-      } },
-    });
+    const replacePage = (inertia: { component: string; url: string; props: { auth: {
+      user: { permissions: string[] }; settings?: Record<string, Record<string, string>>;
+    } } }) => {
+      const { auth } = inertia.props;
+      return {
+        ...inertia, component, url: url.pathname + url.search,
+        props: { ...inertia.props, ...pageProps, auth: {
+          ...auth, user: { ...auth.user, permissions },
+          // The isolated seed omits finance settings; use the ordinary seeded currency.
+          settings: { ...auth.settings, finance: { ...auth.settings?.finance, currency: auth.settings?.finance?.currency ?? 'USD' } },
+        } },
+      };
+    };
     if (inertiaVisit) {
       await route.fulfill({ response, json: replacePage(await response.json()) });
     } else {
@@ -457,6 +464,90 @@ test('reflow dismisses action and settings overlays without changing the applied
   await expect(combo(settings, 'Por página')).toHaveText('2');
 });
 
+test('page-two vendor and creation time fit at normal and enlarged text sizes', async ({ page }, testInfo) => {
+  const desktop = { width: 1600, height: 1000 };
+  const record = pagedRows[2];
+  await page.setViewportSize(desktop);
+  await openList(page, listGrants, [], `?${pagedQuery}&page=2`, { rows: pagedRows });
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const row = receiptRow(page, record.id).or(listResults(page).getByRole('listitem')
+    .filter({ has: title(page, `Orden de Recepción #${record.id}`) }));
+  const fields = [
+    ['vendor', row.getByText(record.vendor.fullname, { exact: true })],
+    ['creation time', row.getByText('2025-02-10 12:00', { exact: true })],
+  ] as const;
+  const root = page.locator('html');
+  const normalRootSize = await root.evaluate(el => Number.parseFloat(getComputedStyle(el).fontSize));
+  const normalSizes = new Map<string, number>();
+
+  for (const scale of [1, 2]) {
+    await test.step(`${scale * 100}% text`, async () => {
+      await root.evaluate(async (el, size) => {
+        el.style.fontSize = `${size}px`;
+        // Allow the list's ResizeObserver to reflow before measuring its text.
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }, normalRootSize * scale);
+      for (const [label, field] of fields) {
+        await expect(field).toBeVisible();
+        const { fontSize, fragments, clipped } = await field.evaluate(element => {
+          const cell = (element.closest('td, [role="cell"], dd') ?? element).getBoundingClientRect();
+          let left = Math.max(0, cell.left);
+          let right = Math.min(document.documentElement.clientWidth, cell.right);
+          let top = cell.top;
+          let bottom = cell.bottom;
+          for (let ancestor: Element | null = element; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
+            const style = getComputedStyle(ancestor);
+            const bounds = ancestor.getBoundingClientRect();
+            if (style.overflowX !== 'visible') {
+              left = Math.max(left, bounds.left + ancestor.clientLeft);
+              right = Math.min(right, bounds.left + ancestor.clientLeft + ancestor.clientWidth);
+            }
+            if (style.overflowY !== 'visible') {
+              top = Math.max(top, bounds.top + ancestor.clientTop);
+              bottom = Math.min(bottom, bounds.top + ancestor.clientTop + ancestor.clientHeight);
+            }
+          }
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const fragments = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0);
+          const clipped = fragments.filter(rect => rect.left < left - 1 || rect.right > right + 1 || rect.top < top - 1 || rect.bottom > bottom + 1);
+          return { fontSize: Number.parseFloat(getComputedStyle(element).fontSize), fragments: fragments.length, clipped: clipped.map(rect => rect.toJSON()) };
+        });
+        if (scale === 1) normalSizes.set(label, fontSize);
+        else expect.soft(fontSize, `${label} font actually enlarges`).toBeGreaterThan(normalSizes.get(label) ?? Infinity);
+        expect.soft(fragments, `${label} renders text at ${scale * 100}%`).toBeGreaterThan(0);
+        expect.soft(clipped, `${label} text must fit at ${scale * 100}%`).toEqual([]);
+      }
+    });
+  }
+  await root.evaluate(el => { el.style.removeProperty('font-size'); });
+
+  const bottomBar = page.getByRole('navigation', { name: 'Navegación principal', exact: true });
+  for (const theme of ['dark', 'light'] as const) {
+    if (theme === 'light') await lightTheme(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(title(page, `Orden de Recepción #${record.id}`)).toBeVisible();
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(resultSearch(page)).toBeInViewport();
+    await capture(page, testInfo, `reception-viewport-phone-top-${theme}`);
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await expect(listPagination(page)).toBeInViewport();
+    await expect.soft.poll(async () => {
+      const [pagination, navigation] = await Promise.all([listPagination(page).boundingBox(), bottomBar.boundingBox()]);
+      return Boolean(pagination && navigation && pagination.y + pagination.height <= navigation.y + 1);
+    }, { message: `Phone pagination clears bottom navigation in ${theme} mode` }).toBe(true);
+    await capture(page, testInfo, `reception-viewport-phone-bottom-${theme}`);
+
+    for (const [device, viewport] of [['landscape-tablet', { width: 1024, height: 768 }], ['desktop', desktop]] as const) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await expect(device === 'desktop' ? receiptRow(page, record.id) : title(page, `Orden de Recepción #${record.id}`)).toBeInViewport();
+      await capture(page, testInfo, `reception-viewport-${device}-${theme}`);
+    }
+  }
+});
+
 async function mockCreate(page: Page, stores: typeof active[], permissions = ['reception_order.create', 'reception_order.view']) {
   await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
     purchaseOrders: [original, replacement], stores,
@@ -612,6 +703,7 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await expect(page.getByText('REC-03 Té', { exact: true })).toBeVisible();
   await expect(identifier).toHaveValue('');
   await expect(quantity).toHaveValue('2');
+  await expect(page.getByText('USD 100.00', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/reception-orders\/create$/);
   await identifier.scrollIntoViewIfNeeded();
   await expectNoHorizontalOverflow(page);
@@ -759,6 +851,7 @@ test('an archived destination remains in history, not in eligibility controls', 
   await expect(complete).toBeVisible();
   await expect(complete).toBeDisabled();
   await expect(page.getByText('REC-03-LOTE', { exact: true })).toBeVisible();
+  await expect(page.getByText('USD 10.00', { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo, 'reception-detail-historical-store-desktop-light');
   const writes = observeRequests(page, `${showPath}/cancel`, 'PATCH');
