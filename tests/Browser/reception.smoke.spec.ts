@@ -53,7 +53,7 @@ async function syntheticPage(
   page: Page,
   path: string,
   component: string,
-  propsFor: (url: URL, inertiaVisit: boolean) => Record<string, unknown>,
+  propsFor: (url: URL, inertiaVisit: boolean) => Record<string, unknown> | Promise<Record<string, unknown>>,
   permissions: string[],
   templatePath = path,
 ) {
@@ -68,9 +68,10 @@ async function syntheticPage(
       maxRedirects: 0,
     });
     expect(response.status()).toBe(200);
+    const pageProps = await propsFor(url, inertiaVisit);
     const replacePage = (inertia: { component: string; url: string; props: { auth: { user: { permissions: string[] } } } }) => ({
       ...inertia, component, url: url.pathname + url.search,
-      props: { ...inertia.props, ...propsFor(url, inertiaVisit), auth: {
+      props: { ...inertia.props, ...pageProps, auth: {
         ...inertia.props.auth, user: { ...inertia.props.auth.user, permissions },
       } },
     });
@@ -118,14 +119,32 @@ function observeRequests(page: Page, path: string, method: string) {
   return seen;
 }
 
-async function openList(page: Page, permissions: string[], visits: string[] = [], query = '') {
-  await syntheticPage(page, listPath, 'ReceptionOrders/Index', (url, inertiaVisit) => {
+async function openList(page: Page, permissions: string[], visits: string[] = [], query = '', fixture?: {
+  rows: typeof reception[];
+  beforeRespond?: (url: URL) => Promise<void>;
+}) {
+  await syntheticPage(page, listPath, 'ReceptionOrders/Index', async (url, inertiaVisit) => {
     const status = url.searchParams.get('status') || '';
-    if (inertiaVisit) visits.push(status);
-    const data = [reception, completed].filter(order => !status || order.status === status);
+    if (inertiaVisit) {
+      visits.push(status);
+      await fixture?.beforeRespond?.(url);
+    }
+    const storeId = Number(url.searchParams.get('store_id')) || null;
+    const filter = url.searchParams.get('filter') || '';
+    const orderBy = url.searchParams.get('order_by') || 'created_at';
+    const direction = url.searchParams.get('order_direction') || 'desc';
+    const perPage = Number(url.searchParams.get('per_page')) || 25;
+    const currentPage = Number(url.searchParams.get('page')) || 1;
+    const matches = (fixture?.rows ?? [reception, completed]).filter(order =>
+      (!status || order.status === status) && (!storeId || order.store_id === storeId)
+      && (!fixture || !filter || order.vendor.fullname.includes(filter)));
+    if (orderBy === 'id') matches.sort((a, b) => direction === 'asc' ? a.id - b.id : b.id - a.id);
+    const first = (currentPage - 1) * perPage;
     return {
-      receptionOrders: { data, meta: { current_page: 1, last_page: 1, per_page: 25, total: data.length } },
-      filters: { status, filter: url.searchParams.get('filter') || '', order_by: 'created_at', order_direction: 'desc' },
+      receptionOrders: { data: matches.slice(first, first + perPage), meta: {
+        current_page: currentPage, last_page: Math.max(1, Math.ceil(matches.length / perPage)), per_page: perPage, total: matches.length,
+      } },
+      filters: { status, store_id: storeId, filter, order_by: orderBy, order_direction: direction },
       stores: [active, historical], vendors: [vendor],
     };
   }, permissions);
@@ -300,12 +319,233 @@ test('a view-only reception list exposes records, not Edit, Create or a purchase
   }
 });
 
-async function openCreate(page: Page, stores: typeof active[]) {
+const pagedRows = Array.from({ length: 5 }, (_, index) => ({
+  ...reception,
+  id: 9820041 + index,
+  purchase_order_id: 7810025 + index,
+  purchaseOrder: { id: 7810025 + index },
+  status: index === 4 ? 'completed' : 'pending',
+  vendor: { ...vendor, fullname: `Distribuidora de Suministros Comerciales del ${index === 1 ? 'Sur' : 'Norte'}` },
+}));
+const pagedQuery = 'per_page=2&order_by=id&order_direction=asc';
+const listResults = (page: Page) => page.getByRole('region', { name: 'Órdenes de Recepción', exact: true });
+const listPagination = (page: Page) => listResults(page).getByRole('navigation', { name: 'Paginación', exact: true });
+const resultSearch = (page: Page) => listResults(page).getByRole('searchbox', { name: 'Buscar', exact: true });
+const receiptRow = (page: Page, id: number) => listResults(page).getByRole('row')
+  .filter({ has: page.getByRole('cell', { name: `#${id}`, exact: true }) });
+
+async function expectPageRange(page: Page, currentPage: string, range: string) {
+  const nav = listPagination(page);
+  await expect(nav.locator('[aria-current="page"]')).toHaveText(currentPage);
+  await expect(nav.getByText(range, { exact: true })).toBeVisible();
+}
+
+test('search during a delayed filter Apply keeps the pending filter and resets pagination', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const isPendingApply = (url: URL) => url.pathname === listPath
+    && url.searchParams.get('status') === 'pending' && !url.searchParams.get('filter');
+  await openList(page, listGrants, [], `?${pagedQuery}&page=2`, {
+    rows: pagedRows,
+    beforeRespond: async url => { if (isPendingApply(url)) await gate; },
+  });
+  await expectPageRange(page, '2', 'Mostrando 3–4 de 5');
+  const initial = page.url();
+  await button(page, 'Filtros').click();
+  const filters = page.getByRole('dialog', { name: 'Filtros', exact: true });
+  await combo(filters, 'Estado').click();
+  await page.getByRole('option', { name: 'Pendiente', exact: true }).click();
+
+  let firstResponse;
+  try {
+    const [first] = await Promise.all([
+      page.waitForRequest(request => request.headers()['x-inertia'] === 'true' && isPendingApply(new URL(request.url()))),
+      button(filters, 'Aplicar').click(),
+    ]);
+    firstResponse = first.response();
+    await expect(page.getByRole('status').filter({ hasText: 'Cargando órdenes de recepción' })).toBeVisible();
+    await expect(page).toHaveURL(initial);
+    await resultSearch(page).fill('Norte');
+    await expect(page).toHaveURL(url => url.searchParams.get('filter') === 'Norte' && url.searchParams.get('status') === 'pending');
+  } finally {
+    release();
+  }
+  await (await firstResponse)?.finished();
+  await expect(page).toHaveURL(url => url.searchParams.get('filter') === 'Norte'
+    && url.searchParams.get('status') === 'pending' && url.searchParams.get('per_page') === '2'
+    && Number(url.searchParams.get('page') ?? 1) === 1);
+  await expectPageRange(page, '1', 'Mostrando 1–2 de 3');
+  await expect(resultSearch(page)).toHaveValue('Norte');
+  await expect(receiptRow(page, pagedRows[0].id)).toBeVisible();
+  await expect(receiptRow(page, pagedRows[2].id)).toBeVisible();
+  await expect(receiptRow(page, pagedRows[1].id)).toHaveCount(0);
+  await button(page, 'Filtros').click();
+  await expect(combo(filters, 'Estado')).toHaveText('Pendiente');
+});
+
+test('a nondefault list URL displays its applied settings and stale-page recovery retains them', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const query = `${pagedQuery}&filter=Norte&status=pending`;
+  await openList(page, listGrants, [], `?${query}&page=2`, { rows: pagedRows });
+  const size = combo(listPagination(page), 'Por página');
+  const sort = page.getByRole('columnheader', { name: 'Orden de Recepción', exact: true });
+  await expect(resultSearch(page)).toHaveValue('Norte');
+  await expect(size).toHaveText('2');
+  await expect(sort).toHaveAttribute('aria-sort', 'ascending');
+  await expectPageRange(page, '2', 'Mostrando 3–3 de 3');
+  await expect(receiptRow(page, pagedRows[3].id)).toBeVisible();
+
+  await page.goto(`${listPath}?${query}&page=99`);
+  await expect(page.getByText('Esta página ya no está disponible', { exact: true })).toBeVisible();
+  await expect(listPagination(page)).toHaveCount(0);
+  await button(page, 'Volver a la primera página').click();
+  await expect(page).toHaveURL(url => [...new URLSearchParams(query)].every(([key, value]) => url.searchParams.get(key) === value)
+    && Number(url.searchParams.get('page') ?? 1) === 1);
+  await expectPageRange(page, '1', 'Mostrando 1–2 de 3');
+  await expect(size).toHaveText('2');
+  await expect(sort).toHaveAttribute('aria-sort', 'ascending');
+  await expect(receiptRow(page, pagedRows[0].id)).toBeVisible();
+  await expect(receiptRow(page, pagedRows[2].id)).toBeVisible();
+});
+
+test('reflow dismisses action and settings overlays without changing the applied page or losing focus', async ({ page }, testInfo) => {
+  const phone = { width: 390, height: 844 };
+  const desktop = { width: 1600, height: 1000 };
+  await page.setViewportSize(phone);
+  await openList(page, listGrants, [], `?${pagedQuery}&page=2`, { rows: pagedRows });
+  const origin = page.url();
+  const requests = observeRequests(page, listPath, 'GET');
+  const record = `Orden de Recepción #${pagedRows[2].id}`;
+  const actions = page.getByRole('dialog', { name: record, exact: true });
+  const wideTrigger = button(page, 'Filtros');
+  const compactTrigger = button(page, 'Filtrar y ordenar');
+  await expect(title(page, record)).toBeVisible();
+  await expectPageRange(page, '2', 'Mostrando 3–4 de 5');
+  await expectNoHorizontalOverflow(page);
+  await capture(listResults(page), testInfo, 'reception-page-two-phone-dark');
+  await button(page, `Más acciones: ${record}`).click();
+  await expect(actions).toBeVisible();
+  await page.setViewportSize(desktop);
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect(actions).toBeHidden();
+  await expect.soft(button(receiptRow(page, pagedRows[2].id), 'Editar')).toBeFocused();
+  await lightTheme(page);
+  await expectNoHorizontalOverflow(page);
+  await capture(listResults(page), testInfo, 'reception-page-two-desktop-light');
+
+  await wideTrigger.click();
+  const filters = page.getByRole('dialog', { name: 'Filtros', exact: true });
+  await combo(filters, 'Estado').click();
+  await page.getByRole('option', { name: 'Completado', exact: true }).click();
+  await expect(combo(filters, 'Estado')).toHaveText('Completado');
+  await page.setViewportSize(phone);
+  await expect(filters).toBeHidden();
+  await expect.soft(compactTrigger).toBeFocused();
+  await expect(page).toHaveURL(origin);
+  await expectPageRange(page, '2', 'Mostrando 3–4 de 5');
+  await expect(title(page, record)).toBeVisible();
+  expect(requests).toEqual([]);
+  await compactTrigger.click();
+  const settings = page.getByRole('dialog', { name: 'Filtrar y ordenar', exact: true });
+  await expect(combo(settings, 'Estado')).toHaveText('Todos');
+  await expect(combo(settings, 'Por página')).toHaveText('2');
+});
+
+async function mockCreate(page: Page, stores: typeof active[], permissions = ['reception_order.create', 'reception_order.view']) {
   await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
     purchaseOrders: [original, replacement], stores,
-  }), ['reception_order.create', 'reception_order.view']);
+  }), permissions);
+}
+
+async function openCreate(page: Page, stores: typeof active[]) {
+  await mockCreate(page, stores);
   await page.goto(createPath);
   await expect(title(page, 'Crear Orden de Recepción')).toBeVisible();
+}
+
+test('Volver restores the filtered reception list that opened the detail', async ({ page }) => {
+  await syntheticPage(page, showPath, 'ReceptionOrders/Show/Index', () => ({ receptionOrder: reception }), listGrants, listPath);
+  await openList(page, listGrants, [], '?filter=REC-03&status=pending');
+  const origin = page.url();
+
+  await button(listRow(page, 'Pendiente'), 'Ver').click();
+  await expect(title(page, `Orden de Recepción #${reception.id}`)).toBeVisible();
+  await expect(button(page, 'Ver listado')).toHaveCount(0);
+  await button(page, 'Volver').click();
+
+  await expect(page).toHaveURL(origin);
+  await expect(title(page, 'Órdenes de Recepción')).toBeVisible();
+  const search = page.getByRole('textbox', { name: 'Buscar', exact: true })
+    .or(page.getByRole('searchbox', { name: 'Buscar', exact: true }));
+  await expect(search).toHaveValue('REC-03');
+  await expect(listRow(page, 'Pendiente')).toBeVisible();
+  await expect(listRow(page, 'Completado')).toHaveCount(0);
+});
+
+test('Volver from reception creation preserves the draft when declined and restores the purchase when confirmed', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await syntheticPage(page, purchasePath, 'PurchaseOrders/Show/Index', () => ({
+    purchaseOrder: { ...original, can_create_reception: true, can_view_reception_history: true, reception_orders: [completed] },
+    proofOfPaymentMedia: null,
+  }), purchaseGrants, '/purchase-orders');
+  await mockCreate(page, [active], purchaseGrants);
+  await page.goto(purchasePath);
+  const origin = page.url();
+  await button(page, 'Crear Orden de Recepción').click();
+  await expect(title(page, 'Crear Orden de Recepción')).toBeVisible();
+  const creationUrl = page.url();
+  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  await notes.fill('REC-03 BORRADOR');
+
+  const prompts: string[] = [];
+  const warning = 'Tienes cambios sin guardar. ¿Salir de esta página sin guardarlos?';
+  let discard = false;
+  page.on('dialog', async dialog => {
+    prompts.push(dialog.message());
+    if (discard) await dialog.accept();
+    else await dialog.dismiss();
+  });
+  const back = button(page, 'Volver');
+  await back.click();
+  expect(prompts).toEqual([warning]);
+  await expect(page).toHaveURL(creationUrl);
+  await expect(notes).toHaveValue('REC-03 BORRADOR');
+
+  discard = true;
+  await back.click();
+  await expect(page).toHaveURL(origin);
+  await expect(title(page, `Orden de Compra #${original.id}`)).toBeVisible();
+  expect(prompts).toEqual([warning, warning]);
+});
+
+test('an unconfirmed store-scoped origin falls back to the authorized reception list', async ({ page }) => {
+  // The list row belonged to Centro; the current detail only attests the new store.
+  await syntheticPage(page, showPath, 'ReceptionOrders/Show/Index', () => ({
+    receptionOrder: { ...reception, store_id: active.id, store: active },
+  }), listGrants, listPath);
+  await openList(page, listGrants, [], `?store_id=${historical.id}&status=pending`);
+  await button(listRow(page, 'Pendiente'), 'Ver').click();
+  await expect(title(page, `Orden de Recepción #${reception.id}`)).toBeVisible();
+  await expect(button(page, /^(Volver|Atrás)$/)).toHaveCount(0);
+  await button(page, 'Ver listado').click();
+  await expect(page).toHaveURL(url => url.pathname === listPath && !url.search);
+  await expect(title(page, 'Órdenes de Recepción')).toBeVisible();
+});
+
+for (const mayViewList of [true, false]) {
+  test(`direct reception creation has no Volver and ${mayViewList ? 'offers' : 'hides'} Ver listado`, async ({ page }) => {
+    await mockCreate(page, [active], mayViewList ? ['reception_order.create', 'reception_order.view'] : ['reception_order.create']);
+    await page.goto(createPath);
+    await expect(title(page, 'Crear Orden de Recepción')).toBeVisible();
+    await expect(button(page, /^(Volver|Atrás)$/)).toHaveCount(0);
+    const list = button(page, 'Ver listado');
+    if (mayViewList) {
+      await expect(list).toBeVisible();
+    } else {
+      await expect(list).toHaveCount(0);
+    }
+  });
 }
 
 async function selectPurchase(page: Page, id: number) {

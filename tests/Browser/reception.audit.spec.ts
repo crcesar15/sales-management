@@ -26,10 +26,30 @@ for (const theme of ['light', 'dark'] as const) {
             await root.evaluate(element => element.classList.remove('app-dark'));
             await expect(root).not.toHaveClass(/\bapp-dark\b/);
           }
+          const workspace = page.locator('.layout-main');
+          await workspace.evaluate(async content => {
+            // PrimeVue transitions foreground and background after a theme class change.
+            // Let the new styles take effect, then wait for the actual CSS transitions.
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+            const animations = content.getAnimations({ subtree: true });
+            for (let ancestor = content.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              animations.push(...ancestor.getAnimations());
+            }
+            const transitions = animations.filter(animation => animation instanceof CSSTransition
+              && (animation.pending || animation.playState === 'running')
+              && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+            await Promise.allSettled(transitions.map(transition => transition.finished));
+          });
           const findings = await new AxeBuilder({ page }).include('.layout-main').analyze();
-          await testInfo.attach(`${path.endsWith('/create') ? 'create' : 'list'}-axe-violations.json`, {
+          const screen = path.endsWith('/create') ? 'create' : 'list';
+          await testInfo.attach(`${screen}-axe-violations.json`, {
             body: JSON.stringify(findings.violations, null, 2), contentType: 'application/json',
           });
+          if (screen === 'create' && device === 'phone') {
+            await testInfo.attach(`reception-create-phone-${theme}`, {
+              body: await workspace.screenshot(), contentType: 'image/png',
+            });
+          }
           expect.soft(findings.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical'),
             'Report all scoped findings; do not waive serious or critical violations.').toEqual([]);
           await expect.soft.poll(() => page.evaluate(() => {
