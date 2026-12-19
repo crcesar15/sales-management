@@ -73,8 +73,13 @@ final class PurchaseOrderListResource extends JsonResource
         if ($line->relationLoaded('productVariant')) {
             $variant = $line->getRelation('productVariant');
             $result['product_variant'] = $variant?->attributesToArray();
-            if ($variant !== null && $variant->relationLoaded('product')) {
-                $result['product_variant']['product'] = $variant->getRelation('product')?->attributesToArray();
+            if ($variant !== null) {
+                if ($variant->relationLoaded('values')) {
+                    $result['product_variant']['values'] = $variant->getRelation('values')->toArray();
+                }
+                if ($variant->relationLoaded('product')) {
+                    $result['product_variant']['product'] = $variant->getRelation('product')?->attributesToArray();
+                }
             }
         }
         if ($line->relationLoaded('visibleReceptionItems')) {

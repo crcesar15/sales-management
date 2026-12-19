@@ -11,7 +11,10 @@ use App\Models\PurchaseOrderProduct;
 use App\Models\ReceptionOrderProduct;
 use App\Models\User;
 use App\Support\SortDirectionNormalizer;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -61,6 +64,7 @@ final class PurchaseOrderService
         $canView = $actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value);
         $scope = app(ReceptionStoreScopeService::class);
         $storeIds = $scope->query($actor)->select('stores.id');
+        $visible = fn ($query) => $canView ? $query->whereIn('store_id', clone $storeIds) : $query->whereKey([]);
 
         $relations = [
             'lineItems' => fn ($query) => $query->withSum([
@@ -73,10 +77,11 @@ final class PurchaseOrderService
                 $relations[] = $relation;
             }
         }
+        if (in_array('lineItems.productVariant', $includes, true) || in_array('lineItems.productVariant.product', $includes, true)) {
+            $relations[] = 'lineItems.productVariant.values.option';
+        }
         if (in_array('receptionOrders', $includes, true)) {
-            $relations['receptionOrders'] = fn ($query) => $canView
-                ? $query->whereIn('store_id', clone $storeIds)
-                : $query->whereKey([]);
+            $relations['receptionOrders'] = $visible;
         }
 
         $orders = PurchaseOrder::query()
@@ -87,21 +92,10 @@ final class PurchaseOrderService
             ->paginate($perPage)
             ->withQueryString();
 
-        $includeItems = in_array('lineItems.receptionOrderItems', $includes, true)
-            || in_array('lineItems.receptionOrderItems.receptionOrder', $includes, true);
-        if ($includeItems) {
+        $includeParent = in_array('lineItems.receptionOrderItems.receptionOrder', $includes, true);
+        if ($includeParent || in_array('lineItems.receptionOrderItems', $includes, true)) {
             $lines = $orders->getCollection()->flatMap(fn (PurchaseOrder $order) => $order->lineItems);
-            $items = ReceptionOrderProduct::query()
-                ->whereIn('purchase_order_item_id', $lines->pluck('id')->all())
-                ->whereHas('receptionOrder', fn ($query) => $canView
-                    ? $query->whereIn('store_id', clone $storeIds)
-                    : $query->whereKey([]))
-                ->when(in_array('lineItems.receptionOrderItems.receptionOrder', $includes, true), fn ($query) => $query->with('receptionOrder'))
-                ->get()
-                ->groupBy('purchase_order_item_id');
-            foreach ($lines as $line) {
-                $line->setRelation('visibleReceptionItems', $items->get($line->id, new \Illuminate\Database\Eloquent\Collection));
-            }
+            $this->loadVisibleReceptionItems($lines, $visible, $includeParent);
         }
 
         return $orders;
@@ -117,6 +111,7 @@ final class PurchaseOrderService
         $scope = app(ReceptionStoreScopeService::class);
         $canView = $actor->can(PermissionsEnum::RECEPTION_ORDERS_VIEW->value);
         $stores = $scope->query($actor)->select('stores.id');
+        $visible = fn ($query) => $canView ? $query->whereIn('store_id', clone $stores) : $query->whereKey([]);
 
         $order->load([
             'vendor', 'user',
@@ -128,20 +123,9 @@ final class PurchaseOrderService
             'lineItems.productVariant.product.brand',
             'lineItems.unit',
             'lineItems.catalog.unit',
-            'receptionOrders' => fn ($query) => $query
-                ->when($canView, fn ($q) => $q->whereIn('store_id', clone $stores), fn ($q) => $q->whereKey([]))
-                ->with(['vendor', 'store', 'user']),
+            'receptionOrders' => fn ($query) => $visible($query)->with(['vendor', 'store', 'user']),
         ]);
-
-        $items = ReceptionOrderProduct::query()
-            ->whereIn('purchase_order_item_id', $order->lineItems->pluck('id')->all())
-            ->whereHas('receptionOrder', fn ($query) => $query
-                ->when($canView, fn ($q) => $q->whereIn('store_id', clone $stores), fn ($q) => $q->whereKey([])))
-            ->with('receptionOrder')
-            ->get()->groupBy('purchase_order_item_id');
-        foreach ($order->lineItems as $line) {
-            $line->setRelation('visibleReceptionItems', $items->get($line->id, new \Illuminate\Database\Eloquent\Collection));
-        }
+        $this->loadVisibleReceptionItems($order->lineItems, $visible, includeParent: true);
 
         $order->setAttribute('can_view_reception_history', $canView);
         $order->setAttribute('can_create_reception',
@@ -383,6 +367,27 @@ final class PurchaseOrderService
         }
 
         $this->transitionStatus($po, PurchaseOrderStatus::CLOSED, $actor);
+    }
+
+    /** @param Collection<int, PurchaseOrderProduct> $lines */
+    private function loadVisibleReceptionItems(Collection $lines, Closure $visible, bool $includeParent): void
+    {
+        $items = ReceptionOrderProduct::query()
+            ->whereIn('purchase_order_item_id', $lines->pluck('id')->all())
+            ->whereHas('receptionOrder', $visible)
+            ->with(['receptionOrder' => fn ($query) => $visible($query)->when(! $includeParent, fn ($parent) => $parent->select('id'))])
+            ->get()
+            // The parent may have moved after the item query; omit the entire item in that case.
+            ->filter(fn (ReceptionOrderProduct $item): bool => $item->receptionOrder !== null)
+            ->groupBy('purchase_order_item_id');
+
+        foreach ($lines as $line) {
+            $visibleItems = $items->get($line->id, new EloquentCollection);
+            if (! $includeParent) {
+                $visibleItems->each(fn (ReceptionOrderProduct $item) => $item->unsetRelation('receptionOrder'));
+            }
+            $line->setRelation('visibleReceptionItems', $visibleItems);
+        }
     }
 
     private function transitionStatus(PurchaseOrder $po, PurchaseOrderStatus $newStatus, User $actor, ?string $completionNotes = null): void

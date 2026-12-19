@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Support\SortDirectionNormalizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -41,10 +42,22 @@ final class ReceptionOrderService
             ? $filters['order_by']
             : 'created_at';
         $filter = $filters['filter'] ?? '';
+        try {
+            $direction = SortDirectionNormalizer::normalize($filters['order_direction'] ?? 'desc');
+        } catch (InvalidArgumentException) {
+            $direction = 'desc';
+        }
+        $stores = $this->storeScope->query($actor)->select('stores.id');
+        $visible = fn ($query) => $query->whereIn('store_id', clone $stores);
 
         return ReceptionOrder::query()
-            ->whereIn('store_id', $this->storeScope->query($actor)->select('stores.id'))
-            ->with(['purchaseOrder', 'vendor', 'store', 'user', 'lineItems.productVariant.product.brand', 'lineItems.productVariant.product.measurementUnit', 'lineItems.purchaseOrderItem.unit', 'lineItems.batchAllocations'])
+            ->whereIn('store_id', clone $stores)
+            ->with([
+                'purchaseOrder', 'vendor', 'store', 'user',
+                'lineItems' => fn ($query) => $query->whereHas('receptionOrder', $visible),
+                'lineItems.productVariant.product.brand', 'lineItems.productVariant.product.measurementUnit', 'lineItems.purchaseOrderItem.unit',
+                'lineItems.batchAllocations' => fn ($query) => $query->whereHas('receptionOrderProduct.receptionOrder', $visible),
+            ])
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['purchase_order_id'] ?? null, fn ($q, $poId) => $q->where('purchase_order_id', $poId))
             ->when($filters['vendor_id'] ?? null, fn ($q, $vendorId) => $q->where('vendor_id', $vendorId))
@@ -57,47 +70,52 @@ final class ReceptionOrderService
                     ->orWhereHas('vendor', fn ($vendor) => $vendor->where('fullname', 'like', $term))
                     ->orWhereHas('store', fn ($store) => $store->where('name', 'like', $term));
             }))
-            ->orderBy($orderBy, SortDirectionNormalizer::normalize($filters['order_direction'] ?? 'desc'))
+            ->orderBy($orderBy, $direction)
             ->paginate($perPage)
             ->withQueryString();
     }
 
-    /** @return \Illuminate\Database\Eloquent\Collection<int, Vendor> */
-    public function vendors(): \Illuminate\Database\Eloquent\Collection
+    /** @return Collection<int, Vendor> */
+    public function vendors(): Collection
     {
         return Vendor::query()->where('status', 'active')->orderBy('fullname')->get(['id', 'fullname']);
     }
 
-    /** @return \Illuminate\Database\Eloquent\Collection<int, PurchaseOrder> */
-    public function purchaseOptions(): \Illuminate\Database\Eloquent\Collection
+    /** @return Collection<int, PurchaseOrder> */
+    public function purchaseOptions(): Collection
     {
         $orders = PurchaseOrder::query()
             ->where('status', PurchaseOrderStatus::APPROVED->value)
             ->orderByDesc('created_at')->get();
-        foreach ($orders as $order) {
-            $this->preparePurchaseOption($order);
-        }
+        $this->preparePurchaseOptions($orders);
 
         return $orders;
     }
 
     public function view(ReceptionOrder $receptionOrder, User $actor, bool $edit = false): ReceptionOrder
     {
-        $this->storeScope->assertAccess($actor, (int) $receptionOrder->store_id);
-        if ($edit && $receptionOrder->status !== 'pending') {
-            throw new InvalidArgumentException('Only pending reception orders can be edited.');
-        }
+        return DB::transaction(function () use ($receptionOrder, $actor, $edit): ReceptionOrder {
+            // Authorize the current row and keep its store stable while loading lots and lines.
+            $order = ReceptionOrder::query()->whereKey($receptionOrder->id)
+                ->whereIn('store_id', $this->storeScope->query($actor)->select('stores.id'))
+                ->sharedLock()->first();
+            abort_if($order === null, 403);
 
-        $receptionOrder->load([
-            'purchaseOrder.vendor', 'vendor', 'store', 'user',
-            'lineItems.productVariant.product.measurementUnit', 'lineItems.productVariant.product.brand',
-            'lineItems.purchaseOrderItem.unit', 'lineItems.batchAllocations',
-        ]);
-        if ($edit && $receptionOrder->purchaseOrder !== null) {
-            $this->preparePurchaseOption($receptionOrder->purchaseOrder, $receptionOrder->id);
-        }
+            if ($edit && $order->status !== 'pending') {
+                throw new InvalidArgumentException('Only pending reception orders can be edited.');
+            }
 
-        return $receptionOrder;
+            $order->load([
+                $edit ? 'purchaseOrder' : 'purchaseOrder.vendor', 'vendor', 'store', 'user',
+                'lineItems.productVariant.product.measurementUnit', 'lineItems.productVariant.product.brand',
+                'lineItems.productVariant.values.option', 'lineItems.purchaseOrderItem.unit', 'lineItems.batchAllocations',
+            ]);
+            if ($edit && $order->purchaseOrder !== null) {
+                $this->preparePurchaseOptions($order->purchaseOrder->newCollection([$order->purchaseOrder]), $order->id);
+            }
+
+            return $order;
+        });
     }
 
     /** @param array<string, mixed> $data */
@@ -245,21 +263,28 @@ final class ReceptionOrderService
         }
     }
 
-    private function preparePurchaseOption(PurchaseOrder $purchase, ?int $excludeReceptionOrderId = null): void
+    /** @param Collection<int, PurchaseOrder> $purchases */
+    private function preparePurchaseOptions(Collection $purchases, ?int $excludeReceptionOrderId = null): void
     {
-        $purchase->load([
+        $purchases->load([
             'vendor',
             'lineItems' => fn ($query) => $query->withSum([
                 'receptionOrderItems as completed_quantity' => fn ($items) => $items
                     ->whereHas('receptionOrder', fn ($reception) => $reception->where('status', 'completed')),
+                'receptionOrderItems as claimed_quantity' => fn ($items) => $items
+                    ->whereHas('receptionOrder', fn ($reception) => $reception->where('status', '!=', 'cancelled')
+                        ->when($excludeReceptionOrderId !== null, fn ($query) => $query->whereKeyNot($excludeReceptionOrderId))),
             ], 'quantity'),
             'lineItems.productVariant.product.brand',
             'lineItems.productVariant.product.measurementUnit',
+            'lineItems.productVariant.values.option',
             'lineItems.unit',
         ]);
-        $claimed = $this->getClaimedQuantities($purchase, $excludeReceptionOrderId);
-        foreach ($purchase->lineItems as $line) {
-            $line->setAttribute('available_quantity', (string) ((float) $line->quantity - (float) ($claimed[$line->id] ?? 0)));
+        foreach ($purchases as $purchase) {
+            foreach ($purchase->lineItems as $line) {
+                $claimed = number_format((float) $line->getAttribute('claimed_quantity'), 4, '.', '');
+                $line->setAttribute('available_quantity', (string) ((float) $line->quantity - (float) $claimed));
+            }
         }
     }
 
