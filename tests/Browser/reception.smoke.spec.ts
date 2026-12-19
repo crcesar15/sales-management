@@ -781,9 +781,33 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   expect(writes).toEqual([endpoint]);
 });
 
-function visibleRequiredText(scope: Locator, name: string | RegExp = 'Requerido') {
-  // Visually hidden descriptions still belong in the accessibility tree.
-  return scope.getByText(name, { exact: true }).and(scope.locator(':not(.sr-only, .sr-only *)')).filter({ visible: true });
+function visibleFieldError(scope: Locator, name: string | RegExp = 'Requerido') {
+  // Screen-reader descriptions and cross-section summary links are not inline errors.
+  return scope.getByText(name, { exact: true }).and(scope.locator(':not(.sr-only, .sr-only *, a, a *)')).filter({ visible: true });
+}
+
+function fieldErrorButton(scope: Page | Locator, label: RegExp) {
+  return button(scope, new RegExp(`^(?=.*\\berror\\b)(?=.*(?:${label.source}))`, 'i'));
+}
+
+function fieldErrorPopover(page: Page, message: string) {
+  return page.getByRole('dialog').and(page.locator('.p-popover')).filter({ hasText: message });
+}
+
+async function expectRedMarkers(scope: Locator, count: number) {
+  const markers = scope.getByText('*', { exact: true });
+  await expect.soft(markers).toHaveCount(count);
+  for (const marker of await markers.all()) {
+    await expect.soft(marker).toBeVisible();
+    await expect.soft.poll(() => marker.evaluate(element => {
+      const sample = document.createElement('canvas').getContext('2d');
+      if (!sample) return false;
+      sample.fillStyle = getComputedStyle(element).color;
+      sample.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = sample.getImageData(0, 0, 1, 1).data;
+      return red > green && red > blue;
+    }), { message: 'Required asterisk is red' }).toBe(true);
+  }
 }
 
 test('Create Products C warns about three missing fields and focuses the first', async ({ page }) => {
@@ -794,33 +818,37 @@ test('Create Products C warns about three missing fields and focuses the first',
   const store = combo(page, /^Tienda Destino/);
   const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
   const products = page.getByRole('table', { name: 'Productos', exact: true });
-  const expiry = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) })
-    .getByLabel(/^Fecha de Vencimiento\b/);
+  const coffee = products.getByRole('row').filter({ has: quantity });
+  const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
+  const expiry = tea.getByLabel(/^Fecha de Vencimiento\b/);
+  const details = page.locator('.p-card').filter({ has: store });
+  await Promise.all([expectRedMarkers(details, 2), expectRedMarkers(coffee, 1), expectRedMarkers(tea, 2)]);
   await quantity.clear();
   await button(page, 'Guardar').click();
 
   const warning = page.locator('.p-toast-message-warn').getByText('Hay 3 campos pendientes de completar', { exact: true });
   await expect(warning).toBeVisible();
   await expect(store).toBeFocused();
-  const details = page.locator('.p-card').filter({ has: store });
-  const storeIcon = details.locator('.fa-circle-exclamation');
-  const productIcons = products.locator('.fa-circle-exclamation');
-  await expect.soft(visibleRequiredText(details, /^(Requerido|La tienda es requerida|store_id is a required field)$/i)).toHaveCount(0);
-  await expect.soft(visibleRequiredText(products)).toHaveCount(0);
-  await expect(storeIcon).toBeVisible();
+  await Promise.all([expectRedMarkers(details, 2), expectRedMarkers(coffee, 1), expectRedMarkers(tea, 2)]);
+  await expect.soft(visibleFieldError(details, /^(Requerido|La tienda es requerida|store_id is a required field)$/i)).toHaveCount(0);
+  await expect.soft(visibleFieldError(products)).toHaveCount(0);
+  for (const section of [details, products]) {
+    await expect.soft(section.locator('.fa-circle-exclamation').filter({ visible: true })).toHaveCount(0);
+    await expect.soft(button(section, /error/i)).toHaveCount(0);
+  }
   await expect(store).toHaveAccessibleDescription(/\S/);
-  await expect(productIcons).toHaveCount(2);
-  await expect(productIcons.nth(0)).toBeVisible();
-  await expect(productIcons.nth(1)).toBeVisible();
+  for (const input of [store, quantity, expiry]) await expect(input).toHaveAttribute('aria-invalid', 'true');
   await expect(quantity).toHaveAccessibleDescription('Requerido');
   await expect(expiry).toHaveAccessibleDescription('Requerido');
 
   await store.click();
   await page.getByRole('option', { name: active.name, exact: true }).click();
-  await expect(storeIcon.filter({ visible: true })).toHaveCount(0);
-  await expect(productIcons).toHaveCount(2);
-  await expect(productIcons.nth(0)).toBeVisible();
-  await expect(productIcons.nth(1)).toBeVisible();
+  await expect(store).not.toHaveAttribute('aria-invalid', 'true');
+  await expectRedMarkers(details, 2);
+  await expect(products.locator('.fa-circle-exclamation').filter({ visible: true })).toHaveCount(0);
+  await expect(button(products, /error/i)).toHaveCount(0);
+  await expect(quantity).toHaveAttribute('aria-invalid', 'true');
+  await expect(expiry).toHaveAttribute('aria-invalid', 'true');
   await expect(quantity).toHaveAccessibleDescription('Requerido');
   await expect(expiry).toHaveAccessibleDescription('Requerido');
   expect(writes).toEqual([]);
@@ -855,7 +883,7 @@ test('Create Products C aligns desktop lot inputs with required and explanatory 
   }
   await button(page, 'Guardar').click();
   await expect(secondQuantity).toHaveAccessibleDescription('Requerido');
-  await expect.soft(visibleRequiredText(distribution)).toHaveCount(0);
+  await expect.soft(visibleFieldError(distribution)).toHaveCount(0);
 
   const expectAligned = async (inputs: Locator[], label: string) => {
     await expect.soft.poll(async () => {
@@ -876,12 +904,41 @@ test('Create Products C aligns desktop lot inputs with required and explanatory 
 
   await secondQuantity.fill('3');
   const explanation = 'Ingresa un número entero de 0 a 2.';
-  await expect(distribution.getByText(explanation, { exact: true })).toBeVisible();
+  const quantityErrorButton = fieldErrorButton(lots.nth(1), /Caja/);
+  const popover = fieldErrorPopover(page, explanation);
+  await expect.soft(visibleFieldError(distribution, explanation)).toHaveCount(0);
   await expect(secondQuantity).toHaveAccessibleDescription(explanation);
+  await expect(secondQuantity).toHaveAttribute('aria-invalid', 'true');
+  await quantityErrorButton.hover();
+  await expect(popover).toBeVisible();
+  const outside = lots.nth(1).getByText('Lote 2', { exact: true });
+  await outside.hover();
+  await expect(popover).toBeHidden();
+  await quantityErrorButton.focus();
+  await expect(popover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(popover).toBeHidden();
+  await quantityErrorButton.click();
+  await outside.hover();
+  await expect(popover).toBeVisible();
+  await outside.click();
+  await expect(popover).toBeHidden();
   await Promise.all([
     expectAligned(firstLot, 'Lot 1 with the adjacent explanatory error'),
     expectAligned(secondLot, 'Lot 2 with the explanatory quantity error'),
   ]);
+  await secondQuantity.fill('0');
+  const zeroQuantityError = 'Asigna una cantidad mayor que cero o elimina el lote.';
+  await expect(secondQuantity).toHaveAccessibleDescription(zeroQuantityError);
+  await quantityErrorButton.hover();
+  const zeroQuantityPopover = fieldErrorPopover(page, zeroQuantityError);
+  await expect(zeroQuantityPopover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(zeroQuantityPopover).toBeHidden();
+  await secondQuantity.fill('1');
+  await expect(quantityErrorButton).toHaveCount(0);
+  await expect(secondQuantity).not.toHaveAccessibleDescription(explanation);
+  await expect(secondQuantity).not.toHaveAccessibleDescription(zeroQuantityError);
   expect(writes).toEqual([]);
 });
 
@@ -892,8 +949,14 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   const products = page.getByRole('table', { name: 'Productos', exact: true });
   const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
   await tea.scrollIntoViewIfNeeded();
+  const expiry = page.getByLabel(/^Fecha de Vencimiento\b/);
+  const received = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Té (Caja)', exact: true });
   await expect.soft(tea.getByLabel(/^Fecha de Vencimiento\b/)).toHaveJSProperty('required', true);
-  await expect.soft(tea.getByText('*', { exact: true })).toBeInViewport();
+  await expect.soft(tea.getByText('*', { exact: true })).toHaveCount(2);
+  for (const field of [received, expiry]) {
+    const cell = tea.getByRole('cell').filter({ has: field });
+    await expect.soft(cell.getByText('*', { exact: true })).toBeInViewport();
+  }
 
   await button(page, 'Omitir · REC-03 Té').click();
   const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
@@ -922,26 +985,48 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   await button(page, 'Guardar').click();
   const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
   const summary = page.locator('.p-card').filter({ has: notes });
-  const localError = (message: string) => page.locator('.p-message-error').getByText(message, { exact: true });
+  const form = page.locator('.layout-main');
+  const store = combo(page, /^Tienda Destino/);
+  const details = page.locator('.p-card').filter({ has: store });
+  const storeErrorButton = fieldErrorButton(details, /Tienda Destino/);
+  const identifierErrorButton = fieldErrorButton(products, /Identificador de Lote/);
+  const receivedErrorButton = fieldErrorButton(products, /Recibido/);
+  const notesErrorButton = fieldErrorButton(summary, /Notas/);
   const errorLink = (name: string) => summary.getByRole('link', { name, exact: true });
   const identifierLink = errorLink(identifierError);
   const quantityLink = errorLink(quantityError);
   const notesLink = errorLink(notesError);
   // These errors span Products and Summary. Their only navigation belongs in Summary, not the header.
   for (const message of [identifierError, quantityError, notesError]) {
-    await expect.soft(localError(message)).toBeVisible();
     await expect.soft(page.getByRole('link', { name: message, exact: true })).toHaveCount(1);
   }
   await expectDarkContrast(page, testInfo, 'reception-create-c-summary-error-links-dark', [identifierLink, quantityLink, notesLink]);
+  for (const [input, trigger, message] of [
+    [store, storeErrorButton, storeError],
+    [identifier, identifierErrorButton, identifierError],
+    [quantity, receivedErrorButton, quantityError],
+    [notes, notesErrorButton, notesError],
+  ] as const) {
+    await expect(input).toHaveAccessibleDescription(message);
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect.soft(visibleFieldError(form, message)).toHaveCount(0);
+    await trigger.hover();
+    const popover = fieldErrorPopover(page, message);
+    await expect(popover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
+  }
 
-  const store = combo(page, /^Tienda Destino/);
   await expect(store).toHaveAccessibleDescription(storeError);
   await store.click();
   await page.getByRole('option', { name: otherStore.name, exact: true }).click();
   await expect(store).toContainText(otherStore.name);
   // Wait for the destination's error to clear before checking the unrelated messages.
-  await expect(localError(storeError)).toHaveCount(0);
-  await expect.soft(localError(notesError)).toBeVisible();
+  await expect(storeErrorButton).toHaveCount(0);
+  await expect(store).not.toHaveAccessibleDescription(storeError);
+  await expect.soft(notesErrorButton).toBeVisible();
+  await expect.soft(identifierErrorButton).toBeVisible();
+  await expect.soft(receivedErrorButton).toBeVisible();
   await expect.soft(notes).toHaveAccessibleDescription(notesError);
   await expect.soft(identifier).toHaveAccessibleDescription(identifierError);
   await expect.soft(quantity).toHaveAccessibleDescription(quantityError);
@@ -950,22 +1035,24 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   await expect(identifier).toBeFocused();
   await identifier.fill('REC-03-CORREGIDO');
   await expect(identifier).not.toHaveAccessibleDescription(identifierError);
-  await expect(localError(identifierError)).toHaveCount(0);
+  await expect(identifierErrorButton).toHaveCount(0);
   await expect(identifierLink).toHaveCount(0);
   await expect.soft(quantityLink).toBeVisible();
   await expect.soft(notesLink).toBeVisible();
-  await expect(localError(quantityError)).toBeVisible();
-  await expect(localError(notesError)).toBeVisible();
+  await expect(receivedErrorButton).toBeVisible();
+  await expect(notesErrorButton).toBeVisible();
   await expect(quantity).toHaveAccessibleDescription(quantityError);
   await expect(notes).toHaveAccessibleDescription(notesError);
   await notes.fill('REC-03-NOTAS-CORREGIDAS');
-  await expect(localError(notesError)).toHaveCount(0);
+  await expect(notesErrorButton).toHaveCount(0);
   await expect(notes).not.toHaveAccessibleDescription(notesError);
-  await expect(localError(quantityError)).toBeVisible();
+  await expect(receivedErrorButton).toBeVisible();
   await expect(quantity).toHaveAccessibleDescription(quantityError);
 });
 
-test('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }, testInfo) => {
+const touchReceptionTest = test.extend({ hasTouch: true });
+
+touchReceptionTest('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openCreateWithTwoProducts(page);
   const error = 'REC-03: revisa el identificador del segundo lote.';
@@ -1046,11 +1133,18 @@ test('Create Products C on phone preserves an inline split and maps a posted lot
   await capture(page, testInfo, 'reception-create-c-split-phone-dark');
   await button(page, 'Ocultar lotes · REC-03 Té').click();
   await save.click();
-  await expect(page.getByRole('alert').filter({ hasText: error })).toBeVisible();
   const showLots = button(page, 'Ver lotes · REC-03 Té');
-  if (await showLots.isVisible()) await showLots.click();
+  // A server field error can only be checked once its lot has been revealed.
   await expect(codes.nth(1)).toHaveAccessibleDescription(error);
   await expect(codes.nth(0)).not.toHaveAccessibleDescription(error);
+  const secondLot = distribution.getByRole('listitem').nth(1);
+  const trigger = fieldErrorButton(secondLot, /Identificador de Lote/);
+  const popover = fieldErrorPopover(page, error);
+  await trigger.tap();
+  await expect(popover).toBeVisible();
+  await secondLot.getByText('Lote 2', { exact: true }).tap();
+  await expect(popover).toBeHidden();
+  await expect(showLots).toBeHidden();
   expect(posts).toEqual([{
     purchase_order_id: original.id, store_id: active.id, reception_date: null, notes: null,
     items: [{ purchase_order_item_id: splitPurchaseItem.id, batches: [
