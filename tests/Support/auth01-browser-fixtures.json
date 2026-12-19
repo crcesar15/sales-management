@@ -1,0 +1,33 @@
+{
+  "purpose": "AUTH-01 future defensive browser fixture contract; not a fixture seeder or readiness proof",
+  "readiness": "blocked",
+  "accounts": [
+    {
+      "alias": "affected",
+      "origin": "synthetic",
+      "initial_eligibility": "active and not archived"
+    },
+    {
+      "alias": "unchanged",
+      "origin": "synthetic",
+      "initial_eligibility": "active and not archived"
+    }
+  ],
+  "invariants": [
+    "The accounts have distinct identities and are created only in the verified disposable target.",
+    "Credentials are ephemeral, supplied outside the repository, and used only through the normal login flow.",
+    "Each account uses its own isolated browser context; prove isolation independently.",
+    "Do not expose, fabricate, export, import, exchange, or modify browser cookies or credentials.",
+    "Demonstrate the actual remembered or stateful Sanctum channel with a positive control before interpreting a rejection.",
+    "Before protected requests, independently verify the installed AUTH-01 control and its effective route middleware order.",
+    "A caller-provided environment flag or this manifest does not prove a disposable target, installed control, wiring, or channel isolation."
+  ],
+  "not_provided": [
+    "application startup",
+    "environment or effective database attestation",
+    "account creation",
+    "credentials",
+    "browser execution",
+    "AUTH-02 integration"
+  ]
+}
