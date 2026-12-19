@@ -729,9 +729,10 @@ async function openCreateWithTwoProducts(page: Page) {
   await page.getByRole('option', { name: active.name, exact: true }).click();
 }
 
-test('Create Products C on desktop restores an omitted product and submits its partial receipt', async ({ page }) => {
+test('Create Products C on desktop previews, restores and submits a partial receipt', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const endpoint = new URL(listPath, page.url()).href;
+  const writes = observeRequests(page, listPath, 'POST');
   await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
   await openCreateWithTwoProducts(page);
   // The omitted tea has a required expiry that must not prevent saving the coffee.
@@ -749,6 +750,19 @@ test('Create Products C on desktop restores an omitted product and submits its p
   await expect(quantity).toHaveValue('2');
   await expect(identifier).toHaveValue('REC-03-PARCIAL');
 
+  await expect(page.getByRole('status').filter({ hasText: '1 de 2 productos para recibir' })).toBeVisible();
+  const summary = page.locator('.p-card').filter({ has: page.getByRole('textbox', { name: 'Notas', exact: true }) });
+  await expect.soft(summary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
+  await button(page, 'Revisar recepción').click();
+  const preview = page.getByRole('region', { name: 'Vista previa de la recepción', exact: true });
+  const previewProduct = (name: string) => preview.getByRole('listitem')
+    .filter({ has: page.getByText(name, { exact: true }) });
+  await expect(previewProduct('REC-03 Café').getByText(/^Parcial.*\b2 de 3\b/)).toBeVisible();
+  await expect(previewProduct('REC-03 Té').getByText('Omitido', { exact: true })).toBeVisible();
+  expect(writes).toEqual([]);
+  await preview.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'reception-create-c-preview-desktop-dark');
+
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST'),
     button(page, 'Guardar').click(),
@@ -759,9 +773,60 @@ test('Create Products C on desktop restores an omitted product and submits its p
       { purchase_unit_quantity: 2, loose_unit_quantity: 0, batch_identifier: 'REC-03-PARCIAL', expiry_date: null },
     ] }],
   });
+  expect(writes).toEqual([endpoint]);
 });
 
-test('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }) => {
+test('Create Products C on desktop marks required expiry and preserves unrelated error links', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await openCreateWithTwoProducts(page);
+  const products = page.getByRole('table', { name: 'Productos', exact: true });
+  const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
+  await tea.scrollIntoViewIfNeeded();
+  await expect.soft(tea.getByLabel(/^Fecha de Vencimiento\b/)).toHaveJSProperty('required', true);
+  await expect.soft(tea.getByText('*', { exact: true })).toBeInViewport();
+
+  await button(page, 'Omitir · REC-03 Té').click();
+  const quantity = page.getByRole('spinbutton', { name: 'Caja', exact: true });
+  const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  await quantity.fill('2');
+  await quantity.press('Tab');
+  await identifier.fill('REC-03-REVISAR');
+
+  const identifierError = 'REC-03: revisa el identificador de lote.';
+  const quantityError = 'REC-03: revisa la cantidad recibida.';
+  const notesError = 'REC-03: revisa las notas.';
+  const samePage = JSON.parse((await page.locator('script[data-page="app"][type="application/json"]').textContent()) ?? '');
+  const endpoint = new URL(listPath, page.url()).href;
+  await page.route(endpoint, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ headers: { 'x-inertia': 'true' }, json: {
+      ...samePage, props: { ...samePage.props, errors: {
+        'items.0.batches.0.batch_identifier': identifierError,
+        'items.0.batches.0.purchase_unit_quantity': quantityError,
+        notes: notesError,
+      } },
+    } });
+  });
+  await button(page, 'Guardar').click();
+  const errors = page.getByRole('alert').filter({ has: page.getByRole('link', { name: notesError, exact: true }) });
+  const errorLink = (name: string) => errors.getByRole('link', { name, exact: true });
+  const identifierLink = errorLink(identifierError);
+  const quantityLink = errorLink(quantityError);
+  const notesLink = errorLink(notesError);
+  await expect(errors.getByText('Por favor revisa los errores en el formulario', { exact: true })).toBeVisible();
+  await expectDarkContrast(page, testInfo, 'reception-create-c-error-links-dark', [identifierLink, quantityLink, notesLink]);
+  await identifierLink.press('Enter');
+  await expect(identifier).toBeFocused();
+  await identifier.fill('REC-03-CORREGIDO');
+  await expect(identifier).not.toHaveAccessibleDescription(identifierError);
+  await expect(identifierLink).toHaveCount(0);
+  await expect.soft(quantityLink).toBeVisible();
+  await expect.soft(notesLink).toBeVisible();
+  await expect(quantity).toHaveAccessibleDescription(quantityError);
+  await expect(page.getByRole('textbox', { name: 'Notas', exact: true })).toHaveAccessibleDescription(notesError);
+});
+
+test('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openCreateWithTwoProducts(page);
   const error = 'REC-03: revisa el identificador del segundo lote.';
@@ -822,6 +887,8 @@ test('Create Products C on phone preserves an inline split and maps a posted lot
   await expect(dates.nth(1)).toHaveValue(secondExpiry);
   await loose.nth(1).fill('4');
   await loose.nth(1).press('Tab');
+  await distribution.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'reception-create-c-split-phone-dark');
   await button(page, 'Ocultar lotes · REC-03 Té').click();
   await save.click();
   await expect(page.getByRole('alert').filter({ hasText: error })).toBeVisible();
