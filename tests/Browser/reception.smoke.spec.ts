@@ -1215,6 +1215,23 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   await expect(quantity).toHaveAccessibleDescription(quantityError);
 });
 
+test('Create Products C preserves each keystroke of an inline ISO expiry', async ({ page }) => {
+  await openCreateWithTwoProducts(page, { dateFormat: 'YYYY-MM-DD' });
+  await button(page, 'Omitir · REC-03 Café').click();
+  const inlineExpiry = expiryInput(page);
+  await expect(inlineExpiry).toHaveAttribute('role', 'combobox');
+  await expect(inlineExpiry).toHaveValue('');
+  const isoDate = '2028-02-14';
+  const drafts: string[] = [];
+  for (const key of isoDate) {
+    await inlineExpiry.pressSequentially(key);
+    drafts.push(await inlineExpiry.inputValue());
+  }
+  expect.soft(drafts).toEqual(Array.from(isoDate, (_, index) => isoDate.slice(0, index + 1)));
+  await inlineExpiry.press('Tab');
+  await expect(inlineExpiry).toHaveValue(isoDate);
+});
+
 test('Create Products C uses expiry calendars and preserves configured drafts and ISO dates', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const writes = observeRequests(page, listPath, 'POST');
@@ -1239,6 +1256,21 @@ test('Create Products C uses expiry calendars and preserves configured drafts an
   await expect(inlineExpiry).toHaveValue('14/02/2028');
   await chooseCalendarDay(inlineExpiry, '15');
   await expect(inlineExpiry).toHaveValue('15/02/2028');
+
+  // Insert both dates in one edit, as when pasting, without using the system clipboard.
+  const doublePastedDate = '15/02/2028 16/02/2028';
+  await inlineExpiry.focus();
+  await inlineExpiry.selectText();
+  await page.keyboard.insertText(doublePastedDate);
+  await inlineExpiry.press('Tab');
+  await expect.soft(inlineExpiry).toHaveValue(doublePastedDate);
+  await button(page, 'Guardar').click();
+  await Promise.all([
+    expect.soft(inlineExpiry).toBeFocused(),
+    expect.soft(inlineExpiry).toHaveAccessibleDescription('Ingresa una fecha de vencimiento válida.'),
+    expect.soft(inlineExpiry).toHaveValue(doublePastedDate),
+  ]);
+  expect.soft(writes).toEqual([]);
 
   await inlineExpiry.fill('15/02');
   await inlineExpiry.press('Tab');
