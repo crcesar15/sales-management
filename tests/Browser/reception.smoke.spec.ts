@@ -1930,6 +1930,242 @@ test('create explains when there are no eligible destinations', async ({ page })
   await expect(combo(page, /^Tienda Destino/)).not.toContainText(historical.name);
 });
 
+const editNotes = 'REC-03 NOTAS REGISTRADAS';
+const editCoffeeBatches = [{ purchase_unit_quantity: 1, loose_unit_quantity: 0, expiry_date: '2028-01-20', batch_identifier: 'REC-03-CAFE' }];
+const editTeaBatches = [
+  { purchase_unit_quantity: 1, loose_unit_quantity: 2, expiry_date: '2028-02-14', batch_identifier: 'REC-03-TE-A' },
+  { purchase_unit_quantity: 0, loose_unit_quantity: 4, expiry_date: '2028-04-09', batch_identifier: 'REC-03-TE-B' },
+];
+
+function editWebDate(value: string) {
+  return `${value}T00:00:00.000000Z`;
+}
+
+const editPurchaseItems = [
+  { ...original.line_items[0], product_variant: { ...original.line_items[0].product_variant, has_expiration: true } },
+  { ...splitPurchaseItem, available_quantity: 4 },
+  purchase(8103, 'REC-03 Azúcar', 4).line_items[0],
+].map(({ id, product_variant_id, product_variant, unit, available_quantity, price, total, quantity, remaining_quantity, received_quantity }) => ({
+  id, purchase_order_id: original.id, product_variant_id, product_variant, unit, unit_id: unit.id, catalog_id: id + 1_000,
+  quantity, price, total, available_quantity: String(available_quantity), remaining_quantity, received_quantity,
+}));
+const editReceptionItems = [editCoffeeBatches, editTeaBatches].map((batches, index) => {
+  const purchaseItem = editPurchaseItems[index];
+  const id = reception.line_items[0].id + index;
+  const factor = purchaseItem.unit.conversion_factor;
+  const baseTotal = batches.reduce((sum, batch) => sum + batch.purchase_unit_quantity * factor + batch.loose_unit_quantity, 0);
+  return {
+    id, reception_order_id: reception.id, purchase_order_item_id: purchaseItem.id, product_variant_id: purchaseItem.product_variant_id,
+    quantity: (baseTotal / factor).toFixed(4), conversion_factor: factor, price: purchaseItem.price,
+    total: (baseTotal / factor * Number(purchaseItem.price)).toFixed(2), created_at: `${date} 12:00`, updated_at: `${date} 12:00`,
+    product_variant: purchaseItem.product_variant,
+    // The web resource exposes the purchase unit on purchase_order_item, not on the reception item.
+    purchase_order_item: {
+      id: purchaseItem.id, purchase_order_id: purchaseItem.purchase_order_id, product_variant_id: purchaseItem.product_variant_id,
+      unit_id: purchaseItem.unit_id, catalog_id: purchaseItem.catalog_id, unit: purchaseItem.unit,
+      quantity: purchaseItem.quantity, price: purchaseItem.price, total: purchaseItem.total,
+    },
+    batch_allocations: batches.map((batch, lot) => ({
+      ...batch, id: 8601 + index * 2 + lot, reception_order_product_id: id,
+      base_quantity: batch.purchase_unit_quantity * factor + batch.loose_unit_quantity, expiry_date: editWebDate(batch.expiry_date),
+      created_at: `${date} 12:00`, updated_at: `${date} 12:00`,
+    })),
+  };
+});
+
+async function openEditProducts(page: Page, { errors = {}, pending, mayViewPurchase = true }: {
+  errors?: Record<string, string>; pending?: Promise<void>; mayViewPurchase?: boolean;
+} = {}) {
+  const grants = mayViewPurchase ? listGrants : listGrants.filter(grant => grant !== 'purchase_order.view');
+  await syntheticPage(page, editPath, 'ReceptionOrders/Edit/Index', () => ({
+    receptionOrder: {
+      id: reception.id, purchase_order_id: original.id, status: 'pending', store_id: active.id, store: active,
+      vendor, vendor_id: vendor.id, user, user_id: user.id, reception_date: editWebDate(date), notes: editNotes,
+      created_at: `${date} 12:00`, updated_at: `${date} 12:00`,
+      purchase_order: { ...original, line_items: editPurchaseItems }, line_items: editReceptionItems,
+    },
+    stores: [active],
+  }), grants, listPath, 'YYYY-MM-DD');
+
+  const endpoint = new URL(showPath, page.url()).href;
+  const writes: { method: string; url: string; body: unknown }[] = [];
+  const envelope = page.locator('script[data-page="app"][type="application/json"]');
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const method = request.method();
+    const url = request.url();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.fallback();
+    const isUpdate = method === 'PUT' && url === endpoint;
+    writes.push({ method, url, body: isUpdate ? request.postDataJSON() : null });
+    if (!isUpdate) return route.abort();
+    const reply = JSON.parse((await envelope.textContent()) ?? '');
+    await pending;
+    await route.fulfill({ headers: { 'x-inertia': 'true' }, json: { ...reply, props: { ...reply.props, errors } } });
+  });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(editPath);
+  await expect(title(page, `Editar Orden de Recepción #${reception.id}`)).toBeVisible();
+  return { endpoint, writes };
+}
+
+const editProductRow = (page: Page, name: string) => page.getByRole('table', { name: 'Productos', exact: true }).getByRole('row')
+  .filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) });
+const editTeaDistribution = (page: Page) => page.getByRole('region', { name: 'Distribución por lote · REC-03 Té', exact: true });
+const editLotIdentifier = (scope: Locator) => scope.getByRole('textbox', { name: /^Identificador de Lote\b/ });
+
+async function expectEditLot(lot: Locator, batch: (typeof editTeaBatches)[number]) {
+  await expect(lot.getByRole('spinbutton', { name: /^Cajas?\b/ })).toHaveValue(String(batch.purchase_unit_quantity));
+  await expect(lot.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ })).toHaveValue(String(batch.loose_unit_quantity));
+  await expect(editLotIdentifier(lot)).toHaveValue(batch.batch_identifier);
+  await expect(expiryInput(lot)).toHaveValue(batch.expiry_date);
+}
+
+test('Edit Products loads saved units and expanded lots and sends one exact PUT without adding unsaved PO lines', async ({ page }, testInfo) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const { endpoint, writes } = await openEditProducts(page, { pending });
+  const products = createProductsCard(page);
+  const coffee = editProductRow(page, 'REC-03 Café');
+  const tea = editProductRow(page, 'REC-03 Té');
+  const absent = editProductRow(page, 'REC-03 Azúcar');
+  const notes = desktopCreateNotes(page);
+  const store = combo(page, /^Tienda Destino/);
+  const receptionDate = combo(page, 'Fecha de Recepción');
+  const coffeeIdentifier = editLotIdentifier(coffee);
+  await expect(combo(page, /^Orden de Compra/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: `#${original.id}`, exact: true })).toHaveAttribute('href', new RegExp(`${purchasePath}$`));
+  await expect(page.getByText('(no se puede cambiar)', { exact: true })).toBeVisible();
+  await expect(store).toContainText(active.name);
+  await expect(receptionDate).toHaveValue(date);
+  await expect(notes).toHaveValue(editNotes);
+
+  const receivedCoffee = coffee.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
+  const receivedTea = tea.getByRole('spinbutton', { name: 'Recibido · REC-03 Té (Caja)', exact: true });
+  await expect(coffee.getByText('3', { exact: true })).toBeVisible();
+  await expect(receivedCoffee).toHaveValue('1');
+  await expect(coffeeIdentifier).toHaveValue('REC-03-CAFE');
+  await expect(coffeeIdentifier).toBeEditable();
+  await expect(expiryInput(coffee)).toHaveValue('2028-01-20');
+  await expect(tea.getByText('4', { exact: true })).toBeVisible();
+  await expect(receivedTea).toHaveValue('2');
+  await expect(absent.getByRole('cell', { name: 'Omitido de esta recepción', exact: true })).toBeVisible();
+  await expect(absent.getByRole('spinbutton')).toHaveCount(0);
+
+  const distribution = editTeaDistribution(page);
+  const lots = distribution.getByRole('listitem');
+  await expect(distribution).toBeVisible();
+  await expect(lots).toHaveCount(2);
+  await expectEditLot(lots.nth(0), editTeaBatches[0]);
+  await expectEditLot(lots.nth(1), editTeaBatches[1]);
+  const expiry = expiryInput(lots.nth(0));
+  await expiry.click();
+  const calendar = page.getByRole('dialog').filter({ has: page.getByRole('grid') });
+  await expect(calendar).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  await expect(expiry).toHaveValue('2028-02-14');
+  await capture(page, testInfo, 'edit-products-saved-lots-desktop-dark');
+
+  const updatedNotes = 'REC-03 NOTAS EDITADAS';
+  await notes.fill(updatedNotes);
+  const save = button(products, 'Guardar');
+  const saving = button(products, 'Guardando…');
+  await expect(products.getByRole('separator')).toBeVisible();
+  expect((await renderedBox(save)).height).toBeGreaterThanOrEqual(48);
+  expect(writes).toEqual([]);
+  try {
+    await Promise.all([
+      page.waitForRequest(request => request.url() === endpoint && request.method() === 'PUT'),
+      save.dblclick(),
+    ]);
+    for (const control of [saving, store, receptionDate, notes, coffeeIdentifier, receivedTea]) await expect(control).toBeDisabled();
+    await expect(saving.locator('.p-button-loading-icon')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByText('Orden de recepción actualizada exitosamente', { exact: true })).toBeVisible();
+  await expect(save).toBeEnabled();
+  expect(writes).toEqual([{ method: 'PUT', url: endpoint, body: {
+    store_id: active.id, reception_date: date, notes: updatedNotes,
+    items: [
+      { purchase_order_item_id: editPurchaseItems[0].id, batches: editCoffeeBatches },
+      { purchase_order_item_id: editPurchaseItems[1].id, batches: editTeaBatches },
+    ],
+  } }]);
+});
+
+test('Edit Products restores and omits rows, preserves duplication, and maps a rejected PUT to the submitted lot', async ({ page }, testInfo) => {
+  const lotError = 'REC-03: revisa el identificador del segundo lote.';
+  const notesError = 'REC-03: revisa las notas de edición.';
+  const { endpoint, writes } = await openEditProducts(page, { mayViewPurchase: false, errors: {
+    'items.0.batches.1.batch_identifier': lotError, notes: notesError,
+  } });
+  const products = createProductsCard(page);
+  await expect(page.getByText(`#${original.id}`, { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: `#${original.id}`, exact: true })).toHaveCount(0);
+  const coffee = editProductRow(page, 'REC-03 Café');
+  await editLotIdentifier(coffee).fill('REC-03-CAFE-BORRADOR');
+  await button(coffee, 'Omitir · REC-03 Café').click();
+  await button(coffee, 'Restaurar · REC-03 Café').click();
+  await expect(editLotIdentifier(coffee)).toHaveValue('REC-03-CAFE-BORRADOR');
+  await button(coffee, 'Omitir · REC-03 Café').click();
+
+  const absent = editProductRow(page, 'REC-03 Azúcar');
+  await button(absent, 'Restaurar · REC-03 Azúcar').click();
+  await absent.getByRole('spinbutton', { name: 'Recibido · REC-03 Azúcar (Caja)', exact: true }).fill('1');
+  await editLotIdentifier(absent).fill('REC-03-RESTAURADO');
+  const distribution = editTeaDistribution(page);
+  const lots = distribution.getByRole('listitem');
+  await button(lots.nth(0), 'Duplicar lote · Lote 1 · REC-03 Té').click();
+  await expect(lots).toHaveCount(3);
+  await expectEditLot(lots.nth(2), editTeaBatches[0]);
+  await editLotIdentifier(lots.nth(2)).fill('REC-03-COPIA-DESCARTABLE');
+  await expect(editLotIdentifier(lots.nth(0))).toHaveValue('REC-03-TE-A');
+  await button(lots.nth(2), 'Eliminar lote 3 · REC-03 Té').click();
+  const deletion = page.getByRole('dialog', { name: 'Eliminar lote', exact: true });
+  await expect(deletion.getByText('Eliminar el lote REC-03-COPIA-DESCARTABLE de REC-03 Té quita sus cantidades de este borrador de recepción.', { exact: true })).toBeVisible();
+  await capture(deletion, testInfo, 'edit-products-delete-duplicated-lot-desktop-dark');
+  await button(deletion, 'Eliminar lote').click();
+  await expect(lots).toHaveCount(2);
+  await expectEditLot(lots.nth(0), editTeaBatches[0]);
+  await expectEditLot(lots.nth(1), editTeaBatches[1]);
+  await button(page, 'Ocultar lotes · REC-03 Té').click();
+  await expect(distribution).toBeHidden();
+
+  const notes = desktopCreateNotes(page);
+  await notes.fill('REC-03 NOTAS PENDIENTES');
+  expect(writes).toEqual([]);
+  const save = button(products, 'Guardar');
+  await save.click();
+  await expect(page.locator('.p-toast-message-warn').getByText('Hay 2 campos pendientes de completar', { exact: true })).toBeVisible();
+  await expect(save).toBeEnabled();
+  await expect(distribution).toBeVisible();
+  const secondIdentifier = editLotIdentifier(lots.nth(1));
+  await expect(secondIdentifier).toBeFocused();
+  await expect(secondIdentifier).toHaveAccessibleDescription(lotError);
+  await expect(editLotIdentifier(lots.nth(0))).not.toHaveAccessibleDescription(lotError);
+  await expect(notes).toHaveAccessibleDescription(notesError);
+  await expect(notes).toHaveValue('REC-03 NOTAS PENDIENTES');
+  await expect(editLotIdentifier(absent)).toHaveValue('REC-03-RESTAURADO');
+  const errorNavigation = products.getByRole('navigation', { name: 'Por favor revisa los errores en el formulario', exact: true });
+  await expect(errorNavigation.getByRole('link', { name: notesError, exact: true })).toHaveCount(1);
+  await errorNavigation.getByRole('link', { name: lotError, exact: true }).press('Enter');
+  await expect(secondIdentifier).toBeFocused();
+  await capture(page, testInfo, 'edit-products-rejected-put-desktop-dark');
+  await secondIdentifier.fill('REC-03-TE-B-CORREGIDO');
+  await expect(secondIdentifier).not.toHaveAccessibleDescription(lotError);
+  await expect(notes).toHaveAccessibleDescription(notesError);
+  expect(writes).toEqual([{ method: 'PUT', url: endpoint, body: {
+    store_id: active.id, reception_date: date, notes: 'REC-03 NOTAS PENDIENTES',
+    items: [
+      { purchase_order_item_id: editPurchaseItems[1].id, batches: editTeaBatches },
+      { purchase_order_item_id: editPurchaseItems[2].id, batches: [
+        { purchase_unit_quantity: 1, loose_unit_quantity: 0, expiry_date: null, batch_identifier: 'REC-03-RESTAURADO' },
+      ] },
+    ],
+  } }]);
+});
+
 test('an archived destination remains in history, not in eligibility controls', async ({ page }, testInfo) => {
   const permissions = [...listGrants, 'reception_order.manage'];
   await page.setViewportSize({ width: 1024, height: 768 });
