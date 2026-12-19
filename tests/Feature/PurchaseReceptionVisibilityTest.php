@@ -6,12 +6,15 @@ use App\Enums\PermissionsEnum;
 use App\Enums\PurchaseOrderStatus;
 use App\Models\Catalog;
 use App\Models\Product;
+use App\Models\ProductOption;
+use App\Models\ProductOptionValue;
 use App\Models\ProductVariant;
 use App\Models\ProductVariantUnit;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderProduct;
 use App\Models\ReceptionOrder;
 use App\Models\ReceptionOrderBatchAllocation;
+use App\Models\ReceptionOrderProduct;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\Vendor;
@@ -190,6 +193,87 @@ it('preserves purchase API pagination and supported includes with scoped recepti
         ->assertJsonPath('data.line_items.0.remaining_quantity', 5)
         ->assertDontSee('HIDDEN-BRAVO-COMPLETED')->assertDontSee('HIDDEN-BRAVO-PENDING');
     expect(selectorContainsOnlyReception($detail->json(), [], [], []))->toBeTrue();
+});
+
+it('keeps global API list totals and pagination after a store assignment is revoked', function () {
+    $f = visibilityFixture();
+    $actor = visibilityActor([$f['b']], [PermissionsEnum::PURCHASE_ORDERS_VIEW, PermissionsEnum::RECEPTION_ORDERS_VIEW]);
+    $includes = 'receptionOrders,lineItems.receptionOrderItems,lineItems.receptionOrderItems.receptionOrder';
+    $withIncludes = route('api.v1.purchase-orders', ['include' => $includes, 'per_page' => 1]);
+    $this->actingAs($actor)->getJson($withIncludes)->assertOk()
+        ->assertJsonCount(2, 'data.0.reception_orders')
+        ->assertJsonCount(2, 'data.0.line_items.0.reception_order_items');
+    $actor->stores()->detach($f['b']->id);
+
+    foreach ([route('api.v1.purchase-orders', ['per_page' => 1]), $withIncludes] as $path) {
+        $response = $this->getJson($path)->assertOk()
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 1)
+            ->assertJsonPath('meta.per_page', 1)
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $f['purchase']->id)
+            ->assertJsonPath('data.0.receipt_status', 'partially_received')
+            ->assertJsonPath('data.0.line_items.0.received_quantity', '5.0000')
+            ->assertJsonPath('data.0.line_items.0.remaining_quantity', '5.0000')
+            ->assertDontSee('VISIBLE-ALPHA')->assertDontSee('HIDDEN-BRAVO-COMPLETED')->assertDontSee('HIDDEN-BRAVO-PENDING');
+        expect(selectorContainsOnlyReception($response->json(), [], [], []))->toBeTrue();
+    }
+});
+
+it('omits a nested receipt and its item when the parent moves after the item is fetched', function () {
+    $f = visibilityFixture();
+    $service = app(ReceptionOrderService::class);
+    $receipt = $service->create([
+        'purchase_order_id' => $f['purchase']->id,
+        'store_id' => $f['a']->id,
+        'notes' => 'MOVED-PARENT-PRIVATE-NOTES',
+        'items' => [['purchase_order_item_id' => $f['line']->id, 'batches' => [['purchase_unit_quantity' => 1, 'loose_unit_quantity' => 0]]]],
+    ], $f['owner']);
+    $targetItem = $receipt->lineItems()->sole();
+    $visible = $f['receipts'][0];
+    $visibleItem = $visible->lineItems()->sole();
+    $actor = visibilityActor([$f['a']], [PermissionsEnum::PURCHASE_ORDERS_VIEW, PermissionsEnum::RECEPTION_ORDERS_VIEW]);
+    $editor = visibilityActor([$f['a'], $f['b']], [PermissionsEnum::RECEPTION_ORDERS_EDIT]);
+    $moved = false;
+
+    // Keep the triggering item row intact; only its parent moves before the relationship loads.
+    ReceptionOrderProduct::retrieved(function (ReceptionOrderProduct $item) use ($targetItem, $receipt, $service, $f, $editor, &$moved): void {
+        if ($moved || ! $item->is($targetItem)) {
+            return;
+        }
+        $moved = true;
+        $service->update($receipt, ['store_id' => $f['b']->id], $editor);
+    });
+
+    $response = $this->actingAs($actor)->getJson(route('api.v1.purchase-orders', [
+        'include' => 'lineItems.receptionOrderItems.receptionOrder',
+    ]));
+    expect($moved)->toBeTrue()
+        ->and((int) $receipt->refresh()->store_id)->toBe($f['b']->id);
+    $response->assertOk()
+        ->assertJsonPath('data.0.line_items.0.received_quantity', '5.0000')
+        ->assertJsonCount(1, 'data.0.line_items.0.reception_order_items')
+        ->assertJsonPath('data.0.line_items.0.reception_order_items.0.id', $visibleItem->id)
+        ->assertJsonPath('data.0.line_items.0.reception_order_items.0.reception_order.id', $visible->id)
+        ->assertDontSee('MOVED-PARENT-PRIVATE-NOTES')->assertDontSee('Visibility Bravo');
+    expect(selectorContainsOnlyReception($response->json(), [$visible->id], [$visibleItem->id], []))->toBeTrue();
+});
+
+it('preserves the API list product variant values and option loaded by its baseline name accessor', function () {
+    $f = visibilityFixture();
+    $option = ProductOption::factory()->create(['product_id' => $f['variant']->product_id, 'name' => 'Color']);
+    $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'value' => 'Azul']);
+    $f['variant']->values()->attach($value->id);
+    $actor = visibilityActor([], [PermissionsEnum::PURCHASE_ORDERS_VIEW]);
+
+    $this->actingAs($actor)->getJson(route('api.v1.purchase-orders', ['include' => 'lineItems.productVariant']))
+        ->assertOk()
+        ->assertJsonPath('data.0.line_items.0.product_variant.id', $f['variant']->id)
+        ->assertJsonPath('data.0.line_items.0.product_variant.name', 'Color: Azul')
+        ->assertJsonPath('data.0.line_items.0.product_variant.values.0.id', $value->id)
+        ->assertJsonPath('data.0.line_items.0.product_variant.values.0.value', 'Azul')
+        ->assertJsonPath('data.0.line_items.0.product_variant.values.0.option.id', $option->id)
+        ->assertJsonPath('data.0.line_items.0.product_variant.values.0.option.name', 'Color');
 });
 
 it('retains purchase API aggregates without reception grants and ignores unsupported includes', function () {

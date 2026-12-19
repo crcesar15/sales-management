@@ -124,6 +124,60 @@ it('scopes reception lists and filters before pagination for current assignments
     $this->get(route('reception-orders'))->assertInertia(fn ($page) => $page->where('receptionOrders.meta.total', 1));
 });
 
+it('ignores an invalid web list order direction and keeps the default newest-first order', function () {
+    $f = accessFixture();
+    $older = accessPending($f, $f['a']);
+    $newer = accessPending($f, $f['a']);
+    $older->forceFill(['created_at' => '2025-01-01 12:00:00'])->save();
+    $newer->forceFill(['created_at' => '2025-01-02 12:00:00'])->save();
+    $this->actingAs(accessActor([$f['a']], [PermissionsEnum::RECEPTION_ORDERS_VIEW]));
+    $state = accessState($f);
+
+    foreach ([[], ['order_direction' => 'invalid']] as $query) {
+        $this->get(route('reception-orders', $query))->assertOk()->assertInertia(fn ($page) => $page
+            ->component('ReceptionOrders/Index')
+            ->where('receptionOrders.meta.total', 2)
+            ->has('receptionOrders.data', 2)
+            ->where('receptionOrders.data.0.id', $newer->id)
+            ->where('receptionOrders.data.1.id', $older->id));
+        expect(accessState($f))->toEqual($state);
+    }
+});
+
+it('does not disclose replacement lots when a reception moves after route binding', function () {
+    $f = accessFixture();
+    $receipt = accessPending($f, $f['a']);
+    $viewer = accessActor([$f['a']], [PermissionsEnum::RECEPTION_ORDERS_VIEW]);
+    $editor = accessActor([$f['a'], $f['b']], [PermissionsEnum::RECEPTION_ORDERS_EDIT]);
+    $this->actingAs($viewer)->get(route('reception-orders.show', $receipt))->assertOk();
+    $path = route('reception-orders.show', $receipt);
+    $replacement = accessItems($f['line'], 3);
+    $replacement[0]['batches'][0]['batch_identifier'] = 'REPLACEMENT-LOT-BRAVO';
+    $afterMove = null;
+    $moved = false;
+
+    // Simulate an authorized edit at the binding/read boundary without concurrent requests.
+    ReceptionOrder::retrieved(function (ReceptionOrder $bound) use ($f, $receipt, $editor, $replacement, &$moved, &$afterMove): void {
+        if ($moved || ! $bound->is($receipt)) {
+            return;
+        }
+        $moved = true;
+        expect((int) $bound->store_id)->toBe($f['a']->id);
+        app(ReceptionOrderService::class)->update($bound, [
+            'store_id' => $f['b']->id,
+            'items' => $replacement,
+        ], $editor);
+        $afterMove = accessState($f);
+    });
+
+    $response = $this->getJson($path);
+    expect($moved)->toBeTrue();
+    $response->assertForbidden()->assertDontSee('Other Store Bravo')->assertDontSee('REPLACEMENT-LOT-BRAVO');
+    expect((int) $receipt->refresh()->store_id)->toBe($f['b']->id)
+        ->and($receipt->lineItems()->sole()->batchAllocations()->sole()->batch_identifier)->toBe('REPLACEMENT-LOT-BRAVO')
+        ->and(accessState($f))->toEqual($afterMove);
+});
+
 it('requires both current origin and destination assignments for transfers without side effects', function () {
     $f = accessFixture();
     $fromA = accessPending($f, $f['a']);
@@ -287,6 +341,23 @@ it('permits cancellation of assigned retired history without stock entry', funct
         ->and(Batch::query()->count())->toBe(0)
         ->and((float) $f['variant']->refresh()->stock)->toBe(0.0)
         ->and((float) $f['line']->refresh()->received_quantity)->toBe(0.0)
+        ->and(app(ReceptionOrderService::class)->getClaimedQuantities($f['purchase']))->toBe([]);
+});
+
+it('lets an assigned manager cancel at an archived store without receiving stock', function () {
+    $f = accessFixture();
+    $receipt = accessPending($f, $f['a']);
+    $manager = accessActor([$f['a']], [PermissionsEnum::RECEPTION_ORDERS_MANAGE]);
+    $f['a']->delete();
+    $state = accessState($f);
+    expect(app(ReceptionOrderService::class)->getClaimedQuantities($f['purchase']))->not->toBeEmpty();
+
+    $this->actingAs($manager)->patch(route('reception-orders.cancel', $receipt))
+        ->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($receipt->refresh()->status)->toBe('cancelled')
+        ->and((int) $receipt->store_id)->toBe($f['a']->id)
+        ->and(array_slice(accessState($f), 1))->toEqual(array_slice($state, 1))
         ->and(app(ReceptionOrderService::class)->getClaimedQuantities($f['purchase']))->toBe([]);
 });
 
