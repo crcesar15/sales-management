@@ -791,26 +791,57 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   await expect(button(page, 'Guardar')).toHaveCount(1);
   await expect(save).toBeVisible();
   await expect.poll(async () => {
-    const [grid, textarea, submit, ...totals] = await Promise.all([table, notes, save, count, receivedTotal, omittedName].map(item => renderedBox(item)));
+    const [grid, textarea, ...totals] = await Promise.all([table, notes, count, receivedTotal, omittedName].map(item => renderedBox(item)));
     const top = (box: typeof grid) => box.centerY - box.height / 2;
     const bottom = (box: typeof grid) => box.centerY + box.height / 2;
     return totals.every(total => top(total) >= bottom(grid) - 1 && bottom(total) <= top(textarea) + 1)
-      && Math.abs(grid.left - textarea.left) <= 1 && Math.abs(grid.right - textarea.right) <= 1
-      && Math.abs(textarea.right - submit.right) <= 1 && Math.abs(top(submit) - bottom(textarea) - 16) <= 1;
-  }, { message: 'Totals follow the table; full-width notes precede right-aligned Save by 16 CSS px' }).toBe(true);
+      && Math.abs(grid.left - textarea.left) <= 1 && Math.abs(grid.right - textarea.right) <= 1;
+  }, { message: 'Totals follow the table and precede full-width notes' }).toBe(true);
+
+  const visibleSave = button(page, 'Guardar');
+  const actionRow = visibleSave.locator('..');
+  const divider = page.locator('.layout-main').getByRole('separator');
+  const rem = await page.locator('html').evaluate(element => parseFloat(getComputedStyle(element).fontSize));
+  const expectSaveAction = async (preceding: Locator, divisor: 1 | 2 | 3, viewport: string) => {
+    await expect.soft.poll(async () => {
+      const [before, actions, submit] = await Promise.all([preceding, actionRow, visibleSave].map(item => renderedBox(item)));
+      const rule = await divider.count() === 1 ? await renderedBox(divider) : null;
+      const available = actions.right - actions.left;
+      const top = (box: typeof actions) => box.centerY - box.height / 2;
+      const bottom = (box: typeof actions) => box.centerY + box.height / 2;
+      const near = (left: number, right: number) => Math.abs(left - right) <= 1;
+      return {
+        widthTier: available >= 56 * rem ? 3 : available >= 36 * rem ? 2 : 1,
+        rowSpansContent: near(actions.left, before.left) && near(actions.right, before.right),
+        saveFits: submit.height >= 48 && near(submit.right, actions.right) && near(submit.right - submit.left, available / divisor),
+        dividerSpansRow: !!rule && near(rule.left, actions.left) && near(rule.right, actions.right) && Math.abs(rule.height - 1) <= 0.25,
+        dividerSpacing: !!rule && near(top(rule) - bottom(before), 16) && near(top(submit) - bottom(rule), 16),
+      };
+    }, { message: `${viewport}: width tier, full action row, 48 px Save, 1 px divider and 16 px gaps` }).toEqual({
+      widthTier: divisor, rowSpansContent: true, saveFits: true, dividerSpansRow: true, dividerSpacing: true,
+    });
+  };
+  await expectSaveAction(notes, 3, 'Desktop');
   await expectDarkContrast(page, testInfo, 'reception-create-c-footer-desktop-dark', [
     count, receivedTotal, omittedName, products.getByText(desktopCreateNotesName, { exact: true }),
   ]);
 
   const draft = 'REC-03 NOTAS EN REFLUJO';
   await notes.fill(draft);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const mobileNotes = page.getByRole('textbox', { name: 'Notas', exact: true });
-  const mobileSummary = page.locator('.p-card').filter({ has: mobileNotes });
-  await expect(mobileSummary.getByText('Resumen', { exact: true })).toBeVisible();
-  await expect(mobileSummary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
-  await expect(mobileSummary.getByText('REC-03 Té', { exact: true })).toBeVisible();
-  await expect(mobileNotes).toHaveValue(draft);
+  const compactNotes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  const compactSummary = page.locator('.p-card').filter({ has: compactNotes });
+  for (const { width, height, divisor, viewport } of [
+    { width: 820, height: 1000, divisor: 2, viewport: 'Tablet' },
+    { width: 390, height: 844, divisor: 1, viewport: 'Phone' },
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(compactSummary.getByText('Resumen', { exact: true })).toBeVisible();
+    await expect(compactSummary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
+    await expect(compactSummary.getByText('REC-03 Té', { exact: true })).toBeVisible();
+    await expect(compactNotes).toHaveValue(draft);
+    await expect(compactSummary.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
+    await expectSaveAction(compactSummary, divisor, viewport);
+  }
   await page.setViewportSize({ width: 1600, height: 1000 });
   await expect(notes).toHaveValue(draft);
   await notes.clear();
