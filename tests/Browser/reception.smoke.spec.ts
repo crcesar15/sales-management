@@ -718,23 +718,30 @@ const splitPurchaseItem = {
   } },
 };
 
-async function openCreateWithTwoProducts(page: Page) {
+async function openCreateWithTwoProducts(page: Page, { secondItem = splitPurchaseItem, chooseStore = true } = {}) {
   await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
-    purchaseOrders: [{ ...original, line_items: [original.line_items[0], splitPurchaseItem] }],
+    purchaseOrders: [{ ...original, line_items: [original.line_items[0], secondItem] }],
     stores: [active],
   }), purchaseGrants);
   await page.goto(createPath);
   await selectPurchase(page, original.id);
-  await combo(page, /^Tienda Destino/).click();
-  await page.getByRole('option', { name: active.name, exact: true }).click();
+  if (chooseStore) {
+    await combo(page, /^Tienda Destino/).click();
+    await page.getByRole('option', { name: active.name, exact: true }).click();
+  }
 }
 
-test('Create Products C on desktop previews, restores and submits a partial receipt', async ({ page }, testInfo) => {
+test('Create Products C on desktop summarizes, restores and submits a partial receipt without a preview', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const endpoint = new URL(listPath, page.url()).href;
   const writes = observeRequests(page, listPath, 'POST');
   await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
-  await openCreateWithTwoProducts(page);
+  const packet = { id: 2, name: 'Paquete', conversion_factor: 1 };
+  await openCreateWithTwoProducts(page, { secondItem: { ...splitPurchaseItem, unit: packet, catalog_entry: { unit: packet } } });
+  const summary = page.locator('.p-card').filter({ has: page.getByRole('textbox', { name: 'Notas', exact: true }) });
+  const teaTotal = summary.getByText(/^(?:2\s+paquetes?|paquetes?\s*:?\s*2)$/i);
+  await expect.soft(summary.getByText(/^(?:3\s+cajas?|cajas?\s*:?\s*3)$/i)).toBeVisible();
+  await expect.soft(teaTotal).toBeVisible();
   // The omitted tea has a required expiry that must not prevent saving the coffee.
   await button(page, 'Omitir · REC-03 Té').click();
   const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
@@ -751,17 +758,15 @@ test('Create Products C on desktop previews, restores and submits a partial rece
   await expect(identifier).toHaveValue('REC-03-PARCIAL');
 
   await expect(page.getByRole('status').filter({ hasText: '1 de 2 productos para recibir' })).toBeVisible();
-  const summary = page.locator('.p-card').filter({ has: page.getByRole('textbox', { name: 'Notas', exact: true }) });
   await expect.soft(summary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
-  await button(page, 'Revisar recepción').click();
-  const preview = page.getByRole('region', { name: 'Vista previa de la recepción', exact: true });
-  const previewProduct = (name: string) => preview.getByRole('listitem')
-    .filter({ has: page.getByText(name, { exact: true }) });
-  await expect(previewProduct('REC-03 Café').getByText(/^Parcial.*\b2 de 3\b/)).toBeVisible();
-  await expect(previewProduct('REC-03 Té').getByText('Omitido', { exact: true })).toBeVisible();
+  await expect.soft(summary.getByText(/^(?:2\s+cajas?|cajas?\s*:?\s*2)$/i)).toBeVisible();
+  await expect.soft(teaTotal).toHaveCount(0);
+  await expect.soft(summary.getByText('REC-03 Té', { exact: true })).toBeVisible();
+  await expect.soft(page.getByRole('button', { name: 'Revisar recepción', exact: true, includeHidden: true })).toHaveCount(0);
+  await expect.soft(page.getByRole('heading', { name: 'Vista previa de la recepción', exact: true, includeHidden: true })).toHaveCount(0);
   expect(writes).toEqual([]);
-  await preview.scrollIntoViewIfNeeded();
-  await capture(page, testInfo, 'reception-create-c-preview-desktop-dark');
+  await summary.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'reception-create-c-summary-desktop-dark');
 
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST'),
@@ -776,7 +781,40 @@ test('Create Products C on desktop previews, restores and submits a partial rece
   expect(writes).toEqual([endpoint]);
 });
 
-test('Create Products C on desktop marks required expiry and preserves unrelated error links', async ({ page }, testInfo) => {
+test('Create Products C warns about three missing fields and focuses the first', async ({ page }) => {
+  const writes = observeRequests(page, listPath, 'POST');
+  const endpoint = new URL(listPath, page.url()).href;
+  await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
+  await openCreateWithTwoProducts(page, { chooseStore: false });
+  const store = combo(page, /^Tienda Destino/);
+  const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
+  const products = page.getByRole('table', { name: 'Productos', exact: true });
+  const expiry = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) })
+    .getByLabel(/^Fecha de Vencimiento\b/);
+  await quantity.clear();
+  await button(page, 'Guardar').click();
+
+  const warning = page.locator('.p-toast-message-warn').getByText('Hay 3 campos pendientes de completar', { exact: true });
+  await expect(warning).toBeVisible();
+  await expect(store).toBeFocused();
+  const storeMessage = page.locator('.p-card').filter({ has: store }).locator('.p-message-error');
+  const productMessages = products.locator('.p-message-error').getByText('Requerido', { exact: true });
+  await expect(storeMessage).toBeVisible();
+  await expect(store).toHaveAccessibleDescription(/\S/);
+  await expect(productMessages).toHaveCount(2);
+  await expect(quantity).toHaveAccessibleDescription('Requerido');
+  await expect(expiry).toHaveAccessibleDescription('Requerido');
+
+  await store.click();
+  await page.getByRole('option', { name: active.name, exact: true }).click();
+  await expect(storeMessage).toHaveCount(0);
+  await expect(productMessages).toHaveCount(2);
+  await expect(quantity).toHaveAccessibleDescription('Requerido');
+  await expect(expiry).toHaveAccessibleDescription('Requerido');
+  expect(writes).toEqual([]);
+});
+
+test('Create Products C marks required expiry and preserves unrelated local errors and summary links', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await openCreateWithTwoProducts(page);
   const products = page.getByRole('table', { name: 'Productos', exact: true });
@@ -808,22 +846,31 @@ test('Create Products C on desktop marks required expiry and preserves unrelated
     } });
   });
   await button(page, 'Guardar').click();
-  const errors = page.getByRole('alert').filter({ has: page.getByRole('link', { name: notesError, exact: true }) });
-  const errorLink = (name: string) => errors.getByRole('link', { name, exact: true });
+  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  const summary = page.locator('.p-card').filter({ has: notes });
+  const localError = (message: string) => page.locator('.p-message-error').getByText(message, { exact: true });
+  const errorLink = (name: string) => summary.getByRole('link', { name, exact: true });
   const identifierLink = errorLink(identifierError);
   const quantityLink = errorLink(quantityError);
   const notesLink = errorLink(notesError);
-  await expect(errors.getByText('Por favor revisa los errores en el formulario', { exact: true })).toBeVisible();
-  await expectDarkContrast(page, testInfo, 'reception-create-c-error-links-dark', [identifierLink, quantityLink, notesLink]);
+  // These errors span Products and Summary. Their only navigation belongs in Summary, not the header.
+  for (const message of [identifierError, quantityError, notesError]) {
+    await expect.soft(localError(message)).toBeVisible();
+    await expect.soft(page.getByRole('link', { name: message, exact: true })).toHaveCount(1);
+  }
+  await expectDarkContrast(page, testInfo, 'reception-create-c-summary-error-links-dark', [identifierLink, quantityLink, notesLink]);
   await identifierLink.press('Enter');
   await expect(identifier).toBeFocused();
   await identifier.fill('REC-03-CORREGIDO');
   await expect(identifier).not.toHaveAccessibleDescription(identifierError);
+  await expect(localError(identifierError)).toHaveCount(0);
   await expect(identifierLink).toHaveCount(0);
   await expect.soft(quantityLink).toBeVisible();
   await expect.soft(notesLink).toBeVisible();
+  await expect(localError(quantityError)).toBeVisible();
+  await expect(localError(notesError)).toBeVisible();
   await expect(quantity).toHaveAccessibleDescription(quantityError);
-  await expect(page.getByRole('textbox', { name: 'Notas', exact: true })).toHaveAccessibleDescription(notesError);
+  await expect(notes).toHaveAccessibleDescription(notesError);
 });
 
 test('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }, testInfo) => {
