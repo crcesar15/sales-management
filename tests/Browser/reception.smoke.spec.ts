@@ -57,6 +57,7 @@ async function syntheticPage(
   propsFor: (url: URL, inertiaVisit: boolean) => Record<string, unknown> | Promise<Record<string, unknown>>,
   permissions: string[],
   templatePath = path,
+  dateFormat?: string,
 ) {
   const origin = new URL(page.url()).origin;
   await page.route(url => url.origin === origin && url.pathname === path, async route => {
@@ -79,7 +80,11 @@ async function syntheticPage(
         props: { ...inertia.props, ...pageProps, auth: {
           ...auth, user: { ...auth.user, permissions },
           // The isolated seed omits finance settings; use the ordinary seeded currency.
-          settings: { ...auth.settings, finance: { ...auth.settings?.finance, currency: auth.settings?.finance?.currency ?? 'USD' } },
+          settings: {
+            ...auth.settings,
+            finance: { ...auth.settings?.finance, currency: auth.settings?.finance?.currency ?? 'USD' },
+            ...(dateFormat && { general: { ...auth.settings?.general, date_format: dateFormat } }),
+          },
         } },
       };
     };
@@ -713,16 +718,18 @@ const splitUnit = { ...unit, conversion_factor: 6 };
 const splitVariant = replacement.line_items[0].product_variant;
 const splitPurchaseItem = {
   ...replacement.line_items[0], unit: splitUnit, catalog_entry: { unit: splitUnit },
-  product_variant: { ...splitVariant, has_expiration: true, product: {
+  product_variant: { ...splitVariant, identifier: 'REC-03-SKU-TE', has_expiration: true, product: {
     ...splitVariant.product, measurement_unit: { id: 2, name: 'Paquete', abbreviation: 'paq' },
   } },
 };
 
-async function openCreateWithTwoProducts(page: Page, { secondItem = splitPurchaseItem, chooseStore = true, stores = [active] } = {}) {
+async function openCreateWithTwoProducts(page: Page, {
+  secondItem = splitPurchaseItem, chooseStore = true, stores = [active], dateFormat = 'YYYY-MM-DD',
+} = {}) {
   await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
     purchaseOrders: [{ ...original, line_items: [original.line_items[0], secondItem] }],
     stores,
-  }), purchaseGrants);
+  }), purchaseGrants, createPath, dateFormat);
   await page.goto(createPath);
   await selectPurchase(page, original.id);
   if (chooseStore) {
@@ -801,19 +808,28 @@ async function expectErrorTargetSize(trigger: Locator) {
   }, { message: 'Rendered error button is at least 44 × 44 CSS pixels' }).toBeGreaterThanOrEqual(44);
 }
 
+function expiryInput(scope: Page | Locator) {
+  // DatePicker can give its calendar trigger a label too; assertions target the input.
+  return scope.getByLabel(/^Fecha de Vencimiento\b/).and(scope.locator('input'));
+}
+
+function isRed(locator: Locator, property: 'color' | 'backgroundColor' = 'color') {
+  return locator.evaluate((element, cssProperty) => {
+    const sample = document.createElement('canvas').getContext('2d');
+    if (!sample) return false;
+    sample.fillStyle = getComputedStyle(element)[cssProperty];
+    sample.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = sample.getImageData(0, 0, 1, 1).data;
+    return red > green && red > blue;
+  }, property);
+}
+
 async function expectRedMarkers(scope: Locator, count: number) {
   const markers = scope.getByText('*', { exact: true });
   await expect.soft(markers).toHaveCount(count);
   for (const marker of await markers.all()) {
     await expect.soft(marker).toBeVisible();
-    await expect.soft.poll(() => marker.evaluate(element => {
-      const sample = document.createElement('canvas').getContext('2d');
-      if (!sample) return false;
-      sample.fillStyle = getComputedStyle(element).color;
-      sample.fillRect(0, 0, 1, 1);
-      const [red, green, blue] = sample.getImageData(0, 0, 1, 1).data;
-      return red > green && red > blue;
-    }), { message: 'Required asterisk is red' }).toBe(true);
+    await expect.soft.poll(() => isRed(marker), { message: 'Required asterisk is red' }).toBe(true);
   }
 }
 
@@ -825,18 +841,22 @@ test('Create Products C warns about three missing fields and focuses the first',
   const store = combo(page, /^Tienda Destino/);
   const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
   const products = page.getByRole('table', { name: 'Productos', exact: true });
-  const coffee = products.getByRole('row').filter({ has: quantity });
   const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
-  const expiry = tea.getByLabel(/^Fecha de Vencimiento\b/);
+  const expiry = expiryInput(tea);
   const details = page.locator('.p-card').filter({ has: store });
-  await Promise.all([expectRedMarkers(details, 2), expectRedMarkers(coffee, 1), expectRedMarkers(tea, 2)]);
+  await expectRedMarkers(details, 2);
+  await expect.soft(products.getByText('*', { exact: true })).toHaveCount(0);
+  await expect.soft(page.getByText(/^\*\s*Vencimiento obligatorio$/)).toHaveCount(0);
+  await expect(quantity).toHaveJSProperty('required', true);
+  await expect(expiry).toHaveJSProperty('required', true);
   await quantity.clear();
   await button(page, 'Guardar').click();
 
   const warning = page.locator('.p-toast-message-warn').getByText('Hay 3 campos pendientes de completar', { exact: true });
   await expect(warning).toBeVisible();
   await expect(store).toBeFocused();
-  await Promise.all([expectRedMarkers(details, 2), expectRedMarkers(coffee, 1), expectRedMarkers(tea, 2)]);
+  await expectRedMarkers(details, 2);
+  await expect.soft(products.getByText('*', { exact: true })).toHaveCount(0);
   await expect.soft(visibleFieldError(details, /^(Requerido|La tienda es requerida|store_id is a required field)$/i)).toHaveCount(0);
   await expect.soft(visibleFieldError(products)).toHaveCount(0);
   for (const section of [details, products]) {
@@ -861,6 +881,102 @@ test('Create Products C warns about three missing fields and focuses the first',
   expect(writes).toEqual([]);
 });
 
+function renderedBox(locator: Locator, text = false) {
+  return locator.evaluate((element, measureText) => {
+    const range = document.createRange();
+    if (measureText) range.selectNodeContents(element);
+    const { left, right, top, height } = measureText ? range.getBoundingClientRect() : element.getBoundingClientRect();
+    return { left, right, centerY: top + height / 2, height };
+  }, text);
+}
+
+async function expectCentered(entries: { locator: Locator; text?: boolean }[], description: string) {
+  await expect.soft.poll(async () => {
+    const bounds = await Promise.all(entries.map(({ locator, text }) => renderedBox(locator, text)));
+    const centers = bounds.map(({ centerY }) => centerY);
+    return Math.max(...centers) - Math.min(...centers);
+  }, { message: description }).toBeLessThanOrEqual(1);
+}
+
+test('Create Products C aligns desktop product tracks and merges omitted cells', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const teaName = 'REC-03 Té de manzanilla con hierbas y flores de la cosecha de temporada';
+  await openCreateWithTwoProducts(page, { secondItem: {
+    ...splitPurchaseItem,
+    product_variant: { ...splitPurchaseItem.product_variant, name: teaName, product: { ...splitPurchaseItem.product_variant.product, name: teaName } },
+  } });
+  const products = page.getByRole('table', { name: 'Productos', exact: true });
+  const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader').filter({ hasText: teaName }) });
+  const name = tea.getByText(teaName, { exact: true });
+  await expect(name).toBeVisible();
+  expect(await name.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  })).toBeGreaterThan(1);
+  const sku = tea.getByText('REC-03-SKU-TE', { exact: true });
+  const available = tea.getByText('2', { exact: true });
+  const availabilityUnit = tea.getByRole('cell').filter({ has: page.getByText('2', { exact: true }) }).getByText('Caja', { exact: true });
+  const receivedName = `Recibido · ${teaName} (Caja)`;
+  const received = tea.getByRole('spinbutton', { name: receivedName, exact: true });
+  const receivedUnit = tea.getByRole('cell').filter({ has: page.getByRole('spinbutton', { name: receivedName, exact: true }) }).getByText('Caja', { exact: true });
+  const identifier = tea.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  const expiry = expiryInput(tea);
+  const split = button(tea, `Dividir en lotes · ${teaName}`);
+  const omit = button(tea, `Omitir · ${teaName}`);
+  const equivalence = tea.getByText(/^1 Caja = 6\b/);
+  await expect(equivalence).toBeVisible();
+  await Promise.all([
+    expectCentered([
+      { locator: name, text: true }, { locator: available, text: true },
+      ...[received, identifier, expiry, split, omit].map(locator => ({ locator })),
+    ], 'Desktop primary product controls share a vertical center'),
+    expectCentered([sku, availabilityUnit, receivedUnit].map(locator => ({ locator, text: true })), 'Desktop secondary SKU and units share a vertical center'),
+    expect.soft.poll(async () => {
+      const [input, unitText, productName, productSku, availableCount, availableUnit] = await Promise.all([
+        renderedBox(received), ...[receivedUnit, name, sku, available, availabilityUnit].map(item => renderedBox(item, true)),
+      ]);
+      return Math.max(
+        Math.abs(input.right - unitText.right), Math.abs(productName.left - productSku.left),
+        Math.abs(availableCount.right - availableUnit.right),
+      );
+    }, { message: 'SKU and units sit under their values; the received unit uses the actual input edge' }).toBeLessThanOrEqual(1),
+  ]);
+  expect((await renderedBox(received)).height).toBeGreaterThanOrEqual(44);
+  expect((await renderedBox(sku, true)).centerY).toBeGreaterThan((await renderedBox(name, true)).centerY);
+  expect((await renderedBox(equivalence, true)).centerY).toBeGreaterThan((await renderedBox(sku, true)).centerY);
+
+  await identifier.fill('REC-03-ALINEADO');
+  await omit.click();
+  const omittedCell = tea.getByRole('cell', { name: 'Omitido de esta recepción', exact: true });
+  const omittedTag = omittedCell.locator('.p-tag-secondary').getByText('Omitido de esta recepción', { exact: true });
+  const restoreName = `Restaurar · ${teaName}`;
+  const restore = button(tea, restoreName);
+  await expect(omittedCell).toHaveAttribute('colspan', '3');
+  await expect(omittedTag).toBeVisible();
+  await expect(equivalence).toBeHidden();
+  await expect(identifier).toBeHidden();
+  await Promise.all([
+    expectCentered([
+      { locator: name, text: true }, { locator: available, text: true }, { locator: omittedTag }, { locator: restore },
+    ], 'Omitted state preserves the primary product track'),
+    expectCentered([sku, availabilityUnit].map(locator => ({ locator, text: true })), 'Omitted state preserves the secondary product track'),
+    expect.soft.poll(async () => {
+      const actions = tea.getByRole('cell').filter({ has: button(page, restoreName) });
+      const [cell, tag, actionCell, restoreButton] = await Promise.all([omittedCell, omittedTag, actions, restore].map(item => renderedBox(item)));
+      return Math.max(
+        Math.abs((cell.left + cell.right - tag.left - tag.right) / 2),
+        Math.abs((actionCell.left + actionCell.right - restoreButton.left - restoreButton.right) / 2),
+      );
+    }, { message: 'The secondary tag and restore action are centered in their cells' }).toBeLessThanOrEqual(1),
+  ]);
+  await tea.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'reception-create-c-omitted-desktop-dark');
+  await restore.click();
+  await expect(identifier).toHaveValue('REC-03-ALINEADO');
+  await expect(equivalence).toBeVisible();
+});
+
 test('Create Products C aligns desktop lot inputs with required and explanatory errors', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const writes = observeRequests(page, listPath, 'POST');
@@ -873,19 +989,54 @@ test('Create Products C aligns desktop lot inputs with required and explanatory 
   const distribution = page.getByRole('region', { name: 'Distribución por lote · REC-03 Té', exact: true });
   const lots = distribution.getByRole('listitem');
   await expect(lots).toHaveCount(2);
+  await expect.soft(distribution.getByText('*', { exact: true })).toHaveCount(0);
+  const products = page.getByRole('table', { name: 'Productos', exact: true });
+  const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
+  const addLot = button(distribution, 'Agregar otro lote');
+  await Promise.all([
+    expectCentered([
+      { locator: tea.getByRole('spinbutton', { name: 'Recibido · REC-03 Té (Caja)', exact: true }) },
+      { locator: tea.getByText('2 lotes', { exact: true }), text: true },
+      { locator: tea.getByText('Distribución incompleta', { exact: true }) },
+      { locator: button(tea, 'Ocultar lotes · REC-03 Té') },
+    ], 'Split lot count and status align with the primary controls'),
+    expect.soft.poll(async () => {
+      const [region, add] = await Promise.all([renderedBox(distribution), renderedBox(addLot)]);
+      return Math.abs(region.right - add.right);
+    }, { message: 'Agregar otro lote aligns to the desktop distribution right edge' }).toBeLessThanOrEqual(1),
+  ]);
+  const deleteLot = button(lots.nth(1), 'Eliminar lote 2 · REC-03 Té');
+  const deleteIcon = deleteLot.locator('.fa-trash-can');
+  await expect.soft.poll(() => isRed(deleteIcon), { message: 'Resting lot delete is neutral' }).toBe(false);
+  await deleteLot.hover();
+  await expect.soft.poll(() => isRed(deleteIcon), { message: 'Hovered lot delete is danger' }).toBe(true);
+  await lots.nth(1).getByText('Lote 2', { exact: true }).hover();
+  await page.keyboard.press('Tab');
+  await deleteLot.focus();
+  await expect(deleteLot).toBeFocused();
+  await expect.soft.poll(() => isRed(deleteIcon), { message: 'Keyboard-focused lot delete is danger' }).toBe(true);
+  await deleteLot.press('Enter');
+  const confirmation = page.getByRole('dialog', { name: 'Eliminar lote', exact: true });
+  await expect(confirmation).toBeVisible();
+  await expect.soft.poll(() => isRed(button(confirmation, 'Eliminar lote'), 'backgroundColor'), { message: 'Delete confirmation stays danger' }).toBe(true);
+  await button(confirmation, 'Cancelar').click();
+  await expect(confirmation).toBeHidden();
+  await expect(lots).toHaveCount(2);
+
   const fields = (lot: Locator) => [
     lot.getByRole('spinbutton', { name: /^Cajas?\b/ }),
     lot.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ }),
     lot.getByRole('textbox', { name: /^Identificador de Lote\b/ }),
-    lot.getByLabel(/^Fecha de Vencimiento\b/),
+    expiryInput(lot),
   ];
   const firstLot = fields(lots.nth(0));
   const secondLot = fields(lots.nth(1));
   const [secondQuantity] = secondLot;
   await secondQuantity.clear();
-  for (const [, , identifier, expiry] of [firstLot, secondLot]) {
+  for (const [quantity, loose, identifier, expiry] of [firstLot, secondLot]) {
     await expect(identifier).toHaveValue('');
     await expect(identifier).toHaveJSProperty('required', false);
+    for (const field of [quantity, loose, expiry]) await expect(field).toHaveJSProperty('required', true);
     await expect(expiry).toHaveValue('');
   }
   await button(page, 'Guardar').click();
@@ -957,14 +1108,8 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   const products = page.getByRole('table', { name: 'Productos', exact: true });
   const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
   await tea.scrollIntoViewIfNeeded();
-  const expiry = page.getByLabel(/^Fecha de Vencimiento\b/);
-  const received = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Té (Caja)', exact: true });
-  await expect.soft(tea.getByLabel(/^Fecha de Vencimiento\b/)).toHaveJSProperty('required', true);
-  await expect.soft(tea.getByText('*', { exact: true })).toHaveCount(2);
-  for (const field of [received, expiry]) {
-    const cell = tea.getByRole('cell').filter({ has: field });
-    await expect.soft(cell.getByText('*', { exact: true })).toBeInViewport();
-  }
+  await expect.soft(expiryInput(tea)).toHaveJSProperty('required', true);
+  await expect.soft(tea.getByText('*', { exact: true })).toHaveCount(0);
 
   await button(page, 'Omitir · REC-03 Té').click();
   const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
@@ -1070,6 +1215,91 @@ test('Create Products C marks required expiry and preserves unrelated local erro
   await expect(quantity).toHaveAccessibleDescription(quantityError);
 });
 
+test('Create Products C uses expiry calendars and preserves configured drafts and ISO dates', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const writes = observeRequests(page, listPath, 'POST');
+  const endpoint = new URL(listPath, page.url()).href;
+  await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
+  await openCreateWithTwoProducts(page, { dateFormat: 'DD/MM/YYYY' });
+  await button(page, 'Omitir · REC-03 Café').click();
+
+  const chooseCalendarDay = async (field: Locator, day: string) => {
+    await expect(field).toHaveAttribute('role', 'combobox');
+    await field.press('ArrowDown');
+    const calendar = page.getByRole('dialog').filter({ has: page.getByRole('grid') });
+    await expect(calendar).toBeVisible();
+    await calendar.getByRole('gridcell', { name: day, exact: true }).getByText(day, { exact: true }).click();
+    await expect(calendar).toBeHidden();
+  };
+  const inlineExpiry = expiryInput(page);
+  await expect(inlineExpiry).toHaveValue('');
+  await expect(inlineExpiry).toHaveAttribute('role', 'combobox');
+  await inlineExpiry.fill('14/02/2028');
+  await inlineExpiry.press('Tab');
+  await expect(inlineExpiry).toHaveValue('14/02/2028');
+  await chooseCalendarDay(inlineExpiry, '15');
+  await expect(inlineExpiry).toHaveValue('15/02/2028');
+
+  await inlineExpiry.fill('15/02');
+  await inlineExpiry.press('Tab');
+  await expect(inlineExpiry).toHaveValue('15/02');
+  await button(page, 'Guardar').click();
+  await expect(inlineExpiry).toBeFocused();
+  await expect(inlineExpiry).toHaveAccessibleDescription('Ingresa una fecha de vencimiento válida.');
+  await expect(inlineExpiry).toHaveValue('15/02');
+  expect(writes).toEqual([]);
+  await inlineExpiry.clear();
+  await inlineExpiry.press('Tab');
+  await expect(inlineExpiry).toHaveValue('');
+  await expect(inlineExpiry).toHaveAccessibleDescription('Requerido');
+  await inlineExpiry.fill('15/02/2028');
+  await inlineExpiry.press('Tab');
+  await button(page, 'Dividir en lotes · REC-03 Té').click();
+
+  const distribution = page.getByRole('region', { name: 'Distribución por lote · REC-03 Té', exact: true });
+  const lots = distribution.getByRole('listitem');
+  await expect(lots).toHaveCount(2);
+  const splitExpiry = expiryInput(lots.nth(1));
+  await expect(expiryInput(lots.nth(0))).toHaveValue('15/02/2028');
+  await expect(splitExpiry).toHaveValue('');
+  await expect(splitExpiry).toHaveAttribute('role', 'combobox');
+  await splitExpiry.fill('09/04/2028');
+  await splitExpiry.press('Tab');
+  await chooseCalendarDay(splitExpiry, '10');
+  await expect(splitExpiry).toHaveValue('10/04/2028');
+  for (const lot of await lots.all()) await lot.getByRole('spinbutton', { name: /^Cajas?\b/ }).fill('1');
+  await splitExpiry.fill('10/04');
+  await splitExpiry.press('Tab');
+  await button(page, 'Ocultar lotes · REC-03 Té').click();
+  await button(page, 'Ver lotes · REC-03 Té').click();
+  await expect(splitExpiry).toHaveValue('10/04');
+  await button(page, 'Guardar').click();
+  await expect(splitExpiry).toBeFocused();
+  await expect(splitExpiry).toHaveAccessibleDescription('Ingresa una fecha de vencimiento válida.');
+  expect(writes).toEqual([]);
+  await splitExpiry.clear();
+  await splitExpiry.press('Tab');
+  await expect(splitExpiry).toHaveValue('');
+  await expect(splitExpiry).toHaveAccessibleDescription('Requerido');
+  await splitExpiry.fill('10/04/2028');
+  await splitExpiry.press('Tab');
+  await distribution.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'reception-create-c-dates-desktop-dark');
+
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST'),
+    button(page, 'Guardar').click(),
+  ]);
+  expect(request.postDataJSON()).toEqual({
+    purchase_order_id: original.id, store_id: active.id, reception_date: null, notes: null,
+    items: [{ purchase_order_item_id: splitPurchaseItem.id, batches: [
+      { purchase_unit_quantity: 1, loose_unit_quantity: 0, expiry_date: '2028-02-15', batch_identifier: null },
+      { purchase_unit_quantity: 1, loose_unit_quantity: 0, expiry_date: '2028-04-10', batch_identifier: null },
+    ] }],
+  });
+  expect(writes).toEqual([endpoint]);
+});
+
 const touchReceptionTest = test.extend({ hasTouch: true });
 
 touchReceptionTest('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }, testInfo) => {
@@ -1088,10 +1318,9 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
   });
 
   await button(page, 'Omitir · REC-03 Café').click();
-  const expiry = /^(Fecha de )?Vencimiento\b/i;
   const firstExpiry = '2028-02-14';
   const secondExpiry = '2028-04-09';
-  const inlineExpiry = page.getByLabel(expiry);
+  const inlineExpiry = expiryInput(page);
   await expect(inlineExpiry).toHaveValue('');
   await inlineExpiry.fill(firstExpiry);
   await inlineExpiry.press('Tab');
@@ -1102,7 +1331,7 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
   const boxes = distribution.getByRole('spinbutton', { name: /^Cajas?\b/ });
   const loose = distribution.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ });
   const codes = distribution.getByRole('textbox', { name: /^Identificador de Lote\b/ });
-  const dates = distribution.getByLabel(expiry);
+  const dates = expiryInput(distribution);
   await expect(codes).toHaveCount(2);
   await expect(codes.nth(0)).toHaveValue('REC-03-A');
   await expect(dates.nth(0)).toHaveValue(firstExpiry);
