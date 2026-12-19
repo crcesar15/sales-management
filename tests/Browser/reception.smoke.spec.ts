@@ -830,6 +830,32 @@ async function expectSingleTablePerimeter(table: Locator, label: string) {
   });
 }
 
+test('S14 Products DataTable header slot shares a single border with the table', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  // The seeded admin already opens the real, empty desktop Products list.
+  await page.goto('/products');
+  await expect(title(page, 'Productos')).toBeVisible();
+  const table = page.getByRole('table');
+  await expect(table.getByText('No se encontraron productos', { exact: true })).toBeVisible();
+  const seam = await table.evaluate(element => {
+    const container = element.closest('.p-datatable-table-container');
+    const header = container?.previousElementSibling;
+    if (!container || !header?.matches('.p-datatable-header')) return null;
+    const paintedWidth = (node: Element, side: 'top' | 'bottom') => {
+      const style = getComputedStyle(node);
+      const color = style.getPropertyValue(`border-${side}-color`);
+      const paints = !/^(none|hidden)$/.test(style.getPropertyValue(`border-${side}-style`))
+        && !/transparent|(?:,|\/)\s*0(?:\.0+)?\s*\)$/.test(color);
+      return paints ? parseFloat(style.getPropertyValue(`border-${side}-width`)) : 0;
+    };
+    return {
+      gap: container.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+      width: paintedWidth(header, 'bottom') + paintedWidth(container, 'top'),
+    };
+  });
+  expect(seam, 'Adjacent toolbar bottom and table-container top share exactly one painted CSS pixel').toEqual({ gap: 0, width: 1 });
+});
+
 async function expectFlushFocus(field: Locator, label: string) {
   await field.focus();
   await expect(field).toBeFocused();
