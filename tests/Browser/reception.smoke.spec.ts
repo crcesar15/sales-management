@@ -599,6 +599,10 @@ async function mockCreate(page: Page, stores: typeof active[], permissions = ['r
   }), permissions);
 }
 
+const desktopCreateNotesName = 'Notas de la recepción (opcional)';
+const desktopCreateNotes = (page: Page) => page.getByRole('textbox', { name: desktopCreateNotesName, exact: true });
+const createProductsCard = (page: Page) => page.locator('.p-card').filter({ has: title(page, 'Productos') });
+
 async function openCreate(page: Page, stores: typeof active[]) {
   await mockCreate(page, stores);
   await page.goto(createPath);
@@ -636,7 +640,7 @@ test('Volver from reception creation preserves the draft when declined and resto
   await button(page, 'Crear Orden de Recepción').click();
   await expect(title(page, 'Crear Orden de Recepción')).toBeVisible();
   const creationUrl = page.url();
-  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  const notes = desktopCreateNotes(page);
   await notes.fill('REC-03 BORRADOR');
 
   const prompts: string[] = [];
@@ -745,9 +749,13 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
   const packet = { id: 2, name: 'Paquete', conversion_factor: 1 };
   await openCreateWithTwoProducts(page, { secondItem: { ...splitPurchaseItem, unit: packet, catalog_entry: { unit: packet } } });
-  const summary = page.locator('.p-card').filter({ has: page.getByRole('textbox', { name: 'Notas', exact: true }) });
-  const teaTotal = summary.getByText(/^(?:2\s+paquetes?|paquetes?\s*:?\s*2)$/i);
-  await expect.soft(summary.getByText(/^(?:3\s+cajas?|cajas?\s*:?\s*3)$/i)).toBeVisible();
+  const products = createProductsCard(page);
+  const table = products.getByRole('table', { name: 'Productos', exact: true });
+  // The same product names and units can appear in both the table body and the footer.
+  const footerText = (name: string | RegExp) => products.getByText(name, { exact: true })
+    .and(products.locator(':not(tbody, tbody *)')).filter({ visible: true });
+  const teaTotal = footerText(/^(?:2\s+paquetes?|paquetes?\s*:?\s*2)$/i);
+  await expect.soft(footerText(/^(?:3\s+cajas?|cajas?\s*:?\s*3)$/i)).toBeVisible();
   await expect.soft(teaTotal).toBeVisible();
   // The omitted tea has a required expiry that must not prevent saving the coffee.
   await button(page, 'Omitir · REC-03 Té').click();
@@ -764,20 +772,55 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   await expect(quantity).toHaveValue('2');
   await expect(identifier).toHaveValue('REC-03-PARCIAL');
 
-  await expect(page.getByRole('status').filter({ hasText: '1 de 2 productos para recibir' })).toBeVisible();
-  await expect.soft(summary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
-  await expect.soft(summary.getByText(/^(?:2\s+cajas?|cajas?\s*:?\s*2)$/i)).toBeVisible();
+  const count = products.getByRole('status').filter({ hasText: /^1 de 2 productos para recibir$/ });
+  const receivedTotal = footerText(/^(?:2\s+cajas?|cajas?\s*:?\s*2)$/i);
+  const omittedName = footerText('REC-03 Té');
+  const notes = products.getByRole('textbox', { name: desktopCreateNotesName, exact: true });
+  const save = button(products, 'Guardar');
+  await expect(count).toBeVisible();
+  await expect.soft(receivedTotal).toBeVisible();
   await expect.soft(teaTotal).toHaveCount(0);
-  await expect.soft(summary.getByText('REC-03 Té', { exact: true })).toBeVisible();
+  await expect.soft(omittedName).toBeVisible();
+  await expect.soft(page.getByText('Resumen', { exact: true }).filter({ visible: true })).toHaveCount(0);
+  for (const name of ['Orden de Compra', 'Proveedor', 'Total OC']) {
+    await expect.soft(footerText(name)).toHaveCount(0);
+  }
   await expect.soft(page.getByRole('button', { name: 'Revisar recepción', exact: true, includeHidden: true })).toHaveCount(0);
   await expect.soft(page.getByRole('heading', { name: 'Vista previa de la recepción', exact: true, includeHidden: true })).toHaveCount(0);
+  await expect(notes).toBeVisible();
+  await expect(button(page, 'Guardar')).toHaveCount(1);
+  await expect(save).toBeVisible();
+  await expect.poll(async () => {
+    const [grid, textarea, submit, ...totals] = await Promise.all([table, notes, save, count, receivedTotal, omittedName].map(item => renderedBox(item)));
+    const top = (box: typeof grid) => box.centerY - box.height / 2;
+    const bottom = (box: typeof grid) => box.centerY + box.height / 2;
+    return totals.every(total => top(total) >= bottom(grid) - 1 && bottom(total) <= top(textarea) + 1)
+      && Math.abs(grid.left - textarea.left) <= 1 && Math.abs(grid.right - textarea.right) <= 1
+      && Math.abs(textarea.right - submit.right) <= 1 && Math.abs(top(submit) - bottom(textarea) - 16) <= 1;
+  }, { message: 'Totals follow the table; full-width notes precede right-aligned Save by 16 CSS px' }).toBe(true);
+  await expectDarkContrast(page, testInfo, 'reception-create-c-footer-desktop-dark', [
+    count, receivedTotal, omittedName, products.getByText(desktopCreateNotesName, { exact: true }),
+  ]);
+
+  const draft = 'REC-03 NOTAS EN REFLUJO';
+  await notes.fill(draft);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileNotes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  const mobileSummary = page.locator('.p-card').filter({ has: mobileNotes });
+  await expect(mobileSummary.getByText('Resumen', { exact: true })).toBeVisible();
+  await expect(mobileSummary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
+  await expect(mobileSummary.getByText('REC-03 Té', { exact: true })).toBeVisible();
+  await expect(mobileNotes).toHaveValue(draft);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect(notes).toHaveValue(draft);
+  await notes.clear();
   expect(writes).toEqual([]);
-  await summary.scrollIntoViewIfNeeded();
-  await capture(page, testInfo, 'reception-create-c-summary-desktop-dark');
+  await notes.scrollIntoViewIfNeeded();
+  await capture(page, testInfo, 'reception-create-c-footer-desktop-dark');
 
   const [request] = await Promise.all([
     page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST'),
-    button(page, 'Guardar').click(),
+    save.click(),
   ]);
   expect(request.postDataJSON()).toEqual({
     purchase_order_id: original.id, store_id: active.id, reception_date: null, notes: null,
@@ -1136,20 +1179,20 @@ test('Create Products C marks required expiry and preserves unrelated local erro
     } });
   });
   await button(page, 'Guardar').click();
-  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
-  const summary = page.locator('.p-card').filter({ has: notes });
+  const notes = desktopCreateNotes(page);
+  const closingCard = createProductsCard(page);
   const form = page.locator('.layout-main');
   const store = combo(page, /^Tienda Destino/);
   const details = page.locator('.p-card').filter({ has: store });
   const storeErrorButton = fieldErrorButton(details, /Tienda Destino/);
   const identifierErrorButton = fieldErrorButton(products, /Identificador de Lote/);
   const receivedErrorButton = fieldErrorButton(products, /Recibido/);
-  const notesErrorButton = fieldErrorButton(summary, /Notas/);
-  const errorLink = (name: string) => summary.getByRole('link', { name, exact: true });
+  const notesErrorButton = button(closingCard, 'Error: Notas');
+  const errorLink = (name: string) => closingCard.getByRole('link', { name, exact: true });
   const identifierLink = errorLink(identifierError);
   const quantityLink = errorLink(quantityError);
   const notesLink = errorLink(notesError);
-  // These errors span Products and Summary. Their only navigation belongs in Summary, not the header.
+  // Cross-section navigation stays in the closing card, not the header.
   for (const message of [identifierError, quantityError, notesError]) {
     await expect.soft(page.getByRole('link', { name: message, exact: true })).toHaveCount(1);
   }
@@ -1476,6 +1519,7 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await identifier.scrollIntoViewIfNeeded();
   await expectNoHorizontalOverflow(page);
   const summary = page.locator('.p-card').filter({ has: page.getByRole('textbox', { name: 'Notas', exact: true }) });
+  await expect(summary.getByText('Resumen', { exact: true })).toBeVisible();
   await expectDarkContrast(page, testInfo, 'reception-create-populated-dark',
     ['Orden de Compra', 'Proveedor', 'Total OC', 'Total Artículos']
       .map(name => summary.getByText(name, { exact: true })));
@@ -1514,11 +1558,12 @@ test('declining to leave a dirty reception preserves its unsaved lot', async ({ 
 });
 
 test('a pending reception save disables Save and inputs that could change its payload', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await openCreate(page, [active]);
   await selectPurchase(page, original.id);
   const store = combo(page, /^Tienda Destino/);
   const date = combo(page, 'Fecha de Recepción');
-  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  const notes = desktopCreateNotes(page);
   const lot = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
   await store.click();
   await page.getByRole('option', { name: active.name, exact: true }).click();
@@ -1557,7 +1602,7 @@ test('create-only users are warned about new edits after a successful save retur
   await selectPurchase(page, original.id);
   await combo(page, /^Tienda Destino/).click();
   await page.getByRole('option', { name: active.name, exact: true }).click();
-  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  const notes = desktopCreateNotes(page);
   await notes.fill('REC-03 GUARDADO');
 
   const endpoint = new URL(listPath, origin).href;
