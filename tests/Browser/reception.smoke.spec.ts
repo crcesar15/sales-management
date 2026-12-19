@@ -2108,7 +2108,7 @@ test('Edit Products loads saved units and expanded lots and sends one exact PUT 
   } }]);
 });
 
-test('Edit Products restores and omits rows, preserves duplication, and maps a rejected PUT to the submitted lot', async ({ page }, testInfo) => {
+test('Edit Products adds a blank lot, restores and omits rows, and maps a rejected PUT to the submitted lot', async ({ page }, testInfo) => {
   const lotError = 'REC-03: revisa el identificador del segundo lote.';
   const notesError = 'REC-03: revisa las notas de edición.';
   const { endpoint, writes } = await openEditProducts(page, { mayViewPurchase: false, errors: {
@@ -2118,6 +2118,12 @@ test('Edit Products restores and omits rows, preserves duplication, and maps a r
   await expect(page.getByText(`#${original.id}`, { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: `#${original.id}`, exact: true })).toHaveCount(0);
   const coffee = editProductRow(page, 'REC-03 Café');
+  const distribution = editTeaDistribution(page);
+  const lots = distribution.getByRole('listitem');
+  await expect(editLotIdentifier(coffee)).toBeVisible();
+  await expect(lots).toHaveCount(2);
+  await expect(button(coffee, /Duplicar lote/i)).toHaveCount(0);
+  await expect(button(distribution, /Duplicar lote/i)).toHaveCount(0);
   await editLotIdentifier(coffee).fill('REC-03-CAFE-BORRADOR');
   await button(coffee, 'Omitir · REC-03 Café').click();
   await button(coffee, 'Restaurar · REC-03 Café').click();
@@ -2128,17 +2134,15 @@ test('Edit Products restores and omits rows, preserves duplication, and maps a r
   await button(absent, 'Restaurar · REC-03 Azúcar').click();
   await absent.getByRole('spinbutton', { name: 'Recibido · REC-03 Azúcar (Caja)', exact: true }).fill('1');
   await editLotIdentifier(absent).fill('REC-03-RESTAURADO');
-  const distribution = editTeaDistribution(page);
-  const lots = distribution.getByRole('listitem');
-  await button(lots.nth(0), 'Duplicar lote · Lote 1 · REC-03 Té').click();
+  await button(distribution, 'Agregar otro lote').click();
   await expect(lots).toHaveCount(3);
-  await expectEditLot(lots.nth(2), editTeaBatches[0]);
-  await editLotIdentifier(lots.nth(2)).fill('REC-03-COPIA-DESCARTABLE');
+  await expectEditLot(lots.nth(2), { purchase_unit_quantity: 0, loose_unit_quantity: 0, expiry_date: '', batch_identifier: '' });
+  await editLotIdentifier(lots.nth(2)).fill('REC-03-LOTE-DESCARTABLE');
   await expect(editLotIdentifier(lots.nth(0))).toHaveValue('REC-03-TE-A');
   await button(lots.nth(2), 'Eliminar lote 3 · REC-03 Té').click();
   const deletion = page.getByRole('dialog', { name: 'Eliminar lote', exact: true });
-  await expect(deletion.getByText('Eliminar el lote REC-03-COPIA-DESCARTABLE de REC-03 Té quita sus cantidades de este borrador de recepción.', { exact: true })).toBeVisible();
-  await capture(deletion, testInfo, 'edit-products-delete-duplicated-lot-desktop-dark');
+  await expect(deletion.getByText('Eliminar el lote REC-03-LOTE-DESCARTABLE de REC-03 Té quita sus cantidades de este borrador de recepción.', { exact: true })).toBeVisible();
+  await capture(deletion, testInfo, 'edit-products-delete-added-lot-desktop-dark');
   await button(deletion, 'Eliminar lote').click();
   await expect(lots).toHaveCount(2);
   await expectEditLot(lots.nth(0), editTeaBatches[0]);
