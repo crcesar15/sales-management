@@ -441,7 +441,7 @@ test('a nondefault list URL displays its applied settings and stale-page recover
   const query = `${pagedQuery}&filter=Norte&status=pending`;
   await openList(page, listGrants, [], `?${query}&page=2`, { rows: pagedRows });
   const size = combo(listPagination(page), 'Por página');
-  const sort = page.getByRole('columnheader', { name: 'Orden de Recepción', exact: true });
+  const sort = page.getByRole('columnheader', { name: 'Recepción', exact: true });
   await expect(resultSearch(page)).toHaveValue('Norte');
   await expect(size).toHaveText('2');
   await expect(sort).toHaveAttribute('aria-sort', 'ascending');
@@ -464,6 +464,51 @@ test('a nondefault list URL displays its applied settings and stale-page recover
   await expect(sort).toHaveAttribute('aria-sort', 'ascending');
   await expect(receiptRow(page, pagedRows[0].id)).toBeVisible();
   await expect(receiptRow(page, pagedRows[2].id)).toBeVisible();
+});
+
+test('S15 reception desktop headers fit one line and preserve sorting', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await openList(page, listGrants, [], '?order_by=id&order_direction=asc');
+  await page.evaluate(async () => { await document.fonts.ready; });
+  const table = page.getByRole('table');
+  const labels = ['Recepción', 'Proveedor', 'OC', 'Tienda', 'Fecha', 'Estado', 'Creado Por', 'Creación', 'Acciones'];
+  const sortable = ['Recepción', 'Fecha', 'Estado', 'Creación'];
+  for (const width of [1536, 1600]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect(table.getByRole('columnheader')).toHaveText(labels);
+    for (const label of labels) {
+      const header = table.getByRole('columnheader', { name: label, exact: true });
+      await expect(header).toBeInViewport({ ratio: 0.98 });
+      const bounds = await header.boundingBox();
+      expect(bounds?.height, `${label} at ${width}px`).toBeGreaterThanOrEqual(48);
+      expect(bounds?.height, `${label} at ${width}px`).toBeLessThanOrEqual(56);
+      const layout = await header.getByText(label, { exact: true }).evaluate(element => {
+        const cell = element.closest('th');
+        if (!cell) return { labelFits: false, iconFits: false };
+        const outer = cell.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const text = range.getBoundingClientRect();
+        const icon = cell.querySelector('svg')?.getBoundingClientRect();
+        const fits = (rect: DOMRect) => rect.width > 0 && rect.height > 0 && rect.left >= outer.left - 1
+          && rect.right <= outer.right + 1 && rect.top >= outer.top - 1 && rect.bottom <= outer.bottom + 1;
+        return {
+          labelFits: range.getClientRects().length === 1 && fits(text),
+          iconFits: !!icon && fits(icon) && ((icon.right <= text.left + 1) || (text.right <= icon.left + 1))
+            && Math.abs(icon.top + icon.height / 2 - text.top - text.height / 2) <= 2,
+        };
+      });
+      expect(layout.labelFits, `${label} text fits at ${width}px`).toBe(true);
+      if (sortable.includes(label)) expect(layout.iconFits, `${label} sort icon aligns at ${width}px`).toBe(true);
+    }
+  }
+  await capture(table, testInfo, 'reception-compact-headers-desktop-dark');
+  const id = table.getByRole('columnheader', { name: 'Recepción', exact: true });
+  await expect(id).toHaveAttribute('aria-sort', 'ascending');
+  await id.click();
+  await expect(page).toHaveURL(url => url.searchParams.get('order_by') === 'id' && url.searchParams.get('order_direction') === 'desc');
+  await expect(id).toHaveAttribute('aria-sort', 'descending');
+  await expect(table.getByRole('row').nth(1)).toContainText(`#${completed.id}`);
 });
 
 test('reflow dismisses action and settings overlays without changing the applied page or losing focus', async ({ page }, testInfo) => {
@@ -740,6 +785,105 @@ async function openCreateWithTwoProducts(page: Page, {
     await combo(page, /^Tienda Destino/).click();
     await page.getByRole('option', { name: active.name, exact: true }).click();
   }
+}
+
+async function expectSingleTablePerimeter(table: Locator, label: string) {
+  await expect(table).toBeVisible();
+  const frame = await table.evaluate(element => {
+    const root = element.getBoundingClientRect();
+    const tableElements = [element, ...Array.from(element.querySelectorAll('thead, tbody, tfoot, tr, td, th'))];
+    const ancestors: Element[] = [];
+    for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) ancestors.push(parent);
+    const sides = ['top', 'right', 'bottom', 'left'] as const;
+    const readBorders = (node: Element) => {
+      const style = getComputedStyle(node);
+      const widths = Object.fromEntries(sides.map(side => {
+        const color = style.getPropertyValue(`border-${side}-color`);
+        const paints = !/^(none|hidden)$/.test(style.getPropertyValue(`border-${side}-style`))
+          && !/transparent|(?:,|\/)\s*0(?:\.0+)?\s*\)$/.test(color);
+        return [side, paints ? parseFloat(style.getPropertyValue(`border-${side}-width`)) : 0];
+      }));
+      return { rect: node.getBoundingClientRect(), widths };
+    };
+    const tableBorders = tableElements.map(readBorders);
+    const wrapperBorders = ancestors.map(readBorders);
+    const collapsed = getComputedStyle(element).borderCollapse === 'collapse';
+    const perimeter = Object.fromEntries(sides.map(side => {
+      const horizontal = side === 'top' || side === 'bottom';
+      const start = horizontal ? 'left' : 'top';
+      const end = horizontal ? 'right' : 'bottom';
+      return [side, [0.2, 0.5, 0.8].map(fraction => {
+        const point = root[start] + (root[end] - root[start]) * fraction;
+        const nearEdge = ({ rect, widths }: ReturnType<typeof readBorders>) =>
+          Math.abs(rect[side] - root[side]) <= 2 && point > rect[start] && point < rect[end] ? widths[side] : 0;
+        const widths = tableBorders.map(nearEdge);
+        const tableWidth = collapsed ? Math.max(...widths) : widths.reduce((sum, width) => sum + width, 0);
+        return tableWidth + wrapperBorders.reduce((sum, border) => sum + nearEdge(border), 0);
+      })];
+    }));
+    const gridlines = Array.from(element.querySelectorAll('td, th')).map(readBorders).filter(({ rect, widths }) =>
+      (widths.left > 0 && rect.left > root.left + 2) || (widths.right > 0 && rect.right < root.right - 2)).length;
+    return { perimeter, gridlines };
+  });
+  expect.soft(frame, `${label}: one painted perimeter, no interior vertical borders`).toEqual({
+    perimeter: { top: [1, 1, 1], right: [1, 1, 1], bottom: [1, 1, 1], left: [1, 1, 1] }, gridlines: 0,
+  });
+}
+
+async function expectFlushFocus(field: Locator, label: string) {
+  await field.focus();
+  await expect(field).toBeFocused();
+  await expect.soft.poll(() => field.evaluate(element => {
+    const fieldBounds = element.getBoundingClientRect();
+    const paints = (color: string) => color && !/transparent|(?:,|\/)\s*0(?:\.0+)?\s*\)$/.test(color);
+    for (let control: Element | null = element; control; control = control.parentElement) {
+      const bounds = control.getBoundingClientRect();
+      // A grouped date input may paint the ring on its tight input/trigger wrapper.
+      if (Math.abs(bounds.top - fieldBounds.top) > 2 || Math.abs(bounds.bottom - fieldBounds.bottom) > 2) break;
+      const style = getComputedStyle(control);
+      const width = parseFloat(style.outlineWidth);
+      const offset = parseFloat(style.outlineOffset);
+      if (width > 0 && offset <= 0 && offset >= -width && !/^(none|hidden)$/.test(style.outlineStyle)
+        && paints(style.outlineColor) && style.outlineColor !== style.backgroundColor) return true;
+      if (style.boxShadow.split(/,(?![^()]*\))/).some(shadow => {
+        const [x, y, blur, spread] = [...shadow.matchAll(/(-?[\d.]+)px/g)].map(match => Number(match[1]));
+        const color = shadow.match(/(?:rgba?|oklch|color)\([^)]*\)/)?.[0] ?? '';
+        return x === 0 && y === 0 && blur === 0 && spread > 0 && paints(color) && color !== style.backgroundColor;
+      })) return true;
+    }
+    return false;
+  }), { message: `${label}: visible focus ring is flush with the field or its tight control group` }).toBe(true);
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`S14 operational desktop field focus and table perimeters in ${theme}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto('/measurement-units');
+    const units = page.getByRole('region', { name: 'Unidades de Medida', exact: true });
+    await expect(units.getByRole('table').getByRole('cell', { name: 'Browser Metre', exact: true })).toBeVisible();
+    if (theme === 'light') await lightTheme(page);
+    await expectSingleTablePerimeter(units.getByRole('table'), 'Measurement Units');
+    await capture(units, testInfo, `measurement-units-perimeter-desktop-${theme}`);
+    await button(page, /^Agregar unidad de medida$/i).click();
+    const editor = page.getByRole('dialog');
+    await expectFlushFocus(editor.getByRole('textbox', { name: /^Nombre/ }), 'Measurement Units editor');
+    await capture(editor, testInfo, `measurement-units-editor-focus-desktop-${theme}`);
+
+    await openList(page, listGrants);
+    if (theme === 'light') await lightTheme(page);
+    await expectSingleTablePerimeter(page.getByRole('table'), 'Reception list');
+    await capture(listResults(page), testInfo, `reception-list-perimeter-desktop-${theme}`);
+
+    await openCreateWithTwoProducts(page);
+    if (theme === 'light') await lightTheme(page);
+    const products = page.getByRole('table', { name: 'Productos', exact: true });
+    await expectSingleTablePerimeter(products, 'Create Products');
+    const tea = products.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
+    await expectFlushFocus(tea.getByRole('textbox', { name: 'Identificador de Lote', exact: true }), 'Create inline lot identifier');
+    await expectFlushFocus(tea.getByRole('spinbutton', { name: 'Recibido · REC-03 Té (Caja)', exact: true }), 'Create quantity');
+    await expectFlushFocus(expiryInput(tea), 'Create expiry DatePicker');
+    await capture(page, testInfo, `reception-create-table-and-expiry-focus-desktop-${theme}`);
+  });
 }
 
 test('Create Products C on desktop summarizes, restores and submits a partial receipt without a preview', async ({ page }, testInfo) => {
@@ -1352,10 +1496,25 @@ test('Create Products C uses expiry calendars and preserves configured drafts an
   await openCreateWithTwoProducts(page, { dateFormat: 'DD/MM/YYYY' });
   await button(page, 'Omitir · REC-03 Café').click();
 
-  const chooseCalendarDay = async (field: Locator, day: string) => {
+  const chooseCalendarDay = async (field: Locator, day: string, location: 'inline' | 'split') => {
     await expect(field).toHaveAttribute('role', 'combobox');
-    await field.press('ArrowDown');
     const calendar = page.getByRole('dialog').filter({ has: page.getByRole('grid') });
+    await field.click();
+    await expect.soft(calendar, `S15 ${location} expiry opens on input click`).toBeVisible();
+    if (await calendar.isVisible()) {
+      await expect(field).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(calendar).toBeHidden();
+      await expect(field).toBeFocused();
+      await field.click();
+      await expect.soft(calendar, `S15 ${location} expiry reopens on click while still focused`).toBeVisible();
+      if (await calendar.isVisible()) {
+        if (location === 'split') await capture(calendar, testInfo, 'reception-create-split-calendar-click-desktop-dark');
+        await page.keyboard.press('Escape');
+        await expect(calendar).toBeHidden();
+      }
+    }
+    await field.press('ArrowDown');
     await expect(calendar).toBeVisible();
     await calendar.getByRole('gridcell', { name: day, exact: true }).getByText(day, { exact: true }).click();
     await expect(calendar).toBeHidden();
@@ -1366,7 +1525,7 @@ test('Create Products C uses expiry calendars and preserves configured drafts an
   await inlineExpiry.fill('14/02/2028');
   await inlineExpiry.press('Tab');
   await expect(inlineExpiry).toHaveValue('14/02/2028');
-  await chooseCalendarDay(inlineExpiry, '15');
+  await chooseCalendarDay(inlineExpiry, '15', 'inline');
   await expect(inlineExpiry).toHaveValue('15/02/2028');
 
   // Insert both dates in one edit, as when pasting, without using the system clipboard.
@@ -1409,7 +1568,7 @@ test('Create Products C uses expiry calendars and preserves configured drafts an
   await expect(splitExpiry).toHaveAttribute('role', 'combobox');
   await splitExpiry.fill('09/04/2028');
   await splitExpiry.press('Tab');
-  await chooseCalendarDay(splitExpiry, '10');
+  await chooseCalendarDay(splitExpiry, '10', 'split');
   await expect(splitExpiry).toHaveValue('10/04/2028');
   for (const lot of await lots.all()) await lot.getByRole('spinbutton', { name: /^Cajas?\b/ }).fill('1');
   await splitExpiry.fill('10/04');
