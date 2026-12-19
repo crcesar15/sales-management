@@ -21,10 +21,10 @@ use App\Http\Controllers\Api\VendorsController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->get('/user', fn (Request $request) => $request->user());
+Route::middleware(['auth:sanctum', 'account.access', 'password.changed'])->get('/user', fn (Request $request) => $request->user());
 
 // API v1 Routes
-Route::group(['middleware' => 'auth:sanctum', 'prefix' => 'v1', 'as' => 'api.v1.'], function (): void {
+Route::group(['middleware' => ['auth:sanctum', 'account.access', 'password.changed'], 'prefix' => 'v1', 'as' => 'api.v1.'], function (): void {
     Route::get('stores/{store}/location-codes', [LocationCodeController::class, 'index'])->name('stores.location-codes.index');
     // POS session routes
     Route::get('pos/session', [PosSessionController::class, 'session'])->name('pos.session');

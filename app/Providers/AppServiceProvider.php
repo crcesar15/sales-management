@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\RequestPermissionRegistrar;
 use Illuminate\Foundation\AliasLoader;
 use Illuminate\Support\ServiceProvider;
+use Spatie\Permission\PermissionRegistrar;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -22,6 +24,8 @@ final class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        $this->app->booted(function (): void {
+            $this->app->scoped(PermissionRegistrar::class, RequestPermissionRegistrar::class);
+        });
     }
 }

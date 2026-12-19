@@ -9,6 +9,9 @@ use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final class UserService
 {
@@ -42,6 +45,8 @@ final class UserService
         'created_at' => 'created_at',
         'updated_at' => 'updated_at',
     ];
+
+    public function __construct(private readonly CredentialAuditService $credentialAudit) {}
 
     /**
      * Paginated, filtered and sorted list of users.
@@ -94,6 +99,7 @@ final class UserService
                 'date_of_birth' => $data['date_of_birth'] ?? null,
                 'additional_properties' => $data['additional_properties'] ?? null,
             ]);
+            $user->forceFill(['must_change_password' => true])->save();
 
             if (isset($data['role'])) {
                 $user->assignRole($data['role']);
@@ -123,6 +129,8 @@ final class UserService
     public function update(User $user, array $data): User
     {
         return DB::transaction(function () use ($user, $data): User {
+            $user = User::withTrashed()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+
             $user->update([
                 'first_name' => $data['first_name'] ?? $user->first_name,
                 'last_name' => $data['last_name'] ?? $user->last_name,
@@ -136,12 +144,18 @@ final class UserService
 
             $auditProperties = Arr::only($user->getChanges(), self::SAFE_AUDIT_ATTRIBUTES);
 
-            if (isset($data['password'])) {
-                $user->update(['password' => $data['password']]);
+            if (isset($data['password']) && $data['password'] !== '') {
+                $user->forceFill([
+                    'password' => $data['password'],
+                    'must_change_password' => (bool) ($data['require_password_change'] ?? false),
+                    'admin_password_generation' => (string) Str::uuid(),
+                    'remember_token' => Str::random(60),
+                ])->save();
 
                 if ($user->wasChanged('password')) {
                     $auditProperties['password_changed'] = true;
                 }
+                $this->credentialAudit->record($user, 'admin_replacement', auth()->user());
             }
 
             if (isset($data['role'])) {
@@ -161,6 +175,42 @@ final class UserService
                 ->log('updated');
 
             return $user->load(['roles', 'stores']);
+        });
+    }
+
+    public function changeRequiredPassword(User $actor, string $currentPassword, string $password): void
+    {
+        DB::transaction(function () use ($actor, $currentPassword, $password): void {
+            $user = User::query()->whereKey($actor->getKey())->lockForUpdate()->firstOrFail();
+            if ($user->status !== 'active' || ! $user->roles()->exists()) {
+                abort(403);
+            }
+
+            if (! $user->must_change_password || ! Hash::check($currentPassword, $user->password)) {
+                throw ValidationException::withMessages(['current_password' => 'The current password is incorrect.']);
+            }
+
+            if (Hash::check($password, $user->password)) {
+                throw ValidationException::withMessages(['password' => 'The new password must differ from the current password.']);
+            }
+
+            $user->forceFill(['password' => $password, 'must_change_password' => false])->save();
+            $this->credentialAudit->record($user, 'own_change', $user);
+        });
+    }
+
+    public function resetRecoveredPassword(User $user, string $password): User
+    {
+        return DB::transaction(function () use ($user, $password): User {
+            $user = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            $user->forceFill([
+                'password' => $password,
+                'must_change_password' => false,
+                'remember_token' => Str::random(60),
+            ])->save();
+            $this->credentialAudit->record($user, 'email_recovery', null);
+
+            return $user;
         });
     }
 

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 final class RoleService
 {
@@ -94,6 +95,8 @@ final class RoleService
                 $role->users()->sync($data['users']);
             }
 
+            DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
+
             return $role;
         });
     }
@@ -116,6 +119,8 @@ final class RoleService
                 $role->users()->sync($data['users']);
             }
 
+            DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
+
             return $role;
         });
     }
@@ -128,6 +133,7 @@ final class RoleService
         DB::transaction(function () use ($role): void {
             $role->users()->detach();
             $role->delete();
+            DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
         });
     }
 }

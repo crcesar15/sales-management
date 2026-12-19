@@ -6,7 +6,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Providers\RouteServiceProvider;
+use App\Services\AccountAccessService;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
+use Illuminate\Http\Request;
+use Throwable;
 
 final class LoginController extends Controller
 {
@@ -42,5 +46,26 @@ final class LoginController extends Controller
     public function username(): string
     {
         return 'username';
+    }
+
+    protected function attemptLogin(Request $request): bool
+    {
+        try {
+            return app(AccountAccessService::class)->attemptLogin(
+                $request->string($this->username())->value(),
+                fn (): bool => $this->guard()->attempt($this->credentials($request), $request->boolean('remember')),
+            );
+        } catch (Throwable $exception) {
+            $guard = $this->guard();
+            if ($guard instanceof SessionGuard) {
+                $guard->logoutCurrentDevice();
+            }
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
+            throw $exception;
+        }
     }
 }

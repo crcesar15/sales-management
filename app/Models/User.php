@@ -51,6 +51,8 @@ final class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'admin_password_generation',
+        'must_change_password',
     ];
 
     // additional properties
@@ -129,6 +131,7 @@ final class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
             'locale' => UserLocale::class,
             'theme' => UserTheme::class,
             'created_at' => 'datetime:Y-m-d H:i',

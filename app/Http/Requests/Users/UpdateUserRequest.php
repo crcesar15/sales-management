@@ -43,6 +43,7 @@ final class UpdateUserRequest extends FormRequest
             'date_of_birth' => ['nullable', 'date'],
             'password' => ['sometimes', 'nullable', 'string', 'min:8', 'confirmed'],
             'password_confirmation' => ['required_with:password', 'nullable', 'string', 'min:8'],
+            'require_password_change' => ['sometimes', 'boolean'],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['exists:roles,id'],
         ];

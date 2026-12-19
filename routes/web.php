@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RequiredPasswordChangeController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\BatchController;
 use App\Http\Controllers\BrandController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\StoreController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPreferenceController;
 use App\Http\Controllers\VendorsController;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -96,9 +98,14 @@ Route::group(['middleware' => ['guest']], function (): void {
     Route::post('password/email', [ForgotPasswordController::class, 'sendResetLinkEmail'])->name('password.email');
 });
 
-Route::group(['middleware' => ['auth']], function (): void {
-    // Logout Route
-    Route::post('logout', [LoginController::class, 'logout'])->name('logout');
+Route::post('logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
+
+Route::middleware(['auth', 'account.access'])->withoutMiddleware(HandleInertiaRequests::class)->group(function (): void {
+    Route::get('/password/change-required', [RequiredPasswordChangeController::class, 'show'])->name('password.change-required.show');
+    Route::patch('/password/change-required', [RequiredPasswordChangeController::class, 'update'])->name('password.change-required.update');
+});
+
+Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], function (): void {
     Route::patch('/user/preferences', [UserPreferenceController::class, 'update'])->name('user-preferences.update');
 
     // Home Routes
