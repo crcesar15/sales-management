@@ -2464,24 +2464,29 @@ test('S25 Edit product quantity replaces on focus and keeps invalid drafts on bl
   expect(writes).toEqual([]);
 });
 
-for (const entry of ['typing', 'clipboard paste'] as const) {
-  test(`S25 Edit product quantity rejects a comma fraction after ${entry}`, async ({ page }) => {
+for (const { scenario, fraction, expected, paste } of [
+  { scenario: 'a comma fraction after typing', fraction: '0,2', expected: /^0[.,]2$/ },
+  { scenario: 'a comma fraction after clipboard paste', fraction: '0,2', expected: /^0[.,]2$/, paste: true },
+  { scenario: 'a typed .2 without a leading zero', fraction: '.2', expected: /^0?[.,]2$/ },
+  { scenario: 'a typed ,2 without a leading zero', fraction: ',2', expected: /^0?[.,]2$/ },
+]) {
+  test(`S25 Edit product quantity rejects ${scenario}`, async ({ page }) => {
     const { writes } = await openEditProducts(page);
     const coffee = editProductRow(page, 'REC-03 Café');
     const received = coffee.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
     await expect(received).toHaveValue('1');
-    if (entry === 'typing') {
-      await typeFocusedQuantity(page, received, '0,2');
+    if (!paste) {
+      await typeFocusedQuantity(page, received, fraction);
     } else {
       await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
-      await page.evaluate(() => navigator.clipboard.writeText('0,2'));
+      await page.evaluate(text => navigator.clipboard.writeText(text), fraction);
       await received.focus();
       await expect(received).toBeFocused();
       await page.keyboard.press('ControlOrMeta+V');
       await page.keyboard.press('Tab');
       await expect(received).not.toBeFocused();
     }
-    await expect(received).toHaveValue(/^0[.,]2$/);
+    await expect(received).toHaveValue(expected);
     await button(createProductsCard(page), 'Guardar').click();
     await expect(received).toHaveAttribute('aria-invalid', 'true');
     await expect(received).toHaveAccessibleDescription('Ingresa un número entero de 1 a 3.');
