@@ -1787,6 +1787,78 @@ test('Create Products C uses expiry calendars and preserves configured drafts an
 
 const touchReceptionTest = test.extend({ hasTouch: true });
 
+test('Create phone product sheet dismisses pinned error help before closing on Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCreateWithTwoProducts(page);
+  const posts = observeRequests(page, listPath, 'POST');
+  const opener = phoneProduct(page, 'REC-03 Café');
+  const sheet = phoneProductSheet(page, 'REC-03 Café');
+  const received = phoneReceived(sheet);
+  const message = 'Ingresa un número entero de 1 a 3.';
+  const trigger = fieldErrorButton(sheet, /Recibido/);
+  const help = fieldErrorPopover(page, message);
+
+  await opener.click();
+  await received.fill('4');
+  await button(sheet, 'Aplicar y seguir').click();
+  await expect(received).toBeFocused();
+  await expect(received).toHaveAccessibleDescription(message);
+  await expect(help).toBeHidden();
+  await trigger.click();
+  await expect(help).toBeVisible();
+  await expect(received).toBeFocused();
+  // Clicking again toggles pinned help off; hover-only help would stay open or become pinned.
+  await trigger.click();
+  await expect(help).toBeHidden();
+  await trigger.click();
+  await expect(help).toBeVisible();
+  await expect(received).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(sheet).toBeVisible();
+  await expect(received).toBeFocused();
+  await expect(received).toHaveValue('4');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(opener).toBeFocused();
+  await opener.press('Enter');
+  await expect(received).toHaveValue('4');
+  expect(posts).toEqual([]);
+});
+
+touchReceptionTest('Create phone product sheet keeps fields and footer reachable with a long title in a short viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const name = 'Café molido de altura de origen único de la Sierra Norte, tueste medio y molienda fina, cosecha seleccionada de cooperativas familiares, notas de cacao y naranja, bolsa resellable de 500 g, caja de 12 unidades para distribución institucional y tiendas';
+  await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
+    purchaseOrders: [purchase(original.id, name, 3)], stores: [active],
+  }), purchaseGrants, createPath, 'YYYY-MM-DD');
+  await page.goto(createPath);
+  await selectPurchase(page, original.id);
+  const posts = observeRequests(page, listPath, 'POST');
+  const opener = phoneProduct(page, name);
+  const sheet = phoneProductSheet(page, name);
+  const received = phoneReceived(sheet);
+  const expiry = expiryInput(sheet);
+
+  await opener.tap();
+  await expect(sheet).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 360 });
+  await expect(sheet).toHaveAccessibleName(name);
+  await expectNoHorizontalOverflow(page);
+  await expect.poll(() => sheet.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  await received.scrollIntoViewIfNeeded();
+  await expect(received).toBeInViewport({ ratio: 0.9 });
+  await received.fill('2');
+  await expiry.scrollIntoViewIfNeeded();
+  await expect(expiry).toBeInViewport({ ratio: 0.9 });
+  await button(sheet, 'Aplicar y finalizar').tap();
+  await expect(sheet).toBeHidden();
+  await opener.tap();
+  await expect(received).toHaveValue('2');
+  expect(posts).toEqual([]);
+});
+
 touchReceptionTest('Create Products C on phone guides lots through the sheet and maps a posted lot error after omission', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openCreateWithTwoProducts(page);
