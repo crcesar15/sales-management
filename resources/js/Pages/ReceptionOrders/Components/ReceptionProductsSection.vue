@@ -3,6 +3,8 @@ import { Card } from "primevue";
 import { ref, watch, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 
+const { phone } = defineProps<{ phone: boolean }>();
+
 const { t } = useI18n();
 const content = useTemplateRef<HTMLElement>("content");
 const compact = ref(true);
@@ -25,13 +27,13 @@ watch(content, (element, _, onCleanup) => {
       <div ref="content">
         <slot :compact="compact" />
       </div>
-      <template v-if="!compact">
-        <slot name="closing" :compact="false" />
+      <template v-if="phone || !compact">
+        <slot name="closing" :compact="compact" />
         <slot name="save" />
       </template>
     </template>
   </Card>
-  <template v-if="compact">
+  <template v-if="compact && !phone">
     <Card class="mt-4 border border-surface-200 shadow-none! dark:border-surface-700">
       <template #title>{{ t("Summary") }}</template>
       <template #content><slot name="closing" :compact="true" /></template>

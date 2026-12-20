@@ -42,8 +42,10 @@ function close() {
 }
 
 function dismissOnEscape(event: KeyboardEvent) {
-  // Select handles and stops Escape at the control. Observe it without changing that behavior.
-  if (event.key === "Escape") close();
+  if (event.key !== "Escape") return;
+  // Let the enclosing product sheet know this Escape dismissed help, without stopping propagation.
+  if (trigger.value?.closest(".reception-product-sheet")) event.preventDefault();
+  close();
 }
 
 function open(event: Event, intent: "hover" | "focus" | "pin") {
