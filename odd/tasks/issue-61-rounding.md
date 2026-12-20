@@ -12,11 +12,11 @@ Approved baseline: [Settings](../../openspec/specs/settings/spec.md#requirement-
 
 The decisions below include owner refinements not yet incorporated into OpenSpec. They do not supersede lifecycle, authorization, fiscal or historical safeguards.
 
-S1. **Configuration.** D01 — “De 0 a 6 (recomendado)”: accept integer precision 0–6, initially 2. Preserve zero. Apply changes to new calculations and collections, not to existing operations merely viewed or stored. Only permitted edits requiring recalculation use current precision; preserve the saved tax rate, protected prices and collected-amount floor.
+S1. **Configuration.** D01 — “De 0 a 6 (recomendado)”: accept integer precision 0–6, initially 2. Preserve zero. Apply changes to new calculations and collections, not to existing operations merely viewed or stored. Only permitted edits requiring recalculation use current precision; preserve the saved tax rate, protected prices and collected-amount floor. When a legacy rate is missing, block only edits that require tax recalculation. Leave consultation, collection and non-recalculating changes available. Rate recovery belongs to #47.
 
 S2. **Commercial calculation.** D02 — “Al más cercano, empate hacia arriba (recomendado)”: use `HALF_UP` for positive commercial amounts. D03 — “Mantener el redondeo por línea (recomendado)”: round each line before summing. D04 — “Redondear el descuento antes de restarlo (recomendado)” for a global percentage discount. D05 — “Por subtotal de cada tasa (recomendado)”: round tax on each rate's aggregate taxable base when permitted by fiscal rules. This does not define discount allocation across different tax rates.
 
-S3. **Collection.** D06 — use current precision and `CEILING` for positive collection amounts with nonzero discarded fractions only. Never reprice the sale to collect it. D07 — “Conservar el saldo exacto (recomendado)” after partial payments. D08 — recognize the identifiable rounding difference on settlement, not on the first partial payment. Preserve actual receipt, valid application, settlement rounding and true excess separately.
+S3. **Collection.** D06 — use current precision and `CEILING` for positive collection amounts with nonzero discarded fractions only. Never reprice the sale to collect it. D07 — “Conservar el saldo exacto (recomendado)” after partial payments. D08 — recognize the identifiable rounding difference on settlement, not on the first partial payment. Preserve actual receipt, valid application, settlement rounding and true excess separately. The existing payment amount remains the applied amount. Use actual net receipts for cash and valid applications for debt and the primary collection indicator. Do not fabricate missing historical evidence. Reject manual receipts with nonzero digits beyond current precision without recording movements (10.126 at two decimals); never round declared money. Provider evidence is separate.
 
 S4. **Correction.** D09 — “Usar la precisión del cobro original (recomendado)” for documentary corrections. Annul the original application and its rounding effects without repricing; retain the original, reason, actors, dates and linked replacement. Do not infer a refund, new cash receipt or reopened close. An independent new collection uses current precision. D10 — “Exigir evidencia antes de clasificar (recomendado)” if unknown historical precision affects classification. Leave unresolved differences unclassified until supported; do not infer precision from column scale.
 
@@ -26,7 +26,7 @@ S5. **Presentation.** D11 — “Mostrar los decimales necesarios (recomendado)�
 
 S6. **Preserve exact values across boundaries.** Reuse `brick/math` `BigDecimal` in PHP. Keep intermediate precision until the applicable rounding stage. Avoid binary floating-point conversions in authoritative calculations. Evaluate decimal strings for transport with an explicit consumer compatibility check before changing JSON, Inertia or TypeScript contracts. Keep server results authoritative and previews consistent. No new frontend dependency approved.
 
-- Candidate storage for affected amounts: `DECIMAL(10,2)` → `(14,6)`, `(12,2)` → `(16,6)`, `(14,2)` → `(18,6)`. Preserve integer capacity. Confirm each column and engine before choosing the final schema. Keep existing `(20,12)` and `(24,12)` costs. Storage scale does not dictate display precision.
+- Candidate storage for affected amounts: `DECIMAL(10,2)` → `(14,6)`, `(12,2)` → `(16,6)`, `(14,2)` → `(18,6)`. Preserve integer capacity. Target MariaDB. Verify actual decimal storage and locking on isolated MariaDB before deployment; SQLite alone cannot establish them. Keep existing `(20,12)` and `(24,12)` costs. Storage scale does not dictate display precision.
 - Retain evidence of precision at calculation, permitted recalculation and collection, including original precision for documentary corrections. Agree physical representation with Collections before changes. Do not invent historical precision, rates or settlement differences. No bulk historical recalculation. Future schema work requires new incremental migrations; never edit deployed migrations.
 - No universal upward rounding for costs, profit, allocations or supplier payments. No new permission model, general redesign, provider integration, refund workflow, shift redesign or operational cleanup in this issue.
 
@@ -65,9 +65,9 @@ Use isolated synthetic data only after separate authorization. Examples use two 
 
 ## Tasks
 
-T1 in progress. References identify contracts, not a requirement to close every linked issue first.
+T1 scoped checks passed; T2 in progress. References identify contracts, not a requirement to close every linked issue first.
 
-- [ ] T1 — S1–S3, S6 · Shared monetary policy and configuration · Route: Settings/backend and configuration UI · AC-01–06, AC-11–14 (policy examples; integration remains pending) · Commit: pending.
+- [x] T1 — S1–S3, S6 · Shared monetary policy and configuration · Route: Settings/backend and configuration UI · AC-01–06, AC-11–14 (policy examples; integration remains pending) · Commits: `a7832abd`, `d9979e84`, `90fae963`.
 - [ ] T2 — S1, S3–S4, S6 · Persistence and compatibility · Route: schema, models, validation and transport; independent data/contract review · AC-09, AC-17, AC-23–24 · Commit: pending.
 - [ ] T3 — S1–S2, S6 · Commercial calculation and previews · Route: Sales/POS with SAL-03/04 · AC-04–10, AC-23 · Commit: pending.
 - [ ] T4 — S3–S4, S6 · Collection integration and reconciliation · Route: Collections with COL-01/02/03; independent financial and concurrency review · AC-11–18, AC-22–23 · Commit: pending.
@@ -97,3 +97,9 @@ L3. `composer.json:12` declares `brick/math`. `app/Services/PurchaseOrderTotalsS
 L4. Owner accepted the proposal in conversation: “De acuerdo”. #62 coordination confirmed the joint scenario is future evidence, not a blocker. No application tests, operational inspection, board updates or implementation authorized. Next unverified step: confirm execution clearance and verification boundaries before T1; keep the hold in place meanwhile.
 
 L5. “Ok, iniciemos con la implementacion” — “Sí, autorizar las cinco fases”. Owner confirmed discovery and cross-module review, lifted the hold and authorized local dependencies and isolated synthetic checks. Verified target branch and base; #61 is In progress / Ready for implementation without the hold.
+
+L6. Owner decisions: “Bloquear solo el recálculo sin evidencia (recomendado)” and “Sí, conservar la aplicación separada (recomendado)”. S1 and S3 updated for legacy tax and receipt/application compatibility.
+
+L7. Slice base `39eba359` (local development, not origin/master). Plan `4daf158c`, browser test `a7832abd`, PHP tests `d9979e84`. T1 RED: saved zero displayed two; six passed. Missing policy and boolean acceptance reproduced. GREEN: `npm run build`, `npm run test:e2e -- precision.smoke.spec.ts` (2 passed), `npm run type-check`, scoped ESLint, Pint and PHPStan passed. `XDEBUG_MODE=off php artisan test --compact --filter=MonetaryPrecision` on SQLite :memory: exit 0 (130 assertions; 6 deprecations). Independent PHP review accepted T1. Global `npm run lint` exit 1 on both base and T1 (identical 25 errors, 4 warnings); `vendor/bin/phpstan analyse` exit 1 on both (MeasurementUnitTest:120, ProductDescriptionValidationTest:17,27). Full Pest suite exit 2: 17 failures; the same 17 failures reproduced in BrandTest, CatalogTest, CategoryTest, MeasurementUnitTest and VendorCrudTest on isolated `39eba359` and T1 (both exit 2, 519 assertions, identical failure names and locations). No changes to unrelated tests.
+
+L8. Owner: “MariaDB” and “Rechazar el ingreso manual y pedir corrección (recomendado)”. T1 sealed `90fae963`; PHP MySQL driver present but no local MariaDB server executable on PATH. Engine-specific validation remains pending.
