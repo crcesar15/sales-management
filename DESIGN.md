@@ -247,12 +247,13 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 ## 9. Forms and validation
 
-- Place persistent labels above inputs. Explain the required asterisk and expose required state programmatically.
+- Keep labels above inputs. Explain required asterisks and expose requirements programmatically. Mark required fields beside their labels. In uniform editable tables, mark required column headers once. For mixed requirements, omit header asterisks and explain the rule above the table before entry: “Each contact needs a name and either a phone number or an email.”
 - Use a distinct field fill and a fine control border. Keep the search pattern: `IconField`, leading `InputIcon` with `fa-search`, and a named `InputText`.
-- Show a visible blue focus ring adapted to the theme. On operational form fields, keep the 2 px ring flush with the field border and follow its corner radius. For a date input with an attached calendar button, outline the combined control once and keep the keyboard target distinguishable. On error, combine a border, icon, and associated explanation. Preserve input and provide a navigable summary for errors across sections.
+- Show a visible blue focus ring adapted to the theme. On operational form fields, keep the 2 px ring flush with the field border and follow its corner radius. For a date input with an attached calendar button, outline the combined control once and keep the keyboard target distinguishable. Preserve input and provide a navigable summary for errors across sections.
+- Show form errors below the input with an invalid border and icon. In editable tables, mark affected fields with invalid borders and show persistent, row-specific messages above the table. Never rely on color alone. Treat missing alternatives as one error and clear both markers when either is valid. On failed Save, summarize table errors in a toast without replacing the messages.
 - Keep read-only values legible, bounded, and copyable with a lock indicator. Use the disabled treatment only for unavailable interactions.
 
-**One column by default.** Use an 8+4 layout when a summary supports decisions during the task and both columns have enough room. When stacked, put the complete summary before **Save** in forms; a brief live total by the line items can help when editing amounts. Keep **Save** after the final section in long forms at all sizes, in the flow of the page.
+**One column by default.** Group related fields side by side when they fit. Keep totals near the items they describe unless a separate summary helps users decide throughout the task. Use an 8+4 layout when a summary supports decisions during the task and both columns have enough room. When stacked, put the complete summary before **Save** in forms; a brief live total by the line items can help when editing amounts. Keep **Save** after the final section in long forms at all sizes, in the flow of the page.
 
 **Dedicated create and edit pages.** Separate the final content from the action row with a full-width 1 px semantic divider, leaving 16 px above and below the line. Right-align the solid primary **Save** button with its save icon and a minimum height of 48 px. Size it from the available width of the action row, not the viewport:
 
@@ -267,6 +268,10 @@ Apply this convention as each dedicated form is updated. Dialogs, filters and co
 ## 10. Data presentation
 
 Use aligned columns when comparison depends on them. On list pages, place the DataTable in the Card’s `#content` slot. Use a primary Badge for active filter counts and a secondary Tag for informational counts. Align text left and numbers right. Frame operational tables with a single 1 px semantic border on all four sides. Count existing cell edges toward the frame; do not double them. Separate rows horizontally without default gridlines or stripes. Keep the list on one flat surface. Use compact, moderately rounded status labels with visible text, including cancelled states. Show workflow stages only when useful and distinguish them from interactive steps.
+
+In editable rows, use named icons for familiar actions and visible verbs for ambiguous ones. Keep Delete neutral at rest and highlight danger on interaction. Show breakdowns for inspection and existing allocations in Edit; reveal new allocations on demand.
+
+Use a badge for state, a bar for measurable progress, steps for stages and a timeline for history. Label what is counted: “8 complete, 2 omitted” can mean 100% processed, not 10 reviewed.
 
 For administrative lists, use these defaults unless an approved module requirement specifies otherwise:
 
@@ -284,6 +289,8 @@ For administrative lists, use these defaults unless an approved module requireme
 - **Compact:** show three to five authorized destinations in a bottom bar, including **Más** for remaining destinations. Pair icons with labels, mark the active route, and respect the safe area. Keep form actions out of navigation.
 
 **Compact dedicated admin pages (progressive adoption).** Below 768 px, keep a sticky, safe-area-aware header with a 44 × 44 px left arrow named **Back** before a short 20 px task title. Keep the record number on edit and detail pages. Aim for one row; allow long titles and enlarged text to wrap rather than clipping them. If authorized, **View list** uses a distinct 44 × 44 px list icon on the right, never a back arrow. Retain full titles and labeled actions on larger screens. Apply this to new or updated dedicated pages, not lists.
+
+Reserve dedicated admin page headers for identification and navigation. Place business actions in the content. List headers may still offer Create.
 
 Keep the task title visible once. Offer **Back** only when there is a return destination. Preserve work when closing navigation. Keep profile, theme switching, and sign-out reachable.
 
@@ -314,6 +321,8 @@ Place global toasts at the **top center of the viewport** in both experiences, i
 ## 14. Responsive behavior
 
 Choose transitions by available working width and actual content, not device labels. When columns no longer fit, default to stacked rows with separators, not individual cards. Keep identification, essential comparison data, and authorized actions available without horizontal scrolling. Reflow rather than shrinking text. Allow for fixed bars, safe areas, and the on-screen keyboard.
+
+When an editable table no longer fits, keep simple edits inline. For several fields per item, consider continuous entry with direct access to any item.
 
 ## 15. Accessibility and motion
 

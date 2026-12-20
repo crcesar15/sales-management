@@ -86,9 +86,9 @@ Admin list pages (`Index.vue`) follow this blueprint. For comparable administrat
 - Set layout via `defineOptions({ layout: AppLayout })` or `defineOptions({ layout: PosLayout })`
 - Follow the three admin navigation modes in `DESIGN.md`. Expanding the intermediate sidebar must not resize or reset the task underneath. In compact mode, the same contextual header serves lists, forms, and details; show **Back** only when there is a return destination.
 - Use the adaptive admin sidebar on wide and intermediate workspaces. Compact navigation uses authorized bottom destinations and **Más**, separate from form actions. In compact POS, keep the current order through search, with scrollable lines, a fixed total and available action, and dedicated bottom navigation. Allow for safe areas and the virtual keyboard.
-- **Back** returns to a relevant internal origin with its context. Use an explicit in-flow fallback for direct or external entry rather than relying only on browser history. A named flow action such as **Back to sale** keeps its own destination. Within the same record, keep unsaved edits across tabs and indicate where they are pending. Warn before leaving or switching records if edits would be lost.
+- **Back** returns to a relevant internal origin with its context. Restore the authorized origin and its applied query, including search, filters, sort, page size and a still-valid page. Use an explicit in-flow fallback for direct or external entry rather than relying only on browser history. A named flow action such as **Back to sale** keeps its own destination. Within the same record, keep unsaved edits across tabs and indicate where they are pending. Warn before leaving or switching records if edits would be lost.
 - Use the operational form-field focus ring without an offset. Do not add a second outline to inputs inside tables. For a DatePicker with an attached trigger, keep one continuous outer ring and a distinct keyboard cue on the trigger.
-- **Escape** closes overlays subject to the task's protection for unsaved work. Outside clicks close only non-modal overlays. On close, restore focus to the opener when it still exists.
+- **Escape** closes overlays subject to the task's protection for unsaved work. Outside clicks close only non-modal overlays. On close, restore focus to the opener when it still exists. If an overlay’s opener disappeared, focus the equivalent control for the same record or the relevant region. Never move focus behind an active dialog.
 - Login pages use a **separate Vue app** (`resources/js/login/index.js`) with Noir (zinc-based) theme, Options API, no i18n/Inertia/Pinia
 - `HandleInertiaRequests` middleware shares `auth.user` (with roles, permissions), `auth.settings` (grouped by category), and `alertsSummary` (stock alert counts)
 
@@ -154,8 +154,10 @@ const [firstName, firstNameAttrs] = defineField("first_name");
 - Submit via Inertia `router.post()` or `router.put()` with `onSuccess`/`onError` callbacks
 - During submission, disable **Save**, show a spinner beside **Saving…**, and prevent duplicate submissions. Pause only actions that interfere with the request; keep reading and scrolling available.
 - Associate visible labels, help, and errors with their controls. Explain the required asterisk and expose required and invalid states programmatically. Keep read-only values legible and copyable with a lock indicator; disable only unavailable interactions.
-- On validation errors, preserve input and use `setErrors()` for server field errors. Show the message next to its field. For errors across sections, focus a summary that links to the affected fields; for an isolated error, focus the first invalid control. A toast does not replace either message.
-- Allow typing dates as well as selecting them in a calendar. Use associated labels and show the expected format. Explain invalid ranges without clearing the input. Allow direct input of quantities and amounts; add increment/decrement controls for frequent adjustments. Show units and applicable precision and limits.
+- Preserve input and use `setErrors()` for server field errors. Associate each control with its error and follow the form and table patterns in [DESIGN.md §9](../../DESIGN.md#9-forms-and-validation). Reveal and focus the first invalid control, even across sections. Keep links to the other errors available.
+- Select the full quantity on initial focus. Allow typed or pasted dates and calendar selection; do not open the calendar on Tab alone. Preserve invalid input rather than silently converting it to a different valid value. Use associated labels and show the expected format. Explain invalid ranges without clearing the input. Allow direct input of quantities and amounts; add increment/decrement controls for frequent adjustments. Show units and applicable precision and limits.
+- Prefer reversible removal of draft lines. If data cannot be restored, confirm before discarding it.
+- Keep one draft across layouts. Closing a continuous editor retains edits; advancing validates the item. Only Save submits the form. Preserve validation state across reflow.
 - A normal product search requires explicit selection. Only an explicitly enabled scan mode may add an exact match automatically when the product and unit are unambiguous; otherwise prompt for selection. Announce or show what was added.
 - Inertia `useForm` is ONLY used for delete/restore operations with an empty body:
   ```typescript
@@ -304,7 +306,7 @@ Keep sensitive confirmations centered. State the actual consequence, match sever
 - PrimeVue components imported directly from `primevue`
 - `moment-timezone` for date handling (via `useDatetimeFormatter`)
 - Grid layout: `grid grid-cols-12 gap-4` with responsive columns (`md:col-span-6 lg:col-span-4`)
-- Pair PrimeVue invalid styling with a visible boundary, icon, and associated error message. Check contrast in both themes.
+- Follow the form and table patterns in [DESIGN.md §9](../../DESIGN.md#9-forms-and-validation). Verify contrast in both themes.
 - Use semantic `surface-*` tokens with `.app-dark` / `dark:` variants, never hardcoded `gray-*`, `slate-*`, or `zinc-*` utilities. Map Zinc in the shared theme. Use the text and surface roles in `DESIGN.md`, including for secondary and empty-state copy.
 - Keep structural separators thin and neutral. Do not use them as the sole boundary of editable controls or add colored side stripes.
 - Flat resting cards (`DESIGN.md`): no resting `shadow-*` on `Card`, no `hover:shadow-*` on buttons/icons, and **never** nest a `Card` inside another `Card`

@@ -48,7 +48,7 @@ Use direct, familiar language. Tell operators what changed, what it means, and w
 4. **Trust through transparency.** Explain consequences before commitment. Make critical events and their outcomes visible and traceable. Never hide essential information behind a tooltip.
 5. **One identity, two experiences.** Share typography, colors, and interaction conventions. Adapt layout, density, and motion to the work.
 6. **Mobile from the beginning.** Plan for the narrowest useful workspace alongside the widest. Keep essential information and actions available in both.
-7. **Consistency builds familiarity.** Use the same words and predictable behavior for equivalent actions across modules.
+7. **Consistency builds familiarity.** Use the same words and predictable behavior for equivalent actions across modules. Keep section order and terminology consistent across Create, Edit and Detail. Adapt Detail for reading. Repeat information only when it helps users make a decision, retain context or avoid a mistake.
 
 ## Accessibility & Inclusion
 
