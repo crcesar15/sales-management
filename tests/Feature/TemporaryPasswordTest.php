@@ -23,9 +23,12 @@ function temporaryPasswordEditor(): User
     return $editor;
 }
 
-function temporaryPasswordTarget(bool $pending = true): User
+function temporaryPasswordTarget(bool $pending = true, string $username = 'temporary-target'): User
 {
-    $target = User::factory()->create(['password' => 'SyntheticCurrent#36']);
+    $target = User::factory()->create([
+        'password' => 'SyntheticCurrent#36',
+        'username' => $username,
+    ]);
     $target->assignRole(RolesEnum::SALESMAN);
     DB::table('users')->where('id', $target->id)->update(['must_change_password' => $pending]);
 
@@ -284,7 +287,7 @@ it('rejects an invalid own change without altering the credential or pending fla
 
 it('rejects an attempt to direct the own change at a different account', function () {
     $target = temporaryPasswordTarget();
-    $other = temporaryPasswordTarget();
+    $other = temporaryPasswordTarget(username: 'temporary-other');
     $targetHash = $target->getRawOriginal('password');
     $otherHash = $other->getRawOriginal('password');
     $ownRoute = Route::getRoutes()->getByName('password.change-required.update');
@@ -309,7 +312,7 @@ it('rejects an attempt to direct the own change at a different account', functio
 
 it('allows the authenticated pending user to finish their own change without adding authority', function () {
     $target = temporaryPasswordTarget();
-    $other = temporaryPasswordTarget(false);
+    $other = temporaryPasswordTarget(false, 'temporary-other');
     $otherHash = $other->getRawOriginal('password');
     $roles = $target->roles->modelKeys();
     $this->actingAs($target)->get(route('password.change-required.show'))->assertOk();

@@ -24,6 +24,7 @@ function temporaryPasswordRememberCookies(?string $name, ?string $value): array
 it('rejects old browser authentication and applies the replacement choice on fresh authentication', function (bool $requireChange, string $channel, bool $bound = false) {
     $generation = $bound ? (string) Str::uuid() : null;
     $target = User::factory()->create([
+        'username' => 'temporary-session-target',
         'password' => 'SyntheticOldSession#36',
         'admin_password_generation' => $generation,
     ]);
