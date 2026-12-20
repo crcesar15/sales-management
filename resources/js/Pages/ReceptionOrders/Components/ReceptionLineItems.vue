@@ -1,175 +1,362 @@
 <script setup lang="ts">
-import { Badge, Button, ConfirmDialog, DatePicker, InputNumber, InputText, Message, useConfirm } from "primevue";
-import { computed } from "vue";
+import { Button, Dialog, Message, Tag } from "primevue";
+import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
+import ReceptionProductField from "./ReceptionProductField.vue";
+import {
+  allocation, baseUnit, conversion, lotAnchor, lotFieldAnchor, newLot, productAnchor, productIssues,
+  purchaseUnit, receivedAnchor, remainderText, type DraftLot, type DraftProduct, type ProductIssue,
+} from "./receptionProducts";
 
-export interface ReceptionBatchAllocationForm {
-  id: string;
-  purchase_unit_quantity: number;
-  loose_unit_quantity: number;
-  expiry_date: Date | null;
-  batch_identifier: string;
-}
-
-export interface ReceptionLineItem {
-  id: string;
-  purchase_order_item_id: number;
-  product_variant_id: number;
-  product_name: string;
-  brand_name: string | null;
-  variant_label: string;
-  available_quantity: number;
-  has_expiration: boolean;
-  purchase_unit?: { id: number; name: string; conversion_factor: number } | null;
-  base_unit?: { id: number; name: string; abbreviation: string } | null;
-  batches: ReceptionBatchAllocationForm[];
-}
-
-const props = defineProps<{
-  modelValue: ReceptionLineItem[];
-  errors?: Record<string, string>;
-  showValidation?: boolean;
-  disabled?: boolean;
+const { serverErrors, showValidation, disabled, countLabel } = defineProps<{
+  serverErrors: Record<string, string>;
+  showValidation: boolean;
+  disabled: boolean;
+  countLabel?: string;
 }>();
-
-const emit = defineEmits<{
-  (e: "update:modelValue", items: ReceptionLineItem[]): void;
-}>();
-
+const emit = defineEmits<{ edit: [item: DraftProduct, changed: string[]] }>();
+const items = defineModel<DraftProduct[]>({ required: true });
 const { t } = useI18n();
-const confirm = useConfirm();
-const { datePickerFormat } = useDatetimeFormatter();
-const items = computed({ get: () => props.modelValue, set: (value) => emit("update:modelValue", value) });
+const expanded = ref(new Set(items.value.filter((item) => item.split).map((item) => item.id)));
+const blockedSplit = ref(new Set<string>());
+const deleteTarget = ref<{ item: DraftProduct; lot: DraftLot; number: number } | null>(null);
+let deleteFocus = "";
 
-function conversionFactor(item: ReceptionLineItem): number {
-  return item.purchase_unit?.conversion_factor ?? 1;
+const rows = computed(() => items.value.map((item) => {
+  const isOpen = expanded.value.has(item.id) && !item.omitted;
+  const action = t(!item.split ? "Split into lots" : isOpen ? "Hide lots" : "Show lots");
+  const issues = productIssues(item, t);
+  const { expected, allocated, remainder } = item.split ? allocation(item) : { expected: null, allocated: null, remainder: null };
+  return {
+    item, isOpen, action, factor: conversion(item), unit: purchaseUnit(item),
+    complete: item.split && issues.length === 0 && !item.batches.some((lot) => Object.keys(serverErrors).some((field) => field.startsWith(lotAnchor(lot)))) && !serverErrors[productAnchor(item)],
+    issues: Object.fromEntries(issues.map((issue) => [issue.field, issue])),
+    allocationCount: t("{allocated} of {expected} {unit} assigned", { allocated: allocated ?? "—", expected: expected ?? "—", unit: baseUnit(item, t) }),
+    balance: remainder === null ? t("Complete quantities to check allocation") : remainder === 0 ? t("Quantities match") : remainderText(item, remainder, t),
+    imbalance: remainder !== null && remainder !== 0,
+  };
+}));
+
+function update(item: DraftProduct, updates: Partial<DraftProduct>, changed: string[] = []) {
+  items.value = items.value.map((current) => current.id === item.id ? { ...current, ...updates } : current);
+  emit("edit", item, changed);
 }
 
-function purchaseUnitLabel(item: ReceptionLineItem): string {
-  return item.purchase_unit?.name ?? item.base_unit?.name ?? "—";
+function updateLot(item: DraftProduct, lot: DraftLot, updates: Partial<DraftLot>, field: Parameters<typeof lotFieldAnchor>[1]) {
+  update(item, { batches: item.batches.map((current) => current.id === lot.id ? { ...current, ...updates } : current) }, [lotFieldAnchor(lot, field)]);
 }
 
-function hasVariantLabel(item: ReceptionLineItem): boolean {
-  return Boolean(item.variant_label) && item.variant_label !== item.product_name;
+function focus(id: string) {
+  nextTick(() => document.getElementById(id)?.focus());
 }
 
-function allocatedBaseQuantity(item: ReceptionLineItem): number {
-  return item.batches.reduce((total, batch) => total + batch.purchase_unit_quantity * conversionFactor(item) + batch.loose_unit_quantity, 0);
+function disclose(item: DraftProduct) {
+  if (!item.split) {
+    const lot = item.batches[0];
+    const expiry = lotFieldAnchor(lot, "expiry_date");
+    if (lot.invalidExpiry) {
+      blockedSplit.value.add(expiry);
+      focus(expiry);
+      return;
+    }
+    const first = { ...lot, purchase_unit_quantity: item.received };
+    update(item, { split: true, batches: [first, newLot()] });
+    expanded.value.add(item.id);
+    focus(lotFieldAnchor(first, "purchase_unit_quantity"));
+  } else if (expanded.value.has(item.id)) {
+    expanded.value.delete(item.id);
+  } else {
+    expanded.value.add(item.id);
+  }
 }
 
-function allocatedPurchaseQuantity(item: ReceptionLineItem): number {
-  return allocatedBaseQuantity(item) / conversionFactor(item);
+function updateExpiry(item: DraftProduct, lot: DraftLot, value: string, badInput: boolean) {
+  if (!badInput) blockedSplit.value.delete(lotFieldAnchor(lot, "expiry_date"));
+  updateLot(item, lot, { expiry_date: value, invalidExpiry: badInput }, "expiry_date");
 }
 
-function unallocatedBaseQuantity(item: ReceptionLineItem): number {
-  return item.available_quantity * conversionFactor(item) - allocatedBaseQuantity(item);
+function addLot(item: DraftProduct) {
+  const lot = newLot();
+  update(item, { batches: [...item.batches, lot] });
+  focus(lotFieldAnchor(lot, "purchase_unit_quantity"));
 }
 
-function updateBatch(itemIndex: number, batchIndex: number, updates: Partial<ReceptionBatchAllocationForm>) {
-  const updated = [...items.value];
-  const item = updated[itemIndex];
-  updated[itemIndex] = { ...item, batches: item.batches.map((batch, index) => (index === batchIndex ? { ...batch, ...updates } : batch)) };
-  emit("update:modelValue", updated);
+function askToRemove(item: DraftProduct, lot: DraftLot, number: number) {
+  deleteFocus = `remove-${lot.id}`;
+  deleteTarget.value = { item, lot, number };
 }
 
-function duplicateBatch(itemIndex: number, batchIndex: number) {
-  const updated = [...items.value];
-  const item = updated[itemIndex];
-  const batch = item.batches[batchIndex];
-  updated[itemIndex] = { ...item, batches: [...item.batches, { ...batch, id: crypto.randomUUID() }] };
-  emit("update:modelValue", updated);
+function removeLot() {
+  if (!deleteTarget.value) return;
+  const { item, lot } = deleteTarget.value;
+  const batches = item.batches.filter((current) => current.id !== lot.id);
+  // Return to the single-lot row only when that keeps the remaining allocation intact.
+  const [first] = batches;
+  const split = batches.length > 1 || first.invalidExpiry || !first.purchase_unit_quantity || !item.received ||
+    Number(first.purchase_unit_quantity) !== Number(item.received) || first.loose_unit_quantity === "" || Number(first.loose_unit_quantity) !== 0;
+  update(item, { batches, split }, Object.keys(serverErrors).filter((field) => field.startsWith(lotAnchor(lot))));
+  if (!split) expanded.value.delete(item.id);
+  deleteFocus = `${split ? "add" : "split"}-${item.id}`;
+  deleteTarget.value = null;
 }
 
-function removeBatch(itemIndex: number, batchIndex: number) {
-  const updated = [...items.value];
-  const item = updated[itemIndex];
-  if (item.batches.length === 1) return;
-  updated[itemIndex] = { ...item, batches: item.batches.filter((_, index) => index !== batchIndex) };
-  emit("update:modelValue", updated);
+function lotLabel(index: number) {
+  return t("Lot {number}", { number: index + 1 });
 }
 
-function confirmRemoveBatch(itemIndex: number, batchIndex: number) {
-  confirm.require({
-    message: t("Are you sure you want to remove this batch?"),
-    header: t("Confirm"),
-    icon: "fa fa-exclamation-triangle",
-    rejectLabel: t("Cancel"),
-    acceptLabel: t("Delete"),
-    rejectClass: "p-button-secondary",
-    acceptClass: "p-button-primary",
-    accept: () => removeBatch(itemIndex, batchIndex),
-  });
+function fieldIssue(row: typeof rows.value[number], field: string): ProductIssue | undefined {
+  if (blockedSplit.value.has(field)) return { field, message: t("Finish or clear the expiration date before splitting into lots.") };
+  if (serverErrors[field]) return { field, message: serverErrors[field] };
+  return showValidation ? row.issues[field] : undefined;
 }
 
-function fieldError(itemIndex: number, batchIndex: number, field: string): string | undefined {
-  return props.errors?.[`items.${itemIndex}.batches.${batchIndex}.${field}`];
+function reveal(fields: string[]) {
+  for (const item of items.value) {
+    if (!item.omitted && item.split && fields.some((field) => item.batches.some((lot) => field.startsWith(lotAnchor(lot))) ||
+      (field === productAnchor(item) && allocation(item).remainder !== 0))) expanded.value.add(item.id);
+  }
 }
 
-function batchError(itemIndex: number): string | undefined {
-  return props.errors?.[`items.${itemIndex}.batches`];
-}
+defineExpose({ reveal });
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <div v-for="(item, itemIndex) in items" :key="item.id" class="border border-surface-200 dark:border-surface-700">
-      <div class="flex flex-col gap-3 border-b border-surface-200 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-800/60 lg:flex-row lg:items-start lg:justify-between">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="font-semibold text-surface-900 dark:text-surface-50">{{ item.product_name }}</span>
-            <Badge v-if="hasVariantLabel(item)" :value="item.variant_label" />
-          </div>
-          <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-surface-500 dark:text-surface-400">
-            <span v-if="item.brand_name"> <b>{{ t("Brand") }} :</b> {{ item.brand_name }}</span>
-            <span> <b>{{ t("Available to receive") }}:</b> {{ item.available_quantity }} {{ purchaseUnitLabel(item) }}</span>
-            <span> <b>{{ t("Allocated") }}:</b> {{ allocatedPurchaseQuantity(item) }} {{ purchaseUnitLabel(item) }}</span>
-            <span v-if="conversionFactor(item) > 1"> (1 {{ purchaseUnitLabel(item) }} = {{ conversionFactor(item) }} {{ item.base_unit?.abbreviation }})</span>
-          </div>
-        </div>
-        <span :class="unallocatedBaseQuantity(item) < 0 ? 'text-red-500' : 'text-surface-600 dark:text-surface-300'" class="font-medium tabular-nums">
-          {{ t("Unallocated") }}: {{ unallocatedBaseQuantity(item) / conversionFactor(item) }} {{ purchaseUnitLabel(item) }}
-        </span>
-      </div>
-
-      <Message v-if="unallocatedBaseQuantity(item) < 0" severity="error" class="m-4">
-        {{ t("Allocated quantity cannot exceed the available quantity") }}
-      </Message>
-      <Message v-if="batchError(itemIndex)" severity="error" class="m-4">{{ batchError(itemIndex) }}</Message>
-
-      <div class="flex flex-col divide-y divide-surface-200 dark:divide-surface-700">
-        <div v-for="(batch, batchIndex) in item.batches" :key="batch.id" class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(7rem,.7fr)_minmax(7rem,.7fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_5rem]">
-          <div class="flex flex-col gap-1">
-            <label :for="`purchase-units-${batch.id}`">{{ purchaseUnitLabel(item) }}</label>
-            <InputNumber :input-id="`purchase-units-${batch.id}`" :model-value="batch.purchase_unit_quantity" :min="0" :max-fraction-digits="0" fluid :disabled="disabled" :class="{ 'p-invalid': !!fieldError(itemIndex, batchIndex, 'purchase_unit_quantity') }" @update:model-value="(value) => updateBatch(itemIndex, batchIndex, { purchase_unit_quantity: value ?? 0 })" />
-            <small v-if="fieldError(itemIndex, batchIndex, 'purchase_unit_quantity')" class="text-red-400 dark:text-red-300">{{ fieldError(itemIndex, batchIndex, "purchase_unit_quantity") }}</small>
-          </div>
-          <div v-if="conversionFactor(item) > 1" class="flex flex-col gap-1">
-            <label :for="`loose-units-${batch.id}`">{{ t("Loose Units") }} ({{ item.base_unit?.abbreviation }})</label>
-            <InputNumber :input-id="`loose-units-${batch.id}`" :model-value="batch.loose_unit_quantity" :min="0" :max="conversionFactor(item) - 1" :max-fraction-digits="0" fluid :disabled="disabled" :class="{ 'p-invalid': !!fieldError(itemIndex, batchIndex, 'loose_unit_quantity') }" @update:model-value="(value) => updateBatch(itemIndex, batchIndex, { loose_unit_quantity: value ?? 0 })" />
-            <small v-if="fieldError(itemIndex, batchIndex, 'loose_unit_quantity')" class="text-red-400 dark:text-red-300">{{ fieldError(itemIndex, batchIndex, "loose_unit_quantity") }}</small>
-          </div>
-          <div v-else class="flex flex-col gap-1">
-            <label :for="`loose-units-${batch.id}`">{{ t("Loose Units") }} ({{ item.base_unit?.abbreviation }})</label>
-            <span class="mt-2 text-center text-lg font-bold text-surface-500 dark:text-surface-400">--</span>
-          </div>
-          <div class="flex flex-col gap-1">
-            <label :for="`expiry-date-${batch.id}`">{{ t("Expiry Date") }}</label>
-            <DatePicker :input-id="`expiry-date-${batch.id}`" :model-value="batch.expiry_date" :date-format="datePickerFormat" :placeholder="t('Select date')" show-icon fluid :disabled="disabled" :class="{ 'p-invalid': !!fieldError(itemIndex, batchIndex, 'expiry_date') || (showValidation && item.has_expiration && !batch.expiry_date) }" @update:model-value="(value) => updateBatch(itemIndex, batchIndex, { expiry_date: Array.isArray(value) ? null : (value ?? null) })" />
-            <small v-if="fieldError(itemIndex, batchIndex, 'expiry_date') || (showValidation && item.has_expiration && !batch.expiry_date)" class="text-red-400 dark:text-red-300">{{ fieldError(itemIndex, batchIndex, "expiry_date") ?? t("Required") }}</small>
-          </div>
-          <div class="flex flex-col gap-1">
-            <label :for="`batch-identifier-${batch.id}`">{{ t("Batch Identifier") }}</label>
-            <InputText :id="`batch-identifier-${batch.id}`" :model-value="batch.batch_identifier" :placeholder="t('Optional')" fluid :disabled="disabled" :class="{ 'p-invalid': !!fieldError(itemIndex, batchIndex, 'batch_identifier') }" @update:model-value="(value) => updateBatch(itemIndex, batchIndex, { batch_identifier: value ?? '' })" />
-            <small v-if="fieldError(itemIndex, batchIndex, 'batch_identifier')" class="text-red-400 dark:text-red-300">{{ fieldError(itemIndex, batchIndex, "batch_identifier") }}</small>
-          </div>
-          <div class="flex items-end justify-end gap-1">
-            <Button v-if="!disabled" v-tooltip.top="t('Duplicate')" icon="fa fa-copy" text rounded size="large" @click="duplicateBatch(itemIndex, batchIndex)" />
-            <Button v-if="!disabled && item.batches.length > 1" v-tooltip.top="t('Delete')" icon="fa fa-trash-can" text rounded size="large" @click="confirmRemoveBatch(itemIndex, batchIndex)" />
-          </div>
-        </div>
-      </div>
+  <div class="products-workspace">
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm text-surface-600 dark:text-surface-300">
+      <p>{{ t("Lot codes are optional.") }} <span v-if="items.some((item) => item.has_expiration)">{{ t("Expiration dates are required where applicable.") }}</span></p>
+      <p v-if="countLabel" role="status">{{ countLabel }}</p>
     </div>
-    <ConfirmDialog />
+    <table class="products-table w-full text-left" role="table" aria-labelledby="reception-products-title">
+      <thead class="bg-surface-50 text-sm text-surface-600 dark:bg-surface-800 dark:text-surface-300" role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">{{ t("Product") }}</th>
+          <th scope="col" role="columnheader" class="text-right">{{ t("Available") }}</th>
+          <th scope="col" role="columnheader" class="text-right">{{ t("Received") }}</th>
+          <th scope="col" role="columnheader">{{ t("Batch") }}</th>
+          <th scope="col" role="columnheader">{{ t("Expiry") }}</th>
+          <th scope="col" role="columnheader" class="text-center">{{ t("Actions") }}</th>
+        </tr>
+      </thead>
+      <tbody v-for="row in rows" :key="row.item.id" role="rowgroup">
+        <tr class="product-row" :class="{ 'quiet-row': row.isOpen || row.item.omitted }" role="row">
+          <th
+            :id="productAnchor(row.item)" scope="row" role="rowheader" tabindex="-1"
+            :aria-describedby="row.item.omitted ? undefined : serverErrors[productAnchor(row.item)] ? `${productAnchor(row.item)}-error` : showValidation && row.imbalance ? `${productAnchor(row.item)}-balance` : undefined"
+          >
+            <span class="track-primary font-semibold">{{ row.item.product_name }}</span>
+            <p
+              v-if="row.item.sku || (row.item.variant_label && row.item.variant_label !== row.item.product_name)"
+              class="track-secondary text-sm font-normal text-surface-600 dark:text-surface-300"
+            >{{ row.item.sku || row.item.variant_label }}</p>
+            <div class="track-detail text-sm font-normal text-surface-600 dark:text-surface-300">
+              <p v-if="row.item.sku && row.item.variant_label && row.item.variant_label !== row.item.product_name && row.item.variant_label !== row.item.sku">{{ row.item.variant_label }}</p>
+              <p v-if="row.item.brand_name">{{ row.item.brand_name }}</p>
+              <p v-if="!row.item.omitted && row.factor > 1">1 {{ row.unit }} = {{ row.factor }} {{ baseUnit(row.item, t) }}</p>
+              <Message
+                v-if="!row.item.omitted && serverErrors[productAnchor(row.item)]" severity="error" size="small" icon="fa fa-circle-exclamation"
+                :pt="{ root: { id: `${productAnchor(row.item)}-error` }, icon: { 'aria-hidden': 'true' } }"
+              >{{ serverErrors[productAnchor(row.item)] }}</Message>
+            </div>
+          </th>
+          <td class="availability tabular-nums" role="cell">
+            <span class="mobile-label text-sm font-medium">{{ t("Available") }}</span>
+            <div class="available-quantity flex flex-wrap items-baseline gap-x-1 tabular-nums">
+              <strong class="track-primary font-semibold">{{ row.item.available_quantity }}</strong>
+              <span class="track-secondary text-sm text-surface-600 dark:text-surface-300">{{ row.unit }}</span>
+            </div>
+          </td>
+          <td v-show="!row.item.omitted" role="cell">
+            <ReceptionProductField
+              :id="receivedAnchor(row.item)" :label="t('Received')" :name="`${t('Received')} · ${row.item.product_name} (${row.unit})`" :value="row.item.received" type="number" :min="1"
+              :max="Math.floor(row.item.available_quantity)" required compact :disabled="disabled" :issue="fieldIssue(row, receivedAnchor(row.item))"
+              @input="(value) => update(row.item, { received: value }, [receivedAnchor(row.item)])"
+            />
+            <p class="track-secondary text-right text-sm text-surface-600 dark:text-surface-300">{{ row.unit }}</p>
+          </td>
+          <td v-show="!row.item.omitted" role="cell">
+            <ReceptionProductField
+              v-if="!row.item.split"
+              :id="lotFieldAnchor(row.item.batches[0], 'batch_identifier')" :label="t('Batch Identifier')" :value="row.item.batches[0].batch_identifier"
+              :placeholder="t('Optional')" compact :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(row.item.batches[0], 'batch_identifier'))" :error-context="row.item.product_name"
+              @input="(value) => updateLot(row.item, row.item.batches[0], { batch_identifier: value }, 'batch_identifier')"
+            />
+            <p v-else class="track-primary text-sm font-medium">{{ t('Lot count', row.item.batches.length) }}</p>
+          </td>
+          <td v-show="!row.item.omitted" role="cell">
+            <ReceptionProductField
+              v-if="!row.item.split"
+              :id="lotFieldAnchor(row.item.batches[0], 'expiry_date')" :label="t('Expiry Date')" :value="row.item.batches[0].expiry_date"
+              type="date" :required="row.item.has_expiration" compact :inactive="row.item.omitted" :incomplete="row.item.batches[0].invalidExpiry"
+              :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(row.item.batches[0], 'expiry_date'))" :error-context="row.item.product_name"
+              @input="(value, badInput) => updateExpiry(row.item, row.item.batches[0], value, badInput)"
+            />
+            <Tag v-else :value="t(row.complete ? 'Allocation complete' : 'Allocation incomplete')" :severity="row.complete ? 'success' : 'warn'" class="track-primary justify-self-start text-left" />
+          </td>
+          <td v-if="row.item.omitted" colspan="3" role="cell" class="omitted-cell">
+            <Tag :value="t('Omitted from this reception')" severity="secondary" class="track-primary" />
+          </td>
+          <td class="action-cell" role="cell">
+            <div class="track-primary product-actions flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Button
+                v-if="!row.item.omitted" :id="`split-${row.item.id}`" type="button" text rounded class="min-h-11 min-w-11"
+                v-tooltip.top="row.action" :aria-label="`${row.action} · ${row.item.product_name}`" :aria-expanded="row.isOpen"
+                :aria-controls="row.item.split ? `distribution-${row.item.id}` : undefined" :disabled="disabled"
+                :icon="!row.item.split ? 'fa fa-code-branch' : row.isOpen ? 'fa fa-angle-up' : 'fa fa-angle-down'" @click="disclose(row.item)"
+              />
+              <Button
+                type="button" text rounded class="min-h-11 min-w-11" v-tooltip.top="t(row.item.omitted ? 'Restore' : 'Omit')"
+                :icon="row.item.omitted ? 'fa fa-rotate-left' : 'fa fa-circle-minus'"
+                :aria-label="`${t(row.item.omitted ? 'Restore' : 'Omit')} · ${row.item.product_name}`" :disabled="disabled"
+                @click="update(row.item, { omitted: !row.item.omitted })"
+              />
+            </div>
+          </td>
+        </tr>
+        <tr v-if="row.item.split" v-show="row.isOpen" class="allocation-row quiet-row" role="row">
+          <td colspan="6" role="cell">
+            <section :id="`distribution-${row.item.id}`" :aria-label="`${t('Lot allocation')} · ${row.item.product_name}`">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 class="text-base font-semibold">{{ t("Lot allocation") }}</h3>
+                <p role="status" class="text-sm tabular-nums text-surface-600 dark:text-surface-300">
+                  {{ row.allocationCount }}<template v-if="!showValidation || !row.imbalance"> · <span :class="{ 'font-semibold text-red-700 dark:text-red-300': row.imbalance }">{{ row.balance }}</span></template>
+                </p>
+              </div>
+              <Message
+                v-if="showValidation && row.imbalance" severity="error" size="small" icon="fa fa-circle-exclamation"
+                :pt="{ root: { id: `${productAnchor(row.item)}-balance`, class: 'mt-2' }, icon: { 'aria-hidden': 'true' } }"
+              >{{ row.balance }}</Message>
+              <ol class="mt-2">
+                <li v-for="(lot, index) in row.item.batches" :id="lotAnchor(lot)" :key="lot.id" tabindex="-1" :aria-describedby="serverErrors[lotAnchor(lot)] ? `${lotAnchor(lot)}-error` : undefined" class="lot-fields" :class="{ 'with-loose': row.factor > 1 }">
+                  <div class="lot-name text-sm font-semibold">{{ lotLabel(index) }}</div>
+                  <Message
+                    v-if="serverErrors[lotAnchor(lot)]" severity="error" size="small" icon="fa fa-circle-exclamation"
+                    :pt="{ root: { id: `${lotAnchor(lot)}-error`, class: 'col-span-full' }, icon: { 'aria-hidden': 'true' } }"
+                  >{{ serverErrors[lotAnchor(lot)] }}</Message>
+                  <ReceptionProductField
+                    :id="lotFieldAnchor(lot, 'purchase_unit_quantity')" :label="row.unit" :value="lot.purchase_unit_quantity"
+                    type="number" :min="0" :max="Math.floor(row.item.available_quantity)" required :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'purchase_unit_quantity'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                    @input="(value) => updateLot(row.item, lot, { purchase_unit_quantity: value }, 'purchase_unit_quantity')"
+                  />
+                  <ReceptionProductField
+                    v-if="row.factor > 1" :id="lotFieldAnchor(lot, 'loose_unit_quantity')" :label="`${t('Loose Units')} (${baseUnit(row.item, t)})`"
+                    :value="lot.loose_unit_quantity" type="number" :min="0" :max="row.factor - 1" required :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'loose_unit_quantity'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                    @input="(value) => updateLot(row.item, lot, { loose_unit_quantity: value }, 'loose_unit_quantity')"
+                  />
+                  <ReceptionProductField
+                    :id="lotFieldAnchor(lot, 'batch_identifier')" :label="t('Batch Identifier')" :value="lot.batch_identifier"
+                    :placeholder="t('Optional')" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'batch_identifier'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                    @input="(value) => updateLot(row.item, lot, { batch_identifier: value }, 'batch_identifier')"
+                  />
+                  <ReceptionProductField
+                    :id="lotFieldAnchor(lot, 'expiry_date')" :label="t('Expiry Date')" :value="lot.expiry_date" type="date"
+                    :required="row.item.has_expiration" :incomplete="lot.invalidExpiry" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'expiry_date'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                    @input="(value, badInput) => updateExpiry(row.item, lot, value, badInput)"
+                  />
+                  <Button
+                    v-if="row.item.batches.length > 1" :id="`remove-${lot.id}`" type="button" v-tooltip.top="t('Delete batch')"
+                    :aria-label="`${t('Delete batch')} ${index + 1} · ${row.item.product_name}`" icon="fa fa-trash-can" text rounded severity="danger"
+                    class="lot-remove min-h-11 min-w-11 justify-self-start" :disabled="disabled" @click="askToRemove(row.item, lot, index + 1)"
+                  />
+                </li>
+              </ol>
+              <div class="lot-add">
+                <Button :id="`add-${row.item.id}`" type="button" :label="t('Add another lot')" icon="fa fa-plus" text class="min-h-11" :disabled="disabled" @click="addLot(row.item)" />
+              </div>
+            </section>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <Dialog
+      :visible="!!deleteTarget" modal :closable="false" :draggable="false" :header="t('Delete batch')"
+      class="w-[min(28rem,calc(100vw-2rem))]" aria-describedby="create-delete-lot-description" @update:visible="deleteTarget = null" @after-hide="focus(deleteFocus)"
+    >
+      <p v-if="deleteTarget" id="create-delete-lot-description" class="wrap-anywhere">
+        {{ t("Deleting lot {lot} for {product} removes its quantities from this reception draft.", {
+          lot: deleteTarget.lot.batch_identifier || deleteTarget.number, product: deleteTarget.item.product_name,
+        }) }}
+      </p>
+      <template #footer>
+        <div class="grid w-full gap-2 sm:flex sm:justify-end">
+          <Button type="button" :label="t('Cancel')" severity="secondary" outlined autofocus class="min-h-11" @click="deleteTarget = null" />
+          <Button type="button" :label="t('Delete batch')" severity="danger" class="min-h-11" @click="removeLot" />
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>
+
+<style scoped>
+.products-workspace { container: reception-products / inline-size; }
+.products-table, .products-table tbody, .allocation-row, .allocation-row > td { display: block; }
+.products-table :is(th, td) { min-width: 0; overflow-wrap: anywhere; }
+.allocation-row > td { padding: .75rem .5rem; }
+.quiet-row { background: var(--p-content-hover-background); }
+.lot-remove:not(:hover, :focus-visible, :active) { color: var(--p-text-muted-color); }
+.lot-fields { display: grid; column-gap: .75rem; border-top: 1px solid var(--p-content-border-color); padding-block: .75rem; }
+.products-workspace :deep(.p-button:focus-visible), .products-table [tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--p-focus-ring-color);
+  outline-offset: 2px;
+}
+
+@container reception-products (min-width: 46rem) {
+  .products-table {
+    --product-columns: minmax(0,1fr) repeat(2, minmax(0,14%)) minmax(0,17%) minmax(0,22%) 7rem;
+    border-inline: 1px solid var(--p-content-border-color);
+  }
+  thead { display: block; }
+  thead tr, .product-row { display: grid; grid-template-columns: var(--product-columns); }
+  thead th { padding: .5rem; border-block: 1px solid var(--p-content-border-color); font-weight: 600; }
+  .product-row {
+    /* Help, primary controls, secondary identifiers/units, then supplementary details. */
+    grid-template-rows: auto minmax(2.75rem, auto) auto auto;
+    padding-block: .75rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+  }
+  .product-row > * {
+    display: grid;
+    grid-row: 1 / span 4;
+    grid-template-rows: subgrid;
+    padding: 0 .5rem;
+  }
+  .track-primary { grid-row: 2; align-self: center; }
+  .track-secondary { grid-row: 3; align-self: center; margin-block: .25rem 0; }
+  .track-detail { grid-row: 4; }
+  .mobile-label { display: none; }
+  .available-quantity { display: contents; }
+  .availability { text-align: right; }
+  .action-cell { grid-column: 6; }
+  .product-actions { justify-content: center; }
+  .omitted-cell { grid-column: 3 / span 3; justify-items: center; }
+  .product-row > td :deep(.compact-field) {
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .product-row > td :deep(.compact-field > .field-caption) { grid-row: 1; }
+  .product-row > td :deep(.compact-field .field-caption:has(.error-help-trigger)) { margin-block-end: .25rem; }
+  .product-row > td :deep(.compact-field > .product-control) { grid-row: 2; align-self: center; }
+  .allocation-row > td { padding-inline: 1rem; border-bottom: 1px solid var(--p-content-border-color); }
+  .lot-fields { grid-template-columns: minmax(4rem,.55fr) minmax(4.5rem,.7fr) minmax(7rem,1.2fr) minmax(9rem,1.25fr) 2.75rem; }
+  .lot-fields.with-loose { grid-template-columns: minmax(4rem,.55fr) repeat(2,minmax(4.5rem,.7fr)) minmax(7rem,1.2fr) minmax(9rem,1.25fr) 2.75rem; }
+  .lot-fields > .lot-field { grid-row: 1 / span 2; }
+  .lot-name { grid-column: 1; grid-row: 2; align-self: center; }
+  .lot-remove { grid-column: -2; grid-row: 2; align-self: center; }
+  .lot-add { display: flex; justify-content: flex-end; }
+}
+
+@container reception-products (width < 46rem) {
+  .products-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .product-row, .lot-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .product-row { gap: .75rem; padding: .75rem .5rem; border-top: 1px solid var(--p-content-border-color); }
+  .product-row > * { padding: 0; }
+  .lot-name { padding-bottom: .5rem; }
+  .lot-remove { grid-row: span 2; align-self: center; }
+  .product-row > th, .action-cell, .lot-name { grid-column: 1 / -1; }
+  .mobile-label { display: block; margin-bottom: .25rem; }
+}
+
+@container reception-products (width < 20rem) {
+  .product-row, .lot-fields { grid-template-columns: minmax(0,1fr); }
+}
+</style>
