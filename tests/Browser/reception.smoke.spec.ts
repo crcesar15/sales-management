@@ -1787,6 +1787,75 @@ test('Create Products C uses expiry calendars and preserves configured drafts an
 
 const touchReceptionTest = test.extend({ hasTouch: true });
 
+touchReceptionTest('S24 phone product status starts a left-aligned line even with room beside metadata', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 844 });
+  await openCreateWithTwoProducts(page);
+  const tea = phoneProduct(page, 'REC-03 Té');
+  const sheet = phoneProductSheet(page, 'REC-03 Té');
+  const sku = tea.getByText('REC-03-SKU-TE', { exact: true });
+  const metadata = tea.getByText(/^2 de 2 cajas? · 1 lote\.?\s*$/i);
+  async function expectOwnStatusLine(label: string) {
+    const status = tea.locator('.p-tag').filter({ has: page.getByText(label, { exact: true }) });
+    await expect(status).toBeVisible();
+    const [row, skuBox, metaBox, badge] = await Promise.all([
+      renderedBox(tea), renderedBox(sku), renderedBox(metadata), renderedBox(status),
+    ]);
+    // Leave room for the chevron and padding so a naturally wrapped badge cannot pass.
+    expect(row.right - metaBox.right - (badge.right - badge.left)).toBeGreaterThan(44);
+    expect(badge.centerY - badge.height / 2).toBeGreaterThanOrEqual(metaBox.centerY + metaBox.height / 2);
+    expect(Math.abs(badge.left - skuBox.left)).toBeLessThanOrEqual(1);
+  }
+
+  await expectOwnStatusLine('Pendiente');
+  await tea.tap();
+  await expiryInput(sheet).fill('2028-02-14');
+  await expiryInput(sheet).press('Tab');
+  await button(sheet, 'Aplicar y finalizar').tap();
+  await expect(sheet).toBeHidden();
+  await expectOwnStatusLine('Completo');
+  await tea.tap();
+  await button(sheet, 'Omitir producto').tap();
+  await expect(sheet).toBeHidden();
+  await expectOwnStatusLine('Omitido');
+});
+
+async function expectReceptionInputNumber(control: Locator) {
+  await expect(control).toHaveClass(/\bp-inputnumber-input\b/);
+  await expect(control).toHaveAttribute('inputmode', 'numeric');
+}
+
+async function typeFocusedQuantity(page: Page, control: Locator, text: string) {
+  await control.focus();
+  await expect(control).toBeFocused();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Tab');
+  await expect(control).not.toBeFocused();
+}
+
+touchReceptionTest('S25 phone product quantities replace received, whole lot and loose values on focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCreateWithTwoProducts(page);
+  const posts = observeRequests(page, listPath, 'POST');
+  const sheet = phoneProductSheet(page, 'REC-03 Té');
+  await phoneProduct(page, 'REC-03 Té').tap();
+  const received = phoneReceived(sheet);
+  await expectReceptionInputNumber(received);
+  await expect(received).toHaveValue('2');
+  await typeFocusedQuantity(page, received, '1');
+  await expect(received).toHaveValue('1');
+  await button(sheet, /^Dividir en lotes/).tap();
+
+  const whole = sheet.getByRole('spinbutton', { name: /^Cajas?\b/ }).nth(1);
+  const loose = sheet.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ }).nth(1);
+  for (const [control, replacement] of [[whole, '1'], [loose, '2']] as const) {
+    await expectReceptionInputNumber(control);
+    await expect(control).toHaveValue('0');
+    await typeFocusedQuantity(page, control, replacement);
+    await expect(control).toHaveValue(replacement);
+  }
+  expect(posts).toEqual([]);
+});
+
 test('Create phone product sheet dismisses pinned error help before closing on Escape', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openCreateWithTwoProducts(page);
@@ -2372,6 +2441,28 @@ async function expectEditLot(lot: Locator, batch: (typeof editTeaBatches)[number
   await expect(editLotIdentifier(lot)).toHaveValue(batch.batch_identifier);
   await expect(expiryInput(lot)).toHaveValue(batch.expiry_date);
 }
+
+test('S25 Edit product quantity replaces on focus and keeps invalid drafts on blur', async ({ page }) => {
+  const { writes } = await openEditProducts(page);
+  const coffee = editProductRow(page, 'REC-03 Café');
+  const received = coffee.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
+  await expectReceptionInputNumber(received);
+  await expect(received).toHaveValue('1');
+  await typeFocusedQuantity(page, received, '2');
+  await expect(received).toHaveValue('2');
+
+  await received.focus();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Tab');
+  await expect(received).toHaveValue('');
+  await typeFocusedQuantity(page, received, '4');
+  await expect(received).toHaveValue('4');
+  await typeFocusedQuantity(page, received, '1.5');
+  await expect(received).toHaveValue(/^1[.,]5$/);
+  await button(createProductsCard(page), 'Guardar').click();
+  await expect(received).toHaveAccessibleDescription('Ingresa un número entero de 1 a 3.');
+  expect(writes).toEqual([]);
+});
 
 test('Edit Products loads saved units and expanded lots and sends one exact PUT without adding unsaved PO lines', async ({ page }, testInfo) => {
   let release!: () => void;
