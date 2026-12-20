@@ -64,7 +64,7 @@ Select checks by the affected task and risk. Record what was actually exercised,
 | Scope | Check |
 | --- | --- |
 | Controls | Accessible names, keyboard and touch operation, visible focus, and contrast in both themes at rest, on hover, and when pressed. Check invalid and read-only states for legibility and disabled controls for recognizable unavailability. |
-| Forms and dialogs | Associated labels and errors, preserved input, focus entry and return, Escape and unsaved-work protections. |
+| Forms and dialogs | Associated labels and persistent errors, preserved input, focus entry and return, Escape and unsaved-work protections. On field validation failure, verify one toast counting distinct invalid fields, no linked error summary, and visible focus on the first invalid control even in a closed section. Check both client and server validation. For a form-level failure alone, verify the explanation without a field count or a focus jump. |
 | Lists | Search, draft and applied filters, sorting, pagination, and reachable authorized actions after reflow. See [Administrative list checks](#administrative-list-checks). |
 | Pages and navigation | Heading hierarchy, permitted destinations, return context, and essential actions at representative widths. Check safe areas, fixed bars, toasts, and the on-screen keyboard where relevant. |
 | Shared theme or typography | Representative consumers in light and dark themes. Before font-sensitive captures, verify that the local font loaded and rendered the sample text; a CSS declaration alone is not proof. |
