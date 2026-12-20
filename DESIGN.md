@@ -320,7 +320,9 @@ Place global toasts at the **top center of the viewport** in both experiences, i
 
 ## 14. Responsive behavior
 
-Choose transitions by available working width and actual content, not device labels. When columns no longer fit, default to stacked rows with separators, not individual cards. Keep identification, essential comparison data, and authorized actions available without horizontal scrolling. Reflow rather than shrinking text. Allow for fixed bars, safe areas, and the on-screen keyboard.
+Choose layouts based on the space available inside the content container after navigation and padding, not on viewport breakpoints alone. When columns no longer fit, default to stacked rows with separators, not individual cards. Keep identifiers readable, essential comparison data visible, and authorized actions reachable without horizontal scrolling. Reflow rather than shrinking text. Allow for fixed bars, safe areas, and the on-screen keyboard.
+
+If a layout change replaces an overlay’s trigger, return focus on dismissal to the equivalent control for the same record or task. If that control is no longer available, focus the results region.
 
 When an editable table no longer fits, keep simple edits inline. For several fields per item, consider continuous entry with direct access to any item.
 

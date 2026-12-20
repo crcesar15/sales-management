@@ -65,12 +65,20 @@ Select checks by the affected task and risk. Record what was actually exercised,
 | --- | --- |
 | Controls | Accessible names, keyboard and touch operation, visible focus, and contrast in both themes at rest, on hover, and when pressed. Check invalid and read-only states for legibility and disabled controls for recognizable unavailability. |
 | Forms and dialogs | Associated labels and errors, preserved input, focus entry and return, Escape and unsaved-work protections. |
-| Lists | Search, draft and applied filters, sorting, pagination, and reachable authorized actions after reflow. |
+| Lists | Search, draft and applied filters, sorting, pagination, and reachable authorized actions after reflow. See [Administrative list checks](#administrative-list-checks). |
 | Pages and navigation | Heading hierarchy, permitted destinations, return context, and essential actions at representative widths. Check safe areas, fixed bars, toasts, and the on-screen keyboard where relevant. |
 | Shared theme or typography | Representative consumers in light and dark themes. Before font-sensitive captures, verify that the local font loaded and rendered the sample text; a CSS declaration alone is not proof. |
 | POS | Preserve the shift and current order through product search. Check that lines, totals, and the available action remain usable. |
 
 Use `DESIGN.md` for contrast targets and distinguish control boundaries from decorative separators. Check applicable states in the rendered interface; calculated token contrast alone does not verify a component.
+
+#### Administrative list checks
+
+Use representative synthetic records spanning multiple pages. In addition to automated assertions, inspect screenshots in both themes for blank or truncated selections, unreadable identifiers, and clipped actions or pagination.
+
+- Delay a response, then search immediately after applying a filter or try to change pages during sorting. Verify that the URL, applied controls, rows, and highlighted page agree when requests finish.
+- Open a valid non-default query URL, including a supported page size outside the usual presets when allowed. Check that controls display the applied values. For an out-of-range page with matching records, verify that returning to page one preserves the query.
+- Resize across the table and stacked layouts with filters or record details open. Check that dismissal does not apply draft changes and that focus returns to the appropriate control as described in [Responsive behavior](../../DESIGN.md#14-responsive-behavior).
 
 ## Test Conventions
 
