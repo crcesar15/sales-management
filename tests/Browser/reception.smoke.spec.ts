@@ -1817,6 +1817,7 @@ touchReceptionTest('S24 phone product status starts a left-aligned line even wit
 });
 
 const receptionPortrait = { width: 820, height: 1000 };
+const receptionLandscape = { width: receptionPortrait.height, height: receptionPortrait.width };
 
 async function expectCompactProductLayout(row: Locator, received: RegExp, state: string) {
   const sku = row.getByText('REC-03-SKU-TE', { exact: true });
@@ -1873,6 +1874,33 @@ touchReceptionTest('S26 portrait Create reuses continuous entry with paired fiel
   await expect(products.getByText(/^5 cajas?$/i)).toBeVisible();
   await expect(products.getByRole('textbox', { name: 'Notas', exact: true })).toBeVisible();
   await expect(button(products, 'Guardar')).toBeVisible();
+  expect(posts).toEqual([]);
+});
+
+touchReceptionTest('S26 Create keeps a failed Apply expiry invalid after rotating to the table', async ({ page }) => {
+  await page.setViewportSize(receptionPortrait);
+  await openCreateWithTwoProducts(page);
+  const posts = observeRequests(page, listPath, 'POST');
+  const tea = phoneProduct(page, 'REC-03 Té');
+  const sheet = phoneProductSheet(page, 'REC-03 Té');
+  const expiry = expiryInput(sheet);
+
+  await tea.tap();
+  await expect(button(sheet, 'Cerrar')).toBeFocused();
+  await button(sheet, 'Aplicar y finalizar').tap();
+  await expect(expiry).toBeFocused();
+  await expect(expiry).toHaveAttribute('aria-invalid', 'true');
+  await expect(expiry).toHaveAccessibleDescription('Requerido');
+
+  await page.setViewportSize(receptionLandscape);
+  await expect(sheet).toBeHidden();
+  const table = createProductsCard(page).getByRole('table', { name: 'Productos', exact: true });
+  await expect(table).toBeVisible();
+  const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^REC-03 Té(?:\s|$)/ }) });
+  const tableExpiry = expiryInput(row);
+  await expect(tableExpiry).toHaveValue('');
+  await expect(tableExpiry).toHaveAttribute('aria-invalid', 'true');
+  await expect(tableExpiry).toHaveAccessibleDescription('Requerido');
   expect(posts).toEqual([]);
 });
 
@@ -2509,6 +2537,7 @@ for (const device of ['phone', 'portrait tablet'] as const) {
     const table = products.getByRole('table', { name: 'Productos', exact: true });
     const tea = phoneProduct(page, 'REC-03 Té');
     const sheet = phoneProductSheet(page, 'REC-03 Té');
+    const close = button(sheet, 'Cerrar');
     const notes = products.getByRole('textbox', { name: 'Notas', exact: true });
     const draft = 'REC-03 EDICIÓN CONTINUA';
     const batches = [
@@ -2525,6 +2554,7 @@ for (const device of ['phone', 'portrait tablet'] as const) {
     await expect(notes).toHaveValue(editNotes);
     await notes.fill(draft);
     await tea.tap();
+    await expect(close).toBeFocused();
     await expect(phoneReceived(sheet)).toHaveValue('2');
     await expect(lots).toHaveCount(2);
     await expectEditLot(lots.nth(0), editTeaBatches[0]);
@@ -2548,16 +2578,16 @@ for (const device of ['phone', 'portrait tablet'] as const) {
       await expectEditLot(landscapeLots.nth(1), batches[1]);
       await page.setViewportSize(viewport);
       await expect(table).toBeHidden();
-      await tea.tap();
     } else {
-      await button(sheet, 'Cerrar').tap();
+      await close.tap();
       await expect(sheet).toBeHidden();
-      await tea.tap();
     }
+    await tea.tap();
+    await expect(close).toBeFocused();
     await expect(phoneReceived(sheet)).toHaveValue('2');
     await expectEditLot(lots.nth(0), batches[0]);
     await expectEditLot(lots.nth(1), batches[1]);
-    await button(sheet, 'Cerrar').tap();
+    await close.tap();
     await expect(sheet).toBeHidden();
     await expect(notes).toHaveValue(draft);
     expect(writes).toEqual([]);
@@ -2573,6 +2603,35 @@ for (const device of ['phone', 'portrait tablet'] as const) {
     } }]);
   });
 }
+
+touchReceptionTest('S26 Edit keeps focus in an open lot deletion confirmation across rotation', async ({ page }) => {
+  const { writes } = await openEditProducts(page);
+  await page.setViewportSize(receptionPortrait);
+  const sheet = phoneProductSheet(page, 'REC-03 Té');
+  const confirmation = page.getByRole('dialog', { name: 'Eliminar lote', exact: true });
+  const firstBatch = { ...editTeaBatches[0], batch_identifier: 'REC-03-TE-SIN-GUARDAR' };
+  await phoneProduct(page, 'REC-03 Té').tap();
+  await expect(button(sheet, 'Cerrar')).toBeFocused();
+  await editLotIdentifier(sheet.getByRole('listitem').nth(0)).fill(firstBatch.batch_identifier);
+  await button(sheet, 'Eliminar lote 2 · REC-03 Té').tap();
+  await expect(button(confirmation, 'Cancelar')).toBeFocused();
+  await expect(confirmation).toHaveAccessibleDescription(/REC-03-TE-B/);
+
+  await page.setViewportSize(receptionLandscape);
+  await expect(sheet).toBeHidden();
+  await expect(confirmation).toBeVisible();
+  await expect.poll(() => confirmation.evaluate(dialog => dialog.contains(document.activeElement)), {
+    message: 'Focus stays inside the deletion confirmation when the product sheet closes',
+  }).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toBeHidden();
+
+  const lots = editTeaDistribution(page).getByRole('listitem');
+  await expect(lots).toHaveCount(2);
+  await expectEditLot(lots.nth(0), firstBatch);
+  await expectEditLot(lots.nth(1), editTeaBatches[1]);
+  expect(writes).toEqual([]);
+});
 
 test('S25 Edit product quantity replaces on focus and keeps invalid drafts on blur', async ({ page }) => {
   const { writes } = await openEditProducts(page);
