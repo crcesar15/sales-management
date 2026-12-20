@@ -700,9 +700,15 @@ async function expectCompactReceptionHeader(page: Page, short: string, desktop: 
       })).toBe('');
     }
   }
+  if (navigation.back) {
+    await back.focus();
+    await expect(back).toBeFocused();
+  }
   await page.setViewportSize({ width: 768, height: 844 });
   await expect(workspace.getByRole('heading', { level: 1, name: desktop, exact: true })).toBeVisible();
+  if (navigation.back) await expect.soft(back, 'Volver keeps focus at 768 px').toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
+  if (navigation.back) await expect.soft(back, 'Volver keeps focus on return to 390 px').toBeFocused();
 }
 
 test('S20 compact reception headers preserve contextual and direct list navigation', async ({ page }) => {
