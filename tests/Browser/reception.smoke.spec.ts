@@ -2382,6 +2382,9 @@ test('Show Products honors action grants and hides mutations on completed recept
   ] as const) {
     await test.step(`${status}: ${grants.join(', ')}`, async () => {
       const writes = await openShowProducts(page, [...grants], status);
+      await expect.soft(workspace.locator('[aria-current="step"]')).toHaveCount(0);
+      const statusLabel = status === 'pending' ? 'Pendiente' : 'Completado';
+      await expect(workspace.locator('.p-tag').getByText(statusLabel, { exact: true })).toBeVisible();
       await expect(workspace.getByText('REC-03-TE-B', { exact: true })).toBeVisible();
       await expect(workspace.getByText(editNotes, { exact: true })).toBeVisible();
       for (const [action, allowed] of [
