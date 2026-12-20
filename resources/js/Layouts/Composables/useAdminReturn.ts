@@ -8,6 +8,7 @@ import type { PurchaseOrderResponse } from "@app-types/purchase-order-types";
 import type { ReceptionOrderResponse } from "@app-types/reception-order-types";
 import type { VariantLocationStore } from "@app-types/inventory-variant-types";
 
+const users = { component: "Users/Index", name: "users", permission: "user.view" };
 const products = { component: "Products/Index", name: "products", permission: "product.view" };
 const inventory = { component: "Inventory/Index", name: "inventory.variants", permission: "inventory.view" };
 const purchases = { component: "PurchaseOrders/Index", name: "purchase-orders", permission: "purchase_order.view" };
@@ -16,6 +17,8 @@ const receptions = { component: "ReceptionOrders/Index", name: "reception-orders
 const receptionPages = { create: "ReceptionOrders/Create/Index", edit: "ReceptionOrders/Edit/Index", show: "ReceptionOrders/Show/Index" };
 
 const listByPage: Record<string, typeof products> = {
+  "Users/Create/Index": users,
+  "Users/Edit/Index": users,
   "Products/Create/Index": products,
   "Products/Edit/Index": products,
   "Inventory/Show/Index": inventory,
@@ -30,6 +33,7 @@ const listByPage: Record<string, typeof products> = {
 // Existing contextual links into the pilots, including links from nested components.
 const origins: Record<string, { permission?: string; destinations: string[] }> = {
   "Dashboard/Index": { destinations: ["Inventory/Alerts/Index", "Inventory/Show/Index"] },
+  [users.component]: { permission: users.permission, destinations: ["Users/Create/Index", "Users/Edit/Index"] },
   [products.component]: { permission: products.permission, destinations: ["Products/Create/Index", "Products/Edit/Index"] },
   [inventory.component]: { permission: inventory.permission, destinations: ["Inventory/Show/Index"] },
   "Inventory/Alerts/Index": { permission: "stock_alert.view", destinations: ["Inventory/Show/Index"] },
