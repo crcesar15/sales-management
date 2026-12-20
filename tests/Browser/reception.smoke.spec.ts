@@ -2905,6 +2905,27 @@ async function openShowProducts(page: Page, grants: string[], status: 'pending' 
   return writes;
 }
 
+for (const [screen, open] of [
+  ['Edit', openEditProducts], ['Show', (page: Page) => openShowProducts(page, showGrants)],
+] as const) {
+  test(`Reception ${screen} purchase order link target is at least 44 × 44 on phone and tablet`, async ({ page }) => {
+    await open(page);
+    const link = page.locator('.layout-main').getByRole('link', { name: `#${original.id}`, exact: true });
+    for (const [device, viewport] of [
+      ['phone', { width: 390, height: 844 }], ['tablet', { width: 1024, height: 768 }],
+    ] as const) {
+      await test.step(device, async () => {
+        await page.setViewportSize(viewport);
+        await expect(link).toBeVisible();
+        await expect.soft.poll(async () => {
+          const { left, right, height } = await renderedBox(link);
+          return Math.min(right - left, height);
+        }, { message: `${screen} purchase order link on ${device} is at least 44 × 44 CSS pixels` }).toBeGreaterThanOrEqual(44);
+      });
+    }
+  });
+}
+
 const showEditAction = (scope: Locator) => button(scope, 'Editar').or(scope.getByRole('link', { name: 'Editar', exact: true }));
 
 test('Show Products groups gross amounts and visible lots and places actions after the content', async ({ page }, testInfo) => {
