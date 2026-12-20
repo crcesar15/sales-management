@@ -153,7 +153,17 @@ Define the role by its task and file boundaries. A delegated planner writes only
 
 ### Context and tool budget
 
-- Keep MCP catalogs in Code Mode. Use permitted Laravel Boost tools only for the specific framework or schema question in the handoff; no general application-info, logs or database reads for issue triage and planning.
+Use the smallest source that answers the question. Reuse evidence that still applies to the current checkout and versions. These are choices, not a sequence of mandatory calls. Keep MCP catalogs in Code Mode and filter results there before bringing them into context. Preserve exact evidence for verification.
+
+| Question | Where to start |
+| --- | --- |
+| What did we decide? | Use Engram for relevant history. Confirm current scope against the owner's authorization and approved specifications. At close, save durable decisions and non-obvious findings, not private data. |
+| Where is a known file or exact reference? | Read the file directly or use `rg` for literals, routes, permission names and dynamic references. |
+| What depends on this symbol? | Use [CodeGraph](../ai-setup.md#codegraph-mcp-local-code-index) for exploration and impact analysis. Start `codegraph_explore` with `maxFiles: 3` and expand as needed. If the index is unavailable or stale, use source searches. A missing edge is not proof of absence: check Inertia page names against controller render calls with `rg`. |
+| Which API applies to this version? | Check installed types and contracts first. For PrimeVue components, use its MCP on demand. If documentation is still needed, use Context7 with the official library ID and verify the cited version. Use web search for recent issues or gaps. Send only public questions to external services, never project code, internal identifiers, credentials or operational data. |
+| Does the change work? | Apply the relevant [skills](#skill-selection) and verify behavior with the [project checks](testing.md), including static analysis and browser checks where applicable. Graph results and documentation do not replace tests. |
+
+- Use only the Laravel Boost tools exposed for this project (currently `get-absolute-url`) for the specific question in the handoff; no general application-info, logs or database reads for issue triage and planning.
 - The Headroom tool-output bridge can omit lines or rows from large shell, grep, and MCP outputs without a recovery marker; it also sends context messages to the local service. Do not treat compressed output or another agent's report alone as complete audit, test, security, Git, or checkpoint evidence. Re-run critical exact checks without the plugin in an isolated, authorized session, or report the verification as unproven. Do not assume an omitted detail can be retrieved.
 - RTK is an optional pilot for human-readable, read-only GitHub lists (`rtk gh issue list --repo crcesar15/sales-management --limit 20`) if RTK is available and a list is actually needed. Prefer the narrow GitHub helper for issue intake. RTK may shorten titles and drop fields; use raw output for JSON, exact titles or body text, hashes, Git checkpoint diffs and verification evidence. Do not configure global rewriting or a proxy. Keep raw Git and lint where the filter provides no meaningful reduction.
 - On the next real `Ready for proposal` issue, record model and variant, wall time, child sessions, repeated reads and retries. Compare independently reported token fields when available (input, output, reasoning and cache separately); they are not subscription percentages. Check that the proposal still preserves approved scope, exceptions and verifiable acceptance criteria.
