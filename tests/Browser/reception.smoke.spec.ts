@@ -2464,6 +2464,31 @@ test('S25 Edit product quantity replaces on focus and keeps invalid drafts on bl
   expect(writes).toEqual([]);
 });
 
+for (const entry of ['typing', 'clipboard paste'] as const) {
+  test(`S25 Edit product quantity rejects a comma fraction after ${entry}`, async ({ page }) => {
+    const { writes } = await openEditProducts(page);
+    const coffee = editProductRow(page, 'REC-03 Café');
+    const received = coffee.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
+    await expect(received).toHaveValue('1');
+    if (entry === 'typing') {
+      await typeFocusedQuantity(page, received, '0,2');
+    } else {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+      await page.evaluate(() => navigator.clipboard.writeText('0,2'));
+      await received.focus();
+      await expect(received).toBeFocused();
+      await page.keyboard.press('ControlOrMeta+V');
+      await page.keyboard.press('Tab');
+      await expect(received).not.toBeFocused();
+    }
+    await expect(received).toHaveValue(/^0[.,]2$/);
+    await button(createProductsCard(page), 'Guardar').click();
+    await expect(received).toHaveAttribute('aria-invalid', 'true');
+    await expect(received).toHaveAccessibleDescription('Ingresa un número entero de 1 a 3.');
+    expect(writes).toEqual([]);
+  });
+}
+
 test('Edit Products loads saved units and expanded lots and sends one exact PUT without adding unsaved PO lines', async ({ page }, testInfo) => {
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
