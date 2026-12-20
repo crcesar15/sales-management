@@ -1131,15 +1131,12 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
 
   const draft = 'REC-03 NOTAS EN REFLUJO';
   await notes.fill(draft);
-  const compactNotes = page.getByRole('textbox', { name: 'Notas', exact: true });
-  const compactSummary = page.locator('.p-card').filter({ has: compactNotes });
+  const compactNotes = products.getByRole('textbox', { name: 'Notas', exact: true });
   await page.setViewportSize({ width: 820, height: 1000 });
-  await expect(compactSummary.getByText('Resumen', { exact: true })).toBeVisible();
-  await expect(compactSummary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
-  await expect(compactSummary.getByText('REC-03 Té', { exact: true })).toBeVisible();
+  await expect(page.getByText('Resumen', { exact: true }).filter({ visible: true })).toHaveCount(0);
   await expect(compactNotes).toHaveValue(draft);
-  await expect(compactSummary.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
-  await expectSaveAction(compactSummary, 2, 'Tablet');
+  await expect(save).toBeVisible();
+  await expectSaveAction(compactNotes, 2, 'Tablet');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText('Resumen', { exact: true }).filter({ visible: true })).toHaveCount(0);
@@ -1819,6 +1816,66 @@ touchReceptionTest('S24 phone product status starts a left-aligned line even wit
   await expectOwnStatusLine('Omitido');
 });
 
+const receptionPortrait = { width: 820, height: 1000 };
+
+async function expectCompactProductLayout(row: Locator, received: RegExp, state: string) {
+  const sku = row.getByText('REC-03-SKU-TE', { exact: true });
+  const quantity = row.getByText(received);
+  const status = row.locator('.p-tag').filter({ hasText: state });
+  await expect(status).toBeVisible();
+  await expect.poll(async () => {
+    const [bounds, identity, amount, badge] = await Promise.all([
+      renderedBox(row), renderedBox(sku, true), renderedBox(quantity, true), renderedBox(status),
+    ]);
+    return {
+      quantityOnRight: amount.left >= Math.max(identity.right, (bounds.left + bounds.right) / 2),
+      statusBelowIdentity: badge.centerY - badge.height / 2 >= identity.centerY + identity.height / 2,
+      statusLeftAligned: Math.abs(badge.left - identity.left) <= 1,
+    };
+  }, { message: 'The received amount is on the right; the status starts a line under the product identity' }).toEqual({
+    quantityOnRight: true, statusBelowIdentity: true, statusLeftAligned: true,
+  });
+}
+
+async function expectPairedFields(first: Locator, second: Locator) {
+  await expect.poll(async () => {
+    const [a, b] = await Promise.all([renderedBox(first), renderedBox(second)]);
+    return Math.abs((a.centerY - a.height / 2) - (b.centerY - b.height / 2)) <= 1
+      && (a.right <= b.left || b.right <= a.left);
+  }, { message: 'Related controls fit side by side on the same line' }).toBe(true);
+}
+
+touchReceptionTest('S26 portrait Create reuses continuous entry with paired fields and integrated progress', async ({ page }) => {
+  await page.setViewportSize(receptionPortrait);
+  await openCreateWithTwoProducts(page);
+  const posts = observeRequests(page, listPath, 'POST');
+  const products = createProductsCard(page);
+  const tea = phoneProduct(page, 'REC-03 Té');
+  const sheet = phoneProductSheet(page, 'REC-03 Té');
+  const expiry = expiryInput(sheet);
+  const apply = button(sheet, 'Aplicar y finalizar');
+  await expect(products.getByRole('table', { name: 'Productos', exact: true })).toBeHidden();
+  await expectPhoneProgress(products, 0.5);
+  await expectCompactProductLayout(tea, /^2 de 2 cajas?\b/i, 'Pendiente');
+  await tea.tap();
+  await expect(sheet.getByText('Producto 2 de 2', { exact: true })).toBeVisible();
+  await expectPairedFields(sheet.getByRole('textbox', { name: 'Identificador de Lote', exact: true }), expiry);
+  await apply.tap();
+  await expect(expiry).toBeFocused();
+  await expect(expiry).toHaveAccessibleDescription('Requerido');
+  expect(posts).toEqual([]);
+  await expiry.fill('2028-02-14');
+  await expiry.press('Tab');
+  await apply.tap();
+  await expect(sheet).toBeHidden();
+  await expectPhoneProgress(products, 1);
+  await expectCompactProductLayout(tea, /^2 de 2 cajas?\b/i, 'Completo');
+  await expect(products.getByText(/^5 cajas?$/i)).toBeVisible();
+  await expect(products.getByRole('textbox', { name: 'Notas', exact: true })).toBeVisible();
+  await expect(button(products, 'Guardar')).toBeVisible();
+  expect(posts).toEqual([]);
+});
+
 async function expectReceptionInputNumber(control: Locator) {
   await expect(control).toHaveClass(/\bp-inputnumber-input\b/);
   await expect(control).toHaveAttribute('inputmode', 'numeric');
@@ -2440,6 +2497,81 @@ async function expectEditLot(lot: Locator, batch: (typeof editTeaBatches)[number
   await expect(lot.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ })).toHaveValue(String(batch.loose_unit_quantity));
   await expect(editLotIdentifier(lot)).toHaveValue(batch.batch_identifier);
   await expect(expiryInput(lot)).toHaveValue(batch.expiry_date);
+}
+
+for (const device of ['phone', 'portrait tablet'] as const) {
+  touchReceptionTest(`S26 ${device} Edit retains split lots and sends one exact PUT`, async ({ page }) => {
+    const { endpoint, writes } = await openEditProducts(page);
+    const portrait = device === 'portrait tablet';
+    const viewport = portrait ? receptionPortrait : { width: 390, height: 844 };
+    await page.setViewportSize(viewport);
+    const products = createProductsCard(page);
+    const table = products.getByRole('table', { name: 'Productos', exact: true });
+    const tea = phoneProduct(page, 'REC-03 Té');
+    const sheet = phoneProductSheet(page, 'REC-03 Té');
+    const notes = products.getByRole('textbox', { name: 'Notas', exact: true });
+    const draft = 'REC-03 EDICIÓN CONTINUA';
+    const batches = [
+      { ...editTeaBatches[0], loose_unit_quantity: 3 },
+      { ...editTeaBatches[1], loose_unit_quantity: 3, batch_identifier: 'REC-03-TE-REFLUJO' },
+    ];
+    const lots = sheet.getByRole('listitem');
+    const loose = (lot: Locator) => lot.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ });
+
+    await expect(table).toBeHidden();
+    await expectPhoneProgress(products, 1);
+    await expectCompactProductLayout(tea, /^2 de 4 cajas?\b/i, 'Completo');
+    await expect(products.getByText(/^3 cajas?$/i)).toBeVisible();
+    await expect(notes).toHaveValue(editNotes);
+    await notes.fill(draft);
+    await tea.tap();
+    await expect(phoneReceived(sheet)).toHaveValue('2');
+    await expect(lots).toHaveCount(2);
+    await expectEditLot(lots.nth(0), editTeaBatches[0]);
+    await expectEditLot(lots.nth(1), editTeaBatches[1]);
+    if (portrait) {
+      await expectPairedFields(lots.nth(0).getByRole('spinbutton', { name: /^Cajas?\b/ }), loose(lots.nth(0)));
+      await expectPairedFields(editLotIdentifier(lots.nth(0)), expiryInput(lots.nth(0)));
+    }
+    await typeFocusedQuantity(page, loose(lots.nth(0)), '3');
+    await typeFocusedQuantity(page, loose(lots.nth(1)), '3');
+    await editLotIdentifier(lots.nth(1)).fill(batches[1].batch_identifier);
+
+    if (portrait) {
+      // Rotate before Apply; the landscape table must already have the draft.
+      await page.setViewportSize({ width: viewport.height, height: viewport.width });
+      await expect(sheet).toBeHidden();
+      await expect(table).toBeVisible();
+      await expect(desktopCreateNotes(page)).toHaveValue(draft);
+      const landscapeLots = editTeaDistribution(page).getByRole('listitem');
+      await expectEditLot(landscapeLots.nth(0), batches[0]);
+      await expectEditLot(landscapeLots.nth(1), batches[1]);
+      await page.setViewportSize(viewport);
+      await expect(table).toBeHidden();
+      await tea.tap();
+    } else {
+      await button(sheet, 'Cerrar').tap();
+      await expect(sheet).toBeHidden();
+      await tea.tap();
+    }
+    await expect(phoneReceived(sheet)).toHaveValue('2');
+    await expectEditLot(lots.nth(0), batches[0]);
+    await expectEditLot(lots.nth(1), batches[1]);
+    await button(sheet, 'Cerrar').tap();
+    await expect(sheet).toBeHidden();
+    await expect(notes).toHaveValue(draft);
+    expect(writes).toEqual([]);
+
+    await button(products, 'Guardar').tap();
+    await expect(page.getByText('Orden de recepción actualizada exitosamente', { exact: true })).toBeVisible();
+    expect(writes).toEqual([{ method: 'PUT', url: endpoint, body: {
+      store_id: active.id, reception_date: date, notes: draft,
+      items: [
+        { purchase_order_item_id: editPurchaseItems[0].id, batches: editCoffeeBatches },
+        { purchase_order_item_id: editPurchaseItems[1].id, batches },
+      ],
+    } }]);
+  });
 }
 
 test('S25 Edit product quantity replaces on focus and keeps invalid drafts on blur', async ({ page }) => {
