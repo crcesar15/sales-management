@@ -82,7 +82,7 @@ function conversionLabel(item: ReceptionOrderResponse["line_items"][number]): st
 
 <template>
   <div>
-    <AdminPageHeader ref="pageHeader" :title="`${t('Reception Order')} #${receptionOrder.id}`" class="reception-page-header mb-3" />
+    <AdminPageHeader ref="pageHeader" :compact-title="`${t('Reception')} #${receptionOrder.id}`" :title="`${t('Reception Order')} #${receptionOrder.id}`" class="reception-page-header mb-3" />
 
     <div class="grid grid-cols-12 gap-4">
       <div class="col-span-12">

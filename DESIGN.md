@@ -283,6 +283,8 @@ For administrative lists, use these defaults unless an approved module requireme
 - **Intermediate:** keep a compact sidebar. Reveal labels temporarily without narrowing the workspace. Remember the preferred mode when feasible.
 - **Compact:** show three to five authorized destinations in a bottom bar, including **Más** for remaining destinations. Pair icons with labels, mark the active route, and respect the safe area. Keep form actions out of navigation.
 
+**Compact dedicated admin pages (progressive adoption).** Below 768 px, keep a sticky, safe-area-aware header with a 44 × 44 px left arrow named **Back** before a short 20 px task title. Keep the record number on edit and detail pages. Aim for one row; allow long titles and enlarged text to wrap rather than clipping them. If authorized, **View list** uses a distinct 44 × 44 px list icon on the right, never a back arrow. Retain full titles and labeled actions on larger screens. Apply this to new or updated dedicated pages, not lists.
+
 Keep the task title visible once. Offer **Back** only when there is a return destination. Preserve work when closing navigation. Keep profile, theme switching, and sign-out reachable.
 
 ### Point of sale · PosLayout

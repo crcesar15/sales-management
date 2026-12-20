@@ -280,7 +280,7 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
 
 <template>
   <div ref="formRoot">
-    <AdminPageHeader :title="receptionOrder ? `${t('Edit Reception Order')} #${receptionOrder.id}` : t('Create Reception Order')" :may-leave="confirmLeaving" :navigation-disabled="processing" class="reception-page-header mb-3" />
+    <AdminPageHeader :compact-title="receptionOrder ? `${t('Edit reception')} #${receptionOrder.id}` : t('Create reception')" :title="receptionOrder ? `${t('Edit Reception Order')} #${receptionOrder.id}` : t('Create Reception Order')" :may-leave="confirmLeaving" :navigation-disabled="processing" class="reception-page-header mb-3" />
 
     <div class="grid grid-cols-12 gap-4">
       <div class="col-span-12">
