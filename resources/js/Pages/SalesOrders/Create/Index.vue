@@ -9,6 +9,8 @@ import { route } from "ziggy-js";
 import { ref, computed, nextTick } from "vue";
 import AppLayout from "@layouts/admin.vue";
 import { useStockLedger } from "@composables/useStockLedger";
+import { useAuth } from "@composables/useAuth";
+import { commercialErrors, previewSale, salePrecision } from "@/Utils/salesOrderTotals";
 import SOLineItemsTable from "../Components/SOLineItemsTable.vue";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
@@ -23,6 +25,7 @@ const props = defineProps<{
 
 const toast = useToast();
 const { t } = useI18n();
+const { getSetting } = useAuth();
 const schema = toTypedSchema(object({}));
 const { handleSubmit, setErrors } = useForm({ validationSchema: schema });
 
@@ -60,8 +63,12 @@ function onStoreChange(value: number | null) {
 // Available Tag reflects in-progress allocation, and oversell is caught pre-submit.
 const { getRemainingBase, getRemainingBaseExcludingLine, hasOversell } = useStockLedger(lineItems);
 
-const subTotal = computed(() => lineItems.value.reduce((sum, item) => sum + item.line_total, 0));
-const totalAmount = subTotal;
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
+const preview = computed(() => previewSale(
+  { lines: lineItems.value, discountType: "flat", discountValue: "0" },
+  precision.value,
+  String(getSetting("tax", "tax_rate", "0")),
+));
 
 const submit = handleSubmit(() => {
   itemsError.value = "";
@@ -88,6 +95,14 @@ const submit = handleSubmit(() => {
     return;
   }
 
+  if (preview.value.error) {
+    const message = commercialErrors[preview.value.error.kind];
+    failValidation(() => {
+      itemsError.value = t(message).replace(":precision", String(precision.value));
+    }, message);
+    return;
+  }
+
   const payload = {
     store_id: selectedStoreId.value,
     items: lineItems.value.map((item) => ({
@@ -95,7 +110,7 @@ const submit = handleSubmit(() => {
       sale_unit_id: item.sale_unit_id,
       quantity: item.quantity,
       unit_price: item.unit_price,
-      line_discount: item.line_discount ?? 0,
+      line_discount: item.line_discount ?? "0",
     })),
   };
 
@@ -168,6 +183,8 @@ function goBack() {
             <template v-else>
               <SOLineItemsTable
                 v-model="lineItems"
+                :precision="precision"
+                :line-totals="preview.lineTotals"
                 :get-remaining-base="getRemainingBase"
                 :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
                 :store-id="selectedStoreId"
@@ -180,7 +197,13 @@ function goBack() {
 
       <aside class="col-span-12 lg:col-span-4">
         <div class="lg:sticky lg:top-4">
-          <OrderTotalsCard :sub-total="subTotal" :total="totalAmount" :discount="0" :tax-amount="0" />
+          <OrderTotalsCard
+            :precision="precision"
+            :sub-total="preview.totals?.subTotal ?? null"
+            :total="preview.totals?.total ?? null"
+            :discount="preview.totals?.discount ?? null"
+            :tax-amount="preview.totals?.taxAmount ?? null"
+          />
         </div>
       </aside>
     </div>

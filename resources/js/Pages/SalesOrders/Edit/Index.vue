@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { Button, Card, Dialog, InputNumber, Message, Select, Textarea, useToast } from "primevue";
+import { Button, Card, Dialog, InputText, Message, Select, Textarea, useToast } from "primevue";
 import { router } from "@inertiajs/vue3";
 import type { FormDataConvertible } from "@inertiajs/core";
 import { useI18n } from "vue-i18n";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
-import { object, number, string } from "yup";
+import { object, string } from "yup";
 import { route } from "ziggy-js";
 import { ref, computed, nextTick } from "vue";
 import AppLayout from "@layouts/admin.vue";
 import { useAuth } from "@composables/useAuth";
 import { useSalesOrderClient } from "@composables/useSalesOrderClient";
 import { useStockLedger } from "@composables/useStockLedger";
+import { commercialErrors, previewSale, saleAmount, salePrecision, savedOrderLine, savedSale } from "@/Utils/salesOrderTotals";
 import SOLineItemsTable from "../Components/SOLineItemsTable.vue";
 import SODiscountField from "../Components/SODiscountField.vue";
 import SOPaymentsPanel from "../Components/SOPaymentsPanel.vue";
@@ -35,11 +36,12 @@ const props = defineProps<{
 const toast = useToast();
 const { t } = useI18n();
 const { getSetting } = useAuth();
+const historicalSale = computed(() => savedSale(props.order));
 const { loading: handoverPreviewLoading, generateHandoverPreviewApi } = useSalesOrderClient();
 
 const schema = toTypedSchema(
   object({
-    discount_value: number().nullable().optional().min(0, t("Discount must be at least 0")),
+    discount_value: string().nullable().optional(),
     notes: string().nullable().optional().max(1000, t("Notes must not exceed 1000 characters")),
   }),
 );
@@ -48,7 +50,7 @@ const { handleSubmit, errors, values, defineField, setFieldValue, setErrors, sub
   validationSchema: schema,
   validateOnMount: false,
   initialValues: {
-    discount_value: props.order.discount_value ?? 0,
+    discount_value: historicalSale.value.inputs.discountValue,
     notes: props.order.notes,
   },
 });
@@ -99,11 +101,8 @@ const lineItems = ref<LineItem[]>(
     variant_label: item.product_variant?.option_values ?? item.sale_unit?.name ?? item.product_variant?.identifier ?? t("Unit"),
     sale_unit_id: item.sale_unit_id,
     quantity: item.quantity,
-    unit_price: item.unit_price,
-    line_discount: item.line_discount ?? 0,
-    original_unit_price: item.original_unit_price ?? item.unit_price,
+    ...savedOrderLine(item),
     conversion_factor: item.conversion_factor,
-    line_total: item.line_total,
     stock: item.stock ?? null,
     minimum_stock_level: item.product_variant?.minimum_stock_level ?? null,
     sale_units: [],
@@ -139,14 +138,16 @@ function failValidation(setter: () => void, reasonKey: string): false {
 // re-searches and adds a fresh row (which carries the snapshot).
 const { getRemainingBase, getRemainingBaseExcludingLine, hasOversell } = useStockLedger(lineItems);
 
-// Totals computation — must mirror SalesOrderService::calculateTotals()
-const subTotal = computed(() => lineItems.value.reduce((sum, item) => sum + item.line_total, 0));
-const discountAmount = computed(() => props.order.discount_type === "percentage"
-  ? Math.round(subTotal.value * Math.min(values.discount_value ?? 0, 100)) / 100
-  : Math.min(values.discount_value ?? 0, subTotal.value));
-const taxRate = computed(() => Number(getSetting("sales", "tax_rate", "0") ?? 0) / 100);
-const taxAmount = computed(() => Math.round((subTotal.value - discountAmount.value) * taxRate.value * 100) / 100);
-const totalAmount = computed(() => Math.round((subTotal.value - discountAmount.value + taxAmount.value) * 100) / 100);
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
+const preview = computed(() => previewSale(
+  { lines: lineItems.value, discountType: props.order.discount_type, discountValue: values.discount_value || "0" },
+  precision.value,
+  "0",
+  historicalSale.value,
+));
+const previewError = computed(() => preview.value.error
+  ? t(commercialErrors[preview.value.error.kind]).replace(":precision", String(precision.value))
+  : null);
 
 const isDraft = computed(() => props.order.status === "draft");
 const canPay = computed(() => ["validated", "fulfilled"].includes(props.order.status) && props.order.payment_status !== "paid");
@@ -166,7 +167,7 @@ const cancellationVisible = ref(false);
 const reopenVisible = ref(false);
 const actionProcessing = ref(false);
 
-function saveDraft(formValues: { discount_value?: number | null; notes?: string | null }, afterSave?: () => void): boolean {
+function saveDraft(formValues: { discount_value?: string | null; notes?: string | null }, afterSave?: () => void): boolean {
   itemsError.value = "";
   paymentsError.value = "";
   customerError.value = "";
@@ -192,18 +193,24 @@ function saveDraft(formValues: { discount_value?: number | null; notes?: string 
     return false;
   }
 
+  const discount = saleAmount(formValues.discount_value || "0");
+  if (previewError.value || discount === null) {
+    toast.add({ severity: "warn", summary: t("Cannot save"), detail: previewError.value ?? t(commercialErrors.amount), life: 3000 });
+    return false;
+  }
+
   const payload = {
     customer_id: selectedCustomerId.value,
     is_walk_in: isWalkIn.value,
     discount_type: props.order.discount_type,
-    discount_value: formValues.discount_value ?? 0,
+    discount_value: discount.toFixed(),
     notes: formValues.notes || null,
     items: lineItems.value.map((item) => ({
       product_variant_id: item.product_variant_id,
       sale_unit_id: item.sale_unit_id,
       quantity: item.quantity,
       unit_price: item.unit_price,
-      line_discount: item.line_discount ?? 0,
+      line_discount: item.line_discount ?? "0",
       conversion_factor: item.conversion_factor,
     })),
   };
@@ -379,6 +386,9 @@ function cancelOrder(reason: string): void {
           <template #content>
             <SOLineItemsTable
               v-model="lineItems"
+              :precision="precision"
+              :line-totals="preview.lineTotals"
+              :saved-lines="historicalSale.inputs.lines"
               :get-remaining-base="getRemainingBase"
               :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
               :store-id="orderStoreId"
@@ -391,32 +401,33 @@ function cancelOrder(reason: string): void {
       <aside class="col-span-12 lg:col-span-4">
         <div class="lg:sticky lg:top-4">
           <OrderTotalsCard
-            :sub-total="subTotal"
-            :discount="discountAmount"
-            :tax-amount="taxAmount"
-            :total="totalAmount"
-            :discount-value="discountValue ?? 0"
+            :precision="precision"
+            :sub-total="preview.totals?.subTotal ?? null"
+            :discount="preview.totals?.discount ?? null"
+            :tax-amount="preview.totals?.taxAmount ?? null"
+            :total="preview.totals?.total ?? null"
           >
             <template #discount>
               <SODiscountField
                 v-if="order.discount_type === 'flat'"
-                :sub-total="subTotal"
+                :sub-total="preview.subTotal ?? null"
+                :precision="precision"
                 :discount-value="discountValue"
                 :discount-attrs="discountValueAttrs"
-                :max-discount="subTotal"
                 @update:discount-value="setFieldValue('discount_value', $event)"
               />
               <div v-else class="flex items-center justify-between gap-2">
                 <label for="so-order-percent">{{ t("Order discount") }} (%)</label>
-                <InputNumber
-                  input-id="so-order-percent"
-                  :model-value="discountValue"
-                  :min="0"
-                  :max="100"
-                  :min-fraction-digits="0" :max-fraction-digits="2" suffix="%" @update:model-value="setFieldValue('discount_value', $event)" />
+                <InputText
+                  id="so-order-percent"
+                  v-model="discountValue"
+                  v-bind="discountValueAttrs"
+                  inputmode="decimal"
+                />
               </div>
             </template>
             <template #notes>
+              <Message v-if="previewError" severity="warn" :closable="false">{{ previewError }}</Message>
               <div class="flex flex-col gap-1">
                 <label for="so-notes">{{ t("Notes") }}</label>
                 <Textarea

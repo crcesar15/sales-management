@@ -119,7 +119,7 @@ export interface PosSellableUnit {
   saleUnitId: number | null;
   saleUnitName: string;
   conversionFactor: number;
-  unitPrice: number;
+  unitPrice: string;
 }
 
 export interface PosAddItemOptions {
@@ -129,7 +129,7 @@ export interface PosAddItemOptions {
 export interface PosProductInfo {
   product_name: string;
   brand_name: string | null;
-  unit_price: number;
+  unit_price: string;
   base_unit_name: string | null;
   sale_unit_name: string | null;
   conversion_factor: number;

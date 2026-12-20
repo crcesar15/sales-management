@@ -241,11 +241,10 @@ export interface SalesOrderLineItemForm {
   has_multiple_sale_units?: boolean;
   sale_unit_id: number | null;
   quantity: number;
-  unit_price: number;
-  line_discount?: number;
-  original_unit_price: number;
+  unit_price: string;
+  line_discount?: string;
+  original_unit_price: string;
   conversion_factor: number;
-  line_total: number;
   stock?: number | null;
   minimum_stock_level?: number | null;
   sale_units?: Array<{
