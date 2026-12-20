@@ -83,4 +83,4 @@ Follow the shared [delegation rules](docs/workflow/product-workflow.md#delegatio
 
 Choose tools by the question you need to answer. Follow [Context and tool budget](docs/workflow/product-workflow.md#context-and-tool-budget) for CodeGraph, Context7, privacy and verification.
 
-Gentle Shell project MCP is configured in `.pi/mcp.json`. Laravel Boost exposes only `get-absolute-url` through Code Mode using in-memory SQLite; PrimeVue is disabled by default. See [AI tooling setup](docs/ai-setup.md#gentle-shell-project-mcp).
+Gentle Shell project MCP is configured in `.pi/mcp.json`. Laravel Boost exposes only `get-absolute-url` through Code Mode using in-memory SQLite; PrimeVue connects by default in Code Mode for on-demand component lookups. See [AI tooling setup](docs/ai-setup.md#gentle-shell-project-mcp).

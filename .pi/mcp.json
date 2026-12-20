@@ -30,7 +30,8 @@
       "command": "npm",
       "args": ["exec", "--no", "--", "primevue-mcp"],
       "cwd": ".",
-      "enabled": false
+      "enabled": true,
+      "exposure": "codemode"
     }
   }
 }

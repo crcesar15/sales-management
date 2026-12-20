@@ -37,7 +37,7 @@ Run `npm run ai:test` for the tooling regression tests. They use temporary direc
 
 The project configuration is `.pi/mcp.json`. Use `/trust` for the current checkout, then open a new Gentle Shell session and check `/mcp`. No user-level MCP configuration is required. The `commit` skill is tracked in `.agents/skills/commit/SKILL.md`; discovering it does not authorize a commit.
 
-With local npm and Composer dependencies installed, Laravel Boost connects through stdio. Its project entry uses SQLite in memory and exposes only `get-absolute-url` through Code Mode. It does not authorize operational data or log access. PrimeVue MCP is disabled by default; enable it in `/mcp` for component lookups when needed and keep the versioned default disabled.
+With local npm and Composer dependencies installed, Laravel Boost connects through stdio. Its project entry uses SQLite in memory and exposes only `get-absolute-url` through Code Mode. It does not authorize operational data or log access. PrimeVue MCP connects by default through Code Mode. Query it only when needed for UI work.
 
 ### CodeGraph MCP (local code index)
 
@@ -59,7 +59,7 @@ The launcher mounts only the approved source trees and named files. `codegraph.j
 
 `npm ci` installs `@primevue/mcp` from the project lockfile. Its version is pinned to match the project's PrimeVue version; check both when upgrading PrimeVue. The server provides component API, theming, and usage references.
 
-The project configures the server with `enabled: false` in `.pi/mcp.json`. Use `/mcp` in Gentle Shell to enable `primevue` when needed and keep the versioned default disabled. The [PrimeVue 4 docs](https://v4.primevue.org/) and installed component types remain available with the server disconnected.
+After changing `.pi/mcp.json`, run `/reload` or open a new session. Check `/mcp` for `primevue` in Code Mode. Choose the control by field meaning using `primevue-v4`, then look up the relevant props or examples. Verify the contract against installed types and the [PrimeVue 4 docs](https://v4.primevue.org/), even when the server is available.
 
 PrimeVue MCP 4.5.5 fails during startup with SDK 1.28.0 or later because its composable tool registers an incompatible schema. The `package.json` override pins the SDK for `@primeuix/mcp` only. Component lookups work; use the v4 docs for composable lookups. Keep this integration on local stdio and revisit the override when upgrading the MCP.
 
