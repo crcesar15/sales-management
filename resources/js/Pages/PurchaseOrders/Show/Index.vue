@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { Badge, Card, Button, DataTable, Column, Popover, Stepper, StepList, Step, Tag } from "primevue";
+import { Badge, Card, Button, Popover, Stepper, StepList, Step, Tag } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useI18n } from "vue-i18n";
+import { useAuth } from "@composables/useAuth";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
-import { useAuth } from "@composables/useAuth";
-import { router } from "@inertiajs/vue3";
+import { Link, router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { ref, computed } from "vue";
 import type { PurchaseOrderReceiptStatus, PurchaseOrderResponse, ProofOfPaymentMedia } from "@/Types/purchase-order-types";
-import type { ReceptionOrderStatus } from "@/Types/reception-order-types";
 import POStatusBadge from "../Components/POStatusBadge.vue";
 import POTotalsPanel from "../Components/POTotalsPanel.vue";
 import POVariantVendorsDialog from "../Components/POVariantVendorsDialog.vue";
@@ -27,9 +26,9 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
+const { can } = useAuth();
 const { formatCurrency } = useCurrencyFormatter();
 const { formatDateOnly, formatDatetime } = useDatetimeFormatter();
-const { can } = useAuth();
 
 const advanceModalVisible = ref(false);
 const markAsPaidModalVisible = ref(false);
@@ -87,7 +86,7 @@ const canCancel = computed(() => ["draft", "approved"].includes(props.purchaseOr
 const canMarkAsPaid = computed(() => !props.purchaseOrder.is_paid && ["approved", "closed"].includes(props.purchaseOrder.status));
 
 const canEdit = computed(() => props.purchaseOrder.status === "draft");
-const canCreateReception = computed(() => props.purchaseOrder.status === "approved" && can("reception_order.create"));
+const canCreateReception = computed(() => props.purchaseOrder.can_create_reception && can("reception_order.create"));
 
 const isCancelled = computed(() => props.purchaseOrder.status === "cancelled");
 
@@ -240,16 +239,19 @@ function formatFileSize(bytes: number): string {
       <div class="col-span-12 min-w-0 lg:col-span-9">
         <Card class="mb-4">
           <template #title>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span>{{ t("Order Details") }}</span>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <POStatusBadge :status="purchaseOrder.status" />
                 <Tag v-if="purchaseOrder.is_paid" :value="t('Paid')" severity="success" />
-                <Tag :value="t(receiptProgress.label)" :severity="receiptProgress.severity" />
               </div>
             </div>
           </template>
           <template #content>
+            <dl class="mb-4 flex flex-wrap items-center gap-2">
+              <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Receipt Progress") }}</dt>
+              <dd class="m-0"><Tag :value="t(receiptProgress.label)" :severity="receiptProgress.severity" /></dd>
+            </dl>
             <div class="grid grid-cols-2 gap-4">
               <div class="flex flex-col gap-1">
                 <span class="text-sm text-surface-500 flex items-center gap-1.5">
@@ -427,6 +429,9 @@ function formatFileSize(bytes: number): string {
                       >
                         {{ formatQuantity(item.received_quantity) }} / {{ formatQuantity(item.quantity) }}
                       </span>
+                      <span class="block text-sm tabular-nums text-surface-600 dark:text-surface-300">
+                        {{ t("Remaining") }}: {{ formatQuantity(item.remaining_quantity) }}
+                      </span>
                     </div>
 
                     <div class="col-span-2 min-w-0 min-[360px]:col-span-1 2xl:col-span-1 2xl:pt-2">
@@ -552,49 +557,67 @@ function formatFileSize(bytes: number): string {
           </template>
         </Card>
 
-        <Card v-if="purchaseOrder.reception_orders?.length || canCreateReception" class="mb-4">
+        <Card v-if="purchaseOrder.can_view_reception_history || canCreateReception" class="mb-4 !border !border-surface-200 !shadow-none dark:!border-surface-700">
           <template #title>
-            <div class="flex items-center justify-between">
-              <span>{{ t("Receptions") }}</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="purchase-receptions-heading" class="m-0 text-xl font-semibold">{{ t("Receptions") }}</h2>
               <Button
                 v-if="canCreateReception"
                 :label="t('Create Reception Order')"
                 icon="fa fa-add"
-                size="small"
+                class="min-h-11 max-w-full"
                 @click="router.visit(route('reception-orders.create'))"
               />
             </div>
           </template>
-          <template #content>
-            <DataTable :value="purchaseOrder.reception_orders" data-key="id" striped-rows row-hover>
-              <Column field="id" :header="t('#')" style="min-width: 60px">
-                <template #body="{ data }">
-                  <a class="text-primary-500 hover:underline cursor-pointer" @click="router.visit(route('reception-orders.show', data.id))">
-                    #{{ data.id }}
-                  </a>
-                </template>
-              </Column>
-              <Column :header="t('Reception Date')" style="min-width: 120px">
-                <template #body="{ data }">
-                  {{ formatDateOnly(data.reception_date) }}
-                </template>
-              </Column>
-              <Column :header="t('Store')" style="min-width: 120px">
-                <template #body="{ data }">
-                  {{ data.store?.name ?? "—" }}
-                </template>
-              </Column>
-              <Column :header="t('Status')" style="min-width: 120px">
-                <template #body="{ data }">
-                  <ReceptionStatusBadge :status="data.status as ReceptionOrderStatus" />
-                </template>
-              </Column>
-              <Column :header="t('Created By')" style="min-width: 120px">
-                <template #body="{ data }">
-                  {{ data.user?.full_name ?? "—" }}
-                </template>
-              </Column>
-            </DataTable>
+          <template v-if="purchaseOrder.can_view_reception_history" #content>
+            <div class="@container">
+              <table v-if="purchaseOrder.reception_orders?.length" role="table" aria-labelledby="purchase-receptions-heading" class="w-full table-fixed text-left">
+                <thead role="rowgroup" class="sr-only @min-[36rem]:not-sr-only">
+                  <tr role="row" class="border-b border-surface-200 text-sm dark:border-surface-700">
+                    <th scope="col" role="columnheader" class="w-20 px-2 py-2">{{ t("#") }}</th>
+                    <th scope="col" role="columnheader" class="px-2 py-2">{{ t("Reception Date") }}</th>
+                    <th scope="col" role="columnheader" class="px-2 py-2">{{ t("Store") }}</th>
+                    <th scope="col" role="columnheader" class="px-2 py-2">{{ t("Status") }}</th>
+                    <th scope="col" role="columnheader" class="px-2 py-2">{{ t("Created By") }}</th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup" class="block divide-y divide-surface-200 dark:divide-surface-700 @min-[36rem]:table-row-group">
+                  <tr
+                    v-for="reception in purchaseOrder.reception_orders"
+                    :key="reception.id"
+                    role="row"
+                    class="grid grid-cols-2 items-start gap-x-3 gap-y-2 py-3 @min-[36rem]:table-row"
+                  >
+                    <td role="cell" class="col-span-2 min-w-0 @min-[36rem]:px-2 @min-[36rem]:py-2">
+                      <Link
+                        v-if="can('reception_order.view')"
+                        :href="route('reception-orders.show', reception.id)"
+                        class="inline-flex min-h-11 min-w-11 items-center break-all font-semibold text-primary-700 underline underline-offset-2 dark:text-primary-300"
+                      >#{{ reception.id }}</Link>
+                      <span v-else class="font-semibold">#{{ reception.id }}</span>
+                    </td>
+                    <td role="cell" class="min-w-0 wrap-anywhere @min-[36rem]:px-2 @min-[36rem]:py-2">
+                      <span aria-hidden="true" class="block text-sm text-surface-600 dark:text-surface-300 @min-[36rem]:hidden">{{ t("Reception Date") }}</span>
+                      {{ formatDateOnly(reception.reception_date) ?? "—" }}
+                    </td>
+                    <td role="cell" class="min-w-0 wrap-anywhere @min-[36rem]:px-2 @min-[36rem]:py-2">
+                      <span aria-hidden="true" class="block text-sm text-surface-600 dark:text-surface-300 @min-[36rem]:hidden">{{ t("Store") }}</span>
+                      {{ reception.store?.name ?? "—" }}
+                    </td>
+                    <td role="cell" class="min-w-0 @min-[36rem]:px-2 @min-[36rem]:py-2">
+                      <span aria-hidden="true" class="block text-sm text-surface-600 dark:text-surface-300 @min-[36rem]:hidden">{{ t("Status") }}</span>
+                      <ReceptionStatusBadge :status="reception.status" />
+                    </td>
+                    <td role="cell" class="min-w-0 wrap-anywhere @min-[36rem]:px-2 @min-[36rem]:py-2">
+                      <span aria-hidden="true" class="block text-sm text-surface-600 dark:text-surface-300 @min-[36rem]:hidden">{{ t("Created By") }}</span>
+                      {{ reception.user?.full_name ?? "—" }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p v-else class="m-0 text-surface-600 dark:text-surface-300">{{ t("No visible reception orders") }}</p>
+            </div>
           </template>
         </Card>
       </div>

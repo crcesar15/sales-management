@@ -1,7 +1,7 @@
 import type { UserResponse } from "./user-types";
 import type { VendorResponse } from "./vendor-types";
-import type { ProductVariantResponse } from "./product-variant-types";
-import type { ReceptionOrder } from "./reception-order-types";
+import type { ProductVariantResponse, PurchaseUnitResponse } from "./product-variant-types";
+import type { ReceptionOrderHistoryEntry, ReceptionOrderLineSummary } from "./reception-order-types";
 import type { PricingPreview } from "./pricing-types";
 
 export type PurchaseDiscountType = "flat" | "percentage";
@@ -49,47 +49,53 @@ export interface CatalogEntry {
   id: number;
   product_variant_id: number;
   vendor_id: number;
-  price: number;
+  price: string | number;
   payment_terms: string | null;
   details: string | null;
   unit_id: number | null;
   minimum_order_quantity: number | null;
   lead_time_days: number | null;
-  unit?: { id: number; name: string; conversion_factor: number } | null;
+  unit?: PurchaseUnitResponse | null;
+}
+
+export interface PurchaseOrderLineVariant extends Pick<ProductVariantResponse, "id" | "name" | "identifier" | "stock" | "minimum_stock_level" | "has_expiration"> {
+  product?: (Pick<ProductVariantResponse["product"], "id" | "name"> & {
+    brand?: { id: number; name: string } | null;
+    measurement_unit?: { id: number; name: string; abbreviation: string } | null;
+  }) | null;
 }
 
 export interface PurchaseOrderLineItem {
   discount_type: PurchaseDiscountType;
-  discount_value: number;
-  discount_amount: number;
+  discount_value: string | number;
+  discount_amount: string | number;
   gross_total: number;
   pricing_reference: boolean;
   id: number;
   purchase_order_id: number;
   product_variant_id: number;
   catalog_id: number | null;
-  catalog: Pick<CatalogEntry, "id" | "price" | "payment_terms" | "details" | "unit_id" | "minimum_order_quantity" | "lead_time_days"> & {
-    unit?: { id: number; name: string; conversion_factor: number } | null;
-  };
   unit_id: number | null;
-  unit?: { id: number; name: string; conversion_factor: number } | null;
-  quantity: number;
-  received_quantity: number;
-  remaining_quantity: number;
-  price: number;
-  total: number;
-  product_variant: Pick<ProductVariantResponse, "id" | "name" | "identifier" | "stock" | "minimum_stock_level" | "has_expiration"> & {
-    product: Pick<ProductVariantResponse["product"], "id" | "name"> & {
-      brand?: { id: number; name: string } | null;
-      measurement_unit?: { id: number; name: string; abbreviation: string } | null;
-    };
-  };
+  unit?: PurchaseUnitResponse | null;
+  quantity: string | number;
+  received_quantity: string | number;
+  remaining_quantity: string | number;
+  available_quantity?: string;
+  price: string | number;
+  total: string | number;
+  product_variant?: PurchaseOrderLineVariant | null;
   catalog_entry?: CatalogEntry | null;
+  reception_order_items?: Array<ReceptionOrderLineSummary & { reception_order?: ReceptionOrderHistoryEntry | null }>;
+}
+
+export interface ReceptionPurchaseLineItem extends PurchaseOrderLineItem {
+  // The selector always loads global availability, excluding the current reception when editing.
+  available_quantity: string;
 }
 
 export interface PurchaseOrder {
   discount_type: PurchaseDiscountType;
-  discount_value: number;
+  discount_value: string | number;
   gross_sub_total: number;
   line_discount_total: number;
   id: number;
@@ -98,9 +104,9 @@ export interface PurchaseOrder {
   status: PurchaseOrderStatus;
   order_date: string | null;
   expected_arrival_date: string | null;
-  sub_total: number | null;
-  discount: number | null;
-  total: number | null;
+  sub_total: string | number | null;
+  discount: string | number | null;
+  total: string | number | null;
   notes: string | null;
   completion_notes: string | null;
   is_paid: boolean;
@@ -114,16 +120,12 @@ export interface PurchaseOrder {
 }
 
 export interface PurchaseOrderResponse extends PurchaseOrder {
-  user: Pick<UserResponse, "id" | "full_name">;
-  vendor: Pick<VendorResponse, "id" | "fullname" | "email" | "phone" | "address" | "details" | "additional_contacts">;
+  can_view_reception_history?: boolean;
+  can_create_reception?: boolean;
+  user?: Pick<UserResponse, "id" | "full_name"> | null;
+  vendor?: Pick<VendorResponse, "id" | "fullname" | "email" | "phone" | "address" | "details" | "additional_contacts"> | null;
   line_items: PurchaseOrderLineItem[];
-  reception_orders?: Array<
-    ReceptionOrder & {
-      vendor: Pick<VendorResponse, "id" | "fullname">;
-      store: { id: number; name: string; code: string };
-      user: Pick<UserResponse, "id" | "full_name">;
-    }
-  >;
+  reception_orders?: ReceptionOrderHistoryEntry[];
 }
 
 export interface ProofOfPaymentMedia {
