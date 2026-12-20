@@ -934,7 +934,6 @@
   "No eligible destination stores available": "No hay sucursales habilitadas como destino",
   "Cannot save because some reception products are not linked to the purchase order.": "No se puede guardar porque hay productos de la recepción sin vincular a la orden de compra.",
   "The current store is not an eligible destination. Select an eligible store.": "La sucursal actual no es un destino habilitado. Selecciona una sucursal habilitada.",
-  "Saving…": "Guardando…",
   "Unable to load reception orders": "No se pudieron cargar las órdenes de recepción",
   "Loading reception orders": "Cargando órdenes de recepción",
   "No registers available": "No hay cajas disponibles",
