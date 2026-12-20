@@ -2217,6 +2217,132 @@ test('Edit Products displays the exact status-only PUT rejection and retains not
   expect(writes).toEqual([{ method: 'PUT', url: endpoint, body: expect.objectContaining({ notes: draft }) }]);
 });
 
+const showReceptionItems = editReceptionItems.map((item, index) => {
+  const price = index === 0 ? '11.25' : '37.45';
+  return {
+    ...item,
+    price,
+    total: (Number(item.quantity) * Number(price)).toFixed(2),
+    purchase_order_item: {
+      ...item.purchase_order_item,
+      price,
+      total: (Number(item.purchase_order_item.quantity) * Number(price)).toFixed(2),
+    },
+  };
+});
+const showGrants = [...listGrants, 'reception_order.manage'];
+
+async function openShowProducts(page: Page, grants: string[], status: 'pending' | 'completed' = 'pending') {
+  await syntheticPage(page, showPath, 'ReceptionOrders/Show/Index', () => ({
+    receptionOrder: {
+      id: reception.id, purchase_order_id: original.id, status, store_id: active.id, store: active,
+      user, user_id: user.id, vendor, vendor_id: vendor.id, reception_date: editWebDate(date),
+      created_at: reception.created_at, updated_at: reception.created_at, notes: editNotes,
+      purchase_order: { id: original.id, status: original.status, order_date: original.order_date, total: '550.00', discount: '37.00', vendor },
+      line_items: showReceptionItems,
+    },
+  }), grants, listPath, 'YYYY-MM-DD');
+  const writes: string[] = [];
+  await page.route('**/*', async route => {
+    const request = route.request();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
+    writes.push(`${request.method()} ${request.url()}`);
+    await route.abort();
+  });
+  await page.goto(showPath);
+  await expect(title(page, `Orden de Recepción #${reception.id}`)).toBeVisible();
+  return writes;
+}
+
+const showEditAction = (scope: Locator) => button(scope, 'Editar').or(scope.getByRole('link', { name: 'Editar', exact: true }));
+
+test('Show Products groups gross amounts and visible lots and places actions after the content', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const writes = await openShowProducts(page, showGrants);
+  const workspace = page.locator('.layout-main');
+  const text = (name: string | RegExp) => workspace.getByText(name, { exact: true }).filter({ visible: true });
+  await expect(text('Productos')).toBeVisible();
+  const assertReadOnlyProducts = async () => {
+    await Promise.all([
+      ...['REC-03 Café', 'REC-03 Té', 'USD 11.25', 'USD 74.90'].map(name => expect.soft(text(name)).toHaveCount(1)),
+      ...['USD 49.93', 'USD 24.97'].map(amount => expect.soft(text(amount)).toHaveCount(0)),
+      ...[
+        'REC-03-CAFE', '2028-01-20', /^1\s+cajas?$/i,
+        'REC-03-TE-A', '2028-02-14', /^1\s+cajas?\s*\+\s*2\s+(?:paq\.?|paquetes?)$/i,
+        'REC-03-TE-B', '2028-04-09', /^(?:0\s+cajas?\s*\+\s*)?4\s+(?:paq\.?|paquetes?)$/i,
+      ].map(value => expect(text(value)).toBeVisible()),
+    ]);
+  };
+  await assertReadOnlyProducts();
+  const notes = text(editNotes);
+  await expect(notes).toBeVisible();
+  await expect.soft(text('Resumen')).toHaveCount(0);
+  await expect.soft(text(active.name)).toHaveCount(1);
+  await expect.soft(text(date)).toHaveCount(1);
+  await expect(workspace.getByRole('link', { name: `#${original.id}`, exact: true })).toHaveAttribute('href', new RegExp(`${purchasePath}$`));
+  const cancel = button(workspace, 'Cancelar');
+  const edit = showEditAction(workspace);
+  const complete = button(workspace, 'Completar');
+  const actions = [cancel, edit, complete];
+  const lotText = text('REC-03-TE-B');
+  for (const action of actions) await expect(action).toBeEnabled();
+  await expect.soft.poll(async () => {
+    const [pageBounds, noteBounds, lastLot, left, editBounds, right] = await Promise.all([
+      workspace, notes, lotText, cancel, edit, complete,
+    ].map(item => renderedBox(item)));
+    const center = (pageBounds.left + pageBounds.right) / 2;
+    const contentBottom = Math.max(noteBounds.centerY + noteBounds.height / 2, lastLot.centerY + lastLot.height / 2);
+    const footer = [left, editBounds, right];
+    return footer.every(action => action.centerY - action.height / 2 >= contentBottom)
+      && Math.max(...footer.map(action => action.centerY)) - Math.min(...footer.map(action => action.centerY)) <= 1
+      && left.right < center && editBounds.left >= center && editBounds.right <= right.left;
+  }, { message: 'Desktop footer follows products and notes, with Cancel left and Edit and Complete right' }).toBe(true);
+  await capture(workspace, testInfo, 'show-products-footer-desktop-dark');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await assertReadOnlyProducts();
+  await expect(notes).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  for (const action of actions) {
+    await action.scrollIntoViewIfNeeded();
+    await expect(action).toBeInViewport();
+  }
+  await capture(page, testInfo, 'show-products-footer-phone-dark');
+  await complete.click();
+  const dialog = page.getByRole('dialog', { name: `Completar recepción #${reception.id}`, exact: true });
+  await expect(dialog).toBeVisible();
+  await button(dialog, 'Cancelar').click();
+  await expect(dialog).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test('Show Products honors action grants and hides mutations on completed receptions', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const workspace = page.locator('.layout-main');
+  const view = 'reception_order.view';
+  const edit = 'reception_order.edit';
+  const manage = 'reception_order.manage';
+  for (const { status, grants, mayEdit, mayManage } of [
+    { status: 'pending', grants: [view], mayEdit: false, mayManage: false },
+    { status: 'pending', grants: [view, edit], mayEdit: true, mayManage: false },
+    { status: 'pending', grants: [view, manage], mayEdit: false, mayManage: true },
+    { status: 'completed', grants: showGrants, mayEdit: false, mayManage: false },
+  ] as const) {
+    await test.step(`${status}: ${grants.join(', ')}`, async () => {
+      const writes = await openShowProducts(page, [...grants], status);
+      await expect(workspace.getByText('REC-03-TE-B', { exact: true })).toBeVisible();
+      await expect(workspace.getByText(editNotes, { exact: true })).toBeVisible();
+      for (const [action, allowed] of [
+        [showEditAction(workspace), mayEdit], [button(workspace, 'Completar'), mayManage], [button(workspace, 'Cancelar'), mayManage],
+      ] as const) {
+        if (allowed) await expect(action).toBeEnabled();
+        else await expect(action).toHaveCount(0);
+      }
+      expect(writes).toEqual([]);
+    });
+  }
+});
+
 test('an archived destination remains in history, not in eligibility controls', async ({ page }, testInfo) => {
   const permissions = [...listGrants, 'reception_order.manage'];
   await page.setViewportSize({ width: 1024, height: 768 });
