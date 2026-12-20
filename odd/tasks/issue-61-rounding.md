@@ -1,0 +1,99 @@
+# CFG-04 — Monetary precision and upward collection rounding ([#61](https://github.com/crcesar15/sales-management/issues/61))
+Target: `/var/www/html/sales-management.worktrees/issue-61-rounding`, branch `issue-61-rounding`, local `development` at `39eba3599f9a8e00b3e05dd6ddaf30e726954e30`.
+**Execution authorized for T1–T5.** Local dependencies and isolated synthetic verification only. No operational access, OpenSpec edits, publishing, merge or closure.
+
+## Specs
+
+**Separate the commercial total from the amount to collect.** Settling a historical debt of 10.125 at two decimals requires 10.13 received, 10.125 applied and 0.005 identifiable settlement rounding. The debt is zero. The difference is neither returnable QR excess nor a cash-close tolerance.
+
+Approved baseline: [Settings](../../openspec/specs/settings/spec.md#requirement-configurable-monetary-precision-with-two-initial-decimals) (94–153, 213–219), [Sales/POS](../../openspec/specs/sales-pos/spec.md) (320–347), [Collections/debt](../../openspec/specs/collections-debt/spec.md) (181–220, 348–415), [Cash/shifts](../../openspec/specs/cash-registers-shifts/spec.md) (255–283, 414–418) and [Dashboard/reports](../../openspec/specs/dashboard-reports/spec.md) (173–176, 290–299). [Settings discovery](../../openspec/specs/settings/discovery.md) records evidence and ownership, not additional requirements.
+
+### Decisions accepted for this proposal
+
+The decisions below include owner refinements not yet incorporated into OpenSpec. They do not supersede lifecycle, authorization, fiscal or historical safeguards.
+
+S1. **Configuration.** D01 — “De 0 a 6 (recomendado)”: accept integer precision 0–6, initially 2. Preserve zero. Apply changes to new calculations and collections, not to existing operations merely viewed or stored. Only permitted edits requiring recalculation use current precision; preserve the saved tax rate, protected prices and collected-amount floor.
+
+S2. **Commercial calculation.** D02 — “Al más cercano, empate hacia arriba (recomendado)”: use `HALF_UP` for positive commercial amounts. D03 — “Mantener el redondeo por línea (recomendado)”: round each line before summing. D04 — “Redondear el descuento antes de restarlo (recomendado)” for a global percentage discount. D05 — “Por subtotal de cada tasa (recomendado)”: round tax on each rate's aggregate taxable base when permitted by fiscal rules. This does not define discount allocation across different tax rates.
+
+S3. **Collection.** D06 — use current precision and `CEILING` for positive collection amounts with nonzero discarded fractions only. Never reprice the sale to collect it. D07 — “Conservar el saldo exacto (recomendado)” after partial payments. D08 — recognize the identifiable rounding difference on settlement, not on the first partial payment. Preserve actual receipt, valid application, settlement rounding and true excess separately.
+
+S4. **Correction.** D09 — “Usar la precisión del cobro original (recomendado)” for documentary corrections. Annul the original application and its rounding effects without repricing; retain the original, reason, actors, dates and linked replacement. Do not infer a refund, new cash receipt or reopened close. An independent new collection uses current precision. D10 — “Exigir evidencia antes de clasificar (recomendado)” if unknown historical precision affects classification. Leave unresolved differences unclassified until supported; do not infer precision from column scale.
+
+S5. **Presentation.** D11 — “Mostrar los decimales necesarios (recomendado)” on historical sales and payment documents. D12 — “Ampliar los decimales de las filas (recomendado)” to reconcile displayed rows and totals without artificial adjustments. D13 — “Resumen con acceso al valor exacto (recomendado)” for Dashboard costs: aggregate before display rounding, identify approximations and distinguish unknown, zero and small positive costs. Do not present incomplete profit as definitive. The primary collection indicator measures valid application, not gross receipts.
+
+### Technical direction and compatibility
+
+S6. **Preserve exact values across boundaries.** Reuse `brick/math` `BigDecimal` in PHP. Keep intermediate precision until the applicable rounding stage. Avoid binary floating-point conversions in authoritative calculations. Evaluate decimal strings for transport with an explicit consumer compatibility check before changing JSON, Inertia or TypeScript contracts. Keep server results authoritative and previews consistent. No new frontend dependency approved.
+
+- Candidate storage for affected amounts: `DECIMAL(10,2)` → `(14,6)`, `(12,2)` → `(16,6)`, `(14,2)` → `(18,6)`. Preserve integer capacity. Confirm each column and engine before choosing the final schema. Keep existing `(20,12)` and `(24,12)` costs. Storage scale does not dictate display precision.
+- Retain evidence of precision at calculation, permitted recalculation and collection, including original precision for documentary corrections. Agree physical representation with Collections before changes. Do not invent historical precision, rates or settlement differences. No bulk historical recalculation. Future schema work requires new incremental migrations; never edit deployed migrations.
+- No universal upward rounding for costs, profit, allocations or supplier payments. No new permission model, general redesign, provider integration, refund workflow, shift redesign or operational cleanup in this issue.
+
+### Acceptance checks — all pending
+
+Use isolated synthetic data only after separate authorization. Examples use two decimals unless stated otherwise. Check observable amounts, balances and unchanged protected history through the affected public interfaces.
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| AC-01 | Configure 0 decimals | Zero survives save, reload and calculation. |
+| AC-02 | Configure 6 decimals | Applicable new calculations retain six decimals. |
+| AC-03 | Submit invalid precision outside 0–6 | Reject without changing the valid setting. |
+| AC-04 | Commercial line 10.125 | 10.13. |
+| AC-05 | Commercial line 10.124 | 10.12. |
+| AC-06 | Lines 10.125, 6.125 and 8.125 | 10.13 + 6.13 + 8.13 = 24.39. |
+| AC-07 | Global 10% discount on 10.05 | Discount 1.01; net 9.04. |
+| AC-08 | Two taxable bases of 5.05 at the same 10% rate | Aggregate tax 1.01; total 11.11. |
+| AC-09 | Increase or reduce precision; consult a saved operation | Historical prices, costs, tax and totals remain unchanged. |
+| AC-10 | Permitted commercial correction requiring recalculation | Current precision, saved tax rate and existing commercial guards. |
+| AC-11 | Collect old 10.12 balance at three decimals | 10.120 without repricing. |
+| AC-12 | Collect 10.120 | 10.12 without increment. |
+| AC-13 | Collect 10.121 | 10.13, not 10.12. |
+| AC-14 | Settle 10.125 | Receive 10.13, apply 10.125, rounding 0.005, zero balance and zero true excess. |
+| AC-15 | Pay 5.00 against 10.125 | Exact balance 5.125; final 5.13 settles it with 0.005 rounding. |
+| AC-16 | Annul AC-14 after changing to three decimals | Restore debt 10.125 and reverse original application and rounding effects without inferring a refund. A new collection is 10.125. |
+| AC-17 | Correct a historical receipt when unknown precision changes classification | Require evidence; no assumed rounding or automatic return. |
+| AC-18 | Actual QR receipt exceeds valid application and approved rounding | Preserve the true excess separately. |
+| AC-19 | Report two historical sales of 10.125 | Rows show 10.125 each; total 20.25, not 20.26. |
+| AC-20 | Aggregate twelve-decimal historical costs | No premature truncation; exact detail accessible. |
+| AC-21 | Compare unknown, explicit zero and small positive costs | Distinct results; incomplete profit is identifiable. |
+| AC-22 | Correct a payment after close | Original close preserved; correction linked. Include the #62 scenario below. |
+| AC-23 | Save and retrieve six-decimal amounts | Exact round trip through affected storage, server and client boundaries. |
+| AC-24 | Widen monetary scale | Previously representable integer ranges and existing values remain supported. |
+
+**Joint AC-22 scenario with [CFG-05/#62](https://github.com/crcesar15/sales-management/issues/62).** Use a synthetic receipt before both timezone and precision changes, corrected after its original shift closed. Preserve the original instant, business date, custody, close and monetary evidence. Distinguish effective date, registration times and actors for original and correction. No second income or shift of closed figures. Collections/Reports own the later integration evidence. Neither issue blocks the other's investigation; #61 does not choose a timezone transition cutoff.
+
+## Tasks
+
+T1 in progress. References identify contracts, not a requirement to close every linked issue first.
+
+- [ ] T1 — S1–S3, S6 · Shared monetary policy and configuration · Route: Settings/backend and configuration UI · AC-01–06, AC-11–14 (policy examples; integration remains pending) · Commit: pending.
+- [ ] T2 — S1, S3–S4, S6 · Persistence and compatibility · Route: schema, models, validation and transport; independent data/contract review · AC-09, AC-17, AC-23–24 · Commit: pending.
+- [ ] T3 — S1–S2, S6 · Commercial calculation and previews · Route: Sales/POS with SAL-03/04 · AC-04–10, AC-23 · Commit: pending.
+- [ ] T4 — S3–S4, S6 · Collection integration and reconciliation · Route: Collections with COL-01/02/03; independent financial and concurrency review · AC-11–18, AC-22–23 · Commit: pending.
+- [ ] T5 — S3–S6 · Consumer reconciliation · Route: Cash, QR, Dashboard/Reports and affected allocation consumers · AC-14, AC-18–23 including #62 · Commit: pending.
+
+### Dependencies by first affected phase
+
+| Phase | Owner / interface | Required decision or evidence |
+| --- | --- | --- |
+| T2 | CFG-04 and COL-01/#48 | Confirm database engine, safe widening, historical evidence model and receipt/application/rounding representation. Inventory API, Inertia and TypeScript consumers before changing numeric fields. |
+| T3 | SAL-03/#46 and SAL-04/#47 | Confirm permitted corrections, paid floor, retained tax rate, preview parity and allocation of discounts across rates before the affected fiscal scenario. |
+| T4 | COL-01/#48, COL-02/#49, COL-03/#50 | Agree payment records, reasoned annulment/replacement and true excess handling. Verify concurrent collections cannot apply the same debt twice. |
+| T5 | QR-01/#57 and CSH-03/#54 | Provider-supported precision and receipt evidence for QR checks; original close and subsequent correction linkage for cash checks. |
+| T5 | Dashboard/Reports and CFG-05/#62 | Reconcile exact historical aggregates and obtain the joint post-close scenario evidence. |
+| Before touching Purchase allocations | PO-01/#17 and PO-05/#21 | Purchase retains agreement, allocation and settlement rules. Do not change them by inference. |
+
+Ledger, schema and shared transport changes require independent review before acceptance. Passing policy examples alone does not verify integrated financial outcomes.
+
+## Log
+
+L1. Owner request for this document: “OK, crea el odd/task”. Original investigation: “Issue #61 — CFG-04 | Precisión monetaria y redondeo hacia arriba en cobranzas. Respondé en español. Sesión dedicada exclusivamente a investigación técnica de solo lectura. Confirmá raíz /var/www/html/sales-management.worktrees/issue-61-rounding, rama issue-61-rounding limpia y base development local 39eba359. Skills reutilizadas, sin dependencias instaladas. Leé AGENTS.md, docs/workflow y las skills aplicables. Revisá el alcance de crcesar15/sales-management #61 y los requisitos aprobados en openspec/specs. Estado al abrir: P1, Backlog, Needs investigation, execution:on-hold. Contrastá las reglas aprobadas con los cálculos actuales de precisión, recálculo y redondeo del importe a cobrar. Diferenciá el total comercial del importe de cobro, rastreá los puntos afectados, identificá dependencias reales por fase y decisiones pendientes, sin asumir reglas nuevas. Entregá hallazgos con referencias y próximo paso recomendado. No implementes, modifiques archivos, instales dependencias, ejecutes pruebas, accedas a datos operativos, alteres Git o GitHub ni levantes la pausa. No toques otros worktrees. Detenete al terminar el diagnóstico.”
+
+L2. Static evidence at `39eba359`: `UpdateFinanceSettingsRequest.php:19` accepts 0–6; `resources/js/Pages/Settings/Index.vue:171–188` replaces zero via `|| 2`. `app/Services/SalesOrderService.php:194–211,380–382,535–590,604–662,941,1118–1158` shows current tax lookup, fixed two-decimal calculations, payment tolerances and QR remainder. `app/Http/Resources/SalesOrder/SalesOrderResource.php:30–37` and `app/Http/Resources/SalesOrderPayment/SalesOrderPaymentResource.php:25–27` convert amounts to floats. `resources/js/Types/sales-order-types.ts:15–19,83–85,99–102` expects numbers.
+
+L3. `composer.json:12` declares `brick/math`. `app/Services/PurchaseOrderTotalsService.php:38–59` and `app/Services/InventoryCostService.php:31–32` provide decimal precedents. `app/Services/AmountAllocationService.php:14–51` allocates cents. `app/Services/CashRegisterShiftService.php:142,182,251–261` and `app/Services/DashboardService.php:84–129,300–303` are reconciliation boundaries. Static findings are not reproduced incidents.
+
+L4. Owner accepted the proposal in conversation: “De acuerdo”. #62 coordination confirmed the joint scenario is future evidence, not a blocker. No application tests, operational inspection, board updates or implementation authorized. Next unverified step: confirm execution clearance and verification boundaries before T1; keep the hold in place meanwhile.
+
+L5. “Ok, iniciemos con la implementacion” — “Sí, autorizar las cinco fases”. Owner confirmed discovery and cross-module review, lifted the hold and authorized local dependencies and isolated synthetic checks. Verified target branch and base; #61 is In progress / Ready for implementation without the hold.
