@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button, Select, InputNumber, InputText, Divider } from "primevue";
 import { useI18n } from "vue-i18n";
+import { useAuth } from "@/Composables/useAuth";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { usePaymentsTotals } from "@/Composables/usePaymentsTotals";
 import { computed, toRef } from "vue";
@@ -18,6 +19,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const { formatCurrency, currencyCode } = useCurrencyFormatter();
+const { getSetting } = useAuth();
+const precision = computed(() => Number(getSetting("finance", "decimal_precision") ?? 2));
 
 const paymentMethodOptions = computed(() => [
   { name: t("Cash"), value: "cash" },
@@ -31,7 +34,7 @@ const payments = computed({
   set: (val) => emit("update:modelValue", val),
 });
 
-const { paymentsTotal, paymentsDifference, paymentsShortfall, isShortfall } = usePaymentsTotals(
+const { paymentsTotal, isBalanced, paymentsShortfall, isShortfall, maximumPaymentAmount } = usePaymentsTotals(
   payments,
   toRef(() => props.totalAmount),
 );
@@ -56,11 +59,6 @@ function updatePaymentAmount(index: number, amount: number) {
   emit("update:modelValue", updated);
 }
 
-function maximumPaymentAmount(index: number): number {
-  const otherPayments = payments.value.reduce((sum, payment, paymentIndex) => (paymentIndex === index ? sum : sum + payment.amount), 0);
-  return Math.max(0, props.totalAmount - otherPayments);
-}
-
 function updatePaymentReference(index: number, reference: string | null) {
   const updated = [...payments.value];
   updated[index] = { ...updated[index], reference };
@@ -80,16 +78,11 @@ function removePayment(index: number) {
 // One-tap quick-fill: sets a row's amount to whatever is still owed after the
 // other rows. Serves the 60-second sale target — no manual subtraction.
 function applyRemaining(index: number) {
-  const othersTotal = payments.value.reduce((sum, p, i) => (i === index ? sum : sum + p.amount), 0);
-  const remaining = props.totalAmount - othersTotal;
-  updatePaymentAmount(index, Math.max(0, remaining));
+  updatePaymentAmount(index, maximumPaymentAmount(index));
 }
 
 function showApplyRemaining(index: number): boolean {
-  if (paymentsDifference.value <= 0.01) return false;
-  const othersTotal = payments.value.reduce((sum, p, i) => (i === index ? sum : sum + p.amount), 0);
-  const remaining = props.totalAmount - othersTotal;
-  return remaining > 0.01;
+  return !isBalanced.value && maximumPaymentAmount(index) > 0;
 }
 </script>
 
@@ -122,7 +115,8 @@ function showApplyRemaining(index: number): boolean {
           show-clear
           :min="0"
           :max="maximumPaymentAmount(index)"
-          :min-fraction-digits="2"
+          :min-fraction-digits="precision"
+          :max-fraction-digits="precision"
           class="w-full"
           @update:model-value="updatePaymentAmount(index, $event ?? 0)"
         />
@@ -163,7 +157,7 @@ function showApplyRemaining(index: number): boolean {
       <span class="font-medium">{{ formatCurrency(String(paymentsTotal)) }}</span>
     </div>
     <div
-      v-if="paymentsDifference > 0.01"
+      v-if="!isBalanced"
       role="alert"
       class="flex items-center justify-between rounded p-2"
       :class="
