@@ -58,6 +58,7 @@ async function syntheticPage(
   permissions: string[],
   templatePath = path,
   dateFormat?: string,
+  language?: 'en',
 ) {
   const origin = new URL(page.url()).origin;
   await page.route(url => url.origin === origin && url.pathname === path, async route => {
@@ -92,9 +93,10 @@ async function syntheticPage(
       await route.fulfill({ response, json: replacePage(await response.json()) });
     } else {
       const body = await response.text();
+      const html = language ? body.replace(/(<html\b[^>]*\blang=")[^"]+/, `$1${language}`) : body;
       const script = /(<script data-page="app" type="application\/json">)([\s\S]*?)(<\/script>)/;
-      expect(body).toMatch(script);
-      await route.fulfill({ response, body: body.replace(script, (_match, open, json, close) =>
+      expect(html).toMatch(script);
+      await route.fulfill({ response, body: html.replace(script, (_match, open, json, close) =>
         open + JSON.stringify(replacePage(JSON.parse(json))).replace(/</g, '\\u003c') + close) });
     }
   });
@@ -1027,6 +1029,22 @@ for (const theme of ['dark', 'light'] as const) {
   });
 }
 
+const phoneProduct = (page: Page, product: string) => createProductsCard(page).getByRole('button', { name: product });
+const phoneProductSheet = (page: Page, product: string) => page.getByRole('dialog', { name: product, exact: true });
+const phoneReceived = (sheet: Locator) => sheet.getByRole('spinbutton', { name: /^Recibido\b/i });
+
+async function expectPhoneProgress(products: Locator, fraction: number) {
+  const progress = products.getByRole('progressbar');
+  await expect(progress).toBeVisible();
+  await expect.poll(() => progress.evaluate(element => {
+    if (element instanceof HTMLProgressElement) return element.position;
+    const now = element.getAttribute('aria-valuenow');
+    const min = Number(element.getAttribute('aria-valuemin') ?? 0);
+    const max = Number(element.getAttribute('aria-valuemax') ?? 100);
+    return now === null ? -1 : (Number(now) - min) / (max - min);
+  })).toBeCloseTo(fraction, 2);
+}
+
 test('Create Products C on desktop summarizes, restores and submits a partial receipt without a preview', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const endpoint = new URL(listPath, page.url()).href;
@@ -1115,19 +1133,42 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   await notes.fill(draft);
   const compactNotes = page.getByRole('textbox', { name: 'Notas', exact: true });
   const compactSummary = page.locator('.p-card').filter({ has: compactNotes });
-  for (const { width, height, divisor, viewport } of [
-    { width: 820, height: 1000, divisor: 2, viewport: 'Tablet' },
-    { width: 390, height: 844, divisor: 1, viewport: 'Phone' },
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    await expect(compactSummary.getByText('Resumen', { exact: true })).toBeVisible();
-    await expect(compactSummary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
-    await expect(compactSummary.getByText('REC-03 Té', { exact: true })).toBeVisible();
-    await expect(compactNotes).toHaveValue(draft);
-    await expect(compactSummary.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
-    await expectSaveAction(compactSummary, divisor, viewport);
-  }
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await expect(compactSummary.getByText('Resumen', { exact: true })).toBeVisible();
+  await expect(compactSummary.getByText(/^Total Artículos\s*1$/)).toBeVisible();
+  await expect(compactSummary.getByText('REC-03 Té', { exact: true })).toBeVisible();
+  await expect(compactNotes).toHaveValue(draft);
+  await expect(compactSummary.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
+  await expectSaveAction(compactSummary, 2, 'Tablet');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('Resumen', { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Notas', exact: true })).toHaveCount(1);
+  const phoneNotes = products.getByRole('textbox', { name: 'Notas', exact: true });
+  await expect(phoneNotes).toHaveValue(draft);
+  await expect(save).toBeVisible();
+  await expectSaveAction(phoneNotes, 1, 'Phone');
+  const outsideRows = (name: string | RegExp) => products.getByText(name, { exact: true })
+    .and(products.locator(':not(button, button *)')).filter({ visible: true });
+  await expect(outsideRows(/^(?:2\s+cajas?|cajas?\s*:?\s*2)$/i)).toBeVisible();
+  await expect(outsideRows(/\b(?:1\s+(?:(?:de\s+2\s+)?productos?\s+)?(?:para recibir|incluidos?)|incluidos?:\s*1)\b/i)).toBeVisible();
+  await expect(outsideRows(/\b(?:1\s+(?:productos?\s+)?omitidos?|omitidos?:\s*1)\b/i)).toBeVisible();
+  await expect(outsideRows('REC-03 Té')).toHaveCount(0);
+  for (const label of ['Orden de Compra', 'Proveedor', 'Total OC']) await expect(outsideRows(label)).toHaveCount(0);
+  await expect(phoneProduct(page, 'REC-03 Té')).toContainText('Omitido');
+  await expectPhoneProgress(products, 1);
+  await phoneProduct(page, 'REC-03 Café').click();
+  const coffeeSheet = phoneProductSheet(page, 'REC-03 Café');
+  const phoneIdentifier = coffeeSheet.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  await expect(phoneReceived(coffeeSheet)).toHaveValue('2');
+  await expect(phoneIdentifier).toHaveValue('REC-03-PARCIAL');
+  await phoneIdentifier.fill('REC-03-REFLUJO-LOTE');
+
   await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect(coffeeSheet).toBeHidden();
+  await expect(identifier).toHaveValue('REC-03-REFLUJO-LOTE');
+  await identifier.fill('REC-03-PARCIAL');
+  await expect(quantity).toHaveValue('2');
   await expect(notes).toHaveValue(draft);
   await notes.clear();
   expect(writes).toEqual([]);
@@ -1746,7 +1787,7 @@ test('Create Products C uses expiry calendars and preserves configured drafts an
 
 const touchReceptionTest = test.extend({ hasTouch: true });
 
-touchReceptionTest('Create Products C on phone preserves an inline split and maps a posted lot error after omission', async ({ page }, testInfo) => {
+touchReceptionTest('Create Products C on phone guides lots through the sheet and maps a posted lot error after omission', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openCreateWithTwoProducts(page);
   const error = 'REC-03: revisa el identificador del segundo lote.';
@@ -1761,21 +1802,54 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
     } });
   });
 
-  await button(page, 'Omitir · REC-03 Café').click();
+  const products = createProductsCard(page);
+  const coffee = phoneProduct(page, 'REC-03 Café');
+  const tea = phoneProduct(page, 'REC-03 Té');
+  const coffeeSheet = phoneProductSheet(page, 'REC-03 Café');
+  const teaSheet = phoneProductSheet(page, 'REC-03 Té');
+  const coffeeCode = coffeeSheet.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  await expect(tea).toContainText('REC-03-SKU-TE');
+  await expect(tea).toContainText(/2\s+de\s+2\b/i);
+  await expect(tea).toContainText(/\b1\s+lote\b/i);
+  await expect(tea).toContainText('Pendiente');
+  await coffee.tap();
+  await expect(coffeeSheet.getByText('Producto 1 de 2', { exact: true })).toBeVisible();
+  await expect(coffeeSheet.getByRole('progressbar')).toBeVisible();
+  await expect(button(coffeeSheet, 'Anterior')).toBeDisabled();
+  await coffeeCode.fill('REC-03-CAFE-BORRADOR');
+  await button(coffeeSheet, 'Aplicar y seguir').tap();
+  await expect(teaSheet.getByText('Producto 2 de 2', { exact: true })).toBeVisible();
+  await expect(teaSheet.getByRole('progressbar')).toBeVisible();
+  await button(teaSheet, 'Anterior').tap();
+  await expect(coffeeCode).toHaveValue('REC-03-CAFE-BORRADOR');
+  await button(coffeeSheet, 'Omitir producto').tap();
+  await expect(coffeeSheet).toBeHidden();
+  await expect(coffee).toContainText('Omitido');
+  await expectPhoneProgress(products, 0.5);
+  await coffee.tap();
+  await button(coffeeSheet, 'Restaurar producto').tap();
+  await expect(coffeeSheet).toBeHidden();
+  await expect(coffee).not.toContainText('Omitido');
+  await coffee.tap();
+  await expect(coffeeCode).toHaveValue('REC-03-CAFE-BORRADOR');
+  await button(coffeeSheet, 'Omitir producto').tap();
+  await expect(coffeeSheet).toBeHidden();
+  expect(posts).toEqual([]);
+
   const firstExpiry = '2028-02-14';
   const secondExpiry = '2028-04-09';
-  const inlineExpiry = expiryInput(page);
+  await tea.tap();
+  const inlineExpiry = expiryInput(teaSheet);
   await expect(inlineExpiry).toHaveValue('');
   await inlineExpiry.fill(firstExpiry);
   await inlineExpiry.press('Tab');
-  await page.getByRole('textbox', { name: 'Identificador de Lote', exact: true }).fill('REC-03-A');
-  await button(page, 'Dividir en lotes · REC-03 Té').press('Enter');
+  await teaSheet.getByRole('textbox', { name: 'Identificador de Lote', exact: true }).fill('REC-03-A');
+  await button(teaSheet, /^Dividir en lotes/).press('Enter');
 
-  const distribution = page.getByRole('region', { name: 'Distribución por lote · REC-03 Té', exact: true });
-  const boxes = distribution.getByRole('spinbutton', { name: /^Cajas?\b/ });
-  const loose = distribution.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ });
-  const codes = distribution.getByRole('textbox', { name: /^Identificador de Lote\b/ });
-  const dates = expiryInput(distribution);
+  const boxes = teaSheet.getByRole('spinbutton', { name: /^Cajas?\b/ });
+  const loose = teaSheet.getByRole('spinbutton', { name: /^(Paquetes sueltos|Unidades sueltas)\b/ });
+  const codes = teaSheet.getByRole('textbox', { name: /^Identificador de Lote\b/ });
+  const dates = expiryInput(teaSheet);
   await expect(codes).toHaveCount(2);
   await expect(codes.nth(0)).toHaveValue('REC-03-A');
   await expect(dates.nth(0)).toHaveValue(firstExpiry);
@@ -1790,17 +1864,21 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
   await expect(boxes.nth(1)).toHaveValue('0');
   await loose.nth(1).fill('3');
   await loose.nth(1).press('Tab');
-  await expect(distribution.getByText(/\bFalta(?:n)? 1\b/i)).toBeVisible();
+  const shortfall = teaSheet.getByText(/\bFalta(?:n)? 1\b/i);
+  await expect(shortfall).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  const save = button(page, 'Guardar');
-  if (await save.isEnabled()) await save.click();
-  const shortfall = distribution.getByText(/\bFalta(?:n)? 1\b/i);
+  const apply = button(teaSheet, 'Aplicar y finalizar');
+  await apply.tap();
+  await expect(teaSheet).toBeVisible();
   await expect(shortfall).toBeVisible();
   expect(posts).toEqual([]);
 
   await dates.nth(0).clear();
   await dates.nth(1).clear();
+  await button(teaSheet, 'Cerrar').tap();
+  await expect(teaSheet).toBeHidden();
+  const save = button(products, 'Guardar');
   await save.click();
   const warning = page.locator('.p-toast-message-warn').getByText('Hay 2 campos pendientes de completar', { exact: true });
   await expect.soft(warning).toBeVisible();
@@ -1814,31 +1892,34 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
   await dates.nth(1).fill(secondExpiry);
   await dates.nth(1).press('Tab');
 
-  await button(page, 'Ocultar lotes · REC-03 Té').click();
-  await expect(distribution).toBeHidden();
-  await button(page, 'Ver lotes · REC-03 Té').click();
+  await button(teaSheet, 'Cerrar').tap();
+  await expect(teaSheet).toBeHidden();
+  await tea.tap();
   await expect(loose.nth(1)).toHaveValue('3');
   await expect(codes.nth(1)).toHaveValue('REC-03-B');
   await expect(dates.nth(1)).toHaveValue(secondExpiry);
   await loose.nth(1).fill('4');
   await loose.nth(1).press('Tab');
-  await distribution.scrollIntoViewIfNeeded();
-  await capture(page, testInfo, 'reception-create-c-split-phone-dark');
-  await button(page, 'Ocultar lotes · REC-03 Té').click();
+  await capture(teaSheet, testInfo, 'reception-create-split-sheet-phone-dark');
+  await apply.tap();
+  await expect(teaSheet).toBeHidden();
+  await expect(tea).toContainText('Completo');
+  await expect(tea).toContainText(/\b2\s+lotes\b/i);
+  await expectPhoneProgress(products, 1);
+  expect(posts).toEqual([]);
   await save.click();
-  const showLots = button(page, 'Ver lotes · REC-03 Té');
-  // A server field error can only be checked once its lot has been revealed.
+  await expect(teaSheet).toBeVisible();
+  await expect(codes.nth(1)).toBeFocused();
   await expect(codes.nth(1)).toHaveAccessibleDescription(error);
   await expect(codes.nth(0)).not.toHaveAccessibleDescription(error);
-  const secondLot = distribution.getByRole('listitem').nth(1);
-  const trigger = fieldErrorButton(secondLot, /Identificador de Lote/);
+  const trigger = fieldErrorButton(teaSheet, /Identificador de Lote/);
   const popover = fieldErrorPopover(page, error);
   await expectErrorTargetSize(trigger);
   await trigger.tap();
   await expect(popover).toBeVisible();
-  await secondLot.getByText('Lote 2', { exact: true }).tap();
+  await teaSheet.getByText('Lote 2', { exact: true }).tap();
   await expect(popover).toBeHidden();
-  await expect(showLots).toBeHidden();
+  await expect(teaSheet).toBeVisible();
   expect(posts).toEqual([{
     purchase_order_id: original.id, store_id: active.id, reception_date: null, notes: null,
     items: [{ purchase_order_item_id: splitPurchaseItem.id, batches: [
@@ -1848,22 +1929,68 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
   }]);
 });
 
-test('declining a purchase switch keeps edited lots; confirming replaces them with the new available quantity', async ({ page }, testInfo) => {
+test('Create Products C phone selector aligns, shows a singular count and protects the draft on purchase switch', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openCreate(page, [active], 'Crear recepción');
+  const longSupplier = 'REC-03 Proveedor Cooperativa Regional de Productores y Almacenes Independientes del Norte';
+  await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
+    purchaseOrders: [{ ...original, vendor: { ...vendor, fullname: longSupplier } }, replacement], stores: [active],
+  }), ['reception_order.create', 'reception_order.view']);
+  const posts = observeRequests(page, listPath, 'POST');
+  const endpoint = new URL(listPath, page.url()).href;
+  await page.route(endpoint, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
+  await page.goto(createPath);
+  await expect(title(page, 'Crear recepción')).toBeVisible();
   const selector = combo(page, /^Orden de Compra/);
-  const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
-  const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });
-  const replacementQuantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Té (Caja)', exact: true });
+  const coffee = phoneProduct(page, 'REC-03 Café');
+  const tea = phoneProduct(page, 'REC-03 Té');
+  const coffeeSheet = phoneProductSheet(page, 'REC-03 Café');
+  const teaSheet = phoneProductSheet(page, 'REC-03 Té');
+  const identifier = coffeeSheet.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
+  const quantity = phoneReceived(coffeeSheet);
   const decision = page.getByRole('alertdialog').or(page.getByRole('dialog'))
     .filter({ has: button(page, /^(Cancelar|No)$/) });
 
-  await selectPurchase(page, original.id);
+  await selector.click();
+  const options = page.getByRole('listbox');
+  const search = page.getByRole('searchbox', { name: 'Buscar', exact: true });
+  const coffeeOption = options.getByRole('option').filter({ hasText: '#8101' });
+  const teaOption = options.getByRole('option').filter({ hasText: '#8102' });
+  await expect(coffeeOption.getByText('1 artículo', { exact: true })).toBeVisible();
+  await expect(teaOption.getByText('1 artículo', { exact: true })).toBeVisible();
+  await expect(teaOption.getByText('USD 100.00', { exact: true })).toBeVisible();
+  await expect(coffeeOption.getByText('Aprobado', { exact: true })).toBeVisible();
+  await expect.soft.poll(async () => {
+    const [field, panel] = await Promise.all([
+      renderedBox(selector.locator('..')),
+      options.evaluate(element => {
+        const bounds = element.closest('.p-select-overlay')?.getBoundingClientRect();
+        return bounds ? { left: bounds.left, right: bounds.right } : null;
+      }),
+    ]);
+    return panel ? Math.max(Math.abs(field.left - panel.left), Math.abs(field.right - panel.right)) : Infinity;
+  }, { message: 'Purchase dropdown matches both field edges at 390 px' }).toBeLessThanOrEqual(1);
+  await expect.soft.poll(() => coffeeOption.getByText(longSupplier, { exact: true }).evaluate(element => {
+    const option = element.closest('[role="option"]')?.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const fragments = Array.from(range.getClientRects());
+    return !!option && fragments.length > 1 && fragments.every(part => part.left >= option.left - 1 && part.right <= option.right + 1);
+  }), { message: 'Long supplier wraps without clipping inside its option' }).toBe(true);
+  await search.fill(String(original.id));
+  await expect(coffeeOption).toBeVisible();
+  await expect(teaOption).toHaveCount(0);
+  await search.clear();
+  await coffeeOption.click();
+  await expect(options).toBeHidden();
+  await coffee.click();
   await expect(quantity).toHaveValue('3');
   await identifier.fill('REC-03-EDITADO');
   await quantity.fill('1');
   await quantity.press('Tab');
   await expect(quantity).toHaveValue('1');
+  await button(coffeeSheet, 'Cerrar').click();
+  await expect(coffeeSheet).toBeHidden();
+
   await selectPurchase(page, replacement.id);
   await expect(decision).toBeVisible({ timeout: 3000 });
   await expect(decision).toHaveAccessibleName(/\S/);
@@ -1871,28 +1998,53 @@ test('declining a purchase switch keeps edited lots; confirming replaces them wi
   await button(decision, /^(Cancelar|No)$/).press('Enter');
   await expect(decision).toBeHidden();
   await expect(selector).toContainText('#8101');
-  await expect(page.getByText('REC-03 Café', { exact: true })).toBeVisible();
+  await coffee.click();
   await expect(identifier).toHaveValue('REC-03-EDITADO');
   await expect(quantity).toHaveValue('1');
+  await button(coffeeSheet, 'Cerrar').click();
+  await expect(coffeeSheet).toBeHidden();
 
   await selectPurchase(page, replacement.id);
   await button(decision, /^(Cambiar|Confirmar|Descartar|Sí)(\b|,)/).click();
   await expect(decision).toBeHidden();
   await expect(selector).toContainText('#8102');
-  await expect(page.getByText('REC-03 Café', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('REC-03 Té', { exact: true })).toBeVisible();
-  await expect(identifier).toHaveValue('');
-  await expect(replacementQuantity).toHaveValue('2');
-  await expect(page.getByText('USD 100.00', { exact: true })).toBeVisible();
+  await expect(coffee).toHaveCount(0);
+  await tea.click();
+  await expect(teaSheet.getByRole('textbox', { name: 'Identificador de Lote', exact: true })).toHaveValue('');
+  await expect(phoneReceived(teaSheet)).toHaveValue('2');
+  await button(teaSheet, 'Cerrar').click();
+  await expect(teaSheet).toBeHidden();
   await expect(page).toHaveURL(/\/reception-orders\/create$/);
-  await identifier.scrollIntoViewIfNeeded();
   await expectNoHorizontalOverflow(page);
-  const summary = page.locator('.p-card').filter({ has: page.getByRole('textbox', { name: 'Notas', exact: true }) });
-  await expect(summary.getByText('Resumen', { exact: true })).toBeVisible();
-  await expectDarkContrast(page, testInfo, 'reception-create-populated-dark',
-    ['Orden de Compra', 'Proveedor', 'Total OC', 'Total Artículos']
-      .map(name => summary.getByText(name, { exact: true })));
-  await capture(page, testInfo, 'reception-create-replacement-lots-phone-dark');
+  const products = createProductsCard(page);
+  await expect(page.getByText('Resumen', { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await expectDarkContrast(page, testInfo, 'reception-create-populated-dark', [
+    tea.getByText('REC-03 Té', { exact: true }), products.getByText('Notas', { exact: true }),
+  ]);
+  await capture(page, testInfo, 'reception-create-replacement-products-phone-dark');
+
+  await combo(page, /^Tienda Destino/).click();
+  await page.getByRole('option', { name: active.name, exact: true }).click();
+  await tea.click();
+  await button(teaSheet, 'Omitir producto').click();
+  await expect(teaSheet).toBeHidden();
+  await expect(tea).toContainText('Omitido');
+  await expectPhoneProgress(products, 1);
+  await button(products, 'Guardar').click();
+  await expect(page.getByText('Al menos un artículo es requerido', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  expect(posts).toEqual([]);
+});
+
+test('Create Products C phone purchase options use the singular English item count', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await syntheticPage(page, createPath, 'ReceptionOrders/Create/Index', () => ({
+    purchaseOrders: [original, replacement], stores: [active],
+  }), purchaseGrants, createPath, undefined, 'en');
+  await page.goto(createPath);
+  await combo(page, /^Purchase Order/).click();
+  const option = page.getByRole('option').filter({ hasText: '#8101' });
+  await expect(option.getByText('1 item', { exact: true })).toBeVisible();
+  await expect(option.getByText('1 items', { exact: true })).toHaveCount(0);
 });
 
 test('declining to leave a dirty reception preserves its unsaved lot', async ({ page }) => {
