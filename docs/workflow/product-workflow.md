@@ -231,6 +231,12 @@ Review this table with each skill change. On stack changes check project-owned s
 
 ## Browser and Design Work
 
+The coordinator classifies UI work by actual impact using the [UI validation levels](testing.md#ui-validation-levels). Briefly state the level and planned checks. Reassess when the impact changes; obtain approval before expanding scope. Levels guide verification depth, not skill selection or mandatory review.
+
+Ask the owner about new design decisions before implementation. Present complete flows for owner review, not individual adjustments. Request optional independent UX review only for a specific unresolved concern. Keep required independent reviews, including the review before sealing a visual round.
+
+Report meaningful progress, blockers and a short closing summary. Preserve verification evidence; inspect detailed logs as needed rather than pasting them into routine updates. Start an owner demo only on request. VPN access requires separate explicit permission for each session.
+
 Within ODD, apply these steps to the UI work in scope, not as separate approvals:
 
 1. **Design** for mobile and desktop from the start. `PRODUCT.md` and `DESIGN.md` govern the product and its identity. Optional Gentle Design prototypes and `design/system.*` are derived references, not competing specifications.

@@ -40,6 +40,23 @@ Run `npm run test:e2e -- --project=navigation-return` separately for Dashboard �
 
 Inspect differences before updating snapshots; remove temporary snapshots when finished. The axe audit prints and attaches all violations for the list and dialog; serious or critical findings fail the audit without waivers. Results and failure artifacts are written to `test-results/browser/` and replaced on the next run; inspect and remove them when finished. A forced termination may also leave a `sales-browser-*` application root in the system temp directory; remove it after confirming the server stopped.
 
+### UI validation levels
+
+Use the highest applicable level. Keep required tests, accessibility checks, type-checking and review. Reuse valid evidence; repeat checks affected by later changes.
+
+| Level | During iteration | Before closing |
+|---|---|---|
+| 1 — Local visual change | Inspect the affected state and measure the relevant detail. | Confirm the result in the affected layouts. |
+| 2 — Interaction | Test the changed behavior and directly affected paths. | Run the module suite when the flow is ready, or earlier if risk increases. |
+| 3 — Module flow | Test each affected path as it becomes ready. | Run the module suite once for the complete flow before owner review. Treat Create and Edit as one flow when they share a form. |
+| 4 — Cross-module change | Check affected consumers. | Run the general browser regression (smoke and audit) when the shared change stabilizes, or earlier if impact is uncertain. |
+
+Beyond required coverage, add permanent visual tests for stable, measurable rules and consequential regressions. Measure experimental spacing without freezing it in a test.
+
+At flow completion, check phone and desktop layouts in both themes. Include portrait and landscape tablet views when layout or interaction differs. Test transitions when input, validation or focus could be lost. Check both themes immediately when colors, contrast or visual states change.
+
+During iteration, run non-fixing ESLint checks on changed frontend files. Run `npm run lint` at issue close and for global changes. Capture or reuse the pre-change baseline before editing and apply the [existing lint debt rule](product-workflow.md#automatic-feature-branch-commit-checkpoints--test-tampering-guard) before any checkpoint that requires it. A scoped pass alone does not establish a repository-wide pass.
+
 ### Design System Verification
 
 Select checks by the affected task and risk. Record what was actually exercised, what remains unverified, and why. These checks use the isolated browser setup above, not a new CI gate.
