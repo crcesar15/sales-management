@@ -31,13 +31,29 @@ node scripts/ai/setup-worktree-skills.mjs /absolute/path/to/prepared/checkout
 
 The script checks the relevant manifests and versions, copies compatible skills from `.agents/skills/`, and preserves existing differing skills. If reuse fails, use a compatible prepared checkout or install dependencies and run `npm run ai:setup` in the worktree. Full `npm run ai:doctor` requires installed npm and Composer dependencies; it checks the locked and Boost skills, Impeccable, the three project-owned skills, stale project skill directories, the Tailwind version guidance and the [activation matrix](workflow/product-workflow.md#skill-selection). Skill reuse alone is not a full doctor check. Install dependencies only when needed, and do not share dependency directories or copy operational environment files.
 
-Run `npm run ai:test` for the tooling regression tests. They use temporary directories and stand-ins for external installers to verify setup, missing-skill diagnostics, and worktree skill reuse without changing another worktree.
+Run `npm run ai:test` for the tooling regression tests. They use temporary directories and stand-ins for external installers and Bubblewrap to verify setup, skill reuse, and the CodeGraph sandbox invocation without changing another worktree.
 
 ### Gentle Shell project MCP
 
 The project configuration is `.pi/mcp.json`. Use `/trust` for the current checkout, then open a new Gentle Shell session and check `/mcp`. No user-level MCP configuration is required. The `commit` skill is tracked in `.agents/skills/commit/SKILL.md`; discovering it does not authorize a commit.
 
 With local npm and Composer dependencies installed, Laravel Boost connects through stdio. Its project entry uses SQLite in memory and exposes only `get-absolute-url` through Code Mode. It does not authorize operational data or log access. PrimeVue MCP is disabled by default; enable it in `/mcp` for component lookups when needed and keep the versioned default disabled.
+
+### CodeGraph MCP (local code index)
+
+CodeGraph stays in Code Mode. It requires Linux with working Bubblewrap namespaces and a merged `/usr` layout, Bash, Node.js on `PATH`, and a trusted local CLI at `$HOME/.local/share/codegraph/node_modules/.bin/codegraph`. Project setup neither installs the CLI nor builds the index. If isolation is unavailable, there is no unsandboxed fallback.
+
+From the **current checkout root**, initialize only when authorized, then check the inventory:
+
+```bash
+bash scripts/ai/codegraph.sh init --local-only -y
+bash scripts/ai/codegraph.sh files
+bash scripts/ai/codegraph.sh status
+```
+
+Gentle Shell starts the same sandbox with automatic watching enabled and telemetry disabled. The server runs in-process because a detached daemon cannot survive the sandbox. Run one MCP writer per checkout; use separate worktrees for parallel sessions. Run `bash scripts/ai/codegraph.sh sync` to refresh manually. The checkout is projected into `/repo`: only `.codegraph/` is persistently writable, and the sandbox has no host network or host home. The index contains local source-derived data; don't stage or copy it to another worktree.
+
+The launcher mounts only the approved source trees and named files. `codegraph.json` adds gitignore-style index exclusions; those patterns aren't a filesystem access control. Keep private files out of mounted source trees, even if ignored. The launcher rejects symlinks and special files in mounted project trees at startup, except for the index daemon's Unix socket. CodeGraph 1.6.7 treats Blade files as PHP and does not index CSS, SCSS or ordinary JSON translation files. Use only a trusted local CLI/runtime and don't move or replace sandbox mount paths while it starts. Restart the MCP after adding a mount path or atomically replacing an individually mounted file.
 
 ### PrimeVue MCP (UI work)
 

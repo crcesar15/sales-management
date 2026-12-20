@@ -5,6 +5,8 @@
 /public/storage
 /storage/*.key
 /vendor
+# CodeGraph also ignores nested vendor directories case-insensitively.
+!/app/Http/Resources/Vendor/
 .env
 .env.testing
 .env.backup

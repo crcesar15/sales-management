@@ -1,6 +1,12 @@
 {
   "$schema": "https://pi.dev/schemas/mcp.schema.json",
   "mcpServers": {
+    "codegraph": {
+      "command": "bash",
+      "args": ["scripts/ai/codegraph.sh", "serve", "--mcp", "--no-telemetry", "--path", "."],
+      "cwd": ".",
+      "exposure": "codemode"
+    },
     "laravel-boost": {
       "command": "php",
       "args": ["artisan", "boost:mcp"],

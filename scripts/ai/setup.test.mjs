@@ -1,12 +1,93 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
 
 const owned = ["commit", "primevue-v4", "vue-visual-context"];
 const skills = ["laravel-best-practices", "vue-best-practices", "pest-testing", "impeccable", ...owned];
+
+test("CodeGraph MCP uses the checkout launcher and stays in Code Mode", () => {
+  const { mcpServers: { codegraph } } = JSON.parse(readFileSync(new URL("../../.pi/mcp.json", import.meta.url)));
+  assert.deepEqual(codegraph, {
+    command: "bash",
+    args: ["scripts/ai/codegraph.sh", "serve", "--mcp", "--no-telemetry", "--path", "."],
+    cwd: ".",
+    exposure: "codemode",
+  });
+});
+
+test("CodeGraph excludes dependencies without hiding first-party Vendor resources", () => {
+  const { exclude } = JSON.parse(readFileSync(new URL("../../codegraph.json", import.meta.url)));
+  assert.ok(exclude.includes("/vendor/") && !exclude.includes("vendor/"));
+  const ignore = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8");
+  assert.match(ignore, /^!\/app\/Http\/Resources\/Vendor\/$/m);
+});
+
+test("CodeGraph limits the sandbox to checkout sources and rejects symlinked paths", { skip: process.platform !== "linux" }, async (t) => {
+  const { root, bin, env, write, copy } = fixture(t);
+  const base = realpathSync(root);
+  const checkout = join(base, "checkout with spaces");
+  const home = join(base, "home");
+  const modules = join(home, ".local/share/codegraph/node_modules");
+  copy(checkout, "scripts/ai/codegraph.sh");
+  copy(checkout, "codegraph.json");
+  write(modules, "codegraph/cli.js", "", 0o755);
+  mkdirSync(join(modules, ".bin"));
+  symlinkSync("../codegraph/cli.js", join(modules, ".bin/codegraph"));
+  write(bin, "node", "#!/bin/sh\nexit 99\n", 0o755);
+  write(bin, "bwrap", '#!/bin/sh\n[ -z "$BWRAP_FAIL" ] || exit 73\nprintf "%s\\0" "$@"\n', 0o755);
+  for (const path of ["app/Example.php", "database/migrations/example.php", "bootstrap/app.php", "public/index.php", ".gitignore", "vite.config.ts"]) write(checkout, path);
+  for (const path of ["vendor/fake.php", "database/sample.sqlite", "bootstrap/cache/generated.php", "public/build/generated.js", "_ide_helper.php", "vite.config.js.timestamp-1.mjs"]) write(checkout, path);
+  const outside = join(base, "outside");
+  write(outside, "sentinel", "unchanged");
+  const index = join(checkout, ".codegraph");
+
+  function run(cwd = checkout, args = ["init", "--local-only", "-y"], extraEnv = {}) {
+    const { status, stdout, stderr, error } = spawnSync("bash", [join(checkout, "scripts/ai/codegraph.sh"), ...args], {
+      cwd, env: { ...env, HOME: home, ...extraEnv }, encoding: "utf8",
+    });
+    assert.ifError(error);
+    return { status, stdout, stderr };
+  }
+
+  for (const path of [index, join(checkout, "config"), join(checkout, "app/linked")]) {
+    symlinkSync(outside, path);
+    assert.deepEqual(run(), { status: 1, stdout: "", stderr: `CodeGraph: unsafe checkout path: ${path.slice(checkout.length + 1)}\n` });
+    assert.equal(readFileSync(join(outside, "sentinel"), "utf8"), "unchanged");
+    assert.equal(existsSync(index), path === index);
+    rmSync(path);
+  }
+  assert.deepEqual(run(outside), { status: 1, stdout: "", stderr: "CodeGraph: start inside this checkout.\n" });
+  assert.equal(existsSync(index), false);
+
+  const result = run();
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, "");
+  const args = result.stdout.slice(0, -1).split("\0");
+  assert.deepEqual(args.slice(0, 3), ["--unshare-all", "--die-with-parent", "--clearenv"]);
+  const valuesFor = (flag) => args.flatMap((arg, i) => arg === flag ? [args.slice(i + 1, i + 3)] : []);
+  assert.deepEqual(valuesFor("--bind"), [[index, "/repo/.codegraph"]]);
+  assert.ok(valuesFor("--symlink").some(([src, dest]) => src === "/usr/bin/sh" && dest === "/bin/sh"));
+  const mount = (path) => [join(checkout, path), `/repo/${path}`];
+  assert.deepEqual(valuesFor("--ro-bind").filter(([, dest]) => dest.startsWith("/repo")), [
+    "app", "scripts", "database/migrations", "bootstrap/app.php", "public/index.php", "codegraph.json", ".gitignore", "vite.config.ts",
+  ].map(mount));
+  assert.ok(valuesFor("--ro-bind").some(([src, dest]) => src === modules && dest === "/tool/node_modules"));
+  assert.ok(valuesFor("--ro-bind").some(([src, dest]) => src === join(bin, "node") && dest === "/bin/node"));
+  assert.deepEqual(valuesFor("--setenv"), [["PATH", "/bin:/usr/bin"], ["HOME", "/tmp/home"], ["CODEGRAPH_TELEMETRY", "0"], ["DO_NOT_TRACK", "1"], ["CODEGRAPH_NO_DAEMON", "1"]]);
+  assert.deepEqual(args.slice(-9), ["--remount-ro", "/", "--chdir", "/repo", "--", "/tool/node_modules/.bin/codegraph", "init", "--local-only", "-y"]);
+  const daemon = createServer();
+  await new Promise((resolve, reject) => daemon.once("error", reject).listen(join(index, "daemon.sock"), resolve));
+  t.after(() => daemon.close());
+  const status = run(join(checkout, "app"), ["status"]);
+  assert.equal(status.status, 0);
+  assert.equal(status.stderr, "");
+  assert.deepEqual(status.stdout.split("\0").slice(-6), ["--chdir", "/repo/app", "--", "/tool/node_modules/.bin/codegraph", "status", ""]);
+  assert.deepEqual(run(checkout, ["files"], { BWRAP_FAIL: "1" }), { status: 73, stdout: "", stderr: "" });
+});
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "sales-ai-setup-"));
@@ -56,7 +137,7 @@ function fixture(t) {
     return { status, stdout, stderr };
   }
 
-  return { trace, write, copy, project, seedSkills, matrix, run };
+  return { root, bin, env, trace, write, copy, project, seedSkills, matrix, run };
 }
 
 test("full setup restores project skills without an OpenCode provider", (t) => {

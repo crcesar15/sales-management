@@ -1,0 +1,20 @@
+{
+  "exclude": [
+    ".codegraph/",
+    ".git/",
+    ".agents/",
+    ".ai/",
+    ".env*",
+    "node_modules/",
+    "/vendor/",
+    "storage/",
+    "bootstrap/cache/",
+    "public/build/",
+    "test-results/",
+    "__screenshots__/",
+    "_ide_helper*.php",
+    "*.timestamp-*.mjs",
+    "*.sqlite*",
+    "*.log"
+  ]
+}
