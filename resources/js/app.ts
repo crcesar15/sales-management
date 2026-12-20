@@ -124,7 +124,7 @@ const OperationalAuraPreset = definePreset(AuraPreset, {
         width: "{focus.ring.width}",
         style: "{focus.ring.style}",
         color: "{focus.ring.color}",
-        offset: "{focus.ring.offset}",
+        offset: "0px",
       },
     },
     colorScheme: {

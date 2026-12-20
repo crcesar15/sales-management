@@ -249,14 +249,24 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 - Place persistent labels above inputs. Explain the required asterisk and expose required state programmatically.
 - Use a distinct field fill and a fine control border. Keep the search pattern: `IconField`, leading `InputIcon` with `fa-search`, and a named `InputText`.
-- Show a visible blue focus ring adapted to the theme. On error, combine a border, icon, and associated explanation. Preserve input and provide a navigable summary for errors across sections.
+- Show a visible blue focus ring adapted to the theme. On operational form fields, keep the 2 px ring flush with the field border and follow its corner radius. For a date input with an attached calendar button, outline the combined control once and keep the keyboard target distinguishable. On error, combine a border, icon, and associated explanation. Preserve input and provide a navigable summary for errors across sections.
 - Keep read-only values legible, bounded, and copyable with a lock indicator. Use the disabled treatment only for unavailable interactions.
 
 **One column by default.** Use an 8+4 layout when a summary supports decisions during the task and both columns have enough room. When stacked, put the complete summary before **Save** in forms; a brief live total by the line items can help when editing amounts. Keep **Save** after the final section in long forms at all sizes, in the flow of the page.
 
+**Dedicated create and edit pages.** Separate the final content from the action row with a full-width 1 px semantic divider, leaving 16 px above and below the line. Right-align the solid primary **Save** button with its save icon and a minimum height of 48 px. Size it from the available width of the action row, not the viewport:
+
+| Action row width | Save width |
+|---|---|
+| Compact, below 36rem | Full |
+| Intermediate, 36rem to below 56rem | Half |
+| Wide, 56rem and above | One third |
+
+Apply this convention as each dedicated form is updated. Dialogs, filters and confirmation actions keep their own layouts.
+
 ## 10. Data presentation
 
-Use aligned columns when comparison depends on them. On list pages, place the DataTable in the Card’s `#content` slot. Use a primary Badge for active filter counts and a secondary Tag for informational counts. Align text left and numbers right. Separate rows horizontally without default gridlines or stripes. Keep the list on one flat surface. Use compact, moderately rounded status labels with visible text, including cancelled states. Show workflow stages only when useful and distinguish them from interactive steps.
+Use aligned columns when comparison depends on them. On list pages, place the DataTable in the Card’s `#content` slot. Use a primary Badge for active filter counts and a secondary Tag for informational counts. Align text left and numbers right. Frame operational tables with a single 1 px semantic border on all four sides. Count existing cell edges toward the frame; do not double them. Separate rows horizontally without default gridlines or stripes. Keep the list on one flat surface. Use compact, moderately rounded status labels with visible text, including cancelled states. Show workflow stages only when useful and distinguish them from interactive steps.
 
 For administrative lists, use these defaults unless an approved module requirement specifies otherwise:
 

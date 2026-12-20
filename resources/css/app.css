@@ -97,8 +97,28 @@ th, td {
     --p-datatable-transition-duration: 0s;
 }
 
-.app-operational .p-datatable-table-container {
+/* The last row already paints the bottom edge. */
+.app-operational .p-datatable:not(.p-datatable-gridlines) > .p-datatable-table-container {
     border-inline: 1px solid var(--p-datatable-border-color);
+
+    /* A slotted header already supplies the adjacent edge. */
+    &:not(.p-datatable-header + *) {
+        border-top: 1px solid var(--p-datatable-border-color);
+    }
+}
+
+/* An attached calendar trigger and its input share a single field boundary. */
+.app-operational .p-datepicker:has(> .p-datepicker-dropdown):focus-within {
+    border-radius: var(--p-form-field-border-radius);
+    outline: var(--p-form-field-focus-ring-width) solid var(--p-form-field-focus-ring-color);
+
+    > .p-inputtext:focus {
+        outline: none;
+    }
+
+    > .p-datepicker-dropdown:focus-visible {
+        outline-offset: -4px;
+    }
 }
 
 /* Admin density applies in the workspace and its portalled controls, not in POS. */
