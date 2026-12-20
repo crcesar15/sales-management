@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Casts\MonetaryAmount;
 use App\Enums\CashRegisterShiftStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -80,10 +81,10 @@ final class CashRegisterShift extends Model
     {
         return [
             'status' => CashRegisterShiftStatus::class,
-            'opening_balance' => 'decimal:2',
-            'closing_balance' => 'decimal:2',
-            'expected_closing' => 'decimal:2',
-            'difference' => 'decimal:2',
+            'opening_balance' => MonetaryAmount::class,
+            'closing_balance' => MonetaryAmount::class,
+            'expected_closing' => MonetaryAmount::class,
+            'difference' => MonetaryAmount::class,
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
             'created_at' => 'datetime:Y-m-d H:i',

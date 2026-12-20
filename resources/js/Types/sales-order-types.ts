@@ -17,6 +17,11 @@ export interface SalesOrderItem {
   original_unit_price?: number;
   conversion_factor: number;
   line_total: number;
+  exact: {
+    unit_price: string;
+    line_discount: string;
+    line_total: string;
+  };
   product_variant?: {
     id: number;
     name: string;
@@ -83,6 +88,15 @@ export interface SalesOrderPayment {
   amount: number;
   tendered_amount: number | null;
   change_amount: number;
+  exact: {
+    amount: string;
+    tendered_amount: string | null;
+    change_amount: string;
+    received_amount: string | null;
+    settlement_rounding: string | null;
+    excess_amount: string | null;
+    monetary_precision: number | null;
+  };
   reference: string | null;
 }
 
@@ -101,6 +115,16 @@ export interface SalesOrder {
   tax_amount: number;
   total: number;
   outstanding_balance: number;
+  exact: {
+    discount_value: string;
+    sub_total: string;
+    discount: string;
+    tax_amount: string;
+    total: string;
+    outstanding_balance: string;
+    monetary_precision: number | null;
+    tax_rate_snapshot: string | null;
+  };
   items_count: number;
   token: string | null;
   notes: string | null;
@@ -148,6 +172,7 @@ export type PosSalesOrderResponse = Pick<
   SalesOrder,
   "id" | "user_id" | "store_id" | "cash_register_shift_id" | "status" | "payment_status" | "total" | "items_count" | "created_at"
 > & {
+  exact: Pick<SalesOrder["exact"], "total" | "monetary_precision">;
   customer?: Pick<NonNullable<SalesOrder["customer"]>, "id" | "display_name" | "tax_id"> | null;
   user?: Pick<UserResponse, "id" | "full_name">;
   store?: Pick<StoreResponse, "id" | "name" | "code">;

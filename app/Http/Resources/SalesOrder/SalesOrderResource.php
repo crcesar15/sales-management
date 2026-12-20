@@ -9,6 +9,7 @@ use App\Http\Resources\SalesOrderItem\SalesOrderItemResource;
 use App\Http\Resources\SalesOrderPayment\SalesOrderPaymentResource;
 use App\Http\Resources\Store\StoreResource;
 use App\Http\Resources\User\UserResource;
+use Brick\Math\RoundingMode;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,6 +23,8 @@ final class SalesOrderResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $outstandingBalance = $this->exactOutstandingBalance();
+
         return [
             'id' => $this->id,
             'status' => $this->status->value,
@@ -32,9 +35,17 @@ final class SalesOrderResource extends JsonResource
             'discount' => (float) $this->discount,
             'tax_amount' => (float) $this->tax_amount,
             'total' => (float) $this->total,
-            'outstanding_balance' => $this->status->value === 'cancelled'
-                ? 0.0
-                : max(0, round((float) $this->total - (float) $this->payments()->sum('amount'), 2)),
+            'outstanding_balance' => $outstandingBalance->toScale(2, RoundingMode::HalfUp)->toFloat(),
+            'exact' => [
+                'discount_value' => $this->discount_value,
+                'sub_total' => $this->sub_total,
+                'discount' => $this->discount,
+                'tax_amount' => $this->tax_amount,
+                'total' => $this->total,
+                'outstanding_balance' => $outstandingBalance->toString(),
+                'monetary_precision' => $this->monetary_precision,
+                'tax_rate_snapshot' => $this->tax_rate_snapshot,
+            ],
             'items_count' => $this->relationLoaded('items') ? $this->items->count() : $this->items()->count(),
             'token' => $this->token,
             'notes' => $this->notes,

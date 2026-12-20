@@ -25,6 +25,10 @@ final class PosSalesOrderResource extends JsonResource
             'status' => $this->status->value,
             'payment_status' => $this->payment_status->value,
             'total' => (float) $this->total,
+            'exact' => [
+                'total' => $this->total,
+                'monetary_precision' => $this->monetary_precision,
+            ],
             'items_count' => (int) $this->items_count,
             'customer' => $this->whenLoaded('customer', fn () => [
                 'id' => $this->customer?->id,
