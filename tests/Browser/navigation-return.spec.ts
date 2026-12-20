@@ -126,7 +126,7 @@ test('Dashboard alerts can return to the filtered store after Laravel reorders t
 
 const productEditUrl = (url: URL) => /\/products\/\d+\/edit$/.test(url.href);
 
-async function openSeededProductEditor(page: Page, beforeEdit?: () => Promise<void>) {
+async function openSeededProductEditor(page: Page, beforeEdit?: () => Promise<unknown>) {
   const origin = await openFilteredStoreDashboard(page);
   await page.getByRole('region', { name: 'Productos más vendidos', exact: true })
     .getByRole('button', { name: productName, exact: true }).click();
@@ -157,6 +157,9 @@ test('S9: Edit keeps a draft and focuses the first of four invalid controls', as
     if (['PUT', 'PATCH', 'POST'].includes(request.method()) && /^\/products\/\d+$/.test(new URL(request.url()).pathname)) writes.push(request.url());
   });
 
+  const configuration = page.getByRole('region', { name: 'Configuración', exact: true });
+  await feedback(configuration.getByRole('combobox', { name: /^Estado/ })).toHaveAttribute('aria-required', 'true');
+  await feedback(configuration.getByText(/^Estado\s*\*$/)).toBeVisible();
   // This navigation fixture deliberately has no category, brand or base unit.
   await expect(name).toHaveValue(productName);
   await name.fill('');
@@ -217,6 +220,17 @@ test('S9: Edit counts indexed server errors once per control in form order', asy
   await feedback(page.getByRole('link').and(page.locator('a[href="#categories"], a[href="#brand"]'))).toHaveCount(0);
   await expect(description).toHaveValue(draft);
   await expect(page).toHaveURL(editUrl);
+
+  const brand = page.getByRole('combobox', { name: /^Marca/ });
+  await feedback(brand).toHaveAttribute('aria-invalid', 'true');
+  await feedback(brand).toHaveAccessibleDescription(/\S/);
+  await page.keyboard.press('Tab');
+  await description.fill('x'.repeat(351));
+  await expect(description).toHaveAttribute('aria-invalid', 'true');
+  await feedback(categories).toHaveAttribute('aria-invalid', 'true');
+  await feedback(categories).toHaveAccessibleDescription(/categor/i);
+  await feedback(brand).toHaveAttribute('aria-invalid', 'true');
+  await feedback(brand).toHaveAccessibleDescription(/\S/);
 });
 
 test('S9: loaded product images use semantic surfaces and keep named actions in both themes', async ({ page }) => {
