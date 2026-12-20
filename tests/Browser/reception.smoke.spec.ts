@@ -2232,14 +2232,14 @@ const showReceptionItems = editReceptionItems.map((item, index) => {
 });
 const showGrants = [...listGrants, 'reception_order.manage'];
 
-async function openShowProducts(page: Page, grants: string[], status: 'pending' | 'completed' = 'pending') {
+async function openShowProducts(page: Page, grants: string[], status: 'pending' | 'completed' = 'pending', lineItems: Record<string, unknown>[] = showReceptionItems) {
   await syntheticPage(page, showPath, 'ReceptionOrders/Show/Index', () => ({
     receptionOrder: {
       id: reception.id, purchase_order_id: original.id, status, store_id: active.id, store: active,
       user, user_id: user.id, vendor, vendor_id: vendor.id, reception_date: editWebDate(date),
       created_at: reception.created_at, updated_at: reception.created_at, notes: editNotes,
       purchase_order: { id: original.id, status: original.status, order_date: original.order_date, total: '550.00', discount: '37.00', vendor },
-      line_items: showReceptionItems,
+      line_items: lineItems,
     },
   }), grants, listPath, 'YYYY-MM-DD');
   const writes: string[] = [];
@@ -2313,6 +2313,58 @@ test('Show Products groups gross amounts and visible lots and places actions aft
   await expect(dialog).toBeVisible();
   await button(dialog, 'Cancelar').click();
   await expect(dialog).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test('Show Products keeps desktop column associations and historical purchase units', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const [coffee, tea] = showReceptionItems;
+  const writes = await openShowProducts(page, showGrants, 'pending', [
+    {
+      ...coffee,
+      conversion_factor: 6,
+      purchase_order_item: { ...coffee.purchase_order_item, unit_id: null, unit: null },
+      product_variant: { ...coffee.product_variant, product: {
+        ...coffee.product_variant.product, measurement_unit: splitPurchaseItem.product_variant.product.measurement_unit,
+      } },
+      batch_allocations: coffee.batch_allocations.map(batch => ({ ...batch, base_quantity: 6 })),
+    },
+    {
+      ...tea,
+      conversion_factor: 6,
+      purchase_order_item: { ...tea.purchase_order_item, unit: { ...tea.purchase_order_item.unit, conversion_factor: 12 } },
+    },
+  ]);
+  const table = page.getByRole('table', { name: 'Productos', exact: true });
+  const gross = 'Importe bruto de la línea recibida';
+  const expiry = 'Vencimiento';
+  await expect(table.getByRole('columnheader')).toHaveText(['Producto', 'Recibido', 'Lote', expiry, gross]);
+
+  const associatedColumns = (value: Locator) => value.evaluate(element => {
+    const cell = element.closest('td, th');
+    const table = cell?.closest('table');
+    if (!(cell instanceof HTMLTableCellElement) || !table) return null;
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    const explicit = cell.getAttribute('headers')?.match(/\S+/g);
+    if (explicit) return headers.filter(header => explicit.includes(header.id)).map(header => header.textContent.trim());
+    // In the native five-column grid, a cell inherits every column header it spans.
+    const start = Array.from((cell.parentElement as HTMLTableRowElement).cells)
+      .slice(0, cell.cellIndex).reduce((column, previous) => column + previous.colSpan, 0);
+    return headers.slice(start, start + cell.colSpan).map(header => header.textContent.trim());
+  });
+  for (const date of ['2028-02-14', '2028-04-09']) {
+    expect.soft(await associatedColumns(table.getByText(date, { exact: true })), `Expiry ${date} belongs only to its expiry column`).toEqual([expiry]);
+  }
+  const countColumns = await associatedColumns(table.getByText('2 lotes', { exact: true }));
+  expect.soft(countColumns).not.toBeNull();
+  expect.soft(countColumns ?? [], 'The lot count is not under the expiry header').not.toContain(expiry);
+  const coffeeRow = table.getByRole('row').filter({ has: page.getByText('REC-03 Café', { exact: true }) });
+  await Promise.all([
+    expect.soft(table.getByText('1 Caja = 6 paq', { exact: true })).toBeVisible(),
+    expect.soft(table.getByText('1 Caja = 12 paq', { exact: true })).toHaveCount(0),
+    expect.soft(coffeeRow.getByText('1 Unidad de Compra', { exact: true })).toBeVisible(),
+    expect.soft(coffeeRow.getByText('1 Paquete', { exact: true })).toHaveCount(0),
+  ]);
   expect(writes).toEqual([]);
 });
 
