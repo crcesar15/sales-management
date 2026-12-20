@@ -124,18 +124,135 @@ test('Dashboard alerts can return to the filtered store after Laravel reorders t
   await expect(page.getByRole('combobox', { name: 'Tienda', exact: true })).toHaveText(storeName);
 });
 
-test('editing a product from a store-scoped variant offers its authorized list without Back', async ({ page }) => {
+const productEditUrl = (url: URL) => /\/products\/\d+\/edit$/.test(url.href);
+
+async function openSeededProductEditor(page: Page, beforeEdit?: () => Promise<void>) {
   const origin = await openFilteredStoreDashboard(page);
   await page.getByRole('region', { name: 'Productos más vendidos', exact: true })
     .getByRole('button', { name: productName, exact: true }).click();
   await expect(page).toHaveURL(url => /^\/inventory\/variants\/\d+$/.test(url.pathname)
     && url.searchParams.get('store_id') === origin.searchParams.get('store_id'));
+  await beforeEdit?.();
   await page.getByRole('link', { name: productName, exact: true }).click();
-  await expect(page).toHaveURL(/\/products\/\d+\/edit$/);
+  await expect(page).toHaveURL(productEditUrl);
   await expect(page.getByRole('heading', { name: 'Editar Producto', exact: true })).toBeVisible();
+}
+
+test('editing a product from a store-scoped variant offers its authorized list without Back', async ({ page }) => {
+  await openSeededProductEditor(page);
   await expect(contextualBack(page)).toHaveCount(0);
   await listAction(page).click();
   await expect(page).toHaveURL(/\/products$/);
+});
+
+test('S9: Edit keeps a draft and focuses the first of four invalid controls', async ({ page }) => {
+  await openSeededProductEditor(page);
+  const feedback = expect.configure({ soft: true, timeout: 1000 });
+  const name = page.getByRole('textbox', { name: /^Nombre/ });
+  const description = page.getByRole('textbox', { name: 'Descripción', exact: true });
+  const save = page.getByRole('button', { name: 'Guardar', exact: true });
+  const editUrl = page.url();
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (['PUT', 'PATCH', 'POST'].includes(request.method()) && /^\/products\/\d+$/.test(new URL(request.url()).pathname)) writes.push(request.url());
+  });
+
+  // This navigation fixture deliberately has no category, brand or base unit.
+  await expect(name).toHaveValue(productName);
+  await name.fill('');
+  await description.fill('Cambio de catálogo sin guardar');
+  await save.click();
+  await expect(page.getByText('Al menos una categoría es requerida', { exact: true })).toBeVisible();
+  await feedback(page.locator('.p-toast').getByRole('alert')).toHaveText([/Hay 4 campos pendientes de completar/]);
+  await feedback(name).toBeFocused();
+  await feedback(name).toHaveAttribute('aria-invalid', 'true');
+  await feedback(name).toHaveAccessibleDescription(/obligatorio|requerido/i);
+  await feedback(page.getByRole('link').and(page.locator('a[href="#name"], a[href="#categories"]'))).toHaveCount(0);
+  await expect(description).toHaveValue('Cambio de catálogo sin guardar');
+  await expect(save).toBeEnabled();
+  await expect(page).toHaveURL(editUrl);
+  expect(writes).toEqual([]);
+});
+
+test('S9: Edit counts indexed server errors once per control in form order', async ({ page }) => {
+  const staleCategories = [{ id: 99, name: 'Browser Removed Category A' }, { id: 100, name: 'Browser Removed Category B' }];
+  const staleBrand = { id: 99, name: 'Browser Removed Brand' };
+  // Simulate stale selections in the browser only; the real web Save must reject them.
+  await openSeededProductEditor(page, () => page.route(productEditUrl, async route => {
+    expect(route.request().headers()['x-inertia']).toBe('true');
+    const response = await route.fetch({ maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const inertia = await response.json();
+    expect(inertia.props.categories).toEqual([]);
+    expect(inertia.props.brands).toEqual([]);
+    const metre = inertia.props.measurementUnits.find((unit: { name: string }) => unit.name === 'Browser Metre');
+    expect(metre).toBeDefined();
+    inertia.props.categories = staleCategories;
+    inertia.props.brands = [staleBrand];
+    Object.assign(inertia.props.product, { categories: staleCategories, brand_id: staleBrand.id, measurement_unit_id: metre.id });
+    await route.fulfill({ response, json: inertia });
+  }, { times: 1 }));
+
+  const editUrl = page.url();
+  const description = page.getByRole('textbox', { name: 'Descripción', exact: true });
+  const categories = page.getByRole('combobox', { name: /^Categorías/ });
+  const draft = 'Borrador tras el rechazo del servidor';
+  await description.fill(draft);
+  const [rejection] = await Promise.all([
+    page.waitForResponse(response => response.url() === editUrl && response.request().redirectedFrom()?.method() === 'PUT'),
+    page.getByRole('button', { name: 'Guardar', exact: true }).click(),
+  ]);
+  expect(rejection.status()).toBe(200);
+  const { props } = await rejection.json();
+  expect(Object.keys(props.errors).sort()).toEqual(['brand_id', 'categories_ids.0', 'categories_ids.1']);
+  expect(props.product.categories).toEqual([]);
+  expect(props.product.brand_id).toBeNull();
+  expect(props.product.description).not.toBe(draft);
+
+  const feedback = expect.configure({ soft: true, timeout: 1000 });
+  await feedback(page.locator('.p-toast').getByRole('alert')).toHaveText([/Hay 2 campos pendientes de completar/]);
+  await feedback(categories).toBeFocused();
+  await feedback(categories).toHaveAttribute('aria-invalid', 'true');
+  await feedback(categories).toHaveAccessibleDescription(/categor/i);
+  await feedback(page.getByRole('link').and(page.locator('a[href="#categories"], a[href="#brand"]'))).toHaveCount(0);
+  await expect(description).toHaveValue(draft);
+  await expect(page).toHaveURL(editUrl);
+});
+
+test('S9: loaded product images use semantic surfaces and keep named actions in both themes', async ({ page }) => {
+  const imageUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#fff"/></svg>');
+  // Register after the login helper's catch-all route, so it cannot shadow the fixture.
+  // Render only the missing media in the real Inertia page; no upload or product write.
+  await openSeededProductEditor(page, () => page.route(productEditUrl, async route => {
+    expect(route.request().method()).toBe('GET');
+    expect(route.request().headers()['x-inertia']).toBe('true');
+    const response = await route.fetch({ maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const inertia = await response.json();
+    expect(inertia.props.product.name).toBe(productName);
+    inertia.props.product.media = [{ id: 1, thumb_url: imageUrl, full_url: imageUrl }];
+    await route.fulfill({ response, json: inertia });
+  }, { times: 1 }));
+
+  const images = page.getByRole('region', { name: /^Im[aá]genes$/ });
+  const thumbnail = images.getByRole('img', { name: 'Imagen del producto', exact: true });
+  const preview = images.getByRole('button', { name: 'Previsualizar imagen 1', exact: true });
+  const remove = images.getByRole('button', { name: 'Eliminar imagen 1', exact: true });
+  await expect.poll(() => thumbnail.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(preview).toBeEnabled();
+  await expect(remove).toBeEnabled();
+
+  const root = page.locator('html');
+  await expect(root).toHaveClass(/\bapp-dark\b/);
+  const rest = () => thumbnail.evaluate(element => getComputedStyle(element.parentElement!).borderTopColor);
+  const dark = await rest();
+  // Follow the smoke theme pattern without writing to the shared synthetic user.
+  await root.evaluate(element => element.classList.remove('app-dark'));
+  await expect.poll(rest).not.toBe(dark);
+  const hardcoded = await images.evaluate(element => Array.from(element.querySelectorAll('[class]'))
+    .flatMap(child => Array.from(child.classList))
+    .filter(token => /(?:^|[:!\-])(?:slate|gray|zinc)-\d/.test(token)));
+  expect([...new Set(hardcoded)], 'Loaded media should use the application surface palette').toEqual([]);
 });
 
 test('a Batch origin loses Back when the real variant response does not list its store', async ({ page }) => {
