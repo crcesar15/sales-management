@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DatePicker, InputText } from "primevue";
+import { DatePicker, InputNumber, InputText } from "primevue";
 import { computed, nextTick } from "vue";
 import moment from "moment-timezone";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
@@ -37,7 +37,31 @@ const expectedDateFormat = computed(() => datePickerFormat.value.toUpperCase().r
 const dateValue = computed<Date | null>((previous) => type === "date" ? (incomplete ? previous ?? null : parseDateOnly(value)) : null);
 const dateText = computed(() => incomplete ? value : dateValue.value ? moment(dateValue.value).format(expectedDateFormat.value) : "");
 
-function updateDateDraft(event: Event) {
+// Keep partial fractions as text: PrimeVue discards a leading dot or treats a comma as grouping.
+function captureFraction(event: KeyboardEvent | ClipboardEvent) {
+  if (type !== "number" || !(event.target instanceof HTMLInputElement)) return;
+  const input = event.target;
+  const text = event instanceof KeyboardEvent ? event.key : event.clipboardData?.getData("text/plain");
+  if (!text || !/[.,]/.test(text)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const start = input.selectionStart ?? 0;
+  const end = input.selectionEnd ?? start;
+  const draft = input.value.slice(0, start) + text.replace(",", ".") + input.value.slice(end);
+  if (!/^-?\d*\.\d*$/.test(draft)) return;
+  const normalized = draft.replace(/^\./, "0.");
+  input.value = normalized;
+  const caret = start + text.length + normalized.length - draft.length;
+  input.setSelectionRange(caret, caret);
+  update(event);
+}
+
+function captureDraft(event: Event) {
+  // Mobile keyboards can dispatch native input without PrimeVue's keypress event.
+  if (type === "number" && event.target instanceof HTMLInputElement) {
+    if (event.target.value.includes(",")) event.target.value = event.target.value.replaceAll(",", ".");
+    return update(event);
+  }
   if (type !== "date" || !(event.target instanceof HTMLInputElement)) return;
   // Own only native typing. PrimeVue parses partial dates and can accept a valid prefix of pasted text.
   event.stopPropagation();
@@ -79,7 +103,7 @@ function restoreAfterBlur({ originalEvent }: { originalEvent: Event }) {
         :message="issue?.message" :missing="!!issue?.missingLabel" :disabled="disabled"
       />
     </div>
-    <div class="product-control flex min-w-0" @input.capture="updateDateDraft">
+    <div class="product-control flex min-w-0" @input.capture="captureDraft" @keypress.capture="captureFraction" @paste.capture="captureFraction">
       <DatePicker
         v-if="type === 'date'"
         :input-id="inactive ? undefined : id"
@@ -103,15 +127,25 @@ function restoreAfterBlur({ originalEvent }: { originalEvent: Event }) {
         @update:model-value="updateDateModel"
         @blur="restoreAfterBlur"
       />
+      <!-- Expose limits without clamping the draft on blur. productIssues validates whole units. -->
+      <InputNumber
+        v-else-if="type === 'number'"
+        :input-id="inactive ? undefined : id"
+        :model-value="value === '' ? null : Number(value)"
+        :use-grouping="false" :format="false" :max-fraction-digits="20" locale="en-US"
+        :required="required" :disabled="disabled" :invalid="!!issue" :aria-label="name"
+        class="w-full min-w-0 flex-1" input-class="min-h-11 w-full min-w-0 px-2! text-right tabular-nums"
+        :pt="{ pcInputText: { root: {
+          value, 'aria-valuemin': min, 'aria-valuemax': max,
+          'aria-invalid': issue ? 'true' : undefined,
+          'aria-describedby': issue && !inactive ? `${id}-error` : undefined,
+        } } }"
+        @input="emit('input', String($event.value ?? ''), false)"
+      />
       <InputText
         v-else
         :id="inactive ? undefined : id"
-        :type="type"
         :model-value="value"
-        :min="min"
-        :max="max"
-        :step="type === 'number' ? 1 : undefined"
-        :inputmode="type === 'number' ? 'numeric' : undefined"
         :required="required"
         :disabled="disabled"
         :invalid="!!issue"
@@ -119,7 +153,6 @@ function restoreAfterBlur({ originalEvent }: { originalEvent: Event }) {
         :aria-label="name"
         :aria-describedby="issue ? `${id}-error` : undefined"
         :placeholder="placeholder"
-        :class="{ 'px-2! text-right tabular-nums': type === 'number' }"
         class="min-h-11 w-full min-w-0 flex-1"
         @input="update"
       />
