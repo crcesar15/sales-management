@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Button, Dialog, Tag } from "primevue";
-import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { productAnchor, type DraftProduct } from "./receptionProducts";
 
@@ -10,10 +10,10 @@ interface ProductRow {
   issueFields: string[];
 }
 
-const { rows, phone, disabled } = defineProps<{ rows: ProductRow[]; phone: boolean; disabled: boolean }>();
+const { rows, continuous, disabled } = defineProps<{ rows: ProductRow[]; continuous: boolean; disabled: boolean }>();
+const emit = defineEmits<{ check: [id: string] }>();
 const { t } = useI18n();
 const activeId = shallowRef<string>();
-const checked = ref(new Set<string>());
 const activeIndex = computed(() => rows.findIndex(({ item }) => item.id === activeId.value));
 const active = computed(() => rows[activeIndex.value]);
 const omittedCount = computed(() => rows.filter(({ item }) => item.omitted).length);
@@ -78,7 +78,7 @@ function apply() {
   if (!active.value || disabled) return;
   const { item, issueFields } = active.value;
   if (!item.omitted && issueFields.length) {
-    checked.value.add(item.id);
+    emit("check", item.id);
     pendingFocus = issueFields;
     nextTick(focusEditor);
     return;
@@ -88,8 +88,8 @@ function apply() {
   else close();
 }
 
-watch(() => phone, (isPhone) => {
-  if (isPhone || !active.value) return;
+watch(() => continuous, (enabled) => {
+  if (enabled || !active.value) return;
   const anchor = productAnchor(active.value.item);
   close();
   opener = null;
@@ -100,7 +100,7 @@ defineExpose({ open });
 </script>
 
 <template>
-  <template v-if="phone">
+  <template v-if="continuous">
     <div class="mb-3 grid gap-1 text-sm tabular-nums">
       <p>{{ t('{done} of {total} products reviewed', { done: doneCount, total: rows.length }, rows.length) }}</p>
       <progress class="h-2 w-full accent-[var(--p-primary-color)]" :value="doneCount" :max="rows.length" :aria-label="t('Receipt Progress')" />
@@ -119,9 +119,9 @@ defineExpose({ open });
         >
           <span class="grid min-w-0 gap-1">
             <span :id="`${productButtonId(item)}-label`" class="font-semibold wrap-anywhere">{{ item.product_name }}</span>
-            <span :id="`${productButtonId(item)}-details`" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-surface-600 dark:text-surface-300">
+            <span :id="`${productButtonId(item)}-details`" class="product-details flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums text-surface-600 dark:text-surface-300">
               <span v-if="item.sku" class="wrap-anywhere">{{ item.sku }}</span>
-              <span>{{ t('{received} of {available} {unit}', { received: item.received || '—', available: item.available_quantity, unit }) }} · {{ t('Lot count', item.batches.length) }}<span class="sr-only">. </span></span>
+              <span class="product-amount wrap-anywhere">{{ t('{received} of {available} {unit}', { received: item.received || '—', available: item.available_quantity, unit }) }} · {{ t('Lot count', item.batches.length) }}<span class="sr-only">. </span></span>
               <span class="basis-full">
                 <Tag
                   :value="t(item.omitted ? 'Omitted' : issueFields.length ? 'Pending' : 'Product complete')"
@@ -147,12 +147,12 @@ defineExpose({ open });
       }"
       @update:visible="close" @after-hide="restoreFocus"
     >
-      <div v-if="active" :key="active.item.id">
+      <div v-if="active" :key="active.item.id" class="product-sheet">
         <div class="mb-3 grid gap-1 text-sm tabular-nums text-surface-600 dark:text-surface-300">
           <p aria-live="polite">{{ t('Product {position} of {total}', { position: activeIndex + 1, total: rows.length }) }}</p>
           <progress class="h-2 w-full accent-[var(--p-primary-color)]" :value="activeIndex + 1" :max="rows.length" :aria-label="t('Product position')" />
         </div>
-        <slot :active-id="active.item.id" :checked="checked.has(active.item.id)" :close="close" />
+        <slot :active-id="active.item.id" :close="close" />
       </div>
       <template #footer>
         <div class="grid w-full grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
@@ -162,5 +162,17 @@ defineExpose({ open });
       </template>
     </Dialog>
   </template>
-  <slot v-else :active-id="undefined" :checked="false" :close="close" />
+  <slot v-else :active-id="undefined" :close="close" />
 </template>
+
+<style scoped>
+.product-sheet { container: product-sheet / inline-size; }
+@container reception-products (min-width: 18rem) {
+  .product-details { display: grid; grid-template-columns: calc(50% + .5rem) minmax(0, 1fr); }
+  .product-amount { grid-column: 2; justify-self: start; }
+  .product-details > :last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 768px) {
+  .product-amount { justify-self: end; text-align: right; }
+}
+</style>

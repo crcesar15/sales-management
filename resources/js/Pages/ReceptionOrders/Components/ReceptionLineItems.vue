@@ -9,32 +9,33 @@ import {
   purchaseUnit, receivedAnchor, remainderText, type DraftLot, type DraftProduct, type ProductIssue,
 } from "./receptionProducts";
 
-const { serverErrors, showValidation, disabled, countLabel, phone = false } = defineProps<{
+const { serverErrors, showValidation, disabled, continuous } = defineProps<{
   serverErrors: Record<string, string>;
   showValidation: boolean;
   disabled: boolean;
-  countLabel?: string;
-  phone?: boolean;
+  continuous: boolean;
 }>();
 const emit = defineEmits<{ edit: [item: DraftProduct, changed: string[]] }>();
 const items = defineModel<DraftProduct[]>({ required: true });
 const { t } = useI18n();
 const mobileEditor = useTemplateRef<InstanceType<typeof ReceptionMobileProducts>>("mobileEditor");
 const expanded = ref(new Set(items.value.filter((item) => item.split).map((item) => item.id)));
+const checked = ref(new Set<string>());
 const blockedSplit = ref(new Set<string>());
 const deleteTarget = ref<{ item: DraftProduct; lot: DraftLot; number: number } | null>(null);
 let deleteFocus = "";
 
 const rows = computed(() => items.value.map((item) => {
-  const isOpen = !item.omitted && (phone ? item.split : expanded.value.has(item.id));
+  const isOpen = !item.omitted && (continuous ? item.split : expanded.value.has(item.id));
   const action = t(!item.split ? "Split into lots" : isOpen ? "Hide lots" : "Show lots");
   const issues = productIssues(item, t);
   const { expected, allocated, remainder } = item.split ? allocation(item) : { expected: null, allocated: null, remainder: null };
   return {
+    validated: showValidation || checked.value.has(item.id),
     item, isOpen, action, factor: conversion(item), unit: purchaseUnit(item),
     complete: item.split && issues.length === 0 && !item.batches.some((lot) => Object.keys(serverErrors).some((field) => field.startsWith(lotAnchor(lot)))) && !serverErrors[productAnchor(item)],
     issues: Object.fromEntries(issues.map((issue) => [issue.field, issue])),
-    issueFields: phone && !item.omitted ? [...issues.map(({ field }) => field), ...Object.keys(serverErrors).filter((field) => matchesProduct(item, field))] : [],
+    issueFields: continuous && !item.omitted ? [...issues.map(({ field }) => field), ...Object.keys(serverErrors).filter((field) => matchesProduct(item, field))] : [],
     allocationCount: t("{allocated} of {expected} {unit} assigned", { allocated: allocated ?? "—", expected: expected ?? "—", unit: baseUnit(item, t) }),
     balance: remainder === null ? t("Complete quantities to check allocation") : remainder === 0 ? t("Quantities match") : remainderText(item, remainder, t),
     imbalance: remainder !== null && remainder !== 0,
@@ -47,7 +48,7 @@ function matchesProduct(item: DraftProduct, field: string) {
 }
 
 function editorRows(activeId?: string) {
-  return phone ? rows.value.filter(({ item }) => item.id === activeId) : rows.value;
+  return continuous ? rows.value.filter(({ item }) => item.id === activeId) : rows.value;
 }
 
 function update(item: DraftProduct, updates: Partial<DraftProduct>, changed: string[] = []) {
@@ -117,10 +118,10 @@ function lotLabel(index: number) {
   return t("Lot {number}", { number: index + 1 });
 }
 
-function fieldIssue(row: typeof rows.value[number], field: string, checked: boolean): ProductIssue | undefined {
+function fieldIssue(row: typeof rows.value[number], field: string): ProductIssue | undefined {
   if (blockedSplit.value.has(field)) return { field, message: t("Finish or clear the expiration date before splitting into lots.") };
   if (serverErrors[field]) return { field, message: serverErrors[field] };
-  return showValidation || checked ? row.issues[field] : undefined;
+  return row.validated ? row.issues[field] : undefined;
 }
 
 function reveal(fields: string[]) {
@@ -130,26 +131,25 @@ function reveal(fields: string[]) {
   }
 }
 
-function focusPhoneIssue(fields: string[]): boolean {
-  if (!phone || !mobileEditor.value) return false;
+function focusCompactIssue(fields: string[]): boolean {
+  if (!continuous || !mobileEditor.value) return false;
   const first = rows.value.find(({ item }) => !item.omitted && fields.some((field) => matchesProduct(item, field)));
   if (!first) return false;
   mobileEditor.value.open(first.item.id, fields.filter((field) => matchesProduct(first.item, field)));
   return true;
 }
 
-defineExpose({ reveal, focusPhoneIssue });
+defineExpose({ reveal, focusCompactIssue });
 </script>
 
 <template>
   <div class="products-workspace">
-    <ReceptionMobileProducts ref="mobileEditor" v-slot="{ activeId, checked, close }" :phone="phone" :disabled="disabled" :rows="rows">
-      <div v-if="!phone" class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm text-surface-600 dark:text-surface-300">
+    <ReceptionMobileProducts ref="mobileEditor" v-slot="{ activeId, close }" @check="checked.add($event)" :continuous="continuous" :disabled="disabled" :rows="rows">
+      <div v-if="!continuous" class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm text-surface-600 dark:text-surface-300">
         <p>{{ t("Lot codes are optional.") }} <span v-if="items.some((item) => item.has_expiration)">{{ t("Expiration dates are required where applicable.") }}</span></p>
-        <p v-if="countLabel" role="status">{{ countLabel }}</p>
       </div>
-      <table class="products-table w-full text-left" :class="{ 'phone-product-table': phone }" role="table" :aria-labelledby="phone ? undefined : 'reception-products-title'" :aria-label="phone ? t('Product') : undefined">
-        <thead v-if="!phone" class="bg-surface-50 text-sm text-surface-600 dark:bg-surface-800 dark:text-surface-300" role="rowgroup">
+      <table class="products-table w-full text-left" :class="{ 'continuous-product-table': continuous }" role="table" :aria-labelledby="continuous ? undefined : 'reception-products-title'" :aria-label="continuous ? t('Product') : undefined">
+        <thead v-if="!continuous" class="bg-surface-50 text-sm text-surface-600 dark:bg-surface-800 dark:text-surface-300" role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader">{{ t("Product") }}</th>
             <th scope="col" role="columnheader" class="text-right">{{ t("Available") }}</th>
@@ -163,9 +163,9 @@ defineExpose({ reveal, focusPhoneIssue });
           <tr class="product-row" :class="{ 'quiet-row': row.isOpen || row.item.omitted }" role="row">
             <th
               :id="productAnchor(row.item)" scope="row" role="rowheader" tabindex="-1"
-              :aria-describedby="row.item.omitted ? undefined : serverErrors[productAnchor(row.item)] ? `${productAnchor(row.item)}-error` : (showValidation || checked) && row.imbalance ? `${productAnchor(row.item)}-balance` : undefined"
+              :aria-describedby="row.item.omitted ? undefined : serverErrors[productAnchor(row.item)] ? `${productAnchor(row.item)}-error` : row.validated && row.imbalance ? `${productAnchor(row.item)}-balance` : undefined"
             >
-              <span class="track-primary font-semibold" :class="{ 'sr-only': phone }">{{ row.item.product_name }}</span>
+              <span class="track-primary font-semibold" :class="{ 'sr-only': continuous }">{{ row.item.product_name }}</span>
               <p
                 v-if="row.item.sku || (row.item.variant_label && row.item.variant_label !== row.item.product_name)"
                 class="track-secondary text-sm font-normal text-surface-600 dark:text-surface-300"
@@ -190,7 +190,7 @@ defineExpose({ reveal, focusPhoneIssue });
             <td v-show="!row.item.omitted" role="cell">
               <ReceptionProductField
                 :id="receivedAnchor(row.item)" :label="t('Received')" :name="`${t('Received')} · ${row.item.product_name} (${row.unit})`" :value="row.item.received" type="number" :min="1"
-                :max="Math.floor(row.item.available_quantity)" required :compact="!phone" :disabled="disabled" :issue="fieldIssue(row, receivedAnchor(row.item), checked)"
+                :max="Math.floor(row.item.available_quantity)" required :compact="!continuous" :disabled="disabled" :issue="fieldIssue(row, receivedAnchor(row.item))"
                 @input="(value) => update(row.item, { received: value }, [receivedAnchor(row.item)])"
               />
               <p class="track-secondary text-right text-sm text-surface-600 dark:text-surface-300">{{ row.unit }}</p>
@@ -199,7 +199,7 @@ defineExpose({ reveal, focusPhoneIssue });
               <ReceptionProductField
                 v-if="!row.item.split"
                 :id="lotFieldAnchor(row.item.batches[0], 'batch_identifier')" :label="t('Batch Identifier')" :value="row.item.batches[0].batch_identifier"
-                :placeholder="t('Optional')" :compact="!phone" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(row.item.batches[0], 'batch_identifier'), checked)" :error-context="row.item.product_name"
+                :placeholder="t('Optional')" :compact="!continuous" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(row.item.batches[0], 'batch_identifier'))" :error-context="row.item.product_name"
                 @input="(value) => updateLot(row.item, row.item.batches[0], { batch_identifier: value }, 'batch_identifier')"
               />
               <p v-else class="track-primary text-sm font-medium">{{ t('Lot count', row.item.batches.length) }}</p>
@@ -208,8 +208,8 @@ defineExpose({ reveal, focusPhoneIssue });
               <ReceptionProductField
                 v-if="!row.item.split"
                 :id="lotFieldAnchor(row.item.batches[0], 'expiry_date')" :label="t('Expiry Date')" :value="row.item.batches[0].expiry_date"
-                type="date" :required="row.item.has_expiration" :compact="!phone" :inactive="row.item.omitted" :incomplete="row.item.batches[0].invalidExpiry"
-                :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(row.item.batches[0], 'expiry_date'), checked)" :error-context="row.item.product_name"
+                type="date" :required="row.item.has_expiration" :compact="!continuous" :inactive="row.item.omitted" :incomplete="row.item.batches[0].invalidExpiry"
+                :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(row.item.batches[0], 'expiry_date'))" :error-context="row.item.product_name"
                 @input="(value, badInput) => updateExpiry(row.item, row.item.batches[0], value, badInput)"
               />
               <Tag v-else :value="t(row.complete ? 'Allocation complete' : 'Allocation incomplete')" :severity="row.complete ? 'success' : 'warn'" class="track-primary justify-self-start text-left" />
@@ -220,18 +220,18 @@ defineExpose({ reveal, focusPhoneIssue });
             <td class="action-cell" role="cell">
               <div class="track-primary product-actions flex flex-wrap items-center gap-x-2 gap-y-1">
                 <Button
-                  v-if="!row.item.omitted && (!phone || !row.item.split)" :id="`split-${row.item.id}`" type="button" text :rounded="!phone" class="min-h-11 min-w-11"
-                  :label="phone ? row.action : undefined"
+                  v-if="!row.item.omitted && (!continuous || !row.item.split)" :id="`split-${row.item.id}`" type="button" text :rounded="!continuous" class="min-h-11 min-w-11"
+                  :label="continuous ? row.action : undefined"
                   v-tooltip.top="row.action" :aria-label="`${row.action} · ${row.item.product_name}`" :aria-expanded="row.isOpen"
                   :aria-controls="row.item.split ? `distribution-${row.item.id}` : undefined" :disabled="disabled"
                   :icon="!row.item.split ? 'fa fa-code-branch' : row.isOpen ? 'fa fa-angle-up' : 'fa fa-angle-down'" @click="disclose(row.item)"
                 />
                 <Button
-                  type="button" text :rounded="!phone" class="min-h-11 min-w-11" v-tooltip.top="phone ? undefined : t(row.item.omitted ? 'Restore' : 'Omit')"
-                  :label="phone ? t(row.item.omitted ? 'Restore product' : 'Omit product') : undefined"
+                  type="button" text :rounded="!continuous" class="min-h-11 min-w-11" v-tooltip.top="continuous ? undefined : t(row.item.omitted ? 'Restore' : 'Omit')"
+                  :label="continuous ? t(row.item.omitted ? 'Restore product' : 'Omit product') : undefined"
                   :icon="row.item.omitted ? 'fa fa-rotate-left' : 'fa fa-circle-minus'"
-                  :aria-label="phone ? t(row.item.omitted ? 'Restore product' : 'Omit product') : `${t(row.item.omitted ? 'Restore' : 'Omit')} · ${row.item.product_name}`" :disabled="disabled"
-                  @click="update(row.item, { omitted: !row.item.omitted }); if (phone) close()"
+                  :aria-label="continuous ? t(row.item.omitted ? 'Restore product' : 'Omit product') : `${t(row.item.omitted ? 'Restore' : 'Omit')} · ${row.item.product_name}`" :disabled="disabled"
+                  @click="update(row.item, { omitted: !row.item.omitted }); if (continuous) close()"
                 />
               </div>
             </td>
@@ -242,11 +242,11 @@ defineExpose({ reveal, focusPhoneIssue });
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h3 class="text-base font-semibold">{{ t("Lot allocation") }}</h3>
                   <p role="status" class="text-sm tabular-nums text-surface-600 dark:text-surface-300">
-                    {{ row.allocationCount }}<template v-if="!(showValidation || checked) || !row.imbalance"> · <span :class="{ 'font-semibold text-red-700 dark:text-red-300': row.imbalance }">{{ row.balance }}</span></template>
+                    {{ row.allocationCount }}<template v-if="!row.validated || !row.imbalance"> · <span :class="{ 'font-semibold text-red-700 dark:text-red-300': row.imbalance }">{{ row.balance }}</span></template>
                   </p>
                 </div>
                 <Message
-                  v-if="(showValidation || checked) && row.imbalance" severity="error" size="small" icon="fa fa-circle-exclamation"
+                  v-if="row.validated && row.imbalance" severity="error" size="small" icon="fa fa-circle-exclamation"
                   :pt="{ root: { id: `${productAnchor(row.item)}-balance`, class: 'mt-2' }, icon: { 'aria-hidden': 'true' } }"
                 >{{ row.balance }}</Message>
                 <ol class="mt-2">
@@ -258,22 +258,22 @@ defineExpose({ reveal, focusPhoneIssue });
                     >{{ serverErrors[lotAnchor(lot)] }}</Message>
                     <ReceptionProductField
                       :id="lotFieldAnchor(lot, 'purchase_unit_quantity')" :label="row.unit" :value="lot.purchase_unit_quantity"
-                      type="number" :min="0" :max="Math.floor(row.item.available_quantity)" required :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'purchase_unit_quantity'), checked)" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                      type="number" :min="0" :max="Math.floor(row.item.available_quantity)" required :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'purchase_unit_quantity'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
                       @input="(value) => updateLot(row.item, lot, { purchase_unit_quantity: value }, 'purchase_unit_quantity')"
                     />
                     <ReceptionProductField
                       v-if="row.factor > 1" :id="lotFieldAnchor(lot, 'loose_unit_quantity')" :label="`${t('Loose Units')} (${baseUnit(row.item, t)})`"
-                      :value="lot.loose_unit_quantity" type="number" :min="0" :max="row.factor - 1" required :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'loose_unit_quantity'), checked)" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                      :value="lot.loose_unit_quantity" type="number" :min="0" :max="row.factor - 1" required :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'loose_unit_quantity'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
                       @input="(value) => updateLot(row.item, lot, { loose_unit_quantity: value }, 'loose_unit_quantity')"
                     />
                     <ReceptionProductField
                       :id="lotFieldAnchor(lot, 'batch_identifier')" :label="t('Batch Identifier')" :value="lot.batch_identifier"
-                      :placeholder="t('Optional')" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'batch_identifier'), checked)" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                      :placeholder="t('Optional')" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'batch_identifier'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
                       @input="(value) => updateLot(row.item, lot, { batch_identifier: value }, 'batch_identifier')"
                     />
                     <ReceptionProductField
                       :id="lotFieldAnchor(lot, 'expiry_date')" :label="t('Expiry Date')" :value="lot.expiry_date" type="date"
-                      :required="row.item.has_expiration" :incomplete="lot.invalidExpiry" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'expiry_date'), checked)" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
+                      :required="row.item.has_expiration" :incomplete="lot.invalidExpiry" :disabled="disabled" :issue="fieldIssue(row, lotFieldAnchor(lot, 'expiry_date'))" class="lot-field" :error-context="`${lotLabel(index)} · ${row.item.product_name}`"
                       @input="(value, badInput) => updateExpiry(row.item, lot, value, badInput)"
                     />
                     <Button
@@ -318,12 +318,12 @@ defineExpose({ reveal, focusPhoneIssue });
 .allocation-row > td { padding: .75rem .5rem; }
 .quiet-row { background: var(--p-content-hover-background); }
 .lot-remove:not(:hover, :focus-visible, :active) { color: var(--p-text-muted-color); }
-.phone-product-table .product-row { display: grid; gap: .75rem; padding-block-end: .75rem; }
-.phone-product-table .quiet-row { background: transparent; }
-.phone-product-table .allocation-row > td { padding: .75rem 0 0; }
-.phone-product-table .lot-fields { grid-template-columns: minmax(0, 1fr); row-gap: .5rem; }
-.phone-product-table .lot-fields > :deep(.lot-field) { grid-row: auto; grid-template-rows: auto; row-gap: .25rem; }
-.phone-product-table .lot-add { display: flex; justify-content: flex-end; }
+.continuous-product-table .product-row { display: grid; gap: .75rem; padding-block-end: .75rem; }
+.continuous-product-table .quiet-row { background: transparent; }
+.continuous-product-table .allocation-row > td { padding: .75rem 0 0; }
+.continuous-product-table .lot-fields { grid-template-columns: minmax(0, 1fr); row-gap: .5rem; }
+.continuous-product-table .lot-fields > :deep(.lot-field) { grid-row: auto; grid-template-rows: auto; row-gap: .25rem; }
+.continuous-product-table .lot-add { display: flex; justify-content: flex-end; }
 .lot-fields { display: grid; column-gap: .75rem; border-top: 1px solid var(--p-content-border-color); padding-block: .75rem; }
 .products-workspace :deep(.p-button:focus-visible), .products-table [tabindex="-1"]:focus-visible {
   outline: 2px solid var(--p-focus-ring-color);
@@ -376,18 +376,10 @@ defineExpose({ reveal, focusPhoneIssue });
   .lot-add { display: flex; justify-content: flex-end; }
 }
 
-@container reception-products (width < 46rem) {
-  .products-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .product-row, .lot-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .product-row { gap: .75rem; padding: .75rem .5rem; border-top: 1px solid var(--p-content-border-color); }
-  .product-row > * { padding: 0; }
-  .lot-name { padding-bottom: .5rem; }
-  .lot-remove { grid-row: span 2; align-self: center; }
-  .product-row > th, .action-cell, .lot-name { grid-column: 1 / -1; }
-  .mobile-label { display: block; margin-bottom: .25rem; }
+@container product-sheet (min-width: 36rem) {
+  .continuous-product-table :is(.product-row, .lot-fields) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .product-row > th, .action-cell, .lot-name, .lot-fields:not(.with-loose) > .lot-name + .lot-field { grid-column: 1 / -1; }
+  .lot-remove { grid-column: 2; justify-self: end; }
 }
 
-@container reception-products (width < 20rem) {
-  .product-row, .lot-fields { grid-template-columns: minmax(0,1fr); }
-}
 </style>

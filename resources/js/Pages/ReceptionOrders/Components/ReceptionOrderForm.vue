@@ -33,7 +33,7 @@ const { formatDateOnly, parseDateOnly, toDateOnly, datePickerFormat } = useDatet
 
 const phoneViewport = window.matchMedia("(width < 768px)");
 const isPhoneViewport = ref(phoneViewport.matches);
-const phone = computed(() => !props.receptionOrder && isPhoneViewport.value);
+const compact = ref(true);
 function updatePhoneViewport() {
   isPhoneViewport.value = phoneViewport.matches;
 }
@@ -146,8 +146,8 @@ function issueElement(field: string) {
 }
 
 function focusIssue(field: string) {
-  if (phone.value) {
-    if (productsTable.value?.focusPhoneIssue([field])) return;
+  if (compact.value) {
+    if (productsTable.value?.focusCompactIssue([field])) return;
   } else {
     productsTable.value?.reveal([field]);
   }
@@ -165,7 +165,7 @@ function warnAboutIssues(count: number) {
 function notifyIssues() {
   const fields = issues.value.map(({ field }) => field);
   if (!fields.length) return;
-  if (phone.value) {
+  if (compact.value) {
     // Product inputs may not be mounted. Their issue anchors distinguish controls from groups.
     const controlCount = fields.filter((field) => Object.hasOwn(formTargets, field) || includedItems.value.some((item) =>
       field === receivedAnchor(item) || item.batches.some((lot) => field.startsWith(`${lotAnchor(lot)}-`)),
@@ -173,7 +173,7 @@ function notifyIssues() {
     warnAboutIssues(controlCount);
     const detail = (Object.keys(formTargets) as FormField[]).find((field) => field !== "notes" && fields.includes(field));
     if (detail) focusIssue(detail);
-    else if (!productsTable.value?.focusPhoneIssue(fields)) {
+    else if (!productsTable.value?.focusCompactIssue(fields)) {
       if (fields.includes("products-section")) focusIssue("products-section");
       else if (fields.includes("notes")) focusIssue("notes");
     }
@@ -362,7 +362,7 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
                   :pt="{ label: { 'aria-required': 'true', 'aria-describedby': submitCount > 0 && formErrors.purchase_order_id ? 'purchase-order-error' : undefined, class: 'min-w-0 whitespace-normal!' }, pcFilter: { root: { 'aria-label': t('Search') } } }"
                   :disabled="processing"
                   overlay-class="max-w-[calc(100vw-2rem)]"
-                  :overlay-style="phone ? { width: '0' } : undefined"
+                  :overlay-style="isPhoneViewport ? { width: '0' } : undefined"
                   filter
                   class="w-full"
                   @update:model-value="choosePurchaseOrder"
@@ -379,16 +379,16 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
                   <template #option="slotProps">
                     <div class="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 py-1 whitespace-normal">
                       <div class="flex min-w-0 flex-col gap-0.5">
-                        <div class="flex gap-2" :class="phone ? 'items-start' : 'items-center'">
-                          <span class="font-medium" :class="{ 'shrink-0': phone }">#{{ slotProps.option.id }}</span>
+                        <div class="flex gap-2" :class="isPhoneViewport ? 'items-start' : 'items-center'">
+                          <span class="font-medium" :class="{ 'shrink-0': isPhoneViewport }">#{{ slotProps.option.id }}</span>
                           <span class="text-surface-600 wrap-anywhere dark:text-surface-300">{{ slotProps.option.vendor?.fullname }}</span>
                         </div>
-                        <div class="flex items-center gap-3 text-xs text-surface-500" :class="{ 'flex-wrap': phone }">
+                        <div class="flex items-center gap-3 text-xs text-surface-500" :class="{ 'flex-wrap': isPhoneViewport }">
                           <span v-if="slotProps.option.order_date">
                             <i class="fa fa-calendar mr-1" />
                             {{ formatDateOnly(slotProps.option.order_date) }}
                           </span>
-                          <span v-if="phone">{{ t("{count} items", slotProps.option.line_items?.length ?? 0) }}</span>
+                          <span v-if="isPhoneViewport">{{ t("{count} items", slotProps.option.line_items?.length ?? 0) }}</span>
                           <span v-else>{{ slotProps.option.line_items?.length ?? 0 }} {{ t("items") }}</span>
                         </div>
                       </div>
@@ -498,8 +498,8 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
           </template>
         </Card>
 
-        <ReceptionProductsSection :phone="phone">
-          <template #default="{ compact }">
+        <ReceptionProductsSection v-model:compact="compact">
+          <template #default>
             <div id="products-section" tabindex="-1" :aria-describedby="productsError ? 'products-error' : undefined">
               <div v-if="!receptionOrder && !selectedPurchaseOrder" class="flex flex-col items-center justify-center py-10 text-surface-600 dark:text-surface-300">
                 <i class="fa fa-hand-pointer text-4xl mb-3" aria-hidden="true" />
@@ -508,54 +508,33 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
               </div>
               <ReceptionProductsTable
                 v-else-if="lineItems.length" :key="values.purchase_order_id" ref="productsTable" v-model="lineItems"
-                :phone="phone" :count-label="compact && !phone ? productCount : undefined"
+                :continuous="compact"
                 :server-errors="serverErrors" :show-validation="submitCount > 0" :disabled="processing" @edit="productEdited"
               />
               <p v-else class="text-surface-600 dark:text-surface-300">{{ t("No products available to receive.") }}</p>
               <Message v-if="productsError" severity="error" size="small" icon="fa fa-circle-exclamation" :pt="{ root: { id: 'products-error', class: 'mt-2' }, icon: { 'aria-hidden': 'true' } }">{{ productsError }}</Message>
             </div>
           </template>
-          <template #closing="{ compact }">
-            <div class="flex flex-col gap-4" :class="{ 'mt-4': phone || !compact }">
-              <div v-if="purchase && (!phone || receivedTotals.length)" class="flex flex-col gap-2 text-sm">
-                <template v-if="compact && !phone">
-                  <div class="flex justify-between gap-3 text-sm">
-                    <span class="text-surface-600 dark:text-surface-300">{{ t("Purchase Order") }}</span>
-                    <span class="font-medium">#{{ purchase.id }}</span>
-                  </div>
-                  <div class="flex justify-between gap-3 text-sm">
-                    <span class="text-surface-600 dark:text-surface-300">{{ t("Vendor") }}</span>
-                    <span class="min-w-0 font-medium wrap-anywhere">{{ purchase.vendor?.fullname ?? "—" }}</span>
-                  </div>
-                  <div v-if="purchase.total !== null" class="flex justify-between gap-3 text-sm">
-                    <span class="text-surface-600 dark:text-surface-300">{{ t("PO Total") }}</span>
-                    <span class="text-right font-medium tabular-nums">{{ formatCurrency(String(purchase.total ?? 0)) }}</span>
-                  </div>
-                  <div class="flex justify-between gap-3 text-sm">
-                    <span class="text-surface-600 dark:text-surface-300">{{ t("Total Items") }}</span>
-                    <span class="text-right font-medium tabular-nums">{{ includedItems.length }}</span>
-                  </div>
-                </template>
+          <template #closing>
+            <div class="mt-4 flex flex-col gap-4">
+              <div v-if="purchase && (!compact || receivedTotals.length)" class="flex flex-col gap-2 text-sm">
                 <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                  <span v-if="!compact && !phone" role="status" class="font-medium">{{ productCount }}</span>
+                  <span v-if="!compact" role="status" class="font-medium">{{ productCount }}</span>
                   <span v-else-if="receivedTotals.length" class="text-surface-600 dark:text-surface-300">{{ t("Received quantities") }}</span>
                   <ul v-if="receivedTotals.length" :aria-label="t('Received quantities')" class="flex flex-wrap gap-x-3 gap-y-1 font-medium tabular-nums">
                     <li v-for="[unit, quantity] in receivedTotals" :key="unit">{{ quantity }} {{ unit }}</li>
                   </ul>
                 </div>
-                <div v-if="!phone && omittedItems.length" class="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
+                <div v-if="!compact && omittedItems.length" class="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-1 text-sm">
                   <span class="text-surface-600 dark:text-surface-300">{{ t("Omitted products") }}</span>
                   <ul class="space-y-1 font-medium wrap-anywhere">
                     <li v-for="item in omittedItems" :key="item.id">{{ item.product_name }}</li>
                   </ul>
                 </div>
               </div>
-              <div v-else-if="compact && !phone" class="text-center py-4 text-sm text-surface-600 dark:text-surface-300">
-                {{ t("Select a purchase order to see summary") }}
-              </div>
-              <div class="flex flex-col gap-1" :class="{ 'border-t border-surface-200 pt-4 dark:border-surface-700': !compact && !phone }">
+              <div class="flex flex-col gap-1" :class="{ 'border-t border-surface-200 pt-4 dark:border-surface-700': !compact }">
                 <div class="flex min-h-6 items-center gap-1">
-                  <label for="notes">{{ phone || compact ? t("Notes") : t("Reception notes (optional)") }}</label>
+                  <label for="notes">{{ compact ? t("Notes") : t("Reception notes (optional)") }}</label>
                   <ReceptionFieldError
                     id="notes-error" :label="t('Notes')" :message="submitCount > 0 ? formErrors.notes : undefined"
                     :disabled="processing"
@@ -566,8 +545,8 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
                   v-model="notes"
                   v-bind="notesAttrs"
                   :disabled="processing"
-                  :rows="phone || compact ? 4 : 2"
-                  :placeholder="phone || compact ? t('Optional notes') : undefined"
+                  :rows="compact ? 4 : 2"
+                  :placeholder="compact ? t('Optional notes') : undefined"
                   :invalid="submitCount > 0 && !!formErrors.notes"
                   :aria-describedby="submitCount > 0 && formErrors.notes ? 'notes-error' : undefined"
                 />
@@ -588,7 +567,7 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
             </Message>
             <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
             <div class="@container flex justify-end">
-              <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="[--admin-control-min:3rem] w-full" :class="{ '@xl:w-1/2 @4xl:w-1/3': !phone }" :loading="saving" :disabled="processing || hasUnlinkedItems" @click="submit" />
+              <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3" :loading="saving" :disabled="processing || hasUnlinkedItems" @click="submit" />
             </div>
           </template>
         </ReceptionProductsSection>
