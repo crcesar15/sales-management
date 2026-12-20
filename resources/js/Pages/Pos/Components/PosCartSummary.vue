@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { Button, InputNumber, SelectButton } from "primevue";
-import { computed, shallowRef, watch } from "vue";
+import { Button, InputText, Message, SelectButton } from "primevue";
+import { shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import type { PosDiscountType } from "@/Types/pos";
+import { formatSaleAmount, saleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
 
 const props = defineProps<{
-  subTotal: number;
-  discountAmount: number;
-  taxAmount: number;
-  taxRate: number;
-  total: number;
+  subTotal: string | null;
+  discountAmount: string | null;
+  taxAmount: string | null;
+  taxRate: string | null;
+  total: string | null;
+  precision: number;
+  previewError: string | null;
   discountType: PosDiscountType;
-  discountValue: number;
+  discountValue: string;
   customerChoiceMade: boolean;
   canPay: boolean;
   processing: boolean;
@@ -20,37 +23,32 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: "updateDiscount", type: PosDiscountType, value: number | null): void;
+  (e: "updateDiscount", type: PosDiscountType, value: string): void;
   (e: "pay"): void;
 }>();
 
 const { t } = useI18n();
-const { currencyCode, formatCurrency } = useCurrencyFormatter();
-const discountEditing = shallowRef(props.discountValue > 0);
+const { currencyCode } = useCurrencyFormatter();
+const discountEditing = shallowRef(saleAmount(props.discountValue)?.gt(0) ?? false);
 
 const discountOptions = [
   { label: currencyCode, value: "flat" },
   { label: "%", value: "percentage" },
 ];
-const maximumDiscount = computed(() => (props.discountType === "percentage" ? 100 : props.subTotal));
 
 watch(
   () => props.discountValue,
   (value) => {
-    if (value > 0) discountEditing.value = true;
+    if (saleAmount(value)?.gt(0)) discountEditing.value = true;
   },
 );
 
 function updateDiscountType(type: PosDiscountType): void {
-  emit("updateDiscount", type, 0);
-}
-
-function updateDiscountValue(value: number | null): void {
-  emit("updateDiscount", props.discountType, value);
+  emit("updateDiscount", type, "0");
 }
 
 function removeDiscount(): void {
-  emit("updateDiscount", "flat", 0);
+  emit("updateDiscount", "flat", "0");
   discountEditing.value = false;
 }
 </script>
@@ -59,12 +57,12 @@ function removeDiscount(): void {
   <section class="pos-cart-summary border-t border-surface-200 p-4 dark:border-surface-700" :aria-label="t('Sale summary')">
     <div class="flex items-center justify-between gap-4 text-surface-600 dark:text-surface-300">
       <span>{{ t("Subtotal after line discounts") }}</span>
-      <span class="font-medium tabular-nums">{{ formatCurrency(String(subTotal)) }}</span>
+      <span class="font-medium tabular-nums">{{ formatSaleAmount(subTotal, currencyCode, precision) }}</span>
     </div>
 
     <div class="sr-only mt-3 flex items-center justify-between gap-4 text-surface-600 dark:text-surface-300">
-      <span>{{ t("Tax") }} ({{ taxRate }}%)</span>
-      <span class="font-medium tabular-nums">{{ formatCurrency(String(taxAmount)) }}</span>
+      <span>{{ t("Tax") }} <template v-if="taxRate !== null"> ({{ taxRate }}%)</template></span>
+      <span class="font-medium tabular-nums">{{ formatSaleAmount(taxAmount, currencyCode, precision) }}</span>
     </div>
 
     <div class="mt-3">
@@ -75,7 +73,7 @@ function removeDiscount(): void {
           icon="fa fa-plus"
           text
           class="min-h-11 !pr-0"
-          :disabled="subTotal === 0"
+          :disabled="subTotal === null || saleDecimal(subTotal).isZero()"
           @click="discountEditing = true"
         />
       </div>
@@ -91,34 +89,28 @@ function removeDiscount(): void {
             :aria-label="t('Discount type')"
             @update:model-value="updateDiscountType($event)"
           />
-          <InputNumber
+          <InputText
             :model-value="discountValue"
-            :mode="discountType === 'flat' ? 'currency' : 'decimal'"
-            :currency="discountType === 'flat' ? currencyCode : undefined"
-            show-clear
-            :suffix="discountType === 'percentage' ? '%' : undefined"
-            :min="0"
-            :max="maximumDiscount"
-            :min-fraction-digits="2"
-            :max-fraction-digits="2"
-            :disabled="subTotal === 0"
+            inputmode="decimal"
             :aria-label="t('Discount value')"
-            input-class="min-h-11 w-18 text-right tabular-nums"
-            @update:model-value="updateDiscountValue($event)"
+            class="min-h-11 w-18 text-right tabular-nums"
+            @update:model-value="emit('updateDiscount', discountType, $event ?? '')"
           />
         </div>
       </div>
 
-      <div v-if="discountAmount > 0" class="mt-2 flex items-center justify-between gap-3 text-sm text-surface-500 dark:text-surface-400">
-        <span>{{ t("Discount applied") }}: −{{ formatCurrency(String(discountAmount)) }}</span>
+      <div v-if="discountAmount !== null && saleDecimal(discountAmount).gt(0)" class="mt-2 flex items-center justify-between gap-3 text-sm text-surface-500 dark:text-surface-400">
+        <span>{{ t("Discount applied") }}: −{{ formatSaleAmount(discountAmount, currencyCode, precision) }}</span>
         <Button :label="t('Remove discount')" icon="fa fa-times" text class="min-h-11 !pr-0" @click="removeDiscount" />
       </div>
     </div>
 
+    <Message v-if="previewError" severity="warn" :closable="false">{{ previewError }}</Message>
+
     <div v-if="showPayAction" class="pos-cart-summary__checkout mt-4 border-t border-surface-200 pt-4 dark:border-surface-700">
       <div class="flex items-center justify-between gap-4 text-lg font-bold">
         <span>{{ t("Total") }}</span>
-        <span class="tabular-nums">{{ formatCurrency(String(total)) }}</span>
+        <span class="tabular-nums">{{ formatSaleAmount(total, currencyCode, precision) }}</span>
       </div>
       <Button
         :label="t('Continue to payment')"
@@ -130,11 +122,11 @@ function removeDiscount(): void {
         @click="emit('pay')"
       />
     </div>
-    <small v-if="showPayAction" class="mt-2 block text-center text-surface-500 dark:text-surface-400">
+    <small v-if="showPayAction && total !== null" class="mt-2 block text-center text-surface-500 dark:text-surface-400">
       {{
         !customerChoiceMade
           ? t("Select a customer or Walk-in before payment")
-          : total <= 0
+          : saleDecimal(total ?? "0").lte(0)
             ? t("A draft can be saved, but the total must be greater than zero to pay")
             : customerChoiceMade
               ? t("Payment will be available on the next step")

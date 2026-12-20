@@ -3,6 +3,8 @@ import { Badge, Button, Tag } from "primevue";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import { formatSaleAmount, salePrecision } from "@/Utils/salesOrderTotals";
+import { useAuth } from "@composables/useAuth";
 import { usePosUnitStock } from "@composables/usePosUnitStock";
 import type { PosProductView } from "@composables/usePosProductView";
 import type { PosSellableUnit } from "@/Types/pos";
@@ -19,7 +21,8 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
+const { getSetting } = useAuth();
 const { stockSeverity, stockLabel, canAdd } = usePosUnitStock((variantId) => props.getRemainingBase(variantId));
 
 const imageUrl = computed(() => props.unit.variant.thumbnail_url ?? null);
@@ -80,7 +83,7 @@ function showInfo(event: Event): void {
         </template>
       </span>
       <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
-        <span class="text-sm font-semibold tabular-nums">{{ formatCurrency(String(unit.unitPrice)) }}</span>
+        <span class="text-sm font-semibold tabular-nums">{{ formatSaleAmount(unit.unitPrice, currencyCode, salePrecision(getSetting('finance', 'decimal_precision'))) }}</span>
         <Tag :value="stockLabel(unit)" :severity="stockSeverity(unit)" rounded class="text-xs" />
       </div>
       <Button
@@ -119,7 +122,7 @@ function showInfo(event: Event): void {
         </span>
       </div>
       <div class="mt-3 flex flex-wrap items-center gap-2">
-        <span class="font-semibold tabular-nums">{{ formatCurrency(String(unit.unitPrice)) }}</span>
+        <span class="font-semibold tabular-nums">{{ formatSaleAmount(unit.unitPrice, currencyCode, salePrecision(getSetting('finance', 'decimal_precision'))) }}</span>
         <Tag :value="stockLabel(unit)" :severity="stockSeverity(unit)" rounded />
       </div>
       <p class="mb-0 mt-2 break-words">{{ t("Location") }}: {{ unit.variant.location_code ?? t("Not assigned") }}</p>

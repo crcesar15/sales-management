@@ -73,7 +73,8 @@ let activeSearchController: AbortController | null = null;
 const units = computed<PosSellableUnit[]>(() =>
   results.value.flatMap((variant) => {
     const baseUnitName = variant.product?.measurement_unit?.name ?? t("Unit");
-    const basePrice = Number(variant.price) || 0;
+    // Catalog prices are legacy numbers; convert before any monetary operations.
+    const basePrice = String(variant.price ?? 0);
     const baseUnit: PosSellableUnit = {
       key: `${variant.id}:base`,
       variant,
@@ -91,7 +92,7 @@ const units = computed<PosSellableUnit[]>(() =>
         saleUnitId: saleUnit.id,
         saleUnitName: saleUnit.name,
         conversionFactor: saleUnit.conversion_factor > 0 ? saleUnit.conversion_factor : 1,
-        unitPrice: Number(saleUnit.price) || 0,
+        unitPrice: String(saleUnit.price),
       })),
     ];
   }),
@@ -318,9 +319,8 @@ function addUnit(unit: PosSellableUnit, options?: PosAddItemOptions): void {
       quantity: 1,
       unit_price: unit.unitPrice,
       original_unit_price: unit.unitPrice,
-      line_discount: 0,
+      line_discount: "0",
       conversion_factor: unit.conversionFactor,
-      line_total: unit.unitPrice,
       stock: variant.stock ?? null,
       minimum_stock_level: variant.minimum_stock_level ?? null,
       sale_units: variant.sale_units ?? [],

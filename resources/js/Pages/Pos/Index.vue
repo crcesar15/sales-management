@@ -13,6 +13,7 @@ import CustomerSelect from "@pages/SalesOrders/Components/CustomerSelect.vue";
 import { usePosStore } from "@/Composables/usePosStore";
 import { usePosClient } from "@/Composables/usePosClient";
 import { useStockLedger } from "@composables/useStockLedger";
+import { commercialErrors, saleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
 import { router, useForm, usePage } from "@inertiajs/vue3";
 import { storeToRefs } from "pinia";
 import type { PosAddItemOptions, PosCartItem } from "@/Types/pos";
@@ -49,9 +50,19 @@ const saleMenu = ref();
 const productPickerVisible = ref(false);
 const barcodeMode = ref(false);
 const checkoutBarHeight = shallowRef(0);
-const canSave = computed(() => posStore.cartItems.length > 0 && posStore.customerChoiceMade);
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
+watch(
+  () => [String(getSetting("tax", "tax_rate", "0")), precision.value] as const,
+  ([taxRate, decimalPrecision]) => posStore.setCommercialSettings(taxRate, decimalPrecision),
+  { immediate: true },
+);
+const preview = computed(() => posStore.preview);
+const previewError = computed(() => preview.value.error
+  ? t(commercialErrors[preview.value.error.kind]).replace(":precision", String(precision.value))
+  : null);
+const canSave = computed(() => posStore.cartItems.length > 0 && posStore.customerChoiceMade && !preview.value.error);
 const canPay = computed(
-  () => posStore.cartItems.length > 0 && posStore.customerChoiceMade && posStore.total > 0 && !discardForm.processing,
+  () => canSave.value && saleDecimal(preview.value.totals?.total ?? "0").gt(0) && !discardForm.processing,
 );
 const saleMenuItems = computed<MenuItem[]>(() => [
   {
@@ -130,19 +141,19 @@ async function loadSession(): Promise<void> {
   }
 }
 
-function checkoutPayload(intent: "save" | "payment") {
+function checkoutPayload(intent: "save" | "payment", discount: string) {
   return {
     intent,
     customer_id: posStore.customer?.id ?? null,
     is_walk_in: posStore.customer === null && posStore.isWalkIn,
     discount_type: posStore.discountType,
-    discount_value: posStore.discountValue,
+    discount_value: discount,
     items: posStore.cartItems.map((item) => ({
       product_variant_id: item.product_variant_id,
       sale_unit_id: item.sale_unit_id,
       quantity: item.quantity,
       unit_price: item.unit_price,
-      line_discount: item.line_discount ?? 0,
+      line_discount: item.line_discount ?? "0",
     })),
   };
 }
@@ -150,6 +161,10 @@ function checkoutPayload(intent: "save" | "payment") {
 function submitSale(intent: "save" | "payment"): void {
   if ((intent === "save" ? !canSave.value : !canPay.value) || checkoutProcessing.value || saveProcessing.value || discardForm.processing)
     return;
+
+  const discount = saleAmount(posStore.discountValue || "0");
+  if (discount === null) return;
+  const payload = checkoutPayload(intent, discount.toFixed());
 
   if (intent === "save") {
     saveProcessing.value = true;
@@ -181,11 +196,11 @@ function submitSale(intent: "save" | "payment"): void {
   };
 
   if (posStore.draftId !== null) {
-    router.put(route("pos.sales.update", posStore.draftId), checkoutPayload(intent), options);
+    router.put(route("pos.sales.update", posStore.draftId), payload, options);
     return;
   }
 
-  router.post(route("pos.sales.store"), checkoutPayload(intent), options);
+  router.post(route("pos.sales.store"), payload, options);
 }
 
 function saveDraft(): void {
@@ -257,7 +272,6 @@ onMounted(async () => {
     posStore.setUserId(authUser.id);
   }
 
-  posStore.setTaxRate(Number(getSetting("tax", "tax_rate", "0") ?? 0));
   await loadSession();
   hydrateIncomingDraft();
 });
@@ -350,15 +364,20 @@ watch(() => props.draft, hydrateIncomingDraft);
         <PosCartTable
           toast-group="pos"
           :model-value="posStore.cartItems"
+          :precision="precision"
+          :line-totals="preview.lineTotals"
+          :saved-lines="posStore.savedLines"
           :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
           @update:model-value="posStore.setCartItems"
         />
         <PosCartSummary
-          :sub-total="posStore.subTotal"
-          :discount-amount="posStore.discountAmount"
-          :tax-amount="posStore.taxAmount"
+          :sub-total="preview.subTotal ?? null"
+          :discount-amount="preview.totals?.discount ?? null"
+          :tax-amount="preview.totals?.taxAmount ?? null"
           :tax-rate="posStore.taxRate"
-          :total="posStore.total"
+          :total="preview.totals?.total ?? null"
+          :precision="precision"
+          :preview-error="previewError"
           :discount-type="posStore.discountType"
           :discount-value="posStore.discountValue"
           :customer-choice-made="posStore.customerChoiceMade"
@@ -372,7 +391,8 @@ watch(() => props.draft, hydrateIncomingDraft);
 
       <PosCheckoutBar
         v-if="isCompactViewport"
-        :total="posStore.total"
+        :total="preview.totals?.total ?? null"
+        :precision="precision"
         :has-items="posStore.cartItems.length > 0"
         :customer-choice-made="posStore.customerChoiceMade"
         :can-pay="canPay"

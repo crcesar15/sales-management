@@ -4,9 +4,7 @@ import type { CashRegister, CashRegisterShift, PosCartItem, PosCustomer, PosDisc
 import type { CustomerPayload } from "@/Types/customer-types";
 import type { SalesOrderResponse } from "@/Types/sales-order-types";
 
-function roundCurrency(amount: number): number {
-  return Math.round((amount + Number.EPSILON) * 100) / 100;
-}
+import { previewSale, savedOrderLine, savedSale } from "@/Utils/salesOrderTotals";
 
 export const usePosStore = defineStore("pos", () => {
   // ========== State ==========
@@ -18,8 +16,10 @@ export const usePosStore = defineStore("pos", () => {
   const customer = ref<PosCustomer | null>(null);
   const isWalkIn = ref(false);
   const discountType = ref<PosDiscountType>("flat");
-  const discountValue = ref(0);
-  const taxRate = ref(0);
+  const discountValue = ref("0");
+  const currentTax = ref("0");
+  const precision = ref(2);
+  const historicalSale = ref<ReturnType<typeof savedSale> | null>(null);
   const draftId = ref<number | null>(null);
 
   // ========== Getters ==========
@@ -28,17 +28,14 @@ export const usePosStore = defineStore("pos", () => {
   const hasRegister = computed(() => register.value !== null);
   const hasShift = computed(() => shift.value !== null);
   const customerChoiceMade = computed(() => customer.value !== null || isWalkIn.value);
-  const subTotal = computed(() => roundCurrency(cartItems.value.reduce((total, item) => total + item.line_total, 0)));
-  const discountAmount = computed(() => {
-    if (discountType.value === "percentage") {
-      return roundCurrency(subTotal.value * (Math.min(Math.max(discountValue.value, 0), 100) / 100));
-    }
-
-    return Math.min(roundCurrency(Math.max(discountValue.value, 0)), subTotal.value);
-  });
-  const taxableAmount = computed(() => roundCurrency(subTotal.value - discountAmount.value));
-  const taxAmount = computed(() => roundCurrency(taxableAmount.value * (taxRate.value / 100)));
-  const total = computed(() => roundCurrency(taxableAmount.value + taxAmount.value));
+  const taxRate = computed(() => historicalSale.value ? historicalSale.value.taxRate : currentTax.value);
+  const savedLines = computed(() => historicalSale.value?.inputs.lines);
+  const preview = computed(() => previewSale(
+    { lines: cartItems.value, discountType: discountType.value, discountValue: discountValue.value || "0", maximumPercentage: 100 },
+    precision.value,
+    currentTax.value,
+    historicalSale.value,
+  ));
 
   // ========== Actions ==========
   function setStore(data: PosStore): void {
@@ -85,7 +82,6 @@ export const usePosStore = defineStore("pos", () => {
       ...existing,
       stock: existing.stock ?? item.stock,
       quantity: existing.quantity + 1,
-      line_total: roundCurrency(roundCurrency((existing.quantity + 1) * existing.unit_price) - (existing.line_discount ?? 0)),
     };
     cartItems.value = updated;
 
@@ -93,7 +89,7 @@ export const usePosStore = defineStore("pos", () => {
   }
 
   function setCartItems(items: PosCartItem[]): void {
-    cartItems.value = items.map((item) => ({ ...item, line_total: roundCurrency(roundCurrency(item.quantity * item.unit_price) - (item.line_discount ?? 0)) }));
+    cartItems.value = items;
   }
 
   function selectCustomer(value: PosCustomer): void {
@@ -125,13 +121,14 @@ export const usePosStore = defineStore("pos", () => {
     };
   }
 
-  function setDiscount(type: PosDiscountType, value: number | null): void {
+  function setDiscount(type: PosDiscountType, value: string): void {
     discountType.value = type;
-    discountValue.value = Math.max(value ?? 0, 0);
+    discountValue.value = value;
   }
 
-  function setTaxRate(value: number): void {
-    taxRate.value = Math.min(Math.max(value, 0), 100);
+  function setCommercialSettings(rate: string, decimalPrecision: number): void {
+    currentTax.value = rate;
+    precision.value = decimalPrecision;
   }
 
   function hydrateDraft(order: SalesOrderResponse): void {
@@ -149,7 +146,8 @@ export const usePosStore = defineStore("pos", () => {
       : null;
     isWalkIn.value = order.customer_id === null;
     discountType.value = order.discount_type;
-    discountValue.value = order.discount_value;
+    historicalSale.value = savedSale(order);
+    discountValue.value = historicalSale.value.inputs.discountValue;
     cartItems.value = (order.items ?? []).map((item) => ({
       id: String(item.id),
       product_variant_id: item.product_variant_id,
@@ -164,11 +162,8 @@ export const usePosStore = defineStore("pos", () => {
       has_multiple_sale_units: (item.product_variant?.sale_units?.length ?? 0) > 0,
       sale_unit_id: item.sale_unit_id,
       quantity: item.quantity,
-      unit_price: item.unit_price,
-      line_discount: item.line_discount ?? 0,
-      original_unit_price: item.original_unit_price ?? item.unit_price,
+      ...savedOrderLine(item),
       conversion_factor: item.conversion_factor,
-      line_total: item.line_total,
       stock: item.stock ?? null,
       minimum_stock_level: item.product_variant?.minimum_stock_level ?? null,
       sale_units: item.product_variant?.sale_units ?? [],
@@ -180,7 +175,8 @@ export const usePosStore = defineStore("pos", () => {
     cartItems.value = [];
     clearCustomer();
     discountType.value = "flat";
-    discountValue.value = 0;
+    discountValue.value = "0";
+    historicalSale.value = null;
     draftId.value = null;
   }
 
@@ -210,10 +206,8 @@ export const usePosStore = defineStore("pos", () => {
     hasRegister,
     hasShift,
     customerChoiceMade,
-    subTotal,
-    discountAmount,
-    taxAmount,
-    total,
+    preview,
+    savedLines,
     // Actions
     setStore,
     setRegister,
@@ -227,7 +221,7 @@ export const usePosStore = defineStore("pos", () => {
     clearCustomer,
     updateCustomer,
     setDiscount,
-    setTaxRate,
+    setCommercialSettings,
     hydrateDraft,
     clearSale,
     clearSession,
