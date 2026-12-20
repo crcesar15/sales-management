@@ -151,7 +151,7 @@ function conversionLabel(item: ReceptionOrderResponse["line_items"][number]): st
                 <div v-if="receptionOrder.purchase_order_id" class="flex min-w-0 flex-wrap items-center gap-2">
                   <a
                     v-if="can('purchase_order.view')"
-                    class="text-primary-700 dark:text-primary-200 underline underline-offset-2 cursor-pointer font-medium"
+                    class="inline-flex min-h-11 min-w-11 items-center justify-center font-medium text-primary-700 underline underline-offset-2 dark:text-primary-200"
                     :href="route('purchase-orders.show', receptionOrder.purchase_order_id)"
                     target="_blank"
                   >

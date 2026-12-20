@@ -327,7 +327,7 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
                   <i class="fa fa-lock" aria-hidden="true" />
                   <a
                     v-if="receptionOrder.purchase_order?.id && can('purchase_order.view')"
-                    class="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-200"
+                    class="inline-flex min-h-11 min-w-11 items-center justify-center font-medium text-primary-700 underline underline-offset-2 dark:text-primary-200"
                     :href="route('purchase-orders.show', receptionOrder.purchase_order.id)"
                     target="_blank"
                   >
