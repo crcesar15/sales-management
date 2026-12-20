@@ -1,11 +1,16 @@
 import { expect, type Page } from '@playwright/test';
+import { browserOrigin } from './origin';
 
-export async function login(page: Page) {
+export async function restrictToBrowserOrigin(page: Page) {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === 'http://127.0.0.1:31847') await route.continue();
+    if (url.origin === browserOrigin) await route.continue();
     else await route.abort();
   });
+}
+
+export async function login(page: Page) {
+  await restrictToBrowserOrigin(page);
   await page.goto('/login');
   await page.getByRole('textbox', { name: 'Nombre de Usuario' }).fill('browser-admin');
   await page.locator('input[type=password]').fill('password');

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { browserOrigin, browserPort } from './tests/Browser/origin.ts';
 
 const returnProject = 'navigation-return';
 const args = process.argv.slice(2);
@@ -15,7 +16,7 @@ export default defineConfig({
   outputDir: 'test-results/browser',
   snapshotPathTemplate: 'tests/Browser/__screenshots__/{platform}/{projectName}/{testFilePath}/{arg}{ext}',
   use: {
-    baseURL: 'http://127.0.0.1:31847',
+    baseURL: browserOrigin,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -34,7 +35,7 @@ export default defineConfig({
   webServer: {
     command: 'node tests/Browser/serve.mjs',
     env: { PW_NAVIGATION_RETURN_FIXTURE: seedNavigationReturn ? '1' : '0' },
-    port: 31847,
+    port: browserPort,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     reuseExistingServer: false,
     timeout: 120_000,
