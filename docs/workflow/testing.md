@@ -8,11 +8,15 @@
 
 ## Running Tests
 
+Before running Pest, verify that Laravel is using a disposable test database. For routine runs, set `XDEBUG_MODE=off` on the command to avoid Xdebug overhead without changing global PHP settings.
+
 ```bash
-php artisan test --compact                           # All tests
-php artisan test --compact --filter=testName         # Single test
-php artisan test --compact --filter=UsersTest        # Single file
+XDEBUG_MODE=off php artisan test --compact --filter=testName
+XDEBUG_MODE=off php artisan test --compact --filter=UsersTest
+XDEBUG_MODE=off php artisan test --compact
 ```
+
+For Xdebug coverage, use `XDEBUG_MODE=coverage` instead and add `--coverage` to the test command. For step debugging, use `XDEBUG_MODE=debug` with your debugger configured.
 
 ## Browser validation
 

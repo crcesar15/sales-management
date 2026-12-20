@@ -68,7 +68,7 @@ Use Organic Driven Development (ODD). For a small, clear, low-risk change, work 
   - `vue-frontend.md` — page structure, Inertia props, forms, composables, PrimeVue, i18n, TypeScript, styling
   - `routes-and-api.md` — web/API route naming, API response format, Ziggy usage
   - `authorization.md` — `PermissionsEnum` format and enforcement at each layer
-  - `testing.md` — Pest conventions, running tests, factory usage, known issues
+  - `testing.md` — Pest conventions, factory usage and known issues. Follow [Running Tests](docs/workflow/testing.md#running-tests) for Pest: default to `XDEBUG_MODE=off` except for coverage or debugging.
   - `commands.md` — build, dev, lint, artisan, and database commands
 
 ## Skills and subagents

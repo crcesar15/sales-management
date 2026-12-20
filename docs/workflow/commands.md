@@ -20,6 +20,10 @@ npm run type-check                         # TypeScript check (vue-tsc --noEmit)
 
 For checkpoint and review evidence, use non-fixing commands. When repository-wide lint already fails, follow the existing-lint-debt rule in `product-workflow.md`. For scoped checks pass exact existing changed paths to `vendor/bin/pint --test`, `vendor/bin/phpstan analyse`, and `node_modules/.bin/eslint`, as applicable. Do not use fixing commands on unrelated dirty files. Deleted files have no source to lint; verify their removal and remaining references separately.
 
+## Pest
+
+See [Running Tests](testing.md#running-tests) for focused and full Pest commands, coverage and debugging.
+
 ## Artisan
 
 - Always pass `--no-interaction` to Artisan commands
