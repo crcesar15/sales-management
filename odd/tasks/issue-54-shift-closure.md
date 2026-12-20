@@ -1,0 +1,115 @@
+# CSH-03 — Daily ordinary and exceptional shift closure ([#54](https://github.com/crcesar15/sales-management/issues/54))
+Branch `issue-54-shift-closure` · local `development` base `39eba359` · P1 · Backlog · `execution:on-hold`.
+Owner-approved proposal, updated after cross-issue review. No implementation, test execution or release authorization. All tasks below are pending.
+
+## Specs
+
+[Approved cash and shift requirements](../../openspec/specs/cash-registers-shifts/spec.md) govern behavior. Line references below use that file at the base revision. [Discovery](../../openspec/specs/cash-registers-shifts/discovery.md) records evidence and scope, not new requirements. Owner decisions: Engram `sales-management` #69 and #72. The issue, local plans and static observations do not establish runtime guarantees.
+
+**Decision rule:** A valid ordinary close is the cashier's own, on time, after counting, with exact cash equality, no unresolved QR incident and no unresolved POS draft. Otherwise apply the specific guards below. An exceptional close is an explicit decision, never a bypass for missing authority, a stale review or an unresolved draft.
+
+### S1 — Count before disclosure (277–287)
+
+Owner: “Desde el servidor (recomendado)”. In both Administration and POS, accept a real nonnegative physical count, including zero, before returning expected cash in the closure flow. Reject invalid or negative counts. Neither initial props nor a direct summary request may disclose the expected amount before counting. Preserve separately authorized financial consultation. Allow recount and review without closing. The server calculates the expected amount, difference and permitted paths; never trust client totals.
+
+### S2 — Reconcile physical cash exactly (180–189, 215–236, 255–300)
+
+Expected cash = valid opening + valid net cash receipts (including later debt collections) + valid cash entries − valid cash exits. Count change once. Exclude QR, unpaid balances, annulled movements, documentary corrections and historical money not newly received. Difference = counted − expected. Review payments, change, methods and movements, recount and correct identified errors before closing. Do not invent a cause or adjustment.
+
+Use #61’s decimal arithmetic for counted cash, expected cash and the signed difference. Preserve existing numeric response fields for compatibility; carry authoritative decimal strings in `exact`. Compare exact amounts, never binary floats or display-rounded values. Verify precision 0, 2 and 6, including a persistent difference of 0.000001 at six decimals. Do not infer missing historical precision or classify unexplained differences as settlement rounding.
+
+At two decimals, expected Bs 100.00 versus counted Bs 100.00 permits ordinary evaluation; Bs 99.90, 100.10 or 105.00 requires exceptional closure if persistent. No Bs 5 tolerance. Do not round away discrepancies, fabricate equality, create debt, deduct payroll or infer owner pickup. The next opening is independent.
+
+### S3 — Review QR separately (277–307, 425–479)
+
+Owner: “Confirmación del conjunto y detalle de incidentes”. Compare the shift's actual QR receipts with account/provider confirmation, attest to the reviewed set and identify and explain each discrepancy. No individual confirmation for every correct receipt and no fictitious confirmation for an empty set. Cash equality never verifies QR. An unresolved receipt blocks ordinary closure and remains visibly unresolved after exceptional closure.
+
+Distinguish actual receipt, applied amount, settlement rounding, true excess and confirmed return. A confirmed receipt of 100 with 90 applied and 10 awaiting return is not by itself a receipt incident. A requested or failed return is not a confirmed return. Attribute ordinary QR receipts to the collector’s receiving shift. Only a confirmed, complete QR return clears the outstanding excess. #50 requires independent return authority, original access and the responsible actor’s own current open shift at an authorized active store. Link the return to the original receipt without changing earlier closes, reducing debt again or moving physical cash. Closing never initiates a return.
+
+### S4 — Authorize the actual action (90–146, 215–224, 289–322)
+
+Use the owner-confirmed #53 contract on Web and API. Recheck current account, action, store and applicable transaction access on each request and at confirmation. No assignments means no ordinary store scope. The eligible superadministrator store exception does not bypass business guards. POS additionally requires `pos.access`.
+
+| Action | Required authority under #53 |
+| --- | --- |
+| Consult own shift | `shift.view` |
+| Consult a colleague's shift | `shift.view` + `shift.view_all`, including selectors, aggregates, links and Dashboard |
+| Open own shift | `shift.open` |
+| Ordinary close | Own shift only, `shift.close` |
+| Exceptional close of own shift | `shift.manage`; no `shift.close` or compulsory second approver |
+| Close for absent or blocked cashier | Exceptional only, `shift.view` + `shift.view_all` + `shift.manage`; no `shift.close` |
+| Own cash movement | `cash_movement.create` |
+| Colleague cash movement | `cash_movement.create` + `shift.view` + `shift.view_all` + `shift.manage`; no personal shift required for this movement |
+
+Consultation does not authorize mutation or replace `sales.view_all`. Global register configuration grants no financial access. Authorize the minimum post-count review needed for the permitted close action without implicitly granting history access. Verify that `shift.close` alone for an own ordinary close or `shift.manage` alone for an own exceptional close does not unlock independent history queries. Reject isolated insufficient grants, foreign stores, revoked access, ordinary third-party closure and repeated closure of a terminal shift.
+
+### S5 — Require explicit exceptional closure (113–124, 289–322, 350–359)
+
+A persistent shortage or overage, unresolved QR incident, absent/blocked cashier or late close requires a separate exceptional action. Retain all applicable circumstances and a mandatory explanation of the review and decision, even at equality. A reason never makes a discrepant ordinary close valid. Never reactivate the cashier, reassign the shift, assume another cashier's checkout or close automatically. Escalate to an authorized responsible person within the day. Record the evidence in S8–S9.
+
+### S6 — Enforce the business-day boundary (324–334)
+
+Owner: “Siempre excepcional con motivo (recomendado)”. Use #62's effective business zone, not the server's calendar. For a Monday opening, Monday 23:59 remains eligible for ordinary closure; Tuesday 00:00 and 00:15 require exceptional authority and a reason for delay even at equality. Recheck at confirmation if review began before midnight. Preserve the original business day and actual registration time. No backdating, invented count, scheduled closure or routine deferral.
+
+### S7 — Resolve POS drafts explicitly (336–354)
+
+Block both paths until outstanding drafts are resolved. The authorized original cashier may complete or explicitly discard eligible drafts under normal sales rules. For an absent/blocked cashier, a responsible actor must hold `shift.manage`, `shift.view` and `shift.view_all`, have current store access and independently satisfy #44’s sale consultation rules (including `sales.view_all` for a colleague’s sale). Only then may the actor explicitly cancel only unpaid, undelivered drafts with a mandatory reason and retained actors. Recheck payment and delivery at cancellation. Do not automatically cancel on Close, relocate drafts, take over checkout, convert to credit or discard paid/delivered sales. Verify two eligible drafts, one remaining draft, partial payment and delivery independently. #44 owns sale authorization and cancellation; #54 orchestrates resolution and rechecks the close guard.
+
+### S8 — Preserve original evidence (301–322, 361–423)
+
+Retain register, store, shift, immutable original cashier, actual closer, business day, actual registration time, closure type, valid opening and financial breakdown, counted and expected amounts, signed difference, QR review, incidents and applicable explanations. Identify each intervention, including draft cancellation, by stable actor identity, real timestamp and applicable reason. Authorized history must not depend on general activity-log access. Show the current or last available name even for archived actors; no name snapshot per action.
+
+#53 defines shared actor identity and access. #54 records the closer through that contract in the closing transaction. Agree on a single persistence location before T3; do not independently add duplicate closer fields or migrations.
+
+Use #55’s valid opening and movements to recalculate while open. After closure, show the original close, linked clarifications and actual new physical flows separately. Under #49, documentary reapplication preserves original custody without requiring a personal shift. Registering omitted historical cash requires a current registration shift but does not add cash to it. Retain the original receiving shift, effective date, registration time and actors. A later clarification of a Bs −0.10 discrepancy never rewrites the count, creates money today or inserts an ordinary movement into a closed shift. Preserve legacy facts without inventing missing evidence. Reuse compatible fields; if evidence requires schema changes, use forward-only incremental migrations, never edit deployed migrations.
+
+### S9 — Confirm exactly what was reviewed (289–307, 336–344, 414–423)
+
+Adopt the [#56 research recommendations](https://github.com/crcesar15/sales-management/issues/56#issuecomment-7895988204) as proposed technical safeguards, not verified guarantees. Serialize closure with writes affecting the shift. Include only operations confirmed before closure; reject subsequent ordinary writes to that closed shift. Revalidate authority, open state, business date, drafts, financial inputs and QR review inside the final transaction. If a receipt of 20 arrives after reviewing 500, keep the shift open and require fresh review rather than silently confirming a new discrepancy. Also detect changed QR evidence even when cash is unchanged.
+
+For #56, coordinate a common shift-row lock and consistent shift/order lock order across POS and administrative payments. Exercise both commit orders for close versus payment, movement and draft changes, plus rollback: a rolled-back write must not enter the close. Check retries against the prior outcome with #49 and #50: no duplicate correction, extra cash from regularization or repeated QR refund. Do not assume provider idempotency.
+
+Freeze figures, review, incidents and actors atomically with the transition. Return that committed evidence and use it in history rather than reconstructing a different result. Two competing confirmations must produce only one effective close. On rejection, the failed action must not mutate shift, payments, movements, drafts or counters; preserve any independently committed operation.
+
+### Integration boundaries and review gates
+
+No issue must be closed merely because it is referenced. Obtain each contract before the affected design decision and executable evidence before claiming that integration passes.
+
+| Supplier and first phase | Contract and acceptance dependency |
+| --- | --- |
+| #53 · authorization design | Functional matrix above confirmed (Engram #72); technical proposal #73 on `issue-53-shift-access` pending approval/implementation at handoff. Verify isolated grants, actors and Web/POS parity. |
+| #62 · temporal design | Local `issue-62-timezone/odd/tasks/issue-62-timezone.md` S1: local midnight; zone activation blocked by any open shift across stores, fresh confirmation after the last close. #62 owns activation versus opening; #54 owns late recovery. Verify both sides of midnight. |
+| #61 · monetary design | Local `issue-61-rounding/odd/tasks/issue-61-rounding.md` S1/S3/S4: precision 0–6, initially 2; preserve exact applications and actual net receipts. Debt 10.125 settled with 10.13 means 10.125 applied and 0.005 rounding, not excess or tolerance. Use original receipt precision for documentary corrections; verify no recount after a precision/zone change. |
+| #44 · draft integration | Supply eligible cancellation, sale access and payment/delivery guards. Verify explicit cancellation with retained history and no takeover. |
+| #49 · collection integration | Supply valid applications, annulment/replacement and omitted-cash attribution. Verify correction before/after close without duplicated debt or physical receipt. |
+| #50 · QR integration | Supply attributable receipts, excess and confirmed returns. Verify unresolved receipt versus pending excess independently. |
+| #55 · reconciliation/history | Supply valid opening and movement corrections. Verify recalculation while open and separate clarification after close. |
+| #56 · transaction design and integration | Agree lock order, review freshness and safe duplicate handling across shift, orders, collections and corrections. Verify concurrent outcomes on an isolated representative engine; do not infer provider idempotency. |
+
+The #61 and #62 references are sibling-worktree plans reviewed read-only, not proof of delivered behavior. Confirm active interfaces before implementation. Keep settings, broader access policy, payment correction/return engines, register lifecycle and general Dashboard redesign with their owners. No external integrations, operational data access, historical cleanup or changes to approved specifications in this proposal.
+
+### Delivery boundaries
+
+Keep one server-side decision path in `CashRegisterShiftService` for Administration and POS with distinct ordinary and exceptional actions. Controllers and Form Requests enforce entry authorization and input validity; resources expose only authorized evidence. Preserve the project conventions for transactions, Inertia and focused POS API calls. Review the minimum UI against `PRODUCT.md`, `DESIGN.md` and the admin/POS context: count → review cash, QR and blockers → explicit confirmation or escalation → recorded result. Choose dialog versus dedicated page during UI review, not by duplicating financial logic.
+
+## Tasks
+
+- [ ] T1 · S1–S9 · Coordinator: reconcile dependency interfaces, legacy evidence, amount transport, QR attribution, lock order and review freshness; record unresolved gates by affected check. Commit: none.
+- [ ] T2 · S1–S9 · Tests: establish baseline and focused failing public Web/API cases for the examples, boundaries, isolated grants and unchanged state on rejection; seal before implementation. Commit: none.
+- [ ] T3 · S5, S6, S8, S9 · Database/backend: map retained evidence and verify any incremental migration on representative synthetic legacy rows without invented backfills. Commit: none.
+- [ ] T4 · S1–S3 · Backend: protect count-first disclosure and reconcile actual cash/QR in both channels; verify direct summary, initial props and recount. Commit: none.
+- [ ] T5 · S4–S6 · Backend: enforce separate ordinary, exceptional and late paths; verify actor, permission, reason and midnight matrix. Commit: none.
+- [ ] T6 · S4, S7, S8 · Sales integration: verify explicit authorized draft resolution, paid/delivered rejection and identity retention. Commit: none.
+- [ ] T7 · S2–S9 · Transaction integration: verify competing closes, close versus payment/movement/draft, stale QR review and consistent committed response with #56. Commit: none.
+- [ ] T8 · S1–S7, S9 · Frontend: verify Administration/POS flow, escalation, errors and recount on desktop/mobile, both themes, keyboard and accessibility. Commit: none.
+- [ ] T9 · S5, S8, S9 · History: verify authorized original evidence versus later corrections, archived actors and legacy records. Commit: none.
+- [ ] T10 · S1–S9 · Independent verification: focused Pest and integration checks on isolated synthetic data, PHP lint/static analysis, ESLint, type-check, build, browser checks and independent financial, permission, persistence and concurrency review. Record baseline debt and obtain owner acceptance. Commit: none.
+
+## Log
+
+- L1 · Owner: “Ok, consolidemos odd 54”. Scope: consolidate the approved conversation proposal here and mirror it in Engram. No application changes, tests, GitHub updates or lifting the hold.
+- L2 · Owner decisions: “Confirmación del conjunto y detalle de incidentes”; “Siempre excepcional con motivo (recomendado)”; “Desde el servidor (recomendado)”. Proposal accepted in conversation: “Ok, vamos con tu propuesta”. #53 refines authorization and actor evidence; #56 supplies recommendations, not reproduced races.
+- L3 · Static evidence at `39eba359`: `app/Http/Controllers/CashRegisterShiftController.php:102–159`, `app/Http/Controllers/Api/PosSessionController.php:65–107`, `resources/js/Pages/Pos/Components/CloseShiftDialog.vue:63` — early summary access, ordinary third-party path and post-close recalculation. `app/Services/CashRegisterShiftService.php:131–203,240–295` — stored figures, conditional reason, cash-only arithmetic and draft guard. Preserve terminal-state protections.
+- L4 · `app/Services/SalesOrderService.php:293–354,535–598` — owner-bound discard, POS shift-before-order versus administrative order-before-cash-shift and missing QR shift attribution in that path. `app/Services/CashRegisterShiftService.php:84–105,137–153,210–229` — register lock on opening and shared shift locks on closure/movement. These observations do not establish concurrency guarantees.
+- L5 · Next: review compatibility of the consolidated contract against supplier decisions. Before T1 execution, reconfirm the checkout, project status, whole-system discovery and cross-module review gates, explicit hold release and separate owner execution authorization. No application behavior verified by this consolidation.
+- L6 · Owner: “Ok, continua”. Cross-review completed against #53, #61 and #62 plans, #56 research and the issue/specification contracts for #44, #49, #50 and #55. Refined S2–S4 and S7–S9 without changing task scope. #61 implementation was in progress at review; integration into #54 remains unverified. No material functional conflict found. Next: retain the L5 execution gates; resolve remaining interface and verification dependencies at the affected phase.
