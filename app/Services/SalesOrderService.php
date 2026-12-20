@@ -22,6 +22,7 @@ use App\Models\SalesOrderStockAllocation;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VariantStoreLocation;
+use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -51,6 +53,7 @@ final class SalesOrderService
 {
     public function __construct(
         private readonly InventoryCostService $inventoryCostService,
+        private readonly SalesOrderTotalsService $totalsService,
     ) {}
 
     /**
@@ -190,10 +193,12 @@ final class SalesOrderService
         return DB::transaction(function () use ($data, $actor): SalesOrder {
             $items = $data['items'] ?? [];
             $discountType = $data['discount_type'] ?? DiscountType::FLAT->value;
-            $discountValue = (float) ($data['discount_value'] ?? 0);
-            $taxRate = (float) Setting::get('tax_rate', 0);
-
-            $totals = $this->calculateTotals($items, $discountType, $discountValue, $taxRate);
+            $discountValue = SalesOrderTotalsService::inputAmount($data['discount_value'] ?? 0, SalesOrderTotalsService::MAX_DISCOUNT_VALUE);
+            // Setting::get() casts tax_rate to float for legacy consumers.
+            $taxRate = (string) (Setting::query()->where('key', 'tax_rate')->value('value') ?? '0');
+            $precision = (int) Setting::get('decimal_precision', 2);
+            $this->assertFixedDiscountPrecision($items, $discountType, $discountValue, $precision);
+            $totals = $this->totalsService->calculate($items, $discountType, $discountValue, $taxRate, $precision);
 
             $order = SalesOrder::create([
                 'customer_id' => $data['customer_id'] ?? null,
@@ -202,6 +207,8 @@ final class SalesOrderService
                 'cash_register_shift_id' => $data['cash_register_shift_id'] ?? null,
                 'status' => SalesOrderStatus::DRAFT,
                 'payment_status' => SalesOrderPaymentStatus::PENDING,
+                'monetary_precision' => $precision,
+                'tax_rate_snapshot' => $taxRate,
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
                 'sub_total' => $totals['sub_total'],
@@ -211,21 +218,7 @@ final class SalesOrderService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            foreach ($items as $item) {
-                $conversionFactor = $this->conversionFactorFor($item);
-                $lineTotal = $this->calculateLineTotal($item);
-
-                SalesOrderItem::create([
-                    'sales_order_id' => $order->id,
-                    'product_variant_id' => $item['product_variant_id'],
-                    'sale_unit_id' => $item['sale_unit_id'] ?? null,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                    'line_discount' => $item['line_discount'] ?? 0,
-                    'conversion_factor' => $conversionFactor,
-                    'line_total' => $lineTotal,
-                ]);
-            }
+            $this->createOrderItems($order, $items, $totals['line_totals']);
 
             activity('sales_order')
                 ->performedOn($order)
@@ -242,7 +235,9 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($data, $actor): SalesOrder {
             $shift = $this->requiredPosShift($actor, true);
-            $order = $this->create($this->preparePosDraftData($data, $shift), $actor);
+            $draft = $this->preparePosDraftData($data, $shift);
+            $draft['items'] = $this->normalizePosItems($draft['items']);
+            $order = $this->create($draft, $actor);
 
             return $this->loadPosOrder($order);
         });
@@ -256,9 +251,9 @@ final class SalesOrderService
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertPosDraft($lockedOrder, $actor, $shift);
 
-            $updatedOrder = $this->update($lockedOrder, $this->preparePosDraftData($data, $shift), $actor);
+            $this->updateLockedDraft($lockedOrder, $this->preparePosDraftData($data, $shift), $actor, pos: true);
 
-            return $this->loadPosOrder($updatedOrder);
+            return $this->loadPosOrder($lockedOrder);
         });
     }
 
@@ -363,57 +358,7 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($order, $data, $actor): SalesOrder {
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if ($lockedOrder->status !== SalesOrderStatus::DRAFT) {
-                throw new InvalidArgumentException('Only draft orders can be updated.');
-            }
-
-            $items = $data['items'] ?? [];
-            $existingItems = $lockedOrder->items()->get()->keyBy(fn (SalesOrderItem $item): string => $item->product_variant_id . ':' . ($item->sale_unit_id ?? 'base'));
-            foreach ($items as &$item) {
-                $key = $item['product_variant_id'] . ':' . ($item['sale_unit_id'] ?? 'base');
-                $existingItem = $existingItems->get($key);
-                $item['line_discount'] ??= $existingItem instanceof SalesOrderItem ? (float) $existingItem->line_discount : 0;
-            }
-            unset($item);
-            $discountType = $data['discount_type'] ?? $lockedOrder->discount_type->value;
-            $discountValue = (float) ($data['discount_value'] ?? $lockedOrder->discount_value);
-            $taxRate = (float) Setting::get('tax_rate', 0);
-
-            $totals = $this->calculateTotals($items, $discountType, $discountValue, $taxRate);
-
-            $lockedOrder->update([
-                'customer_id' => array_key_exists('customer_id', $data) ? $data['customer_id'] : $lockedOrder->customer_id,
-                'discount_type' => $discountType,
-                'discount_value' => $discountValue,
-                'sub_total' => $totals['sub_total'],
-                'discount' => $totals['discount'],
-                'tax_amount' => $totals['tax_amount'],
-                'total' => $totals['total'],
-                'notes' => $data['notes'] ?? $lockedOrder->notes,
-            ]);
-
-            // Replace items
-            $lockedOrder->items()->delete();
-            foreach ($items as $item) {
-                $conversionFactor = $this->conversionFactorFor($item);
-                $lineTotal = $this->calculateLineTotal($item);
-
-                SalesOrderItem::create([
-                    'sales_order_id' => $lockedOrder->id,
-                    'product_variant_id' => $item['product_variant_id'],
-                    'sale_unit_id' => $item['sale_unit_id'] ?? null,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                    'line_discount' => $item['line_discount'] ?? 0,
-                    'conversion_factor' => $conversionFactor,
-                    'line_total' => $lineTotal,
-                ]);
-            }
-
-            activity('sales_order')
-                ->performedOn($lockedOrder)
-                ->causedBy($actor)
-                ->log("Order {$lockedOrder->id} updated");
+            $this->updateLockedDraft($lockedOrder, $data, $actor);
 
             return $this->loadOrder($lockedOrder);
         });
@@ -597,35 +542,6 @@ final class SalesOrderService
         });
     }
 
-    /**
-     * @param  array<int, array{quantity: int, unit_price: float}>  $items
-     * @return array{sub_total: float, discount: float, tax_amount: float, total: float}
-     */
-    public function calculateTotals(array $items, string $discountType, float $discountValue, float $taxRate): array
-    {
-        $subTotal = 0.0;
-
-        foreach ($items as $item) {
-            $subTotal += $this->calculateLineTotal($item);
-        }
-
-        if ($discountType === DiscountType::FLAT->value) {
-            $discount = min($discountValue, $subTotal);
-        } else {
-            $discount = round($subTotal * (min($discountValue, 100) / 100), 2);
-        }
-
-        $taxAmount = round(($subTotal - $discount) * ($taxRate / 100), 2);
-        $total = round($subTotal - $discount + $taxAmount, 2);
-
-        return [
-            'sub_total' => round($subTotal, 2),
-            'discount' => round($discount, 2),
-            'tax_amount' => $taxAmount,
-            'total' => $total,
-        ];
-    }
-
     public function cancel(SalesOrder $order, string $reason, User $actor): void
     {
         DB::transaction(function () use ($order, $reason, $actor): void {
@@ -650,16 +566,244 @@ final class SalesOrderService
         });
     }
 
-    /** @param array<string, mixed> $item */
-    private function calculateLineTotal(array $item): float
+    /** @param array<string, mixed> $data */
+    private function updateLockedDraft(SalesOrder $lockedOrder, array $data, User $actor, bool $pos = false): void
     {
-        $gross = round((float) $item['unit_price'] * (int) $item['quantity'], 2);
-        $discount = (float) ($item['line_discount'] ?? 0);
-        if ($discount < 0 || round($discount, 2) !== $discount || $discount > $gross) {
-            throw new InvalidArgumentException('The line discount must be between zero and the line amount, with at most two decimal places.');
+        if ($lockedOrder->status !== SalesOrderStatus::DRAFT) {
+            throw new InvalidArgumentException('Only draft orders can be updated.');
         }
 
-        return round($gross - $discount, 2);
+        $savedItems = $lockedOrder->items;
+        $savedLines = $savedItems->toArray();
+        $items = $data['items'] ?? $savedLines;
+        $matchedItems = $this->matchSavedItems($items, $savedItems);
+        foreach ($items as $key => &$item) {
+            $item['line_discount'] ??= $matchedItems[$key]->line_discount ?? 0;
+            if ($pos && isset($matchedItems[$key])) {
+                $item['unit_price'] ??= $matchedItems[$key]->unit_price;
+            }
+        }
+        unset($item);
+        if ($pos) {
+            $items = $this->normalizePosItems($items);
+        }
+
+        $discountType = $data['discount_type'] ?? $lockedOrder->discount_type->value;
+        $discountValue = SalesOrderTotalsService::inputAmount($data['discount_value'] ?? $lockedOrder->discount_value, SalesOrderTotalsService::MAX_DISCOUNT_VALUE);
+        $commercialChange = $discountType !== $lockedOrder->discount_type->value
+            || ! $discountValue->isEqualTo($lockedOrder->discount_value ?? 0)
+            || $this->commercialLines($items) !== $this->commercialLines($savedLines);
+
+        $changes = [
+            'customer_id' => array_key_exists('customer_id', $data) ? $data['customer_id'] : $lockedOrder->customer_id,
+            'notes' => $data['notes'] ?? $lockedOrder->notes,
+        ];
+        if ($commercialChange) {
+            $precision = (int) Setting::get('decimal_precision', 2);
+            $this->assertFixedDiscountPrecision($items, $discountType, $discountValue, $precision, $lockedOrder, $matchedItems);
+            $taxRate = $lockedOrder->tax_rate_snapshot ?? throw new InvalidArgumentException(__('This order cannot be recalculated because its original tax rate is unknown.'));
+            $totals = $this->totalsService->calculate($items, $discountType, $discountValue, $taxRate, $precision);
+            $this->assertCollectedFloor($lockedOrder, $totals['total']);
+
+            $changes += [
+                'discount_type' => $discountType,
+                'discount_value' => $discountValue,
+                'monetary_precision' => $precision,
+                'sub_total' => $totals['sub_total'],
+                'discount' => $totals['discount'],
+                'tax_amount' => $totals['tax_amount'],
+                'total' => $totals['total'],
+            ];
+        }
+        $lockedOrder->update($changes);
+        if (isset($totals)) {
+            $lockedOrder->items()->delete();
+            $this->createOrderItems($lockedOrder, $items, $totals['line_totals'], $matchedItems);
+        }
+
+        activity('sales_order')
+            ->performedOn($lockedOrder)
+            ->causedBy($actor)
+            ->log("Order {$lockedOrder->id} updated");
+    }
+
+    private function lineKey(int $variantId, ?int $unitId): string
+    {
+        return $variantId . ':' . ($unitId ?? 'base');
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @return list<string>
+     */
+    private function commercialLines(array $items): array
+    {
+        $lines = [];
+        foreach ($items as $item) {
+            $lines[] = implode(':', [
+                $this->lineKey((int) $item['product_variant_id'], isset($item['sale_unit_id']) ? (int) $item['sale_unit_id'] : null),
+                (int) $item['quantity'],
+                SalesOrderTotalsService::inputAmount($item['unit_price'])->strippedOfTrailingZeros()->toString(),
+                SalesOrderTotalsService::inputAmount($item['line_discount'] ?? 0)->strippedOfTrailingZeros()->toString(),
+            ]);
+        }
+        sort($lines, SORT_STRING);
+
+        return $lines;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  Collection<int, SalesOrderItem>  $savedItems
+     * @return array<int, SalesOrderItem>
+     */
+    private function matchSavedItems(array $items, Collection $savedItems): array
+    {
+        $remaining = [];
+        foreach ($savedItems->sortBy('id') as $saved) {
+            $remaining[$this->lineKey($saved->product_variant_id, $saved->sale_unit_id)][$saved->id] = $saved;
+        }
+
+        $identities = [];
+        $compatible = [];
+        foreach ($items as $key => $item) {
+            $identity = $identities[$key] = $this->lineKey((int) $item['product_variant_id'], isset($item['sale_unit_id']) ? (int) $item['sale_unit_id'] : null);
+            $price = isset($item['unit_price']) ? SalesOrderTotalsService::inputAmount($item['unit_price']) : null;
+            $discount = isset($item['line_discount']) ? SalesOrderTotalsService::inputAmount($item['line_discount']) : null;
+            foreach ($remaining[$identity] ?? [] as $saved) {
+                if ($saved->quantity === (int) $item['quantity']
+                    && ($price === null || $price->isEqualTo($saved->unit_price ?? 0))
+                    && ($discount === null || $discount->isEqualTo($saved->line_discount ?? 0))) {
+                    $compatible[$key][] = $saved->id;
+                }
+            }
+        }
+
+        uasort($compatible, static fn (array $left, array $right): int => count($left) <=> count($right));
+        $owners = [];
+        foreach (array_keys($compatible) as $key) {
+            $visited = [];
+            $this->assignCompatibleItem($key, $compatible, $owners, $visited);
+        }
+
+        $matches = [];
+        foreach ($owners as $savedId => $key) {
+            $identity = $identities[$key];
+            $matches[$key] = $remaining[$identity][$savedId];
+            unset($remaining[$identity][$savedId]);
+        }
+
+        // Match commercial edits to the closest remaining row, without displacing compatible matches.
+        foreach ([true, false] as $sameQuantity) {
+            foreach ($items as $key => $item) {
+                if (isset($matches[$key])) {
+                    continue;
+                }
+                $identity = $identities[$key];
+                foreach ($remaining[$identity] ?? [] as $saved) {
+                    if ($sameQuantity && $saved->quantity !== (int) $item['quantity']) {
+                        continue;
+                    }
+
+                    $matches[$key] = $saved;
+                    unset($remaining[$identity][$saved->id]);
+                    break;
+                }
+            }
+        }
+
+        return $matches;
+    }
+
+    /**
+     * @param  array<array-key, list<int>>  $compatible
+     * @param  array<int, array-key>  $owners
+     * @param  array<int, true>  $visited
+     */
+    private function assignCompatibleItem(int|string $key, array $compatible, array &$owners, array &$visited): bool
+    {
+        foreach ($compatible[$key] as $savedId) {
+            if (! isset($owners[$savedId])) {
+                $owners[$savedId] = $key;
+
+                return true;
+            }
+        }
+
+        // If all candidates are occupied, try moving an earlier row along a compatible path.
+        foreach ($compatible[$key] as $savedId) {
+            if (isset($visited[$savedId])) {
+                continue;
+            }
+            $visited[$savedId] = true;
+            if ($this->assignCompatibleItem($owners[$savedId], $compatible, $owners, $visited)) {
+                $owners[$savedId] = $key;
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<int, SalesOrderItem>  $matchedItems
+     */
+    private function assertFixedDiscountPrecision(array $items, string $discountType, BigDecimal $discountValue, int $precision, ?SalesOrder $savedOrder = null, array $matchedItems = []): void
+    {
+        $message = __('A fixed discount must fit the current monetary precision (:precision decimal places).', ['precision' => $precision]);
+        $errors = [];
+        $savedFlatDiscount = $savedOrder?->discount_type === DiscountType::FLAT ? $savedOrder->discount_value : null;
+        if ($discountType === DiscountType::FLAT->value
+            && $discountValue->strippedOfTrailingZeros()->getScale() > $precision
+            && ($savedFlatDiscount === null || ! $discountValue->isEqualTo($savedFlatDiscount))) {
+            $errors['discount_value'] = $message;
+        }
+
+        foreach ($items as $index => $item) {
+            $amount = SalesOrderTotalsService::inputAmount($item['line_discount'] ?? 0)->strippedOfTrailingZeros();
+            $savedAmount = $matchedItems[$index]->line_discount ?? null;
+            if ($amount->getScale() > $precision && ($savedAmount === null || ! $amount->isEqualTo($savedAmount))) {
+                $errors["items.{$index}.line_discount"] = $message;
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    private function assertCollectedFloor(SalesOrder $order, BigDecimal $total): void
+    {
+        $collected = BigDecimal::zero();
+        foreach ($order->payments()->get(['amount']) as $payment) {
+            $collected = $collected->plus($payment->amount ?? throw new InvalidArgumentException(__('A payment is missing its applied amount.')));
+        }
+        if ($total->isLessThan($collected)) {
+            throw new InvalidArgumentException(__('The corrected total cannot be lower than the amount already collected.'));
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<int, BigDecimal>  $lineTotals
+     * @param  array<int, SalesOrderItem>  $matchedItems
+     */
+    private function createOrderItems(SalesOrder $order, array $items, array $lineTotals, array $matchedItems = []): void
+    {
+        foreach ($items as $key => $item) {
+            SalesOrderItem::create([
+                'sales_order_id' => $order->id,
+                'product_variant_id' => $item['product_variant_id'],
+                'sale_unit_id' => $item['sale_unit_id'] ?? null,
+                'quantity' => $item['quantity'],
+                'unit_price' => $item['unit_price'],
+                'line_discount' => $item['line_discount'] ?? 0,
+                'conversion_factor' => $matchedItems[$key]->conversion_factor ?? $this->conversionFactorFor($item),
+                'line_total' => $lineTotals[$key],
+            ]);
+        }
     }
 
     /** @param array<int, mixed> $allocations */
@@ -1009,13 +1153,13 @@ final class SalesOrderService
             'cash_register_shift_id' => $shift->id,
             'discount_type' => $data['discount_type'],
             'discount_value' => $data['discount_value'],
-            'items' => $this->normalizePosItems($data['items']),
+            'items' => $data['items'],
         ];
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $items
-     * @return array<int, array{product_variant_id: int, sale_unit_id: int|null, quantity: int, unit_price: float}>
+     * @return array<int, array{product_variant_id: int, sale_unit_id: int|null, quantity: int, unit_price: mixed, line_discount?: mixed}>
      */
     private function normalizePosItems(array $items): array
     {
@@ -1036,27 +1180,23 @@ final class SalesOrderService
             }
 
             $saleUnitId = isset($item['sale_unit_id']) ? (int) $item['sale_unit_id'] : null;
-            $unitPrice = (float) $variant->price;
+            $unitPrice = $variant->price;
             if ($saleUnitId !== null) {
                 $saleUnit = $variant->activeSaleUnits->firstWhere('id', $saleUnitId);
                 if (! $saleUnit instanceof ProductVariantUnit) {
                     throw new InvalidArgumentException('A selected sale unit is no longer available.');
                 }
-                $unitPrice = (float) $saleUnit->price;
-            }
-
-            if (isset($item['unit_price'])) {
-                $unitPrice = (float) $item['unit_price'];
+                $unitPrice = $saleUnit->price;
             }
 
             $normalized = [
                 'product_variant_id' => $variantId,
                 'sale_unit_id' => $saleUnitId,
                 'quantity' => (int) $item['quantity'],
-                'unit_price' => $unitPrice,
+                'unit_price' => $item['unit_price'] ?? $unitPrice,
             ];
             if (array_key_exists('line_discount', $item)) {
-                $normalized['line_discount'] = (float) $item['line_discount'];
+                $normalized['line_discount'] = $item['line_discount'];
             }
 
             return $normalized;
