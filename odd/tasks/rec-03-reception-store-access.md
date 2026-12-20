@@ -52,6 +52,8 @@ S25. “Hay un comportamiento para todos lo campos de tipo input number en el si
 
 S26. “No quisiera mantener 3 diseños, para tablet vertical podemos adaptar el registro continuo aprobado para mobile. Que piensas?” “OK, estoy de acuerdo” → “Implementar en Crear y Editar”. Use available Products width in both forms: below the existing 46rem table threshold, reuse continuous entry including phone Edit; otherwise keep the table. Align quantities on the right and pair related fields where space permits. Keep progress, integrated totals, Notes and Save, drafts across rotation, saved allocations, validation and POST/PUT semantics. Supersedes the Create-only and compact Summary limits for Products. No List or Show changes.
 
+S27. “Mantener filas compactas y ampliar los enlaces (recomendado)” — “Conservar el umbral actual del Listado y llevar los enlaces de Editar y Detalle a un mínimo de 44×44 px.”
+
 ## Tasks
 T1 [done] S1–S5 · Coordinator — confirm execution and verification limits, existing discovery and cross-module evidence, baseline, draft integrity and disposable test connection before any tests. Commit: none.
 T2 [done] S1–S2,S5 · QA + backend — reconcile existing ReceptionStoreAccessTest, PurchaseReceptionVisibilityTest, ReceptionOrderTest and purchase regressions; verify HTTP grants, zero/one/multiple stores, revoked access, cross-store edits, historical stores, superadministrator and aggregate/API boundaries. Add missing failing coverage before authorized fixes; independently review security and locking. Existing commits: 67bd2a87, e20e83c5, 4753a74c, a99e8413, 87abcf47, 21cd68f6. Test seal da6f3bda; backend 9d10d251.
@@ -99,6 +101,8 @@ T17 [done] S24–25 · QA + frontend — status placement and InputNumber replac
 
 T18 [done] S26 · QA — seal responsive Create/Edit and rotation contract. Commits: 3b8c50d0, 70b29d98.
 T19 [done] S26 · Frontend + review — reuse continuous entry by container width and verify both layouts. Commit: 10470eeb.
+
+T20 [done] S27 · QA + frontend — purchase link targets in Edit and Show. QA: 48573c51. Commit: 2c201785.
 
 ## Log
 L1. “Si, formalizemos primero en ODD”
@@ -210,3 +214,6 @@ L106. Job-146 exposed phone amount placement and initial dialog focus timing. QA
 L107. At 70b29d98 plus four Vue files, job-150 npm run build and Chromium smoke grep S26|Create Products C on desktop summarizes|S24 phone product status passed 7/7 after moving Apply state to the shared editor and adjusting quantity columns. Job-151 ESLint identified unused ref and macro order; corrected, job-152 npx eslint (four Vue + reception.smoke.spec.ts) and npm run type-check exit 0. Job-153 npm run lint exit 1, byte-identical to job-141 (25 existing errors, four warnings). Independent S26 recheck passed. Tests a41c1345 unchanged.
 L108. Job-154 npm run build && npm run test:e2e -- --project=smoke --project=audit tests/Browser/reception.smoke.spec.ts tests/Browser/reception.audit.spec.ts exit 0, 63/63. Job-155 isolated Chromium touch preview: 768/820px portrait ten-product Create height 4489 → 1973px; Edit 2336 → 1109/1180px. Landscape heights unchanged 1024/1180px; no page overflow. Inspected both product sheets at 820px including saved 4 of 9 boxes in two lots. Preview stopped. Physical tablet and owner visual acceptance outstanding; frontend checkpoint held.
 L109. “Doy pro aprobado, continua” — owner accepted S26 Create/Edit. Local slice after daae59c6: QA 3b8c50d0 and 70b29d98, implementation 10470eeb (four Vue files, +96/−123). L107–108 verification applies without source changes; no physical tablet test claimed. List, Show and design prototypes excluded. No publication or integration.
+L110. “Continua” → “Mantener filas compactas y ampliar los enlaces (recomendado)”. Job-156 isolated comparison: forcing the nine-column table at 1024px left 39px each for vendor, store and creator, producing a 697px first row. Keep the 1080px content threshold. Edit and Show links measured 21×24px vs 44×44px in List at 390/768/1024/1180px.
+L111. Job-157 RED: both screens at 390 and 1024px returned 24px minimum dimension. At 48573c51 plus two Vue class changes, job-158 npm run build and targeted Playwright smoke passed 10/10, including both 44×44px link tests. Job-159 scoped ESLint and npm run type-check exit 0. Job-160 npm run lint exit 1, byte-identical to job-153 (25 unrelated errors, four warnings). Independent review passed, tests d643b43a unchanged, List untouched. Test server stopped.
+L112. “Levanta el servidor para revisar por favor” → “Todo bien, lo apruebo”. Owner accepted S27 after the isolated local preview (job-161, Show #3 purchase link measured 44×44px). Local slice after fa1e5c58: 48573c51 tests, 2c201785 link styles. L111 verification applies unchanged.
