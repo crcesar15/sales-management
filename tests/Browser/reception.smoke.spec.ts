@@ -648,11 +648,119 @@ const desktopCreateNotesName = 'Notas de la recepción (opcional)';
 const desktopCreateNotes = (page: Page) => page.getByRole('textbox', { name: desktopCreateNotesName, exact: true });
 const createProductsCard = (page: Page) => page.locator('.p-card').filter({ has: title(page, 'Productos') });
 
-async function openCreate(page: Page, stores: typeof active[]) {
+async function openCreate(page: Page, stores: typeof active[], heading = 'Crear Orden de Recepción') {
   await mockCreate(page, stores);
   await page.goto(createPath);
-  await expect(title(page, 'Crear Orden de Recepción')).toBeVisible();
+  await expect(title(page, heading)).toBeVisible();
 }
+
+async function expectCompactReceptionHeader(page: Page, short: string, desktop: string, navigation: { back: boolean; list: boolean }) {
+  const workspace = page.locator('.layout-main');
+  const heading = workspace.getByRole('heading', { level: 1 });
+  const back = button(workspace, 'Volver');
+  const list = button(workspace, 'Ver listado');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(heading).toBeVisible();
+    await expect(back).toHaveCount(Number(navigation.back));
+    await expect(list).toHaveCount(Number(navigation.list));
+    // Let the compact media query and any resize listeners settle before measuring.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const label = await heading.evaluate(element => {
+      const style = getComputedStyle(element);
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const text = range.getBoundingClientRect();
+      const font = Number.parseFloat(style.fontSize);
+      const line = Number.parseFloat(style.lineHeight) || font * 1.4;
+      let sticky = false;
+      for (let node: Element | null = element; node && !node.matches('.layout-main'); node = node.parentElement) {
+        if (getComputedStyle(node).position === 'sticky') sticky = true;
+      }
+      return { text: (element as HTMLElement).innerText.trim(), font, singleLine: text.height > 0 && text.height <= line + 1, sticky };
+    });
+    expect.soft(label, `${short} at ${width}px`).toEqual({ text: short, font: 20, singleLine: true, sticky: true });
+    expect.soft(await workspace.getByRole('heading', { level: 1, name: short, exact: true }).count()).toBe(1);
+    const titleBounds = await renderedBox(heading, true);
+    for (const [action, beforeTitle] of [[back, true], [list, false]] as const) {
+      if (!(beforeTitle ? navigation.back : navigation.list)) continue;
+      await expect(action).toBeVisible();
+      const bounds = await renderedBox(action);
+      expect.soft(bounds.right - bounds.left).toBeGreaterThanOrEqual(44);
+      expect.soft(bounds.right - bounds.left).toBeLessThanOrEqual(45);
+      expect.soft(bounds.height).toBeGreaterThanOrEqual(44);
+      expect.soft(bounds.height).toBeLessThanOrEqual(45);
+      expect.soft(Math.abs(bounds.centerY - titleBounds.centerY), 'Icon and title share a row').toBeLessThanOrEqual(2);
+      expect.soft(beforeTitle ? bounds.right <= titleBounds.left + 1 : bounds.left >= titleBounds.right - 1).toBe(true);
+      expect.soft(bounds.left >= 0 && bounds.right <= width + 1).toBe(true);
+      expect.soft(await action.locator('svg, .p-button-icon, .fa').first().isVisible()).toBe(true);
+      expect.soft(await action.evaluate(element => {
+        const hiddenLabels = Array.from(element.querySelectorAll('.sr-only'));
+        return hiddenLabels.reduce((text, label) => text.replace(label.textContent ?? '', ''), (element as HTMLElement).innerText).trim();
+      })).toBe('');
+    }
+  }
+  await page.setViewportSize({ width: 768, height: 844 });
+  await expect(workspace.getByRole('heading', { level: 1, name: desktop, exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
+test('S20 compact reception headers preserve contextual and direct list navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockCreate(page, [active], listGrants);
+  await syntheticPage(page, editPath, 'ReceptionOrders/Edit/Index', () => ({ receptionOrder: reception, stores: [active] }), listGrants, listPath);
+  await syntheticPage(page, showPath, 'ReceptionOrders/Show/Index', () => ({ receptionOrder: reception }), listGrants, listPath);
+  await openList(page, listGrants, [], '?filter=REC-03&status=pending');
+  const origin = page.url();
+  const detailHeading = `Orden de Recepción #${reception.id}`;
+  const shortDetail = `Recepción #${reception.id}`;
+  const editHeading = `Editar Orden de Recepción #${reception.id}`;
+  const shortEdit = `Editar recepción #${reception.id}`;
+  const fromList = { back: true, list: false };
+  const back = button(page, 'Volver');
+
+  await button(page, 'Agregar orden de recepción').click();
+  await expect(page).toHaveURL(url => url.pathname === createPath);
+  await expectCompactReceptionHeader(page, 'Crear recepción', 'Crear Orden de Recepción', fromList);
+  const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+  await notes.fill('REC-03 BORRADOR COMPACTO');
+  const warning = 'Tienes cambios sin guardar. ¿Salir de esta página sin guardarlos?';
+  const prompts: string[] = [];
+  page.once('dialog', async dialog => { prompts.push(dialog.message()); await dialog.dismiss(); });
+  await back.click();
+  expect(prompts).toEqual([warning]);
+  await expect(notes).toHaveValue('REC-03 BORRADOR COMPACTO');
+  page.once('dialog', async dialog => { prompts.push(dialog.message()); await dialog.accept(); });
+  await back.click();
+  await expect(page).toHaveURL(origin);
+  expect(prompts).toEqual([warning, warning]);
+
+  await button(page, `Más acciones: ${detailHeading}`).click();
+  await button(page.getByRole('dialog', { name: detailHeading, exact: true }), 'Editar').click();
+  await expect(page).toHaveURL(url => url.pathname === editPath);
+  await expectCompactReceptionHeader(page, shortEdit, editHeading, fromList);
+  await back.click();
+  await expect(page).toHaveURL(origin);
+
+  await button(listRow(page, 'Pendiente'), 'Ver').click();
+  await expect(page).toHaveURL(url => url.pathname === showPath);
+  await expectCompactReceptionHeader(page, shortDetail, detailHeading, fromList);
+  await showEditAction(page.locator('.layout-main')).click();
+  await expect(page).toHaveURL(url => url.pathname === editPath);
+  await expectCompactReceptionHeader(page, shortEdit, editHeading, { back: true, list: true });
+  await back.click();
+  await expect(page).toHaveURL(url => url.pathname === showPath);
+  await back.click();
+  await expect(page).toHaveURL(origin);
+
+  for (const [path, short, desktop] of [[editPath, shortEdit, editHeading], [showPath, shortDetail, detailHeading]] as const) {
+    await page.goto(path);
+    await expectCompactReceptionHeader(page, short, desktop, { back: false, list: true });
+    await button(page, 'Ver listado').click();
+    await expect(page).toHaveURL(url => url.pathname === listPath && !url.search);
+    await expect(title(page, 'Órdenes de Recepción')).toBeVisible();
+  }
+});
 
 test('Volver restores the filtered reception list that opened the detail', async ({ page }) => {
   await syntheticPage(page, showPath, 'ReceptionOrders/Show/Index', () => ({ receptionOrder: reception }), listGrants, listPath);
@@ -755,6 +863,7 @@ for (const mayViewList of [true, false]) {
     } else {
       await expect(list).toHaveCount(0);
     }
+    await expectCompactReceptionHeader(page, 'Crear recepción', 'Crear Orden de Recepción', { back: false, list: mayViewList });
   });
 }
 
@@ -1735,7 +1844,7 @@ touchReceptionTest('Create Products C on phone preserves an inline split and map
 
 test('declining a purchase switch keeps edited lots; confirming replaces them with the new available quantity', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openCreate(page, [active]);
+  await openCreate(page, [active], 'Crear recepción');
   const selector = combo(page, /^Orden de Compra/);
   const identifier = page.getByRole('textbox', { name: 'Identificador de Lote', exact: true });
   const quantity = page.getByRole('spinbutton', { name: 'Recibido · REC-03 Café (Caja)', exact: true });

@@ -15,7 +15,7 @@ for (const theme of ['light', 'dark'] as const) {
       await login(page);
       for (const { path, heading } of [
         { path: '/reception-orders', heading: 'Órdenes de Recepción' },
-        { path: '/reception-orders/create', heading: 'Crear Orden de Recepción' },
+        { path: '/reception-orders/create', heading: width < 768 ? 'Crear recepción' : 'Crear Orden de Recepción' },
       ]) {
         await test.step(heading, async () => {
           await page.goto(path);
