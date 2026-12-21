@@ -19,7 +19,7 @@ async function openCheckout(page: Page, total: string, balance: string, precisio
     register: { id: 1, name: 'Browser Register' },
     shift: { id: 1, status: 'open', opened_at: null, opening_balance: 0 },
   } }));
-  await page.route(`**/pos/sales/${orderId}/handover-preview`, route => route.fulfill({ json: { data: { token, allocations: [] } } }));
+  await page.route(`**/pos/sales/${orderId}/handover-preview`, route => route.fulfill({ json: { data: { token, customer_id: null, allocations: [] } } }));
   const writes: unknown[] = [];
   await page.route(`**${complete}`, route => {
     writes.push(route.request().postDataJSON());
@@ -133,6 +133,18 @@ test('POS QR-only uses the quote and keeps its existing manual acknowledgement a
   await page.getByRole('checkbox', { name: 'Pago por QR recibido' }).check();
   const [request] = await Promise.all([page.waitForRequest(r => new URL(r.url()).pathname === complete && r.method() === 'POST'), submit.click()]);
   expect(request.postDataJSON()).toEqual({ payment_mode: 'qr', collection_precision: 2, cash_received: null, cash_amount: null, qr_reference: 'Synthetic QR reference', qr_confirmed: true, handover_token: token });
+});
+
+test('POS refuses a refreshed handover for a different buyer than the one displayed', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { submit, writes } = await openCheckout(page, '10.125', '10.125', 2);
+  await page.route(`**/pos/sales/${orderId}/handover-preview`, route => route.fulfill({
+    json: { data: { token, customer_id: 42, allocations: [] } },
+  }));
+  await page.getByRole('button', { name: 'Actualizar lista', exact: true }).click();
+  await expect(page.getByText('El comprador cambió. Recargue la página antes de cobrar.', { exact: true })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(writes).toEqual([]);
 });
 
 test('POS blocks an overflowing single receipt but allows two representable payments', async ({ page }) => {

@@ -125,7 +125,19 @@ it('requires a fresh POS confirmation when the buyer changes without changing th
         ->and($batch->refresh()->remaining_quantity)->toBe(10)
         ->and($batch->sold_quantity)->toBe(0);
 
-    $newToken = $this->postJson($preview)->assertOk()->json('data.token');
+    if ($replacementId !== null) {
+        $actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+        $this->patch(route('sales-orders.validate', $order))->assertSessionHasNoErrors();
+        $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])
+            ->assertSessionHasErrors(['fulfillment' => 'The handover list is no longer available. Generate a new list.']);
+        expect($order->refresh()->status)->toBe(SalesOrderStatus::VALIDATED)
+            ->and($order->receivableEntries()->count())->toBe(0)
+            ->and($order->payments()->count())->toBe(0)
+            ->and($order->items()->sole()->stockAllocations)->toBeEmpty()
+            ->and($batch->refresh()->remaining_quantity)->toBe(10);
+        $this->patch(route('sales-orders.reopen', $order))->assertSessionHasNoErrors();
+    }
+    $newToken = $this->postJson($preview)->assertOk()->assertJsonPath('data.customer_id', $replacementId)->json('data.token');
     $this->post($complete, ['handover_token' => $newToken] + $payment)->assertRedirect(route('pos.sales.completed'));
     expect($order->refresh()->status)->toBe(SalesOrderStatus::COMPLETED)
         ->and($order->customer_id)->toBe($replacementId)
