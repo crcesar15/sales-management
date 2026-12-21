@@ -692,7 +692,7 @@ final class SalesOrderService
                 }
                 if ($saved->quantity === (int) $item['quantity']) {
                     $compatible[$key][] = $saved->id;
-                } elseif ($price !== null && $discount !== null) {
+                } elseif ($price !== null || $discount !== null) {
                     $sameAmounts[$key][$saved->id] = true;
                 }
             }
