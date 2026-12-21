@@ -23,18 +23,26 @@ export interface Profitability {
   known_profit: number;
   missing_lines: number;
   cost_coverage: number;
+  exact: { gross_profit: string | null; cost_of_goods: string | null; known_cost: string | null; known_profit: string | null };
 }
 
 export interface SalesSummary {
   net_sales: number;
   order_count: number;
   average_sale: number | null;
+  exact: { net_sales: string; average_sale: string | null };
   profitability: Profitability | null;
 }
 
 export interface SalesTrend {
   granularity: "hour" | "day" | "week";
-  points: Array<{ at: string; sales: number; comparison: number | null; comparison_at: string | null }>;
+  points: Array<{
+    at: string;
+    sales: number;
+    comparison: number | null;
+    comparison_at: string | null;
+    exact: { sales: string; comparison: string | null };
+  }>;
 }
 
 export interface ProductPerformance {
@@ -42,6 +50,7 @@ export interface ProductPerformance {
   name: string;
   identifier: string | null;
   net_sales: number;
+  exact: { net_sales: string };
   profitability: Profitability | null;
 }
 
@@ -73,7 +82,8 @@ export interface InventoryAttention {
 
 export interface DashboardCollections {
   total: number;
-  methods: Array<{ method: "cash" | "credit_card" | "qr" | "transfer"; amount: number }>;
+  exact: { total: string };
+  methods: Array<{ method: "cash" | "credit_card" | "qr" | "transfer"; amount: number; exact: { amount: string } }>;
 }
 
 export interface DashboardShifts {
@@ -81,11 +91,29 @@ export interface DashboardShifts {
   closed_count: number;
   shortages: number;
   overages: number;
-  open: Array<{ id: number; register_name: string; store_name: string; cashier: string; expected_cash: number; opened_at: string }>;
+  exact: { shortages: string; overages: string };
+  open: Array<{
+    id: number;
+    register_name: string;
+    store_name: string;
+    cashier: string;
+    expected_cash: number;
+    opened_at: string;
+    has_missing_receipt_evidence: boolean;
+    exact: { expected_cash: string };
+  }>;
 }
 
 export interface StorePerformance {
-  data: Array<{ id: number; name: string; code: string; net_sales: number; order_count: number; profitability: Profitability | null }>;
+  data: Array<{
+    id: number;
+    name: string;
+    code: string;
+    net_sales: number;
+    order_count: number;
+    profitability: Profitability | null;
+    exact: { net_sales: string };
+  }>;
   meta: { current_page: number; last_page: number; per_page: number; total: number };
 }
 

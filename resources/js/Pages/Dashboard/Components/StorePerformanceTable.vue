@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Button, Paginator, type PageState } from "primevue";
 import { useI18n } from "vue-i18n";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
+import { useDashboardMoney } from "@/Composables/useDashboard";
 import type { StorePerformance } from "@/Types/dashboard-types";
 defineProps<{ stores: StorePerformance; showProfit: boolean }>();
 const emit = defineEmits<{ store: [id: number]; page: [page: number] }>();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { formatAmount } = useDashboardMoney();
 const onPage = (event: PageState) => emit("page", event.page + 1);
 </script>
 
@@ -23,7 +23,7 @@ const onPage = (event: PageState) => emit("page", event.page + 1);
         <dl class="mb-0 mt-3 grid grid-cols-2 gap-3 text-sm tabular-nums">
           <div>
             <dt class="text-surface-600 dark:text-surface-300">{{ t("Net sales") }}</dt>
-            <dd class="m-0 mt-1 font-medium">{{ formatCurrency(String(store.net_sales)) }}</dd>
+            <dd class="m-0 mt-1 font-medium">{{ formatAmount(store.exact.net_sales) }}</dd>
           </div>
           <div>
             <dt class="text-surface-600 dark:text-surface-300">{{ t("Orders") }}</dt>
@@ -32,7 +32,7 @@ const onPage = (event: PageState) => emit("page", event.page + 1);
           <div v-if="showProfit" class="col-span-2">
             <dt class="text-surface-600 dark:text-surface-300">{{ t("Gross profit") }}</dt>
             <dd class="m-0 mt-1 font-medium">
-              {{ store.profitability?.complete ? formatCurrency(String(store.profitability.gross_profit)) : t("Incomplete costs") }}
+              {{ store.profitability?.complete ? formatAmount(store.profitability.exact.gross_profit) : t("Incomplete costs") }}
             </dd>
           </div>
         </dl>
@@ -55,9 +55,9 @@ const onPage = (event: PageState) => emit("page", event.page + 1);
               <Button :label="store.name" link class="!p-0 !text-left dark:!text-primary-200" @click="emit('store', store.id)" />
             </th>
             <td class="px-3 py-3 text-right">{{ store.order_count }}</td>
-            <td class="whitespace-nowrap px-3 py-3 text-right">{{ formatCurrency(String(store.net_sales)) }}</td>
+            <td class="whitespace-nowrap px-3 py-3 text-right">{{ formatAmount(store.exact.net_sales) }}</td>
             <td v-if="showProfit" class="whitespace-nowrap py-3 pl-3 text-right">
-              {{ store.profitability?.complete ? formatCurrency(String(store.profitability.gross_profit)) : t("Incomplete costs") }}
+              {{ store.profitability?.complete ? formatAmount(store.profitability.exact.gross_profit) : t("Incomplete costs") }}
             </td>
           </tr>
         </tbody>

@@ -2,19 +2,21 @@
 import { computed } from "vue";
 import { Button } from "primevue";
 import { useI18n } from "vue-i18n";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
+import { useDashboardMoney } from "@/Composables/useDashboard";
+import { saleDecimal } from "@/Utils/salesOrderTotals";
 import type { SalesSummary } from "@/Types/dashboard-types";
 
 const props = defineProps<{ sales: SalesSummary; comparison: SalesSummary | null }>();
 const emit = defineEmits<{ details: [] }>();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { formatAmount, summarizeAmount } = useDashboardMoney();
 const change = computed(() => {
   if (!props.comparison) return null;
-  const previous = props.comparison.net_sales;
-  if (previous === 0) return props.sales.net_sales === 0 ? t("No change") : t("No prior sales");
-  const value = ((props.sales.net_sales - previous) / previous) * 100;
-  return `${value > 0 ? "+" : ""}${value.toFixed(1)}% ${t("vs comparison")}`;
+  const previous = saleDecimal(props.comparison.exact.net_sales);
+  const current = saleDecimal(props.sales.exact.net_sales);
+  if (previous.isZero()) return current.isZero() ? t("No change") : t("No prior sales");
+  const value = current.minus(previous).times(100).div(previous);
+  return `${value.gt(0) ? "+" : ""}${value.toFixed(1)}% ${t("vs comparison")}`;
 });
 </script>
 
@@ -29,7 +31,7 @@ const change = computed(() => {
     >
       <div class="min-w-0 p-5">
         <dt class="text-sm font-medium text-surface-600 dark:text-surface-300">{{ t("Net sales") }}</dt>
-        <dd class="m-0 mt-2 break-words text-2xl font-bold tabular-nums">{{ formatCurrency(String(sales.net_sales)) }}</dd>
+        <dd class="m-0 mt-2 break-words text-2xl font-bold tabular-nums">{{ formatAmount(sales.exact.net_sales) }}</dd>
         <p class="m-0 mt-2 text-sm text-surface-600 dark:text-surface-300">{{ change ?? t("After discounts, excluding tax") }}</p>
       </div>
       <div class="min-w-0 p-5">
@@ -40,7 +42,7 @@ const change = computed(() => {
       <div class="min-w-0 p-5">
         <dt class="text-sm font-medium text-surface-600 dark:text-surface-300">{{ t("Average sale") }}</dt>
         <dd class="m-0 mt-2 break-words text-2xl font-bold tabular-nums">
-          {{ sales.average_sale === null ? "—" : formatCurrency(String(sales.average_sale)) }}
+          {{ sales.average_sale !== null && sales.exact.average_sale === null ? `≈ ${formatAmount(String(sales.average_sale))}` : formatAmount(sales.exact.average_sale) }}
         </dd>
         <p class="m-0 mt-2 text-sm text-surface-600 dark:text-surface-300">{{ t("Per fulfilled order") }}</p>
       </div>
@@ -48,9 +50,9 @@ const change = computed(() => {
         <dt class="text-sm font-medium text-surface-600 dark:text-surface-300">{{ t("Gross profit") }}</dt>
         <dd
           class="m-0 mt-2 break-words text-2xl font-bold tabular-nums"
-          :class="{ 'text-red-700 dark:text-red-300': (sales.profitability.gross_profit ?? 0) < 0 }"
+          :class="{ 'text-red-700 dark:text-red-300': sales.profitability.exact.gross_profit?.startsWith('-') }"
         >
-          {{ sales.profitability.complete ? formatCurrency(String(sales.profitability.gross_profit)) : t("Incomplete costs") }}
+          {{ sales.profitability.complete ? formatAmount(sales.profitability.exact.gross_profit) : t("Incomplete costs") }}
         </dd>
         <p class="m-0 mt-2 text-sm text-surface-600 dark:text-surface-300">
           {{
@@ -64,15 +66,25 @@ const change = computed(() => {
       </div>
     </dl>
     <p
-      v-if="sales.profitability && !sales.profitability.complete"
+      v-if="sales.profitability && !sales.profitability.complete && sales.profitability.exact.known_profit !== null"
       class="m-0 border-t border-surface-200 px-5 py-3 text-sm dark:border-surface-700"
     >
       {{
         t("Known-cost profit: {amount}. Cost coverage: {coverage}%. Total profit is unavailable until costs are complete.", {
-          amount: formatCurrency(String(sales.profitability.known_profit)),
+          amount: formatAmount(sales.profitability.exact.known_profit),
           coverage: sales.profitability.cost_coverage,
         })
       }}
     </p>
+    <div v-if="sales.profitability" class="border-t border-surface-200 px-5 py-3 text-sm dark:border-surface-700">
+      <p class="m-0 tabular-nums">
+        {{ sales.profitability.complete ? t("Historical cost") : t("Known historical cost") }}:
+        {{ sales.profitability.exact.known_cost === null ? t("Unknown cost") : summarizeAmount(sales.profitability.exact.known_cost) }}
+      </p>
+      <details v-if="sales.profitability.exact.known_cost !== null" class="mt-1">
+        <summary class="cursor-pointer text-primary-700 dark:text-primary-200">{{ t("View exact cost") }}</summary>
+        <p class="mb-0 mt-1 break-words tabular-nums">{{ formatAmount(sales.profitability.exact.known_cost) }}</p>
+      </details>
+    </div>
   </section>
 </template>
