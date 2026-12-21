@@ -418,6 +418,27 @@ it('accepts tiny numeric JSON sale amounts but rejects a seventh decimal place',
     'POS update' => [true, true],
 ]);
 
+it('keeps historical discounts when quantities swap on repeated variants', function (): void {
+    Setting::set('decimal_precision', '3');
+    $first = ($this->line)('10', 1, '0.125');
+    $second = array_replace($first, ['unit_price' => '20', 'quantity' => 2, 'line_discount' => '0.345']);
+    $payload = [
+        'store_id' => $this->store->id, 'items' => [$first, $second],
+        'is_walk_in' => true, 'discount_type' => 'flat', 'discount_value' => '0',
+    ];
+    $this->post(route('sales-orders.store'), $payload)->assertSessionHasNoErrors()->assertRedirect();
+    $order = SalesOrder::query()->sole();
+
+    Setting::set('decimal_precision', '2');
+    $payload['items'][0]['quantity'] = 2;
+    $payload['items'][1]['quantity'] = 1;
+    $this->put(route('sales-orders.update', $order), $payload)->assertSessionHasNoErrors()->assertRedirect();
+    $this->get(route('sales-orders.edit', $order))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('order.items.0.exact.line_discount', '0.125')->where('order.items.0.exact.line_total', '19.88')
+        ->where('order.items.1.exact.line_discount', '0.345')->where('order.items.1.exact.line_total', '19.66')
+        ->where('order.exact.total', '39.54'));
+});
+
 it('preserves repeated saved rows on metadata edits with omitted inputs and no tax snapshot', function (bool $pos): void {
     if ($pos) {
         CashRegisterShift::factory()->create([
