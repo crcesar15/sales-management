@@ -133,6 +133,7 @@ final class PermissionSeeder extends Seeder
             ],
             'shifts' => [
                 PermissionsEnum::SHIFTS_VIEW->value,
+                PermissionsEnum::SHIFTS_VIEW_ALL->value,
                 PermissionsEnum::SHIFTS_OPEN->value,
                 PermissionsEnum::SHIFTS_CLOSE->value,
                 PermissionsEnum::SHIFTS_MANAGE->value,
@@ -157,5 +158,8 @@ final class PermissionSeeder extends Seeder
 
             $role->givePermissionTo($permissions);
         }
+
+        Role::query()->where('name', RolesEnum::SALESMAN->value)->where('guard_name', $role->guard_name)
+            ->first()?->givePermissionTo(PermissionsEnum::SHIFTS_VIEW->value);
     }
 }

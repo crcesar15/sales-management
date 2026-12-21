@@ -99,6 +99,7 @@ enum PermissionsEnum: string
     case CASH_REGISTERS_DELETE = 'cash_register.delete';
 
     case SHIFTS_VIEW = 'shift.view';
+    case SHIFTS_VIEW_ALL = 'shift.view_all';
     case SHIFTS_OPEN = 'shift.open';
     case SHIFTS_CLOSE = 'shift.close';
     case SHIFTS_MANAGE = 'shift.manage';
