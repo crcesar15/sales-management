@@ -2,7 +2,7 @@
 
 ## Design System & Product Alignment
 
-Follow `PRODUCT.md` and `DESIGN.md` for the target experience. Preserve approved module exceptions. Existing pages illustrate implementation, not necessarily the target styling.
+Follow `PRODUCT.md` and `DESIGN.md` for the target experience. Use `DESIGN.md` for presentation on every screen; module specifications govern behavior. Existing pages illustrate implementation, not necessarily the target styling.
 
 | Layer | Responsibility |
 | --- | --- |
@@ -55,14 +55,14 @@ Use Operational Navy sparingly (roughly 10% is a guide, not a quota). Follow the
 
 ## Canonical List View Blueprint (`Index.vue`)
 
-Admin list pages (`Index.vue`) follow this blueprint. For comparable administrative CRUD modules, use the Measurement Units [list](../../resources/js/Pages/MeasurementUnits/Index.vue) and [editor](../../resources/js/Pages/MeasurementUnits/List/ItemEditor.vue) as the reference implementation. Follow the [shared layout defaults](../../DESIGN.md#10-data-presentation) while preserving approved module requirements, permissions and business behavior. Use the editor example only when a dialog fits the task.
+Admin list pages (`Index.vue`) follow this blueprint. For comparable administrative CRUD modules, use the Measurement Units [list](../../resources/js/Pages/MeasurementUnits/Index.vue) and [editor](../../resources/js/Pages/MeasurementUnits/List/ItemEditor.vue) as implementation examples, not visual authority. Follow the [shared layout defaults](../../DESIGN.md#10-data-presentation) while preserving approved module requirements, permissions and business behavior. Use the editor example only when a dialog fits the task.
 
 1. **Data Delivery via Inertia `ResourceCollection`**:
    - Web controllers deliver `{ data: T[], meta: { current_page, last_page, per_page, total } }` plus `filters`.
    - Search, applied filters, sorting, and pagination use `router.visit(route("..."), { data: { ... }, preserveState: true, replace: true })` with a 300ms debounce on text search. The URL and controls reflect the applied query; verify that the server uses the indicated sort.
    - Do not load primary list table rows via client-side Axios on mount on an Inertia page.
 2. **Page Header**:
-   - Show one visible module title in the page or compact header. Keep the authorized create action on the page. Follow [the creation label rule](../../DESIGN.md#8-actions-and-controls): **+ Agregar** for a single clear context, with a complete accessible name. Preserve module-specific labels such as **+ Producto**.
+   - Show one visible module title in the page or compact header. Keep the authorized create action on the page. Follow [the creation label rule](../../DESIGN.md#8-actions-and-controls): **+ Agregar** for a single clear context, with a complete accessible name.
 3. **Flat `Card` + Responsive Results**:
    - Include `<ConfirmDialog />` for row delete/restore confirmations. Follow the [confirmation wording and severity rules](../../DESIGN.md#12-dialogs-and-overlays).
    - Use a flat `<Card>` for the results. Use a lazy `DataTable` with `paginator` and `resizable-columns` when aligned columns support comparison; default to stacked rows when columns cannot keep essential data and actions available without horizontal scrolling. Align numbers right and use horizontal separators rather than default grids or stripes. Keep the shared 1 px table perimeter. Check the top and final row in both themes; do not enable `showGridlines` just to close an edge. Apply the same perimeter to editable tables.
@@ -71,14 +71,14 @@ Admin list pages (`Index.vue`) follow this blueprint. For comparable administrat
    - Follow the [wide and compact layouts](../../DESIGN.md#10-data-presentation) for both table and stacked results. Use `IconField` with a leading `fa-search` icon and give `InputText` an accessible name independent of its placeholder.
    - Group the filter toggle and its badge. Keep an accessible **Filters** name even if only the icon is visible. For a combined settings sheet, name both functions (e.g. **Filtrar y ordenar**). Use outlined styling and primary severity when filters are applied.
    - Active count badge: `<Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />`
-   - Use a labeled `Popover` with **Apply** and **Clear** on wider workspaces. In compact layouts, default to a labeled settings sheet with **Apply** and **Reset**. [Products](../../openspec/specs/product-catalog/spec.md) requires `Popover` at all widths. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. Preserve approved **Clear** and dismissal behavior; where unspecified, both remain open.
+   - Use a labeled `Popover` with **Apply** and **Clear** on wider workspaces. In compact layouts, use a labeled bottom sheet for filters, sorting, direction and page size with **Apply** and **Reset**. Keep draft filter values separate from the applied query; only **Apply** submits edits as a group. The active count describes applied filters. Keep text search separate. **Clear** and **Reset** update the draft without closing the controls. Dismissing the overlay closes it without applying the draft.
    - Do not place inline `SelectButton` or `Select` filter grids directly in `<template #header>`.
 5. **Result States**:
-   - Use static skeletons and a message for initial loading. Keep layout stable with discreet progress during updates. Use icon and text for initial empty, with **Create** only if appropriate and authorized. Use text and a query adjustment action for no matches. Replace failed results with an error and **Retry**; honor any approved module-specific exception, such as Dashboard stale results.
+   - Use static skeletons and a message for initial loading. Keep layout stable with discreet progress during updates. Use icon and text for initial empty, with **Create** only if appropriate and authorized. Use text and a query adjustment action for no matches. Follow `DESIGN.md` for failed requests, stale data and **Retry**.
 6. **Row Actions**:
    - Count only actions allowed by permissions and record state. Enforce both with `v-can` and record-state guards in either layout. Follow the [desktop action limit, Delete states and mobile action sheet rules](../../DESIGN.md#8-actions-and-controls). Do not apply the desktop limit to stacked rows.
    - For recognizable icons, use `text`, `rounded`, `size="large"`, an accessible name and a tooltip. Keep text when the icon alone is unclear. For direct desktop Delete, keep `severity="danger"` and scope the neutral color to the resting state rather than changing the global theme.
-   - Preserve explicit exceptions: Products keeps equally styled direct desktop icons and a separate secondary menu beside **Ver** in compact rows.
+   - In stacked rows, verify that the primary action and authorized **⋯** are together at the top right beside the identity, not below the facts. Check the action sheet and focus return.
 
 ## Layouts
 
@@ -315,5 +315,5 @@ Keep sensitive confirmations centered. State the actual consequence, match sever
 
 ## Scoped Verification
 
-- Under Progressive Module Standardization, apply these patterns only to the screens and layers authorized by the change. Record applicable patterns, exceptions, and executable checks in the issue or request, or in the single ODD task file when needed.
+- Under Progressive Module Standardization, apply these patterns only to the screens and layers authorized by the change. Record applicable patterns, functional constraints, and executable checks in the issue or request, or in the single ODD task file when needed.
 - Check representative working widths, including a landscape tablet when relevant. Record what was observed in source separately from what was reproduced in the browser. Unverified thresholds and positions in `DESIGN.md` are not defaults.

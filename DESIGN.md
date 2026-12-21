@@ -118,12 +118,12 @@ components:
   card-surface-dark:
     backgroundColor: "{colors.surface-card-dark}"
   input-search:
-    backgroundColor: "{colors.surface-ground-light}"
+    backgroundColor: "transparent"
     borderColor: "{colors.control-border-light}"
     textColor: "{colors.ink-light}"
     rounded: "{rounded.control}"
   input-search-dark:
-    backgroundColor: "{colors.surface-ground-dark}"
+    backgroundColor: "transparent"
     borderColor: "{colors.control-border-dark}"
     textColor: "{colors.ink-dark}"
   nav-sidebar-item:
@@ -154,7 +154,7 @@ This document describes the target for progressive adoption, not the current imp
 ## 2. Design principles and rule levels
 
 - **Required:** preserve accessible operation, essential information, the shared typeface and semantic colors, permissions, and approved workflows.
-- **Default:** start with the dimensions and patterns below. Depart from a default when it obstructs the task; explain the reason in the module review.
+- **Default:** start with the dimensions and patterns below. Use the contextual choices defined here when the task or available space changes.
 - **Contextual:** choose comparison columns, navigation destinations, breakpoints, and specialized layouts from the work people need to complete.
 
 Keep the interface professional and approachable. Use familiar words and a clear next action. Avoid decorative gradients, stock illustrations, dashboard hero metrics, colored side stripes, and crowded terminal layouts.
@@ -228,27 +228,29 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 | Intent | Default treatment |
 | --- | --- |
-| Create | Use **+ Agregar** when the heading identifies a single entity and creation action. Otherwise name the object, e.g. **+ Variante**. Always name the object for assistive technology, e.g. **Agregar unidad de medida**. Preserve [Products’ **+ Producto** exception](openspec/specs/product-catalog/spec.md). |
+| Create | Use **+ Agregar** when the heading identifies a single entity and creation action. Otherwise name the object, e.g. **+ Variante**. Always name the object for assistive technology, e.g. **Agregar unidad de medida**. |
 | Save | Solid primary after the final form section |
 | Cancel | Neutral outline |
 | Filter | Outline with active primary treatment and a count when applied |
 | Initiate deletion | Danger outline for labeled buttons. For direct desktop row icons, use the neutral treatment below. |
 | Confirm deletion | Solid danger with an explicit verb, such as **Eliminar** |
 
-**Row actions:** A recognizable action such as **Edit** may use an accessible icon alone in either layout. Use text for ambiguous actions and explicit verbs in sensitive confirmations. Never style deletion as the primary action just because it is the only permission granted.
+**Row actions:** Use neutral, rounded text buttons (`secondary`, `text`, `rounded`) for recognizable row icons in both layouts, with a tooltip and a record-specific accessible name. A primary action in a row is first in the reading order, not primary in color. Use the same sliders icon for configuring a variant from either list. Put Configure before Delete. Use text for ambiguous actions and explicit verbs in sensitive confirmations. Never style deletion as the primary action just because it is the only permission granted.
 
 **Desktop tables:** Count the actions available for each record after applying its state and the user's permissions. Show no controls for zero actions. For one to three, show all actions directly with accessible names and tooltips on icon buttons. For four or more, put **all** actions in one labeled **⋯** menu. Never mix direct actions and an overflow menu in the same desktop row.
 
-**Desktop Delete:** For direct actions in administrative lists, match the Edit icon color at rest unless the module specifies a different treatment. Use red on hover, keyboard focus and press, with a subtle red background on hover and a visible keyboard focus ring. Keep the accessible name and tooltip in every state. Check both themes.
+**Desktop Delete:** For direct actions in administrative lists, match the Edit icon color at rest. Use red on hover, keyboard focus and press, with a subtle red background on hover and a visible keyboard focus ring. Keep the accessible name and tooltip in every state. Check both themes.
 
-**Stacked rows:** Keep the usual authorized action visible beside the record identity. Show **⋯** only for authorized secondary actions. Name the trigger for the record and identify it in the bottom sheet. Close the sheet before opening a centered confirmation. Return focus to the trigger on dismissal. Preserve explicit module requirements such as [Products](openspec/specs/product-catalog/spec.md).
+**Stacked rows:** Group the primary action and **⋯** at the top right of the row, beside the record identity and above the supporting facts. Use a recognizable primary icon with a tooltip and an accessible name identifying the record. Show **⋯** only for authorized secondary actions. Name the trigger for the record and identify it in the bottom sheet. Close the sheet before opening a centered confirmation. Return focus to the trigger on dismissal.
+
+**Sheet close:** Use a named, neutral, rounded text button at least 44 × 44 px. When supplying `closeButtonProps`, preserve `severity: "secondary"`, `text: true` and `rounded: true`; PrimeVue replaces the whole object.
 
 **Mobile action sheets:** Separate the record details from the actions with a subtle divider with 16 px of space above and below it. Stack full-width buttons at least 48 px tall with an 8 px gap. Keep **Eliminar** outlined in red and reserve solid red for confirmation. These spacing rules do not apply to filter or settings sheets.
 
 ## 9. Forms and validation
 
 - Keep labels above inputs. Explain required asterisks and expose requirements programmatically. Mark required fields beside their labels. In uniform editable tables, mark required column headers once. For mixed requirements, omit header asterisks and explain the rule above the table before entry: “Each contact needs a name and either a phone number or an email.”
-- Use a distinct field fill and a fine control border. Keep the search pattern: `IconField`, leading `InputIcon` with `fa-search`, and a named `InputText`.
+- Use a transparent editable field surface and a visible control border. Let the containing surface show through in both themes. Keep chips distinguishable, popups opaque and disabled, invalid and focus states recognizable. Keep the search pattern: `IconField`, leading `InputIcon` with `fa-search`, and a named `InputText`.
 - Show a visible blue focus ring adapted to the theme. On operational form fields, keep the 2 px ring flush with the field border and follow its corner radius. For a date input with an attached calendar button, outline the combined control once and keep the keyboard target distinguishable. Preserve the draft when validation fails. Open the tab or section containing the first invalid control, scroll it into view and focus it. Keep the control clear of sticky bars, the keyboard and the toast.
 - On a failed Save, show one brief toast with the number of fields needing attention. Count each field once, not each message. If there is only a form-level error, explain it without inventing a count. Do not add a navigable validation summary, even a collapsed one, on any screen size.
 - Show persistent form errors below the input with an invalid border and icon. In editable tables, mark affected fields with invalid borders and show persistent, row-specific messages above the table. Never rely on color alone. Treat missing alternatives as one error and clear both markers when either is valid. The toast never replaces local errors or persistent operational messages.
@@ -268,13 +270,15 @@ Apply this convention as each dedicated form is updated. Dialogs, filters and co
 
 ## 10. Data presentation
 
+Prioritize data over labels at every width. Use short, unambiguous labels such as **Unidad** and **SKU** with full accessible names. In stacked facts, align labels left and values right, let values use the remaining space and wrap long content without clipping. Avoid fixed column ratios. Align the record title with the facts and center it vertically with the adjacent actions.
+
 Use aligned columns when comparison depends on them. On list pages, place the DataTable in the Card’s `#content` slot. Use a primary Badge for active filter counts and a secondary Tag for informational counts. Align text left and numbers right. Frame operational tables with a single 1 px semantic border on all four sides. Count existing cell edges toward the frame; do not double them. Separate rows horizontally without default gridlines or stripes. Keep the list on one flat surface. Use compact, moderately rounded status labels with visible text, including cancelled states. Show workflow stages only when useful and distinguish them from interactive steps.
 
 In editable rows, use named icons for familiar actions and visible verbs for ambiguous ones. Keep Delete neutral at rest and highlight danger on interaction. Show breakdowns for inspection and existing allocations in Edit; reveal new allocations on demand.
 
 Use a badge for state, a bar for measurable progress, steps for stages and a timeline for history. Label what is counted: “8 complete, 2 omitted” can mean 100% processed, not 10 reviewed.
 
-For administrative lists, use these defaults unless an approved module requirement specifies otherwise:
+For all administrative lists, use the available workspace to select the layout:
 
 - **Wide layouts:** Align search on the left and the labeled filter button with its applied count on the right. Keep sorting in the column headers and page size in the footer.
 - **Compact layouts:** Keep search and a single settings button on one line. In the bottom sheet, let users adjust the available filters, sort field, direction and page size. **Reset** changes the draft; **Apply** submits once. Preserve the search term and count only applied filters.
@@ -317,7 +321,7 @@ Place global toasts at the **top center of the viewport** in both experiences, i
 - **Update:** keep the layout stable and show progress discreetly. Preserve distinct save progress.
 - **No records:** show an icon and explanatory text, with **Create** when appropriate and authorized.
 - **No matches:** offer to adjust or clear the query without an empty-catalog illustration.
-- **Failure:** replace results with a persistent explanation and **Retry**. Preserve the [dashboard exception for stale results](openspec/specs/dashboard-reports/spec.md) for the same authorized query.
+- **Failure:** show a persistent explanation and **Retry**. Replace failed results. If the data contract retains a previous successful result for the same authorized query, clearly mark it as stale, never as a successful refresh.
 
 ## 14. Responsive behavior
 
@@ -334,12 +338,11 @@ When an editable table no longer fits, keep simple edits inline. For several fie
 - Provide 44 × 44 px touch targets for standalone controls, with more room on POS. Never clip enlarged text.
 - Respect `prefers-reduced-motion`. Use instant changes or short crossfades on POS-critical paths. Avoid decorative animation and layout shifts.
 
-## 16. Exceptions and pending validation
+## 16. Visual authority and pending validation
 
-Approved module-specific requirements take precedence over generic presentation defaults. A visual guideline must not silently alter approved actions, permissions, query semantics, or business behavior. Flag conflicts for explicit review before changing a requirement.
-
-For example, [Products](openspec/specs/product-catalog/spec.md) retains its filter Popover, equally styled direct desktop row icons without overflow, and compact **Ver** action with a separate secondary menu.
+This document governs presentation on every screen. Module specifications define behavior, not visual exceptions. Existing screens are examples, not design rules. Preserve authorized actions, permissions, query semantics and business behavior. Resolve conflicts here rather than creating screen-specific overrides.
 
 - Validate the typography scale, POS density, field boundaries, focus, and non-button Navy uses in both rendered themes.
 - Navigation and list transition widths are not specified yet. The Sales Orders check with synthetic rows showed that the agreed comparison columns fit at 1280 px with the sidebar collapsed, while the current table loses some of those columns from view at 768 px and 390 px. That does not validate the proposed compact table or stacked rows. Landscape tablet still needs checking.
+- Compare rendered row icon colors and sheet close buttons in both themes, including shape, hit area, focus and destructive hover. Verify editable field backgrounds against the actual surface, not only component props.
 - Check menu focus return and Escape. Verify that top-center messages do not cover focus, **Save**, shift information, or checkout in a long form, dialog, and POS with the keyboard open.

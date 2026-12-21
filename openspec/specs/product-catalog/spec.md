@@ -488,15 +488,15 @@ The Products index SHALL present the same authorized, paginated results in one f
 #### Scenario: Comparing products at desktop width
 - **WHEN** an authorized catalog user opens the list at normal desktop width
 - **THEN** brand, price, stock, the base unit column, and the accessibly named View product icon are visible without clipping or horizontal scrolling
-- **AND** eligible secondary actions appear directly alongside View product, without an ellipsis or other overflow menu
-- **AND** View and eligible Edit, Delete, and Restore all use the same icon-only button treatment
+- **AND** available actions follow the desktop action count rule in `DESIGN.md`
+- **AND** direct actions use named icons with tooltips
 - **AND** the product's variants cannot be expanded inline
 
 #### Scenario: Finding a product at compact width
 - **WHEN** an authorized catalog user opens the list at a narrow working width
 - **THEN** each product appears as a separated row within the same results surface, not as a standalone card
-- **AND** the right-side View product text action remains visible with a touch target of at least 44 by 44 CSS pixels
-- **AND** the left-side ellipsis button has a tooltip and independent accessible name and appears only if at least one secondary action is available; the menu keeps visible action labels
+- **AND** the View product icon remains visible at the top right beside the product identity with a touch target of at least 44 by 44 CSS pixels
+- **AND** the ellipsis beside View has a tooltip and independent accessible name and appears only for authorized secondary actions; the bottom sheet identifies the product and keeps visible action labels
 
 ### Requirement: Product base measurement unit is visible without changing catalog rules
 
@@ -514,7 +514,7 @@ The existing authorized Products Web index payload SHALL include a product-level
 
 ### Requirement: Product list and quick-view actions respect existing access and state
 
-The list and quick view SHALL require the existing catalog view access. The interface SHALL offer Create, Edit, Delete, and Restore only with the permission required by the corresponding Web action and applicable record state. The list header Create control SHALL keep its existing destination and use `+ Producto` in Spanish or `+ Product` in English, with the corresponding full accessible name `Agregar producto` or `Add Product`. Each icon-only Products row button SHALL have a localized tooltip and a localized accessible name that identifies the action without relying on the tooltip. Compact menu entries SHALL retain visible action labels. In the quick view, Edit SHALL only navigate to the existing edit flow for a non-deleted eligible product with edit permission. UI visibility SHALL NOT replace existing server authorization, deletion/restoration protections, or the existing confirmations. The list and preview SHALL NOT change existing assigned-store access or stock scope, add per-store data, or confer inventory permissions.
+The list and quick view SHALL require the existing catalog view access. The interface SHALL offer Create, Edit, Delete, and Restore only with the permission required by the corresponding Web action and applicable record state. The list header Create control SHALL keep its existing destination and use the single-entity Create label from `DESIGN.md`, with the corresponding full accessible name `Agregar producto` or `Add Product`. Each icon-only Products row button SHALL have a localized tooltip and a localized accessible name that identifies the action without relying on the tooltip. Compact menu entries SHALL retain visible action labels. In the quick view, Edit SHALL only navigate to the existing edit flow for a non-deleted eligible product with edit permission. UI visibility SHALL NOT replace existing server authorization, deletion/restoration protections, or the existing confirmations. The list and preview SHALL NOT change existing assigned-store access or stock scope, add per-store data, or confer inventory permissions.
 
 #### Scenario: User cannot view the catalog
 - **WHEN** a user without the required catalog view permission requests the Products index
@@ -527,7 +527,7 @@ The list and quick view SHALL require the existing catalog view access. The inte
 
 #### Scenario: Authorized user finds the localized Create action
 - **WHEN** a user with catalog view and Create permission opens the Products list in Spanish or English
-- **THEN** the header shows `+ Producto` or `+ Product`, with accessible name `Agregar producto` or `Add Product` respectively
+- **THEN** the header shows `+ Agregar` or `+ Add`, with accessible name `Agregar producto` or `Add Product` respectively
 - **AND** activation opens the existing Create flow
 
 #### Scenario: Live and recoverably deleted records offer different actions
@@ -562,12 +562,12 @@ The existing quick view SHALL expose the full product name as a readable accessi
 
 ### Requirement: Product queries stay consistent across presentations
 
-The list SHALL keep applied query controls and pagination aligned with the server-returned results and URL. It SHALL keep existing product filter semantics and server-backed sort behavior, preserve applied filters and sort through page and size changes and history navigation, and SHALL NOT reset the query or page on resize. The list SHALL expose a named Filters control and applied structured-filter count, a labeled draft popover with Apply and Clear, and independently named text search with a 300 ms debounce. Pagination SHALL keep a readable results range, named page-size selector, and page navigation on compact layouts; page-size choices SHALL be 15, 25, 50, and 100, with 15 for an unqualified visit or unsupported size.
+The list SHALL keep applied query controls and pagination aligned with the server-returned results and URL. It SHALL keep existing product filter semantics and server-backed sort behavior, preserve applied filters and sort through page and size changes and history navigation, and SHALL NOT reset the query or page on resize. The list SHALL expose a named Filters control and applied structured-filter count, a labeled draft popover with Apply and Clear at wide widths or a compact bottom sheet with filters, sorting, direction, page size, Reset and Apply, and independently named text search with a 300 ms debounce. Pagination SHALL keep a readable results range, named page-size selector, and page navigation on compact layouts; page-size choices SHALL be 15, 25, 50, and 100, with 15 for an unqualified visit or unsupported size.
 
 #### Scenario: Applying and clearing a status draft
-- **WHEN** a user with an applied text search changes a status inside the popover
-- **THEN** the choice stays in the popover without querying or changing the applied count until Apply
-- **AND** Clear restores the draft defaults without erasing the search, and Apply begins the resulting query at page one
+- **WHEN** a user with an applied text search changes a status inside the filter controls
+- **THEN** the choice stays in the open controls without querying or changing the applied count until Apply
+- **AND** Clear or Reset restores the draft defaults without erasing the search, and Apply begins the resulting query at page one
 
 #### Scenario: Paging, resizing, and returning to a query
 - **WHEN** a user applies a search and sort, selects a page size, navigates to a later page, and crosses the responsive breakpoint
