@@ -145,6 +145,7 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
     Route::patch('/shifts/{shift}/force-close', [CashRegisterShiftController::class, 'forceCloseShift'])->name('shifts.force-close');
     Route::get('/shifts/{shift}', [CashRegisterShiftController::class, 'show'])->name('shifts.show');
     Route::post('/shifts/{shift}/movements', [CashRegisterShiftController::class, 'addMovement'])->name('shifts.movements.store');
+    Route::post('/shifts/{shift}/corrections', [CashRegisterShiftController::class, 'storeCorrection'])->name('shifts.corrections.store');
 
     // Products Routes
     Route::post('/products/media/pending', [ProductMediaController::class, 'store'])->name('products.media.store');

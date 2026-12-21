@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Resources\CashRegisterMovement;
 
 use App\Http\Resources\User\UserResource;
+use App\Models\CashRegisterMovement;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** @mixin CashRegisterMovement */
 final class CashRegisterMovementResource extends JsonResource
 {
     /**
@@ -23,6 +25,7 @@ final class CashRegisterMovementResource extends JsonResource
             'user_id' => $this->user_id ?? null,
             'type' => $this->type ?? null,
             'amount' => $this->amount ?? null,
+            'monetary_precision' => $this->when($request->routeIs('shifts.show'), fn () => $this->monetary_precision),
             'reason' => $this->reason ?? null,
             'user' => $this->whenLoaded('user', fn ($user) => (new UserResource($user))->resolve()),
             'created_at' => ! empty($this->created_at) ? $this->created_at->toISOString() : null,

@@ -88,6 +88,7 @@ final class CashRegisterShiftService
             $lockedRegister = CashRegister::query()
                 ->lockForUpdate()
                 ->findOrFail($register->id);
+            $precision = CashRegisterPrecision::lockConfigured();
 
             if ($lockedRegister->status !== CashRegisterStatus::ACTIVE) {
                 throw new InvalidArgumentException('Cannot open a shift on an inactive register.');
@@ -107,11 +108,14 @@ final class CashRegisterShiftService
                 throw new InvalidArgumentException('This cashier already has an open shift.');
             }
 
+            $amount = CashRegisterPrecision::validate($openingBalance, $precision, movement: false);
+
             $shift = CashRegisterShift::create([
                 'cash_register_id' => $lockedRegister->id,
                 'user_id' => $cashier->id,
                 'status' => CashRegisterShiftStatus::OPEN,
-                'opening_balance' => $openingBalance,
+                'opening_balance' => $amount,
+                'opening_precision' => $precision,
                 'opened_at' => now(),
                 'opening_notes' => $openingNotes,
             ]);
@@ -222,11 +226,15 @@ final class CashRegisterShiftService
                 throw new InvalidArgumentException("Cannot add a movement to a {$lockedShift->status->value} shift.");
             }
 
+            $precision = CashRegisterPrecision::lockConfigured();
+            $validatedAmount = CashRegisterPrecision::validate($amount, $precision, movement: true);
+
             $movement = CashRegisterMovement::create([
                 'cash_register_shift_id' => $lockedShift->id,
                 'user_id' => $user->id,
                 'type' => $type,
-                'amount' => $amount,
+                'amount' => $validatedAmount,
+                'monetary_precision' => $precision,
                 'reason' => $reason,
             ]);
 
@@ -249,17 +257,6 @@ final class CashRegisterShiftService
      */
     public function reconciliation(CashRegisterShift $shift): array
     {
-        $cashIn = BigDecimal::of('0.00');
-        $cashOut = BigDecimal::of('0.00');
-        foreach ($shift->movements()->select('type', 'amount')->cursor() as $movement) {
-            $amount = $movement->amount ?? throw new LogicException('A cash movement must have an amount.');
-            if ($movement->type === CashMovementType::CASH_IN) {
-                $cashIn = $cashIn->plus($amount);
-            } elseif ($movement->type === CashMovementType::CASH_OUT) {
-                $cashOut = $cashOut->plus($amount);
-            }
-        }
-
         $cashSales = BigDecimal::of('0.00');
         $cashSalesCount = 0;
         $hasMissingReceiptEvidence = false;
@@ -273,25 +270,74 @@ final class CashRegisterShiftService
             $hasMissingReceiptEvidence = $hasMissingReceiptEvidence || $receipt === null;
         }
 
-        $openingBalance = BigDecimal::of($shift->opening_balance ?? throw new LogicException('A cash shift must have an opening balance.'));
-        $expected = $openingBalance->plus($cashIn)->minus($cashOut)->plus($cashSales);
+        $exact = $shift->status === CashRegisterShiftStatus::OPEN
+            ? $this->correctedCash($shift, $cashSales)
+            : $this->cashBreakdown($shift, $cashSales, applyCorrections: false);
 
         return [
-            'opening_balance' => $openingBalance->toFloat(),
-            'cash_sales' => $cashSales->toFloat(),
+            'opening_balance' => (float) $exact['opening_balance'],
+            'cash_sales' => (float) $exact['cash_sales'],
             'cash_sales_count' => $cashSalesCount,
-            'cash_in' => $cashIn->toFloat(),
-            'cash_out' => $cashOut->toFloat(),
-            'expected_closing' => $expected->toFloat(),
+            'cash_in' => (float) $exact['cash_in'],
+            'cash_out' => (float) $exact['cash_out'],
+            'expected_closing' => (float) $exact['expected_closing'],
             'open_drafts_count' => $this->openPosDraftCount($shift),
             'has_missing_receipt_evidence' => $hasMissingReceiptEvidence,
-            'exact' => [
-                'opening_balance' => $openingBalance->toString(),
-                'cash_sales' => $cashSales->toString(),
-                'cash_in' => $cashIn->toString(),
-                'cash_out' => $cashOut->toString(),
-                'expected_closing' => $expected->toString(),
-            ],
+            'exact' => $exact,
+        ];
+    }
+
+    /**
+     * Apply the latest evidence to original opening and movements. The caller supplies cash receipts
+     * so historical comparison can use a frozen breakdown instead of reading live payments.
+     *
+     * @return array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string}
+     */
+    public function correctedCash(CashRegisterShift $shift, BigDecimal|string $cashSales): array
+    {
+        return $this->cashBreakdown($shift, BigDecimal::of($cashSales), applyCorrections: true);
+    }
+
+    /** @return array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string} */
+    private function cashBreakdown(CashRegisterShift $shift, BigDecimal $cashSales, bool $applyCorrections): array
+    {
+        $latest = [];
+        if ($applyCorrections) {
+            $corrections = $shift->relationLoaded('corrections') ? $shift->corrections : $shift->corrections()->cursor();
+            foreach ($corrections as $correction) {
+                $target = $correction->movement_id ?? 0;
+                if (! isset($latest[$target]) || $correction->id > $latest[$target]->id) {
+                    $latest[$target] = $correction;
+                }
+            }
+        }
+
+        $opening = $latest[0]->amount ?? $shift->opening_balance ?? throw new LogicException('A cash shift must have an opening balance.');
+        $openingBalance = BigDecimal::of($opening);
+        $cashIn = BigDecimal::of('0.00');
+        $cashOut = BigDecimal::of('0.00');
+        $movements = $shift->relationLoaded('movements') ? $shift->movements : $shift->movements()->select('id', 'type', 'amount')->cursor();
+        foreach ($movements as $movement) {
+            $correction = $latest[$movement->id] ?? null;
+            if ($correction?->action === 'annul') {
+                continue;
+            }
+
+            $evidence = $correction ?? $movement;
+            $amount = $evidence->amount ?? throw new LogicException('A cash movement must have an amount.');
+            if ($evidence->type === CashMovementType::CASH_IN) {
+                $cashIn = $cashIn->plus($amount);
+            } elseif ($evidence->type === CashMovementType::CASH_OUT) {
+                $cashOut = $cashOut->plus($amount);
+            }
+        }
+
+        return [
+            'opening_balance' => $openingBalance->toString(),
+            'cash_sales' => $cashSales->toString(),
+            'cash_in' => $cashIn->toString(),
+            'cash_out' => $cashOut->toString(),
+            'expected_closing' => $openingBalance->plus($cashIn)->minus($cashOut)->plus($cashSales)->toString(),
         ];
     }
 

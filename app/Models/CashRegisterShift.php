@@ -25,6 +25,7 @@ final class CashRegisterShift extends Model
         'user_id',
         'status',
         'opening_balance',
+        'opening_precision',
         'closing_balance',
         'expected_closing',
         'difference',
@@ -51,6 +52,12 @@ final class CashRegisterShift extends Model
     public function movements(): HasMany
     {
         return $this->hasMany(CashRegisterMovement::class, 'cash_register_shift_id');
+    }
+
+    /** @return HasMany<CashRegisterCorrection, $this> */
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(CashRegisterCorrection::class);
     }
 
     /** @return HasMany<SalesOrder, $this> */
@@ -82,6 +89,7 @@ final class CashRegisterShift extends Model
         return [
             'status' => CashRegisterShiftStatus::class,
             'opening_balance' => MonetaryAmount::class,
+            'opening_precision' => 'integer',
             'closing_balance' => MonetaryAmount::class,
             'expected_closing' => MonetaryAmount::class,
             'difference' => MonetaryAmount::class,

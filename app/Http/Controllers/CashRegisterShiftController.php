@@ -10,12 +10,15 @@ use App\Http\Requests\CashRegisterShifts\CloseShiftRequest;
 use App\Http\Requests\CashRegisterShifts\ForceCloseShiftRequest;
 use App\Http\Requests\CashRegisterShifts\IndexShiftRequest;
 use App\Http\Requests\CashRegisterShifts\OpenShiftRequest;
+use App\Http\Requests\CashRegisterShifts\StoreShiftCorrectionRequest;
+use App\Http\Resources\CashRegisterShift\CashRegisterCorrectionResource;
 use App\Http\Resources\CashRegisterShift\CashRegisterShiftCollection;
 use App\Http\Resources\CashRegisterShift\CashRegisterShiftResource;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\CashRegisterCorrectionService;
 use App\Services\CashRegisterShiftService;
 use App\Services\ReportingScopeService;
 use App\Services\ShiftAccessService;
@@ -140,17 +143,49 @@ final class CashRegisterShiftController extends Controller
     {
         $this->authorize(PermissionsEnum::SHIFTS_VIEW);
 
-        abort_unless($this->shiftAccess->canViewShift(auth()->user() ?? abort(401), $shift), 403);
+        $actor = auth()->user() ?? abort(401);
+        abort_unless($this->shiftAccess->canViewShift($actor, $shift), 403);
         $shift->load([
             'register.store' => fn ($store) => $store->withTrashed(),
             'cashier' => fn ($cashier) => $cashier->withTrashed()->select('id', 'first_name', 'last_name'),
             'movements.user' => fn ($user) => $user->withTrashed()->select('id', 'first_name', 'last_name'),
+            'corrections' => fn ($corrections) => $corrections->orderBy('id')->with('actor:id,first_name,last_name'),
         ]);
+        $rights = $this->shiftAccess->correctionRights($actor, $shift);
 
         return Inertia::render('CashRegisterShifts/Show/Index', [
             'shift' => (new CashRegisterShiftResource($shift))->resolve(),
             'reconciliation' => $this->shiftService->reconciliation($shift),
+            'corrections' => CashRegisterCorrectionResource::collection($shift->corrections)->resolve(),
+            'comparison' => null,
+            'canCorrectOpening' => $rights['opening'],
+            'canCorrectMovements' => $rights['movements'],
         ]);
+    }
+
+    public function storeCorrection(StoreShiftCorrectionRequest $request, CashRegisterShift $shift, CashRegisterCorrectionService $corrections): RedirectResponse
+    {
+        $this->authorize(PermissionsEnum::SHIFTS_MANAGE);
+        $validated = $request->validated();
+
+        try {
+            $corrections->record($shift, $request->user() ?? abort(401), [
+                'request_id' => $validated['request_id'],
+                'mode' => $validated['mode'],
+                'movement_id' => isset($validated['movement_id']) ? (int) $validated['movement_id'] : null,
+                'previous_id' => isset($validated['previous_id']) ? (int) $validated['previous_id'] : null,
+                'action' => $validated['action'],
+                'amount' => $validated['amount'] ?? null,
+                'type' => $validated['type'] ?? null,
+                'reason' => $validated['reason'],
+                'original_precision' => isset($validated['original_precision']) ? (int) $validated['original_precision'] : null,
+                'precision_evidence' => $validated['precision_evidence'] ?? null,
+            ]);
+        } catch (InvalidArgumentException $exception) {
+            return redirect()->back()->withInput()->withErrors(['correction' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('shifts.show', $shift);
     }
 
     public function addMovement(StoreMovementRequest $request, CashRegisterShift $shift): RedirectResponse

@@ -27,6 +27,7 @@ final class CashRegisterShiftResource extends JsonResource
             'user_id' => $this->user_id ?? null,
             'status' => $this->status ?? null,
             'opening_balance' => $this->opening_balance ?? null,
+            'opening_precision' => $this->when($request->routeIs('shifts.show'), fn () => $this->opening_precision),
             'closing_balance' => $this->closing_balance ?? null,
             'expected_closing' => $this->expected_closing ?? null,
             'difference' => $this->difference ?? null,

@@ -26,20 +26,29 @@ final class ShiftAccessService
     /** @return Builder<CashRegisterShift> */
     public function visibleShifts(User $actor, ?int $storeId = null): Builder
     {
-        $query = CashRegisterShift::query();
         if (! $this->canViewHistory($actor)) {
-            return $query->whereKey([]);
+            return CashRegisterShift::query()->whereKey([]);
         }
 
-        $storeIds = $this->scope->storeIds($actor, $storeId);
-
-        return $query->whereHas('register', fn ($registers) => $registers->whereIn('store_id', $storeIds))
-            ->when(! $actor->can(PermissionsEnum::SHIFTS_VIEW_ALL->value), fn ($shifts) => $shifts->where('cash_register_shifts.user_id', $actor->id));
+        return $this->shiftsInScope($actor, $actor->can(PermissionsEnum::SHIFTS_VIEW_ALL->value), $storeId);
     }
 
     public function canViewShift(User $actor, CashRegisterShift $shift): bool
     {
         return $this->visibleShifts($actor)->whereKey($shift->id)->exists();
+    }
+
+    /** @return array{opening: bool, movements: bool} */
+    public function correctionRights(User $actor, CashRegisterShift $shift): array
+    {
+        // Read direct and role grants from the actor, not the registrar's cached role mapping.
+        $permissions = $actor->loadMissing('permissions')->getAllPermissions()->where('guard_name', 'web')->pluck('name');
+        $opening = $permissions->contains(PermissionsEnum::SHIFTS_VIEW->value)
+            && $permissions->contains(PermissionsEnum::SHIFTS_MANAGE->value)
+            && $this->shiftsInScope($actor, $permissions->contains(PermissionsEnum::SHIFTS_VIEW_ALL->value))
+                ->whereKey($shift->id)->exists();
+
+        return ['opening' => $opening, 'movements' => $opening && $permissions->contains(PermissionsEnum::CASH_MOVEMENTS_CREATE->value)];
     }
 
     public function canOpen(User $actor, bool $pos = false): bool
@@ -112,6 +121,16 @@ final class ShiftAccessService
             && $shift->status === CashRegisterShiftStatus::OPEN
             && ($this->canClose($actor, $shift, pos: true)
                 || $this->canClose($actor, $shift, exceptional: true, pos: true));
+    }
+
+    /** @return Builder<CashRegisterShift> */
+    private function shiftsInScope(User $actor, bool $viewAll, ?int $storeId = null): Builder
+    {
+        $storeIds = $this->scope->storeIds($actor, $storeId);
+
+        return CashRegisterShift::query()
+            ->whereHas('register', fn ($registers) => $registers->whereIn('store_id', $storeIds))
+            ->when(! $viewAll, fn ($shifts) => $shifts->where('cash_register_shifts.user_id', $actor->id));
     }
 
     private function canManagePeer(User $actor): bool

@@ -24,6 +24,7 @@ final class CashRegisterMovement extends Model
         'user_id',
         'type',
         'amount',
+        'monetary_precision',
         'reason',
     ];
 
@@ -56,6 +57,7 @@ final class CashRegisterMovement extends Model
         return [
             'type' => CashMovementType::class,
             'amount' => MonetaryAmount::class,
+            'monetary_precision' => 'integer',
             'created_at' => 'datetime:Y-m-d H:i',
             'updated_at' => 'datetime:Y-m-d H:i',
         ];
