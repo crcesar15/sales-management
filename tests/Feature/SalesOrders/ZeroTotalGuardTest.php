@@ -37,6 +37,7 @@ it('preserves an administrative zero-total order without validating or handing i
     expect($order->status)->toBe(SalesOrderStatus::DRAFT)
         ->and($order->total)->toBe($action === 'fulfill' ? '1.00' : '0.00');
 
+    $token = null;
     if ($action === 'validate') {
         $this->from($edit)->patch($validate)->assertRedirect($edit)
             ->assertSessionHasErrors(['validation' => $message]);
@@ -68,6 +69,7 @@ it('preserves an administrative zero-total order without validating or handing i
         ->and($batch->sold_quantity)->toBe(0);
 
     if ($action === 'fulfill') {
+        expect($token)->toBeString()->not->toBeEmpty();
         $order->update(['total' => '1']);
         $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])->assertRedirect($edit);
         expect($order->refresh()->status)->toBe(SalesOrderStatus::FULFILLED)

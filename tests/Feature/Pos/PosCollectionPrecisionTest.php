@@ -91,9 +91,9 @@ it('requires a fresh POS confirmation when the buyer changes without changing th
         'product_variant_id' => $variant, 'store_id' => $store, 'expiry_date' => now()->addMonth(),
         'initial_quantity' => 10, 'remaining_quantity' => 10, 'sold_quantity' => 0, 'status' => 'active',
     ]);
-    $buyers = Customer::factory()->count(2)->create();
-    $buyerId = $initial === null ? null : $buyers[$initial]->id;
-    $replacementId = $replacement === null ? null : $buyers[$replacement]->id;
+    $buyerIds = Customer::factory()->count(2)->create()->modelKeys();
+    $buyerId = $initial === null ? null : $buyerIds[$initial];
+    $replacementId = $replacement === null ? null : $buyerIds[$replacement];
     $payload = [
         'intent' => 'payment', 'customer_id' => $buyerId, 'is_walk_in' => $buyerId === null,
         'discount_type' => 'flat', 'discount_value' => 0,
