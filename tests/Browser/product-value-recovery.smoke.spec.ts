@@ -8,6 +8,7 @@ const removalPath = `${valuePath}/2`;
 const mediaPath = '/products/media/pending';
 const writeValue = `POST ${valuePath}`;
 const readEdit = `GET ${editPath}`;
+const zeroWidthAzul = '\u200bAzul\u200b';
 const recoveryCopy = 'No pudimos confirmar el guardado de «Azul». Actualizá los valores para comprobar si se guardó correctamente.';
 const lengthError = 'El valor no puede tener más de 50 caracteres.';
 const removalError = 'No se pudo quitar Verde.';
@@ -23,7 +24,7 @@ const pendingVariant = (page: Page) => page.getByText('Color: Rojo', { exact: tr
 const image = (page: Page) => page.getByRole('img', { name: 'Imagen del producto', exact: true });
 
 type WriteOutcome = 'lost-after-persistence' | 'json-422' | 'saved' | 'validation';
-type EditOutcome = 'complete' | 'missing-option' | 500 | 403 | 404;
+type EditOutcome = 'complete' | 'missing-option' | 'login' | 500 | 403 | 404;
 
 interface Scenario {
   writes?: WriteOutcome[];
@@ -78,6 +79,13 @@ async function openEditor(page: Page, { writes = [], refreshes = [], holdWrite }
     const outcome = refreshes.shift();
     if (typeof outcome === 'number') return route.fulfill({ status: outcome, body: `HTTP ${outcome}` });
     if (!outcome) return route.abort();
+    if (outcome === 'login') {
+      // Model the final Inertia response to a refresh redirected to login.
+      return route.fulfill({ headers: { 'x-inertia': 'true' }, json: {
+        ...editPage, component: 'Auth/Login', url: '/login',
+        props: { businessName: 'Browser Store', auth: { user: null }, errors: {} },
+      } });
+    }
     return route.fulfill(inertia({}, outcome === 'missing-option' ? { ...product, options: [] } : product));
   });
 
@@ -95,7 +103,10 @@ async function openEditor(page: Page, { writes = [], refreshes = [], holdWrite }
     postedValues.push(value);
     await holdWrite;
     const outcome = writes.shift();
-    if (outcome === 'lost-after-persistence' || outcome === 'saved') colors.push({ id: 4, value });
+    if (outcome === 'lost-after-persistence' || outcome === 'saved') {
+      // Laravel trims the U+200B boundaries in this fixture before storing it.
+      colors.push({ id: 4, value: value === zeroWidthAzul ? 'Azul' : value });
+    }
     if (outcome === 'lost-after-persistence' || !outcome) return route.abort('failed');
     if (outcome === 'json-422') return route.fulfill({ status: 422, json: { errors: { value: [lengthError] } } });
     return route.fulfill(inertia(outcome === 'validation' ? { value: 'The value field must not be greater than 50 characters.' } : {}));
@@ -107,9 +118,9 @@ async function openEditor(page: Page, { writes = [], refreshes = [], holdWrite }
   return { requests, postedValues };
 }
 
-async function submitAzul(page: Page) {
+async function submitAzul(page: Page, draft = '  Azul  ') {
   await addColor(page).click();
-  await valueInput(page).fill('  Azul  ');
+  await valueInput(page).fill(draft);
   await valueInput(page).press('Enter');
 }
 
@@ -152,8 +163,12 @@ async function stageImage(page: Page) {
   });
   const chooser = page.waitForEvent('filechooser');
   await button(page, 'Elegir imagen').click();
-  await (await chooser).setFiles({ name: 'draft.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') });
-  await page.getByRole('dialog').getByRole('button', { name: 'Recortar y Guardar', exact: true }).click();
+  await (await chooser).setFiles('public/images/logo.png');
+  const cropDialog = page.getByRole('dialog');
+  const cropImage = cropDialog.locator('img.vue-advanced-cropper__image');
+  await expect.poll(() => cropImage.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(cropDialog.locator('.vue-rectangle-stencil')).toBeVisible();
+  await cropDialog.getByRole('button', { name: 'Recortar y Guardar', exact: true }).click();
   await expect(image(page)).toBeVisible();
 }
 
@@ -183,6 +198,8 @@ test('S6/S7: lost response after persistence locks the editor; a read confirms p
     await expect.poll(() => requests.slice()).toEqual([...beforeSave, writeValue]);
     await expect(page.getByRole('status').or(page.getByRole('alert')).filter({ hasText: /guardando/i })).toBeVisible();
     await expect(mainSave(page)).toBeDisabled();
+    await expectRejectedFocus(page.locator('[aria-label="Agregar Marca"]'));
+    await expectRejectedFocus(page.locator('#status'));
   } finally { releaseWrite(); }
 
   await focusRefresh(page);
@@ -242,6 +259,62 @@ test('S6: JSON 422 is not Inertia validation; only a complete read showing absen
   await expect(addColor(page)).toBeFocused();
   expect(requests).toEqual([...beforeRetry, writeValue]);
   expect(postedValues).toEqual(['Azul', 'Azul']);
+});
+
+test('S6: holding Enter to refresh does not submit when focus returns to the value input', async ({ page }) => {
+  await page.clock.install();
+  const { requests, postedValues } = await openEditor(page, {
+    writes: ['json-422', 'saved'], refreshes: ['complete'],
+  });
+  await submitAzul(page);
+  await focusRefresh(page);
+  const input = valueInput(page);
+  await page.keyboard.down('Enter');
+  try {
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('  Azul  ');
+    // A second keydown without keyup is a repeat, now delivered to the input.
+    await page.keyboard.down('Enter');
+    // Let debounced validation run before changing the draft for the deliberate retry.
+    await page.clock.runFor(100);
+    await expect(input).toBeEnabled();
+    expect(requests).toEqual([writeValue, readEdit]);
+  } finally { await page.keyboard.up('Enter'); }
+
+  await input.fill('Celeste');
+  await button(page, 'Guardar valor').click();
+  await expect(page.getByText('Celeste', { exact: true })).toBeVisible();
+  expect(requests).toEqual([writeValue, readEdit, writeValue]);
+  expect(postedValues).toEqual(['Azul', 'Celeste']);
+});
+
+test('S6: a login response to the refresh does not retain product props or replay the POST', async ({ page }) => {
+  const { requests } = await openEditor(page, {
+    writes: ['lost-after-persistence'], refreshes: ['login'],
+  });
+  await submitAzul(page);
+  await expect(recovery(page)).toHaveText(recoveryCopy);
+  await refresh(page).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('textbox', { name: 'Nombre de Usuario' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => ({
+    component: history.state?.page?.component,
+    hasProduct: history.state?.page?.props ? Object.hasOwn(history.state.page.props, 'product') : undefined,
+  }))).toEqual({ component: 'Auth/Login', hasProduct: false });
+  expect(requests).toEqual([writeValue, readEdit]);
+});
+
+test('S6: a value wrapped in U+200B is confirmed by its exact server-trimmed value', async ({ page }) => {
+  const { requests } = await openEditor(page, {
+    writes: ['lost-after-persistence'], refreshes: ['complete'],
+  });
+  await submitAzul(page, zeroWidthAzul);
+  await refresh(page).click();
+  await expect(page.getByText('Azul', { exact: true })).toBeVisible();
+  await expect(addColor(page)).toBeFocused();
+  await addColor(page).click();
+  await expect(valueInput(page)).toHaveValue('');
+  expect(requests).toEqual([writeValue, readEdit]);
 });
 
 for (const status of [403, 404] as const) {
