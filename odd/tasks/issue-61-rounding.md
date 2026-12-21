@@ -30,6 +30,10 @@ S6. **Preserve exact values across boundaries.** Reuse `brick/math` `BigDecimal`
 - Retain evidence of precision at calculation, permitted recalculation and collection, including original precision for documentary corrections. Agree physical representation with Collections before changes. Do not invent historical precision, rates or settlement differences. No bulk historical recalculation. Future schema work requires new incremental migrations; never edit deployed migrations.
 - No universal upward rounding for costs, profit, allocations or supplier payments. No new permission model, general redesign, provider integration, refund workflow, shift redesign or operational cleanup in this issue.
 
+S7. “Seguridad financiera: invalidar la confirmación POS si cambia el comprador e impedir entregas con totales redondeados a cero.” Preserve zero drafts, not validation or handover. Example: 0.49 at precision 0.
+S8. “Precisión e historial: corregir descuentos de filas repetidas, listados históricos y entradas de Caja desde POS.” Keep historical 0.125 and 0.345 with their unchanged prices 10 and 20 when swapping quantities 1 and 2. Show 10.125 in both lists. Keep opening and cash movements exact through POS, matching admin, without changing #55.
+S9. “Límites monetarios: controlar el desbordamiento provocado por el redondeo ascendente.” A balance of 9999999999.999999 at precision 2 quotes 10000000000.00, beyond the supported amount. Do not truncate or reprice it.
+
 ### Acceptance checks
 
 Isolated evidence: AC-01–15 and AC-19–21, including the current single-rate tax contract. AC-23 passed through synthetic SQLite and browser boundaries; AC-24 has structural and SQLite evidence only. Physical MariaDB scale, locks and interrupted migration recovery remain pre-deployment checks. AC-16–18 and AC-22 remain with the related workflows per L17.
@@ -74,6 +78,11 @@ T1 scoped checks passed. T2 isolated checks passed; T3 verified; T4 current flow
 - [x] T3 — S1–S2, S6 · Commercial calculation and previews · Route: Sales/POS with SAL-03/04 · AC-04–10, AC-23 · Commits: 942ecbb9, 087263ee, 22f62608, fd156aed, a79b2ad3.
 - [x] T4 — S3–S4, S6 · Collection integration and reconciliation · Route: Collections with COL-01/02/03; independent financial and concurrency review · AC-11–18, AC-22–23 · Current flows per L17; commits: 4cc3da7a, fb1f2252, f2608549, 94c90a02, 0d27014e.
 - [x] T5 — S3–S6 · Consumer reconciliation · Route: Cash, QR, Dashboard/Reports and affected allocation consumers · AC-14, AC-18–23 including #62 · Current flows per L17; commits: e47d7cda, 527b7fd5, 4e27961b, fff3e0ad, 5b5ec6c4, a9f8f723, 0f85df64, 43576494.
+
+- [x] T6 — S6 · MariaDB smoke checks · ephemeral only, see L24.
+- [ ] T7 — S7 · POS buyer and zero sale guards · PHP and review · Commit: pending.
+- [ ] T8 — S8 · Historical row matching, both sales lists and POS cash inputs · PHP/Vue and review · Commit: pending.
+- [ ] T9 — S9 · Collection range boundary · PHP/Vue and review · Commit: pending.
 
 ### Dependencies by first affected phase
 
@@ -135,3 +144,7 @@ L21. Dashboard tests `a9f8f723`, server `0f85df64`, presentation `43576494`. Ind
 L22. Final Chromium regression: 22/22 passed using `PW_TEST_PORT=31861` with isolated fixtures. Production build passed with the chunk size warning. Type-check, scoped ESLint and non-fixing Pint passed. Repository ESLint output was byte-identical to baseline (25 errors and four warnings); PHPStan retained the three pre-existing diagnostics at MeasurementUnitTest.php:120 and ProductDescriptionValidationTest.php:17,27.
 
 L23. Final full SQLite suite: exit 2, 10,759 assertions, 1,062 deprecations, 58 passed, 17 failed. Failure names, test locations and missing routes matched the previously verified baseline (Brand, Catalog, Category, MeasurementUnit, VendorCrud). The additional two-batch cost test was also run separately after it was added. No deployment or external publication. MariaDB verification remains mandatory before deployment.
+
+L24. Temporary MariaDB 11.8.6 at b657c8fb: forward migration preserved 9999999999.99 and null evidence, exact 9999999999.999999 round trip, second connection blocked on FOR UPDATE and repeat rejected after commit. One receipt 10.13 = 10.125 applied + 0.005 rounding. Clean shutdown and disposal. No interrupted ALTER recovery test.
+
+L25. “Ok, vamos con tu recomendacion” — owner authorized the six integrated review findings in S7–S9, minimal corrections and separate commits with focused tests and independent review. No #55 expansion, publication or merge.
