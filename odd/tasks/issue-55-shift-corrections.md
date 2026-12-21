@@ -1,5 +1,5 @@
 # CSH-04 · Correct openings and cash movements without rewriting closes
-[Issue #55](https://github.com/crcesar15/sales-management/issues/55) · P1 · In progress · T2–T6 authorized, isolated verification only. Local checkpoints, no integration or closure.
+[Issue #55](https://github.com/crcesar15/sales-management/issues/55) · P1 · Review · T2–T6 authorized, isolated verification only. Local checkpoints, no integration or closure.
 Checkout: `/var/www/html/sales-management.worktrees/issue-55-shift-corrections` · branch `issue-55-shift-corrections` · HEAD and local `development` at planning: `39eba3599f9a8e00b3e05dd6ddaf30e726954e30`.
 
 ## Specs
@@ -83,14 +83,14 @@ Amounts in Bs. Unless stated otherwise, no other operations occur. Verify throug
 
 ## Tasks
 
-T1 is a static comparison. T4 in progress. Owner lifted the hold for T2–T6; discovery and cross-module review confirmed in `docs/ai-setup.md:300,349`. Use isolated synthetic data only after authorization. Preserve deployed migrations and require independent review of financial, access, persistence and concurrency changes.
+T1 is a static comparison. Scoped work verified. Owner lifted the hold for T2–T6; discovery and cross-module review confirmed in `docs/ai-setup.md:300,349`. Use isolated synthetic data only after authorization. Preserve deployed migrations and require independent review of financial, access, persistence and concurrency changes.
 
 - [x] T1 · S1–S5 · Coordinator: confirm the approved interfaces against integrated revisions before the affected checks; record unresolved dependencies. Static comparison refreshed at `d47fe1b7` (L14 onward); no runtime guarantees. Commit: 078b32c6.
 - [x] T2 · S1–S5 · Test owner: establish the authorized regression contract for A1–A10, including rejected-state invariants and HTTP authorization. Commit: ad9ff168, 3c5c2061, a4d41cd3.
-- [x] T3 · S1, S2, S4 · Backend/data: capture configured precision per operation and preserve linked evidence and exact valid amounts within one shift; verify A1–A4, A6–A7, A9–A10. Commit: 12f0b730, ec9d77ab.
-- [ ] T4 · S1, S3–S5 · Backend with #54/#56: distinguish open correction, explicit historical confirmation and replay; verify A5–A8, A10. Commit: none.
-- [ ] T5 · S1–S5 · Web/POS/reporting: align precision, stale confirmation, affected totals and authorized history without a wider redesign; verify A1–A10 across consumers. Commit: none.
-- [ ] T6 · S1–S5 · Independent verifier: review A1–A10, affected repository checks and remaining integration gaps before acceptance. Commit: none.
+- [x] T3 · S1, S2, S4 · Backend/data: capture configured precision per operation and preserve linked evidence and exact valid amounts within one shift; verify A1–A4, A6–A7, A9–A10. Validation findings resolved. Commit: 12f0b730, ec9d77ab, dc717f92.
+- [x] T4 · S1, S3–S5 · Backend with #54/#56: distinguish open correction, explicit historical confirmation and replay; verify A5–A8, A10. Commit: 49474899.
+- [x] T5 · S1–S5 · Web/POS/reporting: align precision, stale confirmation, affected totals and authorized history without a wider redesign; verify A1–A10 across consumers. Commit: cb07f551, b0256944, 1b7d3951.
+- [x] T6 · S1–S5 · Independent verifier: review A1–A10, affected repository checks and remaining integration gaps before acceptance. Commit: 1b7d3951 (verified implementation).
 
 ## Log
 
@@ -133,3 +133,17 @@ L18. Owner: “Levantar la pausa y avanzar de T2 a T6”, “Autorizar seguimien
 L19. Owner: “Sí, autorizar MySQL temporal (recomendado)” for temporary local isolated MySQL without networking; dispose after verification. T2 test tree 7e5998dfb36ed347944392aeeaf67df04a0c1ffb. Baseline d47fe1b7: global PHPStan 3 errors; ESLint 25 errors and 4 warnings unrelated. SQLite in memory RED 19/21 (missing route, precision checks, review token); scoped Pint and PHPStan pass after adding Pest fixture types. Chromium RED at PW_TEST_PORT=31855: 6 missing correction/precision behaviors, 4 existing checks passed. UI verification level 4. No implementation success inferred.
 
 L20. T3: MySQL 8.4 isolated socket, REPEATABLE READ, preexisting 300.123456/20.123456 retained with null evidence. Two roots supported; duplicate intent/predecessor rejected, rollback clean. Migration independent review passed (25 SQLite checks). Scoped PHPStan and Pint passed on 13 backend files after movement resource mixin; 40 SQLite cases with deprecations, 631 assertions, exit 0. Full ShiftCorrection intermediate run: seven T4 failures only (comparison and review token). T2 tree unchanged. No concurrency verdict yet.
+
+L21. T4, SQLite: 49 cases/1,036 assertions with deprecations, exit 0 after normalizing sorted correction keys across channels. A8 disposable MySQL: observed lock waits for competing edits, replay, rollback, close-first and correction-first. A10: observed both commit orders for setting vs opening and movement. T3 (12f0b730, ec9d77ab) reopened: independent review prompted HTTP probes that confirmed non-strict boolean IDs/precision and +2 incompatibility. Add regression cases without changing any sealed tests.
+
+L22. Independent T3/T4 review approved S1–S5 after dc717f92. Disposable HTTP regression probes: 3 booleans returned 422 with no corrections, +2 persisted and recorded as 2. Sealed tests unchanged. 47 SQLite cases (905 assertions, deprecations) exit 0. Pint and PHPStan on 18 app/routes files exit 0; vendor/bin/phpstan analyse exits 1 with identical 3 errors as d47fe1b7 (MeasurementUnitTest:120; ProductDescriptionValidationTest:17,27). T3 backend checkpoint ec9d77ab is 489 changed lines for authorization, ledger and reconciliation; migration and closing kept separate.
+
+L23. Global comparison, d47fe1b7 vs dc717f92 with T5 unstaged: XDEBUG_MODE=off php artisan test --compact (testing SQLite :memory:, disposable base copy, same vendor and built assets) exit 2 both: identical 17 failing cases in Brand, Catalog, Category, MeasurementUnit and VendorCrud; 58 passed both, 1099→1120 deprecated, 11266→11902 assertions. npm run lint exit 1 both, byte-identical diagnostics (25 errors, 4 warnings); T5 scoped ESLint and npm run type-check exit 0. No unrelated fixes.
+
+L24. T5 independent review: dashboard consumes corrected open totals and retained closed differences. UI review desktop/mobile, light/dark, synthetic fixtures. Chromium POS precision RED +2 → GREEN 16/16; A2 intermediate 20 missing marker → visible at 1280 and 390, current 25 not tagged, expected 275. Focus RED 12 failures → GREEN 12/12 entry/Tab/return after reflow both directions/themes; both selectors close options before dialog on Escape. Supplemental scratch only, sealed tests unchanged. Code review approved S1–S5 after A2 correction. POS dark contrast and zero discrepancy label predate #55. MySQL disposable socket/datadir verified, shut down and removed.
+
+L25. T5 checkpoints: inputs/close, linked evidence, then integration and translations. npm run build in isolated copy with identical resources passed; PW_TEST_PORT=31861 npm run test:e2e -- tests/Browser/shift-corrections.smoke.spec.ts tests/Browser/pos-cash-lists.smoke.spec.ts 10/10. Supplemental movements 8/8, visual 20/20 checks (existing dark POS contrast advisory remains), scoped ESLint/type-check passed; npm run lint exit 1 byte-identical to base. No physical device or separate English render.
+
+L26. T6. Independent S1–S5 review approved after fixes. npm run build && PW_TEST_PORT=31855 npm run test:e2e exit 0, 194/194 before final focus/history adjustments. Final affected checks L24–25; local npm run build at 1b7d3951 exit 0 (chunk size warnings). Original sealed tests unchanged including staged/untracked checks. Base development 18ab31838957690c28669f1245437fa5f3b81b74. No push, integration, issue closure, operational data or #56 implementation.
+
+L27. GitHub #55 confirmed OPEN / Review after T6. Awaiting owner acceptance.
