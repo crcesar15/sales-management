@@ -39,7 +39,7 @@ export function usePosClient() {
     }
   }
 
-  async function openShift(registerId: number, openingBalance: number, openingNotes?: string | null): Promise<PosSession> {
+  async function openShift(registerId: number, openingBalance: string, openingNotes?: string | null): Promise<PosSession> {
     try {
       const { data } = await apiClient.post<PosSession>(route("api.v1.pos.session.shift.open"), {
         register_id: registerId,

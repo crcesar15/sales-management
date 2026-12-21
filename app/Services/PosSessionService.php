@@ -48,7 +48,7 @@ final class PosSessionService
             ->get();
     }
 
-    public function openShift(User $user, int $registerId, float $openingBalance, ?string $openingNotes = null): CashRegisterShift
+    public function openShift(User $user, int $registerId, float|string $openingBalance, ?string $openingNotes = null): CashRegisterShift
     {
         $register = CashRegister::query()
             ->whereKey($registerId)
@@ -78,7 +78,7 @@ final class PosSessionService
         );
     }
 
-    public function addMovement(User $user, string $type, float $amount, string $reason): CashRegisterShift
+    public function addMovement(User $user, string $type, float|string $amount, string $reason): CashRegisterShift
     {
         $shift = $this->requiredCurrentShift($user);
         $this->shiftService->addMovement($shift, $type, $amount, $reason, $user);

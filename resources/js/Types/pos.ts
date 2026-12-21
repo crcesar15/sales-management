@@ -95,7 +95,7 @@ export interface PosCloseShiftPayload {
 
 export interface PosMovementPayload {
   type: "cash_in" | "cash_out";
-  amount: number;
+  amount: string;
   reason: string;
 }
 
