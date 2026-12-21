@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Button, Card, Tag } from "primevue";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
@@ -10,19 +10,27 @@ import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import MovementForm from "@pages/CashRegisterShifts/Show/Components/MovementForm.vue";
 import CloseShiftDialog from "@pages/CashRegisterShifts/Show/Components/CloseShiftDialog.vue";
 import MovementList from "@pages/CashRegisterShifts/Show/Components/MovementList.vue";
+import CorrectionDialog from "@pages/CashRegisterShifts/Show/Components/CorrectionDialog.vue";
+import CorrectionHistory from "@pages/CashRegisterShifts/Show/Components/CorrectionHistory.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useAuth } from "@composables/useAuth";
-import type { CashRegisterShiftResponse, ShiftReconciliation } from "@app-types/cash-register-types";
+import type { CashRegisterShiftResponse, ShiftComparison, ShiftCorrection, ShiftReconciliation } from "@app-types/cash-register-types";
 
 defineOptions({ layout: AppLayout });
 
 const props = defineProps<{
   shift: CashRegisterShiftResponse;
   reconciliation: ShiftReconciliation;
+  corrections?: ShiftCorrection[];
+  comparison?: ShiftComparison | null;
+  canCorrectOpening?: boolean;
+  canCorrectMovements?: boolean;
 }>();
 
 const { t } = useI18n();
+// Vue removes line breaks between elements; keep adjacent text from running together.
+const textSeparator = " ";
 const { formatDatetime } = useDatetimeFormatter();
 const page = usePage();
 const listUrl = route("shifts");
@@ -51,6 +59,41 @@ const { user, can, canAll } = useAuth();
 const isOwnShift = computed(() => user.value?.id === props.shift.user_id);
 const canManagePeerShift = computed(() => canAll(["shift.view", "shift.view_all", "shift.manage"]));
 const isOpen = computed(() => props.shift.status === "open");
+const corrections = computed(() => props.corrections ?? []);
+const latest = computed(() => new Map(corrections.value.map(item => [item.movement_id, item])));
+const correctionTarget = shallowRef<{ movementId: number | null }>();
+const hasHistoricalCorrections = computed(() => corrections.value.some(item => item.mode === "historical"));
+let correctionOpener: HTMLElement | null = null;
+
+function openCorrection(movementId: number | null, event: MouseEvent) {
+  if (!(movementId === null ? props.canCorrectOpening : props.canCorrectMovements)) return;
+  correctionOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  correctionTarget.value = { movementId };
+}
+
+function closeCorrection() {
+  const movementId = correctionTarget.value?.movementId;
+  const opener = correctionOpener;
+  correctionTarget.value = undefined;
+  correctionOpener = null;
+  void nextTick(() => {
+    if (opener?.isConnected && opener.getClientRects().length) {
+      opener.focus();
+      return;
+    }
+
+    if (movementId != null) {
+      const equivalent = Array.from(document.querySelectorAll<HTMLButtonElement>(`button[data-correct-movement="${movementId}"]`))
+        .find(button => !button.disabled && button.getClientRects().length > 0);
+      if (equivalent) {
+        equivalent.focus();
+        return;
+      }
+    }
+
+    document.getElementById(movementId === null ? "shift-summary-title" : "shift-movements-title")?.focus();
+  });
+}
 const canClose = computed(() => isOpen.value && isOwnShift.value && can("shift.close"));
 const canForceClose = computed(() => isOpen.value && (isOwnShift.value ? can("shift.manage") : canManagePeerShift.value));
 const canAddMovement = computed(() => isOpen.value && can("cash_movement.create") && (isOwnShift.value || canManagePeerShift.value));
@@ -77,14 +120,26 @@ const information = computed(() => [
   { label: "Closing Notes", value: props.shift.closing_notes },
   { label: "Discrepancy Reason", value: props.shift.discrepancy_reason },
 ].filter(field => field.value));
-const amounts = computed(() => [
-  { label: "Opening Balance", value: props.shift.exact.opening_balance },
-  { label: "Cash Receipts", value: props.reconciliation.exact.cash_sales },
-  { label: "Cash In", value: props.reconciliation.exact.cash_in },
-  { label: "Cash Out", value: props.reconciliation.exact.cash_out, outgoing: true },
-  { label: "Closing Balance", value: props.shift.exact.closing_balance },
-  { label: "Expected Closing", value: props.shift.exact.expected_closing },
-].filter(amount => amount.value !== null));
+const amounts = computed(() => {
+  const { exact, has_frozen_breakdown: frozen } = props.reconciliation;
+  const original = props.shift.exact;
+  const showsBreakdown = isOpen.value || frozen === true;
+  const opening = latest.value.get(null);
+  const rows: { id?: string; label: string; value: string | null; outgoing?: boolean }[] = [
+    { id: "shift-original-opening", label: "Original opening balance", value: original.opening_balance },
+    ...(showsBreakdown && (isOpen.value ? opening : !new Decimal(exact.opening_balance).eq(original.opening_balance))
+      ? [{ label: isOpen.value ? "Corrected opening balance" : "Opening balance used at close", value: exact.opening_balance }]
+      : []),
+    ...(showsBreakdown ? [
+      { label: "Cash Receipts", value: exact.cash_sales },
+      { label: "Cash In", value: exact.cash_in },
+      { label: "Cash Out", value: exact.cash_out, outgoing: true },
+    ] : []),
+    { label: "Closing Balance", value: original.closing_balance },
+    { label: "Expected Closing", value: isOpen.value ? exact.expected_closing : original.expected_closing },
+  ];
+  return rows.filter(amount => amount.value !== null);
+});
 const differenceSeverity = computed(() => {
   if (props.shift.exact.difference === null) return "secondary";
   const diff = new Decimal(props.shift.exact.difference);
@@ -147,21 +202,29 @@ const openCloseDialog = (force: boolean) => {
               aria-labelledby="shift-summary-title"
               class="min-w-0 border-t border-surface-300 pt-4 dark:border-surface-700 @min-[720px]:border-s @min-[720px]:border-t-0 @min-[720px]:ps-6 @min-[720px]:pt-0"
             >
-              <h2 id="shift-summary-title" class="mb-3 mt-0 text-xl font-semibold">{{ t("Financial Summary") }}</h2>
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="shift-summary-title" tabindex="-1" class="m-0 text-xl font-semibold">{{ t("Financial Summary") }}</h2>
+                <Button v-if="canCorrectOpening" :label="t('Correct opening')" icon="fa fa-pen" severity="secondary" outlined class="min-h-11" @click="openCorrection(null, $event)" />
+              </div>
               <dl class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 wrap-anywhere tabular-nums">
                 <template v-for="amount in amounts" :key="amount.label">
-                  <dt class="text-surface-600 dark:text-surface-300">{{ t(amount.label) }}</dt>
+                  <dt :id="amount.id" class="scroll-mt-20 text-surface-600 dark:text-surface-300">{{ t(amount.label) }}</dt>{{ textSeparator }}
                   <dd class="m-0 text-end font-medium">
                     {{ amount.outgoing ? '−' : '' }}<ShiftAmount :amount="amount.value" />
-                  </dd>
+                  </dd>{{ textSeparator }}
                 </template>
                 <div v-if="shift.exact.difference !== null" class="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-surface-300 pt-2 dark:border-surface-700">
-                  <dt class="font-semibold">{{ t("Difference") }}</dt>
-                  <dd class="m-0 min-w-0 text-end"><Tag :severity="differenceSeverity"><ShiftAmount :amount="shift.exact.difference" /></Tag></dd>
+                  <dt class="font-semibold">{{ t("Difference") }}</dt>{{ textSeparator }}
+                  <dd class="m-0 min-w-0 text-end"><Tag :severity="differenceSeverity"><ShiftAmount :amount="shift.exact.difference" /></Tag></dd>{{ textSeparator }}
                 </div>
               </dl>
+              <p v-if="!isOpen && reconciliation.has_frozen_breakdown !== true" class="mb-0 mt-3 text-sm text-surface-600 dark:text-surface-300">
+                {{ t('The original cash breakdown was not retained. Only the recorded closing figures are shown.') }}
+              </p>
               <p v-if="reconciliation.has_missing_receipt_evidence" class="mb-0 mt-3 text-sm text-surface-600 dark:text-surface-300">
-                {{ t("Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.") }}
+                {{ t(!isOpen && reconciliation.has_frozen_breakdown !== true
+                  ? 'Some historical cash payments have no receipt evidence.'
+                  : 'Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.') }}
               </p>
             </section>
           </div>
@@ -169,17 +232,35 @@ const openCloseDialog = (force: boolean) => {
       </template>
     </Card>
 
+    <Card v-if="!isOpen && (comparison || hasHistoricalCorrections)" class="min-w-0">
+      <template #content>
+        <section aria-labelledby="shift-comparison-title">
+          <h2 id="shift-comparison-title" class="mb-3 mt-0 text-xl font-semibold">{{ t('Explanatory comparison') }}</h2>
+          <template v-if="comparison">
+            <p class="mb-3 text-sm text-surface-600 dark:text-surface-300">{{ t('The recorded close is unchanged. This comparison uses the original count.') }}</p>
+            <dl class="m-0 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 wrap-anywhere tabular-nums [&>dd]:m-0 [&>dd]:text-end [&>dd]:font-medium">
+              <dt>{{ t('Corrected expected cash') }}</dt>{{ textSeparator }}<dd><ShiftAmount :amount="comparison.expected_closing" /></dd>{{ textSeparator }}
+              <dt>{{ t('Residual difference') }}</dt>{{ textSeparator }}<dd><ShiftAmount :amount="comparison.difference" /></dd>{{ textSeparator }}
+            </dl>
+          </template>
+          <p v-else class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t('There is not enough original evidence to compare the clarification with the recorded close.') }}</p>
+        </section>
+      </template>
+    </Card>
+
     <Card class="min-w-0">
       <template #content>
         <section aria-labelledby="shift-movements-title" class="@container min-w-0">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="shift-movements-title" class="m-0 text-xl font-semibold">{{ t("Movements") }}</h2>
+            <h2 id="shift-movements-title" tabindex="-1" class="m-0 scroll-mt-20 text-xl font-semibold">{{ t("Movements") }}</h2>
             <Button v-if="canAddMovement" :label="t('Add Movement')" icon="fa fa-plus" @click="showMovementDialog = true" />
           </div>
-          <MovementList :movements="shift.movements ?? []" />
+          <MovementList :movements="shift.movements ?? []" :latest="latest" :can-correct="!!canCorrectMovements" @correct="openCorrection" />
         </section>
       </template>
     </Card>
+
+    <CorrectionHistory :corrections="corrections" />
 
     <div v-if="canClose || canForceClose">
       <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
@@ -195,6 +276,11 @@ const openCloseDialog = (force: boolean) => {
       </div>
     </div>
 
+    <CorrectionDialog
+      v-if="correctionTarget && (correctionTarget.movementId === null ? canCorrectOpening : canCorrectMovements)"
+      :shift="shift" :reconciliation="reconciliation" :movement-id="correctionTarget.movementId"
+      :latest="latest.get(correctionTarget.movementId)" @hide="closeCorrection"
+    />
     <MovementForm v-model:visible="showMovementDialog" :shift-id="shift.id" @movement-added="onMovementAdded" />
     <CloseShiftDialog
       v-model:visible="showCloseDialog"
