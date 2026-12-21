@@ -5,14 +5,26 @@ import { hydrate } from './precisionFixture';
 const store = { id: 1, name: 'Browser Store' };
 const register = { id: 1, name: 'Browser Register', code: 'REG-61', is_default: true, store };
 const session = { store, register, shift: { id: 1, status: 'open', opened_at: null, opening_balance: 1.123456 } };
+const cashier = { id: 61011, name: 'Browser Cashier', roles: [], locale: 'es' };
+const ownSession = {
+  ...session,
+  shift: {
+    ...session.shift,
+    user_id: cashier.id,
+    exact: { opening_balance: '1.123456', closing_balance: null, expected_closing: null, difference: null },
+  },
+};
 const decimalError = 'Ingresá un importe no negativo con hasta seis decimales.';
 
 test('POS opening keeps six-decimal cash entry as a plain decimal string', async ({ page }) => {
   await login(page);
-  await hydrate(page, '/pos', 'Pos/Index', { draft: null }, 2);
+  await hydrate(page, '/pos', 'Pos/Index', {
+    draft: null,
+    auth: { user: { ...cashier, permissions: ['pos.access', 'shift.open'] } },
+  }, 2);
   await page.route('**/pos/session', route => route.fulfill({ json: { store: null, register: null, shift: null } }));
   await page.route('**/pos/registers', route => route.fulfill({ json: { data: [register] } }));
-  await page.route('**/pos/session/shift/open', route => route.fulfill({ status: 201, json: session }));
+  await page.route('**/pos/session/shift/open', route => route.fulfill({ status: 201, json: ownSession }));
   await page.goto('/pos');
 
   const dialog = page.getByRole('dialog', { name: 'Seleccionar Caja' });
@@ -35,9 +47,12 @@ test('POS opening keeps six-decimal cash entry as a plain decimal string', async
 test('POS movements keep six-decimal cash entry as a plain decimal string', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await login(page);
-  await hydrate(page, '/pos', 'Pos/Index', { draft: null }, 2);
-  await page.route('**/pos/session', route => route.fulfill({ json: session }));
-  await page.route('**/pos/session/shift/movements', route => route.fulfill({ status: 201, json: session }));
+  await hydrate(page, '/pos', 'Pos/Index', {
+    draft: null,
+    auth: { user: { ...cashier, permissions: ['pos.access', 'cash_movement.create'] } },
+  }, 2);
+  await page.route('**/pos/session', route => route.fulfill({ json: ownSession }));
+  await page.route('**/pos/session/shift/movements', route => route.fulfill({ status: 201, json: ownSession }));
   await page.goto('/pos');
 
   await page.getByRole('button', { name: 'Movimientos de caja', exact: true }).click();
