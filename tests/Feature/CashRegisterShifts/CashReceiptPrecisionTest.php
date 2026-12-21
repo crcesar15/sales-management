@@ -1,0 +1,284 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\CashRegisterShiftStatus;
+use App\Enums\PaymentMethod;
+use App\Enums\RolesEnum;
+use App\Models\CashRegister;
+use App\Models\CashRegisterShift;
+use App\Models\SalesOrderPayment;
+use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
+
+it('reconciles recorded cash receipts and identifies missing legacy evidence', function () {
+    $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $register = CashRegister::factory()->create(['status' => 'active']);
+    $this->actingAs($cashier)->post(route('shifts.open'), [
+        'cash_register_id' => $register->id,
+        'opening_balance' => '1.000001',
+    ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    $shift = $register->currentShift()->firstOrFail();
+
+    $show = route('shifts.show', $shift);
+    $this->post(route('shifts.movements.store', $shift), [
+        'type' => 'cash_in',
+        'amount' => '0.100002',
+        'reason' => 'Float top-up',
+    ])->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->post(route('shifts.movements.store', $shift), [
+        'type' => 'cash_out',
+        'amount' => '0.100001',
+        'reason' => 'Float withdrawal',
+    ])->assertRedirect($show)->assertSessionHasNoErrors();
+
+    $modern = SalesOrderPayment::factory()->create([
+        'cash_register_shift_id' => $shift->id,
+        'payment_method' => PaymentMethod::CASH,
+        'amount' => '10.125',
+        'received_amount' => '10.13',
+        'settlement_rounding' => '0.005',
+        'excess_amount' => '0.00',
+        'tendered_amount' => '20.00',
+        'change_amount' => '9.87',
+    ]);
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('reconciliation.has_missing_receipt_evidence', false)
+        ->where('reconciliation.exact.cash_sales', '10.13')
+        ->where('reconciliation.exact.expected_closing', '11.130002'));
+
+    $legacy = SalesOrderPayment::factory()->create([
+        'cash_register_shift_id' => $shift->id,
+        'payment_method' => PaymentMethod::CASH,
+        'amount' => '2.125',
+        'received_amount' => null,
+        'tendered_amount' => '20.00',
+    ]);
+    SalesOrderPayment::factory()->create([
+        'cash_register_shift_id' => $shift->id,
+        'payment_method' => PaymentMethod::TRANSFER,
+        'amount' => '50.00',
+    ]);
+
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('CashRegisterShifts/Show/Index')
+        ->where('shift.exact.opening_balance', '1.000001')
+        ->where('shift.exact.closing_balance', null)
+        ->where('shift.exact.difference', null)
+        ->where('reconciliation.cash_sales_count', 2)
+        ->where('reconciliation.cash_sales', 12.255)
+        ->where('reconciliation.has_missing_receipt_evidence', true)
+        ->where('reconciliation.exact.cash_sales', '12.255')
+        ->where('reconciliation.exact.cash_in', '0.100002')
+        ->where('reconciliation.exact.cash_out', '0.100001')
+        ->where('reconciliation.exact.expected_closing', '13.255002'));
+
+    expect($modern->refresh()->amount)->toBe('10.125')
+        ->and($modern->received_amount)->toBe('10.13')
+        ->and($legacy->refresh()->amount)->toBe('2.125')
+        ->and($legacy->received_amount)->toBeNull();
+
+    $this->patch(route('shifts.close', $shift), ['closing_balance' => '13.255002'])
+        ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('shift.status', 'closed')
+        ->where('shift.exact.expected_closing', '13.255002')
+        ->where('shift.exact.closing_balance', '13.255002')
+        ->where('shift.exact.difference', '0.00')
+        ->where('shift.discrepancy_reason', null));
+});
+
+it('requires a reason for a sub-cent difference and stores it exactly', function (string $routeName, CashRegisterShiftStatus $status) {
+    $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $shift = CashRegisterShift::factory()->create([
+        'user_id' => $cashier->id,
+        'status' => CashRegisterShiftStatus::OPEN,
+        'opening_balance' => '1.000001',
+    ]);
+    $url = route($routeName, $shift);
+    $show = route('shifts.show', $shift);
+    $this->actingAs($cashier)->from($show)->patch($url, ['closing_balance' => '1.00'])
+        ->assertRedirect($show)
+        ->assertSessionHasErrors(['shift' => 'A discrepancy reason is required when the counted cash does not match the expected closing.']);
+
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('shift.status', 'open')
+        ->where('shift.closing_balance', null)
+        ->where('shift.expected_closing', null)
+        ->where('shift.difference', null)
+        ->where('shift.closed_at', null));
+
+    $this->patch($url, ['closing_balance' => '1.00', 'discrepancy_reason' => 'Counted amount recorded'])
+        ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('shift.status', $status->value)
+        ->where('shift.exact.closing_balance', '1.00')
+        ->where('shift.exact.expected_closing', '1.000001')
+        ->where('shift.exact.difference', '-0.000001')
+        ->where('shift.discrepancy_reason', 'Counted amount recorded'));
+})->with([
+    ['shifts.close', CashRegisterShiftStatus::CLOSED],
+    ['shifts.force-close', CashRegisterShiftStatus::FORCED_CLOSE],
+]);
+
+it('rejects unrepresentable JSON counted cash instead of silently rounding it', function (string $routeName, CashRegisterShiftStatus $status) {
+    $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $shift = CashRegisterShift::factory()->create([
+        'user_id' => $cashier->id,
+        'status' => CashRegisterShiftStatus::OPEN,
+        'opening_balance' => '0.30',
+    ]);
+    $url = route($routeName, $shift);
+    $show = route('shifts.show', $shift);
+
+    $this->actingAs($cashier)->from($show)->patchJson($url, [
+        'closing_balance' => 0.1 + 0.2,
+        'discrepancy_reason' => 'Physical recount',
+    ])->assertRedirect($show)
+        ->assertSessionHasErrors(['shift' => 'A monetary amount cannot have more than six decimal places.']);
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('shift.status', 'open')
+        ->where('shift.exact.opening_balance', '0.30')
+        ->where('shift.exact.closing_balance', null)
+        ->where('shift.exact.expected_closing', null)
+        ->where('shift.exact.difference', null)
+        ->where('shift.discrepancy_reason', null)
+        ->where('shift.closed_at', null));
+
+    $this->patchJson($url, ['closing_balance' => 0.3])
+        ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('shift.status', $status->value)
+        ->where('shift.exact.expected_closing', '0.30')
+        ->where('shift.exact.closing_balance', '0.30')
+        ->where('shift.exact.difference', '0.00'));
+})->with([
+    ['shifts.close', CashRegisterShiftStatus::CLOSED],
+    ['shifts.force-close', CashRegisterShiftStatus::FORCED_CLOSE],
+]);
+
+it('preserves JSON monetary input for opening a shift and adding a movement', function () {
+    $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $register = CashRegister::factory()->create(['status' => 'active']);
+    $list = route('shifts');
+    $open = route('shifts.open');
+
+    $this->actingAs($cashier)->from($list)->postJson($open, [
+        'cash_register_id' => $register->id,
+        'opening_balance' => 0.1 + 0.2,
+    ])->assertRedirect($list)
+        ->assertSessionHasErrors(['shift' => 'A monetary amount cannot have more than six decimal places.']);
+    $this->get($list)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('shifts.data', 0));
+
+    $this->postJson($open, ['cash_register_id' => $register->id, 'opening_balance' => 0.3])
+        ->assertRedirect($list)->assertSessionHasNoErrors();
+    $shift = $register->currentShift()->firstOrFail();
+    $show = route('shifts.show', $shift);
+    $move = route('shifts.movements.store', $shift);
+
+    $this->from($show)->postJson($move, [
+        'type' => 'cash_in',
+        'amount' => 0.1 + 0.2,
+        'reason' => 'Float top-up',
+    ])->assertRedirect($show)
+        ->assertSessionHasErrors(['movement' => 'A monetary amount cannot have more than six decimal places.']);
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('shift.exact.opening_balance', '0.30')
+        ->has('shift.movements', 0)
+        ->where('reconciliation.exact.expected_closing', '0.30'));
+
+    $this->postJson($move, ['type' => 'cash_in', 'amount' => 0.3, 'reason' => 'Float top-up'])
+        ->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('shift.movements', 1)
+        ->where('reconciliation.exact.cash_in', '0.30')
+        ->where('reconciliation.exact.expected_closing', '0.60'));
+});
+
+it('preserves decimal strings and the exact discrepancy when closing through POS', function () {
+    $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $shift = CashRegisterShift::factory()->create([
+        'user_id' => $cashier->id,
+        'status' => CashRegisterShiftStatus::OPEN,
+        'opening_balance' => '1.000001',
+    ]);
+    SalesOrderPayment::factory()->create([
+        'cash_register_shift_id' => $shift->id,
+        'payment_method' => PaymentMethod::CASH,
+        'amount' => '10.125',
+        'received_amount' => '10.13',
+    ]);
+    SalesOrderPayment::factory()->create([
+        'cash_register_shift_id' => $shift->id,
+        'payment_method' => PaymentMethod::CASH,
+        'amount' => '2.125',
+        'received_amount' => null,
+    ]);
+
+    $url = route('api.v1.pos.session.shift.close');
+    $this->actingAs($cashier, 'sanctum')->getJson(route('api.v1.pos.session.shift.closing-summary'))
+        ->assertOk()
+        ->assertJsonPath('data.exact.cash_sales', '12.255')
+        ->assertJsonPath('data.exact.expected_closing', '13.255001')
+        ->assertJsonPath('data.has_missing_receipt_evidence', true);
+
+    $this->patchJson($url, ['closing_balance' => '13.255002'])
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'A discrepancy reason is required when the counted cash does not match the expected closing.']);
+    $this->patchJson($url, [
+        'closing_balance' => '13.25500200000000001',
+        'discrepancy_reason' => 'Counted amount recorded',
+    ])->assertUnprocessable()
+        ->assertExactJson(['message' => 'A monetary amount cannot have more than six decimal places.']);
+    $this->getJson(route('api.v1.pos.session'))->assertOk()
+        ->assertJsonPath('shift.id', $shift->id)
+        ->assertJsonPath('shift.status', 'open')
+        ->assertJsonPath('shift.exact.closing_balance', null)
+        ->assertJsonPath('shift.exact.expected_closing', null)
+        ->assertJsonPath('shift.exact.difference', null)
+        ->assertJsonPath('shift.closed_at', null);
+
+    $this->patchJson($url, [
+        'closing_balance' => '13.255002',
+        'discrepancy_reason' => 'Counted amount recorded',
+    ])->assertOk()
+        ->assertJsonPath('shift.status', 'closed')
+        ->assertJsonPath('shift.exact.closing_balance', '13.255002')
+        ->assertJsonPath('shift.exact.expected_closing', '13.255001')
+        ->assertJsonPath('shift.exact.difference', '0.000001')
+        ->assertJsonPath('shift.discrepancy_reason', 'Counted amount recorded')
+        ->assertJsonPath('summary.counted_cash', 13.255002)
+        ->assertJsonPath('summary.difference', 0.000001);
+});
+
+it('shows missing receipt evidence without rewriting a saved historical close', function () {
+    $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $shift = CashRegisterShift::factory()->create([
+        'user_id' => $cashier->id,
+        'status' => CashRegisterShiftStatus::CLOSED,
+        'opening_balance' => '1.00',
+        'closing_balance' => '11.13',
+        'expected_closing' => '11.13',
+        'difference' => '0.00',
+        'closed_at' => now(),
+    ]);
+    $payment = SalesOrderPayment::factory()->create([
+        'cash_register_shift_id' => $shift->id,
+        'payment_method' => PaymentMethod::CASH,
+        'amount' => '10.125',
+        'received_amount' => null,
+    ]);
+
+    $this->actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('shift.status', 'closed')
+        ->where('shift.exact.closing_balance', '11.13')
+        ->where('shift.exact.expected_closing', '11.13')
+        ->where('shift.exact.difference', '0.00')
+        ->where('reconciliation.exact.cash_sales', '10.125')
+        ->where('reconciliation.has_missing_receipt_evidence', true));
+
+    expect($shift->refresh()->expected_closing)->toBe('11.13')
+        ->and($shift->difference)->toBe('0.00')
+        ->and($payment->refresh()->received_amount)->toBeNull();
+});
