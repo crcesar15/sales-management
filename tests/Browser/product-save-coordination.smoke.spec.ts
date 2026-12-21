@@ -130,7 +130,12 @@ test('S5: product Save wins during async validation and repeated option clicks d
     await page.mouse.dblclick(valueButton.x, valueButton.y);
     await page.clock.resume();
     await expect.poll(() => writes.slice()).toEqual([`PUT ${productPath}`]);
-    await expect(saveValue(page)).toHaveCount(0); // The pending options editor is inert.
+    const pendingValue = page.locator('input#value-saved-1');
+    expect(await pendingValue.evaluate(input => input.closest<HTMLElement>('[inert]')?.inert)).toBe(true);
+    expect(await pendingValue.evaluate(input => {
+      input.focus();
+      return input.ownerDocument.activeElement === input;
+    })).toBe(false);
     await page.mouse.dblclick(valueButton.x, valueButton.y);
   } finally { release(); }
 
