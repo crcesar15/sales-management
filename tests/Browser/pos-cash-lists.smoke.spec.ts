@@ -21,7 +21,7 @@ test('POS opening keeps six-decimal cash entry as a plain decimal string', async
   await hydrate(page, '/pos', 'Pos/Index', {
     draft: null,
     auth: { user: { ...cashier, permissions: ['pos.access', 'shift.open'] } },
-  }, 2);
+  }, 6);
   await page.route('**/pos/session', route => route.fulfill({ json: { store: null, register: null, shift: null } }));
   await page.route('**/pos/registers', route => route.fulfill({ json: { data: [register] } }));
   await page.route('**/pos/session/shift/open', route => route.fulfill({ status: 201, json: ownSession }));
@@ -50,7 +50,7 @@ test('POS movements keep six-decimal cash entry as a plain decimal string', asyn
   await hydrate(page, '/pos', 'Pos/Index', {
     draft: null,
     auth: { user: { ...cashier, permissions: ['pos.access', 'cash_movement.create'] } },
-  }, 2);
+  }, 6);
   await page.route('**/pos/session', route => route.fulfill({ json: ownSession }));
   await page.route('**/pos/session/shift/movements', route => route.fulfill({ status: 201, json: ownSession }));
   await page.goto('/pos');
@@ -73,6 +73,41 @@ test('POS movements keep six-decimal cash entry as a plain decimal string', asyn
   expect(request.postDataJSON()).toEqual({ type: 'cash_in', amount: '0.101234', reason: 'Synthetic top-up' });
   await expect(dialog).toBeHidden();
 });
+
+for (const kind of ['opening', 'movement'] as const) {
+  test(`POS ${kind} rejects excess precision without submitting or changing the typed amount`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await login(page);
+    const opening = kind === 'opening';
+    await hydrate(page, '/pos', 'Pos/Index', {
+      draft: null,
+      auth: { user: { ...cashier, permissions: ['pos.access', opening ? 'shift.open' : 'cash_movement.create'] } },
+    }, 2);
+    await page.route('**/pos/session', route => route.fulfill({
+      json: opening ? { store: null, register: null, shift: null } : ownSession,
+    }));
+    if (opening) await page.route('**/pos/registers', route => route.fulfill({ json: { data: [register] } }));
+    const endpoint = `/pos/session/shift/${opening ? 'open' : 'movements'}`;
+    const submissions: string[] = [];
+    await page.route(`**${endpoint}`, route => {
+      submissions.push(route.request().method());
+      return route.abort();
+    });
+    await page.goto('/pos');
+
+    if (!opening) await page.getByRole('button', { name: 'Movimientos de caja', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: opening ? 'Seleccionar Caja' : 'Agregar Movimiento', exact: true });
+    const amount = dialog.getByRole('textbox', { name: opening ? /^Saldo de Apertura/ : /^Monto/ });
+    if (!opening) await dialog.getByRole('textbox', { name: 'Motivo', exact: true }).fill('Synthetic top-up');
+    await amount.fill('20,125');
+    await dialog.getByRole('button', { name: opening ? 'Abrir Turno' : 'Guardar', exact: true }).click();
+
+    await expect(amount).toHaveAccessibleDescription(/(?:2|dos) decimales/i);
+    await expect(amount).toHaveValue('20,125');
+    await expect(dialog).toBeVisible();
+    expect(submissions).toEqual([]);
+  });
+}
 
 for (const [path, component] of [['/sales-orders', 'SalesOrders/Index'], ['/pos/sales', 'Pos/Sales/Index']]) {
   test(`${component} shows the exact historical total after precision changes`, async ({ page }) => {
