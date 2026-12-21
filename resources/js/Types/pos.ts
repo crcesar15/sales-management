@@ -144,8 +144,9 @@ export type PosPaymentMode = "cash" | "qr" | "split";
 
 export interface PosPaymentPayload {
   payment_mode: PosPaymentMode;
-  cash_received: number | null;
-  cash_amount: number | null;
+  collection_precision?: number;
+  cash_received: string | null;
+  cash_amount: string | null;
   qr_reference: string | null;
   qr_confirmed: boolean;
 }
