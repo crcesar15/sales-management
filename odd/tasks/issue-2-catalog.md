@@ -1,6 +1,6 @@
 # CAT-01 · Catalog identity and remaining local delivery ([#2](https://github.com/crcesar15/sales-management/issues/2))
 Checkout: `/var/www/html/sales-management.worktrees/issue-2-catalog` · `issue-2-catalog` · local `development` base `711485472e26493220c8a7eed70241a203494817`.
-**T0, T2 and T3 complete locally; T1 MySQL checks deferred.** `execution:on-hold` remains for T4. No API changes, GitHub updates, operational access or deployment.
+**T0, T2 and T3 complete locally; T1 MySQL checks deferred.** T4 verification complete within the authorized scope (L64); owner acceptance separate. No API changes, GitHub updates, operational access or deployment.
 
 ## Specs
 
@@ -78,8 +78,8 @@ S24. “Ok, no veo otras correcciones, las doy por aprobadas” / “Sí, detene
 - [x] T0n · S24 · Final suites and local checkpoints complete · Coordinator: run final browser tests and seal local work · Evidence: L41.
 - [ ] T1 · S1–S4, S8 · SQLite checks complete; blocked on supported MySQL fixture · Test owner: reconcile `ProductCatalogIdentityTest`, `ProductCatalogIdentityHistoryTest` and `CatalogIdentityConcurrencyTest` with the target revision. Identify missing cases, seal focused regressions before frontend work and capture non-fixing lint baseline. Report backend gaps instead of expanding scope. Test commit: `8f06a092`.
 - [x] T2 · S5, S7 · Verified locally (L50) · Frontend owner: reproduce overlap in both orders; adapt only missing coordination on the current editor. Verify one request and preserved option/variant guards against sealed cases. Commits: `acf5b649`, `745c3a34`, `dec49b7a`.
-- [x] T3 · S6–S8 · Verified locally (L56) · Frontend owner: adapt uncertain-save recovery and only missing translations. Verify the full form stays locked through uncertainty and failed refreshes, recovery remains accessible, and confirmed presence or absence releases only this lock. Check lost access, duplicate prevention and draft preservation. Commits: `cbf01e12`, `f55e3523`, `cff4c1c3`.
-- [ ] T4 · S1–S8 · Pending / hold · Independent verification: run authorized focused Pest and isolated concurrency cases, Playwright and axe checks, `npm run lint` and `npm run type-check`. Apply the existing lint-debt rule. Report per-criterion evidence and unresolved checks before requesting acceptance. Commit: none.
+- [x] T3 · S6–S8 · Verified locally (L56, L63) · Frontend owner: adapt uncertain-save recovery and only missing translations. Verify the full form stays locked through uncertainty and failed refreshes, recovery remains accessible, and confirmed presence or absence releases only this lock. Check lost access, duplicate prevention and draft preservation. Commits: `cbf01e12`, `f55e3523`, `cff4c1c3`, `093146a9`, `2771c42f`, `77153092`.
+- [x] T4 · S1–S8 · Verified locally except deferred MySQL checks (L64) · Independent verification: run authorized focused Pest and isolated concurrency cases, Playwright and axe checks, `npm run lint` and `npm run type-check`. Apply the existing lint-debt rule. Report per-criterion evidence and unresolved checks before requesting acceptance. Verified revision: `77153092`.
 
 ## Log
 
@@ -194,3 +194,23 @@ L54. job-56 4/6; both outcomes focused before recovering cleared. Move resolutio
 L55. Blocked competing portals during value requests, rejected repeated Enter, aligned invisible boundaries, guarded login navigation, cleared stale notices and corrected contrast. Review passed on four frontend hashes; test owner added three regression cases and held-write checks, fixed media type setup (job-61 8/9, stopped in cropper) then waited for real image/stencil readiness. Static test recheck passed at 800e3c5878060b1ccf9fa10efbe175c327b1c42c. After two 29s parallel probe timeouts and a heading timeout in combined job-62, separate runs completed ES/EN, 390/1440, both themes, eight scoped axe checks of notice and refresh with no violations; verified cancellation with late response and 403 POST without replay. job-60 build/scoped lint passed, job-63 type-check passed; npm run lint exit 1 with identical diagnostics to job-53 (25 errors, 4 warnings).
 
 L56. T3 final: job-64 exit 0, scoped ESLint, npm run type-check and npm run test:e2e -- --project=smoke tests/Browser/product-value-recovery.smoke.spec.ts tests/Browser/product-save-coordination.smoke.spec.ts tests/Browser/product-forms.smoke.spec.ts tests/Browser/catalog-controls.smoke.spec.ts (29/29, including nine recovery tests). Chromium on temporary SQLite; simulated Inertia responses and interrupted writes, not proof of database persistence or concurrent writers. Verified reviewed hashes before sealing f55e3523 (test) and cff4c1c3 (editor and translations). Build warning for large chunks. T4 and operational activation not authorized; owner acceptance separate.
+
+L57. “Continuemos con t4”. Local verification on 65765a6043593b2929e87f6736eb34f558e67230 (clean before tracking). Focused Pest on verified SQLite :memory:, Chromium navigation-return, smoke, audit and frontend checks. Preserve prior decision to defer seven MySQL cases. No release or backend changes.
+
+L58. 65765a60 plus tracking only. S1–S4 functional baseline: Laravel testing, uncached, SQLite :memory: empty PRAGMA file, array cache/session, sync queue. XDEBUG_MODE=off php artisan test --compact --filter='ProductCatalogIdentityTest|ProductCatalogIdentityRegressionTest|ProductCatalogIdentityHistoryTest|ProductCatalogHistoricalKeyTest|ProductCatalogRegistrationValidityTest|VariantManagementTest|StageProductVariantsUntilSaveTest' exit 0, 126 deprecated / 890 assertions (job-66). Job-69 vendor/bin/pint --test and vendor/bin/phpstan analyse on tests/Feature/ProductCatalogIdentityRegressionTest.php exit 0. Job-65 node_modules/.bin/eslint on 36 JS/TS/Vue files since 71148547 exit 0 with eight non-null assertion warnings in T0 navigation-return and product-forms tests, unchanged since pre-rebase 35486b7f; npm run type-check exit 0. Job-68 npm run lint exit 1 (25 errors, 4 warnings under resources/js); cmp with job-53 exit 0. Test seals and diff check unchanged.
+
+L59. Independent S7 finding confirmed on 65765a60 using the isolated synthetic recovery fixture on port 31861. Entering existing Rojo and pressing Enter produced value-error-saved-1, with no write. After Tab without editing, aria-describedby was removed, aria-invalid false, alert missing; expect(input).toHaveAccessibleDescription("Este valor ya está en la opción.") failed (exit 1). VeeValidate blur revalidation does not preserve the duplicate setErrors message. T4 cannot be sealed yet.
+
+
+[Showing lines 1-203 of 205 (50.0KB limit). Use offset=204 to continue.]
+
+
+[Showing lines 1-206 of 208 (50.0KB limit). Use offset=207 to continue.]
+
+
+[Showing lines 1-209 of 211 (50.0KB limit). Use offset=210 to continue.]
+
+
+[Showing lines 1-212 of 214 (50.0KB limit). Use offset=213 to continue.]
+
+L64. T4 scoped verdict for 77153092. S1 registration and partial edits, S2 name/brand reservations, S3 separate optional identifiers and barcodes, S4 authorized and rejected writes with history: verified sequentially on SQLite (L58), not competing MySQL writers. S5 coordination, S6 recovery with simulated transport outcomes and S7 persistent feedback: reviewed and exercised on the final build (L63); earlier theme, locale and accessibility evidence remains applicable to unchanged UI. S8 isolation, test integrity and independent review confirmed. Only the editor and its test changed after L58; no full second smoke or audit run claimed. Seven MySQL concurrency cases deferred under T1 (L44–46); not a production readiness claim. No new project rule: DESIGN.md §9 already requires persistent feedback.
