@@ -77,15 +77,17 @@ final class CashRegisterShiftController extends Controller
 
     public function openShift(OpenShiftRequest $request): RedirectResponse
     {
+        $actor = $request->user() ?? abort(401);
         $validated = $request->validated();
 
         /** @var CashRegister $register */
         $register = CashRegister::query()->findOrFail($validated['cash_register_id']);
 
         try {
+            $this->shiftAccess->assertCanOpen($actor, $register);
             $this->shiftService->openShift(
                 register: $register,
-                cashier: $request->user() ?? abort(401),
+                cashier: $actor,
                 openingBalance: $validated['opening_balance'],
                 openingNotes: $validated['opening_notes'] ?? null,
             );
@@ -98,13 +100,6 @@ final class CashRegisterShiftController extends Controller
 
     public function closeShift(CloseShiftRequest $request, CashRegisterShift $shift): RedirectResponse
     {
-        // If not the shift opener, require shift.manage permission
-        if ($shift->user_id !== $request->user()?->id) {
-            $this->authorize(PermissionsEnum::SHIFTS_MANAGE);
-        } else {
-            $this->authorize(PermissionsEnum::SHIFTS_CLOSE);
-        }
-
         $validated = $request->validated();
 
         try {
@@ -113,6 +108,7 @@ final class CashRegisterShiftController extends Controller
                 closingBalance: $validated['closing_balance'],
                 closingNotes: $validated['closing_notes'] ?? null,
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
+                actor: $request->user() ?? abort(401),
             );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['shift' => $e->getMessage()]);

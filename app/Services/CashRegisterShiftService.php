@@ -118,7 +118,7 @@ final class CashRegisterShiftService
 
             activity('cash_register_shift')
                 ->performedOn($shift)
-                ->causedBy(auth()->user())
+                ->causedBy($cashier)
                 ->withProperties(['register' => $lockedRegister->name])
                 ->log("Shift opened on register {$lockedRegister->name}");
 
@@ -136,8 +136,9 @@ final class CashRegisterShiftService
         float|string $closingBalance,
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
+        ?User $actor = null,
     ): CashRegisterShift {
-        return DB::transaction(function () use ($shift, $closingBalance, $closingNotes, $discrepancyReason): CashRegisterShift {
+        return DB::transaction(function () use ($shift, $closingBalance, $closingNotes, $discrepancyReason, $actor): CashRegisterShift {
             $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
             $this->validateTransition($lockedShift->status->value, CashRegisterShiftStatus::CLOSED->value);
             $this->requireNoOpenPosDrafts($lockedShift);
@@ -158,7 +159,7 @@ final class CashRegisterShiftService
 
             activity('cash_register_shift')
                 ->performedOn($lockedShift)
-                ->causedBy(auth()->user())
+                ->causedBy($actor)
                 ->withProperties(['difference' => $difference->toString()])
                 ->log("Shift closed. Difference: {$difference}");
 
@@ -199,7 +200,7 @@ final class CashRegisterShiftService
 
             activity('cash_register_shift')
                 ->performedOn($lockedShift)
-                ->causedBy(auth()->user())
+                ->causedBy($manager)
                 ->withProperties(['manager' => $manager->full_name, 'difference' => $difference->toString()])
                 ->log("Shift force-closed by {$manager->full_name}");
 
@@ -231,7 +232,7 @@ final class CashRegisterShiftService
 
             activity('cash_register_movement')
                 ->performedOn($movement)
-                ->causedBy(auth()->user())
+                ->causedBy($user)
                 ->withProperties(['type' => $type, 'amount' => $amount, 'shift_id' => $lockedShift->id])
                 ->log("Movement ({$type}) of {$amount} added to shift {$lockedShift->id}");
 

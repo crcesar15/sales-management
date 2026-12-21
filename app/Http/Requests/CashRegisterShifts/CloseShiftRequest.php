@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\CashRegisterShifts;
 
+use App\Models\CashRegisterShift;
+use App\Services\ShiftAccessService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class CloseShiftRequest extends FormRequest
 {
-    /**
-     * Authorization is handled in the controller based on shift ownership.
-     * If the user is not the shift opener, they need shift.manage permission.
-     */
-    public function authorize(): bool
+    public function authorize(ShiftAccessService $shiftAccess): bool
     {
-        return true;
+        $actor = $this->user();
+        $shift = $this->route('shift');
+
+        return $actor !== null && $shift instanceof CashRegisterShift && $shiftAccess->canClose($actor, $shift);
     }
 
     /**

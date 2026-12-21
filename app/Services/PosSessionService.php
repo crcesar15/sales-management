@@ -46,10 +46,8 @@ final class PosSessionService
 
     public function openShift(User $user, int $registerId, float|string $openingBalance, ?string $openingNotes = null): CashRegisterShift
     {
-        $register = CashRegister::query()
-            ->whereKey($registerId)
-            ->whereHas('store.users', fn ($query) => $query->whereKey($user->id))
-            ->firstOrFail();
+        $register = CashRegister::query()->findOrFail($registerId);
+        $this->shiftAccess->assertCanOpen($user, $register, pos: true);
 
         return $this->shiftService->openShift($register, $user, $openingBalance, $openingNotes);
     }
@@ -69,17 +67,16 @@ final class PosSessionService
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
     ): CashRegisterShift {
-        return $this->shiftService->closeShift(
-            $this->requiredCurrentShift($user),
-            $closingBalance,
-            $closingNotes,
-            $discrepancyReason,
-        );
+        $shift = $this->requiredCurrentShift($user);
+        abort_unless($this->shiftAccess->canClose($user, $shift, pos: true), 403);
+
+        return $this->shiftService->closeShift($shift, $closingBalance, $closingNotes, $discrepancyReason, actor: $user);
     }
 
     public function addMovement(User $user, string $type, float|string $amount, string $reason): CashRegisterShift
     {
         $shift = $this->requiredCurrentShift($user);
+        abort_unless($this->shiftAccess->canMove($user, $shift, pos: true), 403);
         $this->shiftService->addMovement($shift, $type, $amount, $reason, $user);
 
         return $shift->fresh(['register.store', 'cashier']) ?? $shift;

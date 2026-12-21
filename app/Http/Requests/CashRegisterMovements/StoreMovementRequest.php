@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\CashRegisterMovements;
 
-use App\Enums\PermissionsEnum;
+use App\Models\CashRegisterShift;
+use App\Services\ShiftAccessService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class StoreMovementRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(ShiftAccessService $shiftAccess): bool
     {
-        return $this->user()?->can(PermissionsEnum::CASH_MOVEMENTS_CREATE->value) ?? false;
+        $actor = $this->user();
+        $shift = $this->route('shift');
+
+        return $actor !== null && $shift instanceof CashRegisterShift && $shiftAccess->canMove($actor, $shift);
     }
 
     /**

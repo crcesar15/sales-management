@@ -21,7 +21,7 @@ final class OpenShiftRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'cash_register_id' => ['required', 'exists:cash_registers,id'],
+            'cash_register_id' => ['required', 'integer', 'exists:cash_registers,id'],
             'opening_balance' => ['required', 'numeric', 'min:0'],
             'opening_notes' => ['nullable', 'string'],
         ];
