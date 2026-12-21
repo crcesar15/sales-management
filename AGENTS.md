@@ -56,6 +56,9 @@ Use Organic Driven Development (ODD). For a small, clear, low-risk change, work 
 - Follow **Progressive Module Standardization** in `docs/workflow/product-workflow.md`. Make applicable visual and structural standards explicit acceptance criteria for the authorized screens and backend layers only. Backend investigations and isolated fixes do not authorize a wider redesign.
 - Run PHP lint after all PHP changes are complete. Use `composer lint` when it is safe for unrelated work; use non-fixing scoped checks and the documented baseline comparison for existing lint debt.
 - Run ESLint and `npm run type-check` after frontend changes. Apply the existing-lint-debt rule in `docs/workflow/product-workflow.md` when repository-wide lint already fails.
+- **Monetary precision**: Transport exact amounts as decimal strings. Use `BigDecimal` in Laravel and `decimal.js` in Vue for exact calculations, never `float`, `Number` or `parseFloat`. Storage scale does not determine business rounding rules.
+- **Financial history**: Settings changes must not silently recalculate past transactions. Preserve the original rules needed for corrections. If evidence is missing, do not infer those rules from current settings.
+- **Worktree cleanup**: Before removing a worktree and its branch, verify integration into the intended target and check untracked and ignored files for data worth keeping. Move active sessions to a valid working directory and verify they can continue before removing the old one.
 - **Production Migration Safety**: Existing committed migrations are deployed in production and must **never** be modified or deleted. Always create a new forward-only incremental migration for schema changes and ensure compatibility with existing data; never run `migrate:fresh` or `db:wipe` on operational databases.
 
 ## Documentation
