@@ -138,7 +138,10 @@ const OperationalAuraPreset = definePreset(AuraPreset, {
           modal: { borderColor: "{content.border.color}" },
         },
         formField: {
-          background: "{surface.100}",
+          background: "transparent",
+          filledBackground: "{form.field.background}",
+          filledHoverBackground: "{form.field.background}",
+          filledFocusBackground: "{form.field.background}",
           borderColor: "#8a8a93",
           hoverBorderColor: "{surface.600}",
           invalidBorderColor: "{red.600}",
@@ -159,6 +162,10 @@ const OperationalAuraPreset = definePreset(AuraPreset, {
         highlight: { color: "{text.color}", focusColor: "{text.color}" },
         text: { color: "{surface.50}", hoverColor: "{surface.50}" },
         formField: {
+          background: "transparent",
+          filledBackground: "{form.field.background}",
+          filledHoverBackground: "{form.field.background}",
+          filledFocusBackground: "{form.field.background}",
           borderColor: "{surface.500}",
           hoverBorderColor: "{surface.400}",
           color: "{text.color}",
