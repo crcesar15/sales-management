@@ -138,7 +138,8 @@ const confirmRemoveValue = (option: DisplayOption, item: DisplayValue) => {
   });
 };
 const deletingIndex = ref<number | null>(null);
-const actionErrors = ref<Record<string, string>>({});
+const optionErrors = ref<Record<string, string>>({});
+const valueErrors = ref<Record<string, string>>({});
 const drafts = ref<Record<string, string>>({});
 const activeKey = ref<string | null>(null);
 const savingValue = ref(false);
@@ -180,7 +181,7 @@ const openValue = (option: DisplayOption) => {
 const cancelValue = (option: DisplayOption) => {
   if (busy.value) return;
   delete drafts.value[option.key];
-  delete actionErrors.value[option.key];
+  delete valueErrors.value[option.key];
   activeKey.value = null;
   setErrors({ value: undefined });
   nextTick(() => document.getElementById(`add-value-${option.key}`)?.focus());
@@ -188,7 +189,7 @@ const cancelValue = (option: DisplayOption) => {
 const onValueInput = (option: DisplayOption, event: Event) => {
   valueFailure.value = "";
   drafts.value[option.key] = (event.target as HTMLInputElement).value;
-  delete actionErrors.value[option.key];
+  delete valueErrors.value[option.key];
 };
 const finishOptionSave = (focusId: string | undefined) => {
   busy.value = false;
@@ -215,7 +216,7 @@ const submitValue = (option: DisplayOption) => handleSubmit((values) => {
   }
   if (option.values.some(item => item.value === entered)) {
     const duplicate = t("This value is already in the option.");
-    setErrors({ value: duplicate });
+    valueErrors.value[option.key] = duplicate;
     reportInvalidFields({ value: duplicate });
     return;
   }
@@ -232,7 +233,7 @@ const submitValue = (option: DisplayOption) => handleSubmit((values) => {
   savingValue.value = true;
   emit("value-saving");
   valueFailure.value = "";
-  delete actionErrors.value[option.key];
+  delete valueErrors.value[option.key];
   router.post(route("value.store", { product: props.productId, option: optionId }), { value: entered }, {
     preserveState: true,
     onSuccess: (page) => {
@@ -245,7 +246,7 @@ const submitValue = (option: DisplayOption) => handleSubmit((values) => {
     },
     onError: (errs) => {
       completed = true;
-      if (errs.value) actionErrors.value[option.key] = message(errs.value);
+      if (errs.value) valueErrors.value[option.key] = message(errs.value);
       else valueFailure.value = message(Object.values(errs)[0] ?? "An unexpected error occurred.");
     },
     onHttpException: (response) => {
@@ -265,8 +266,8 @@ const submitValue = (option: DisplayOption) => handleSubmit((values) => {
           if (found) cancelValue(option);
           else nextTick(() => document.getElementById(`value-${option.key}`)?.focus());
         });
-      } else if (actionErrors.value[option.key]) {
-        reportInvalidFields({ value: actionErrors.value[option.key] });
+      } else if (valueErrors.value[option.key]) {
+        reportInvalidFields({ value: valueErrors.value[option.key] });
       }
     },
   });
@@ -278,7 +279,7 @@ const saveOption = (option: DisplayOption) => {
   if (busy.value || !props.canAddOption || activeKey.value === option.key || !local || !local.name.trim() || !local.values.length || duplicateName(option)) return;
   let focusId: string | undefined;
   busy.value = true;
-  delete actionErrors.value[option.key];
+  delete optionErrors.value[option.key];
   router.post(route("option.store", props.productId), { name: local.name, values: [...local.values] }, {
     preserveState: true,
     onSuccess: () => {
@@ -290,7 +291,7 @@ const saveOption = (option: DisplayOption) => {
       toast.add({ severity: "success", summary: t("Success"), detail: t("Option saved"), life: 3000, closable: false });
     },
     onError: (errs) => {
-      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An unexpected error occurred.");
+      optionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An unexpected error occurred.");
       focusId = `option-${option.key}`;
     },
     onFinish: () => finishOptionSave(focusId),
@@ -331,9 +332,9 @@ const deleteOption = (option: DisplayOption, index: number) => {
       <div v-for="(option, index) in displayOptions" :id="`option-row-${option.key}`" :key="option.key" tabindex="-1" class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-surface-200 py-3 first:pt-0 dark:border-surface-700 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
         <div class="flex min-w-0 flex-col gap-1">
           <label :for="`option-${option.key}`" class="sr-only">{{ t("Option Name") }}</label>
-          <InputText v-if="option.local" :id="`option-${option.key}`" v-model="option.local.name" class="w-full" :placeholder="t('Option Name')" :disabled="locked || busy" :invalid="duplicateName(option) || (!!actionErrors[option.key] && activeKey !== option.key)" :aria-describedby="duplicateName(option) || (actionErrors[option.key] && activeKey !== option.key) ? `option-error-${option.key}` : undefined" autocomplete="off" />
+          <InputText v-if="option.local" :id="`option-${option.key}`" v-model="option.local.name" class="w-full" :placeholder="t('Option Name')" :disabled="locked || busy" :invalid="duplicateName(option) || (!!optionErrors[option.key] && activeKey !== option.key)" :aria-describedby="duplicateName(option) || (optionErrors[option.key] && activeKey !== option.key) ? `option-error-${option.key}` : undefined" autocomplete="off" />
           <InputText v-else :id="`option-${option.key}`" :model-value="option.name" class="w-full" disabled />
-          <small v-if="duplicateName(option) || (actionErrors[option.key] && activeKey !== option.key)" :id="`option-error-${option.key}`" class="text-red-700 dark:text-red-300" role="alert">{{ (activeKey !== option.key && actionErrors[option.key]) || t("This option name is already in use.") }}</small>
+          <small v-if="duplicateName(option) || (optionErrors[option.key] && activeKey !== option.key)" :id="`option-error-${option.key}`" class="text-red-700 dark:text-red-300" role="alert">{{ (activeKey !== option.key && optionErrors[option.key]) || t("This option name is already in use.") }}</small>
         </div>
         <Button v-tooltip.left="t('Delete')" :aria-label="t('Remove option {name}', { name: option.name || index + 1 })" icon="fa fa-trash" text rounded severity="danger" class="!min-h-11 !min-w-11 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300 col-start-2 row-start-1 md:col-start-3" :disabled="locked || busy" :loading="deletingIndex === index" @click="deleteOption(option, index)" />
         <div class="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
@@ -346,12 +347,12 @@ const deleteOption = (option: DisplayOption, index: number) => {
           <Button v-if="activeKey !== option.key && !locked" v-can="'product.edit'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
           <div v-if="activeKey === option.key && !locked" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
             <label :for="`value-${option.key}`" class="sr-only">{{ t("Option Values") }}</label>
-            <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!actionErrors[option.key]" :aria-invalid="!!errors.value || !!actionErrors[option.key]" :aria-describedby="errors.value || actionErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="!$event.repeat && !isSubmitting && submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
+            <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!valueErrors[option.key]" :aria-invalid="!!errors.value || !!valueErrors[option.key]" :aria-describedby="errors.value || valueErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="!$event.repeat && !isSubmitting && submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
             <Button icon="fa fa-check" outlined class="!border-primary-700 !text-primary-700 dark:!border-primary-300 dark:!text-primary-300" :aria-label="option.saved ? t('Save value') : t('Add value')" :disabled="busy || isSubmitting" @click="submitValue(option)" />
             <Button icon="fa fa-xmark" outlined severity="secondary" class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :aria-label="t('Cancel')" :disabled="busy" @click="cancelValue(option)" />
             <span class="basis-full text-sm text-surface-600 dark:text-surface-300" role="status">{{ savingValue ? t("Saving value…") : option.saved ? t("Save value") : t("Add value to draft") }}</span>
             <small v-if="valueFailure" role="alert" class="basis-full text-red-700 dark:text-red-300">{{ valueFailure }}</small>
-            <small v-if="errors.value || actionErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-700 dark:text-red-300" role="alert"><i class="fa fa-circle-exclamation mr-1" aria-hidden="true" />{{ errors.value || actionErrors[option.key] }}</small>
+            <small v-if="errors.value || valueErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-700 dark:text-red-300" role="alert"><i class="fa fa-circle-exclamation mr-1" aria-hidden="true" />{{ errors.value || valueErrors[option.key] }}</small>
           </div>
           <Button v-if="option.local && !locked" v-can="'product.edit'" :label="t('Save option')" outlined class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="busy || !canAddOption || activeKey === option.key || !option.name.trim() || !option.values.length || duplicateName(option)" @click="saveOption(option)" />
           <small v-if="removalErrors[option.key]" class="basis-full text-red-700 dark:text-red-300" role="alert">{{ removalErrors[option.key] }}</small>
