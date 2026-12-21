@@ -368,3 +368,33 @@ test('S7: local length validation reports one associated field error without wri
   await expect(input).toHaveValue(tooLong);
   expect(requests).toEqual([]);
 });
+
+test('S7: the duplicate value error survives blur until the value is edited', async ({ page }) => {
+  await page.clock.install();
+  const { requests } = await openEditor(page);
+  await addColor(page).click();
+  const input = valueInput(page);
+  const duplicate = 'Este valor ya está en la opción.';
+  const alert = page.getByRole('alert').filter({ hasText: duplicate });
+  await input.fill('Rojo');
+  await input.press('Enter');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAccessibleDescription(duplicate);
+  await expect(alert).toBeVisible();
+  await expect(fieldCount(page)).toHaveCount(1);
+
+  await page.keyboard.press('Tab');
+  await expect(input).not.toBeFocused();
+  await page.clock.runFor(100);
+  await expect(input).toHaveAccessibleDescription(duplicate);
+  await expect(alert).toBeVisible();
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toHaveValue('Rojo');
+
+  await input.fill('Celeste');
+  await expect(input).not.toHaveAccessibleDescription(duplicate);
+  await expect(alert).toBeHidden();
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toHaveValue('Celeste');
+  expect(requests).toEqual([]);
+});
