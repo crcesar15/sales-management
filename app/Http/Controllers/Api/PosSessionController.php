@@ -55,7 +55,7 @@ final class PosSessionController extends Controller
             $shift = $this->posSessionService->openShift(
                 $user,
                 $validated['register_id'],
-                (float) $validated['opening_balance'],
+                $validated['opening_balance'],
                 $validated['opening_notes'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
@@ -88,7 +88,7 @@ final class PosSessionController extends Controller
         try {
             $shift = $this->posSessionService->closeShift(
                 $user,
-                (float) $validated['closing_balance'],
+                $validated['closing_balance'],
                 $validated['closing_notes'] ?? null,
                 $validated['discrepancy_reason'] ?? null,
             );
@@ -132,7 +132,7 @@ final class PosSessionController extends Controller
             $shift = $this->posSessionService->addMovement(
                 $user,
                 $validated['type'],
-                (float) $validated['amount'],
+                $validated['amount'],
                 $validated['reason'],
             );
         } catch (InvalidArgumentException $e) {

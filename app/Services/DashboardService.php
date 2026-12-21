@@ -5,24 +5,30 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\PermissionsEnum;
+use App\Models\CashRegisterShift;
 use App\Models\Setting;
 use App\Models\User;
 use Brick\Math\BigDecimal;
+use Brick\Math\Exception\RoundingNecessaryException;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
+use Generator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
-/** @phpstan-import-type ReportPeriod from ReportingPeriodService */
+/**
+ * @phpstan-import-type ReportPeriod from ReportingPeriodService
+ *
+ * @phpstan-type LineTotals array{revenue: BigDecimal, known_cost: BigDecimal, known_revenue: BigDecimal, missing: int, count: int, orders: int, last_order: int|null}
+ */
 final class DashboardService
 {
-    private const COMPLETE_COST = 'a.missing_costs = 0 AND a.allocated_quantity = i.quantity * i.conversion_factor AND i.net_sales_amount IS NOT NULL';
-
     public function __construct(
         private readonly ReportingScopeService $scope,
         private readonly ReportingPeriodService $periods,
         private readonly StockAlertService $alerts,
+        private readonly CashRegisterShiftService $cashShifts,
     ) {}
 
     /** @param array<string, mixed> $filters
@@ -78,76 +84,178 @@ final class DashboardService
             ->where('fulfilled_at', '<', $this->periods->storageDate($end));
     }
 
-    private function lines(Builder $orders): Builder
+    /**
+     * Walk historical allocations in line order. SQLite otherwise promotes SQL decimal
+     * products and sums to binary floats; aggregate only after reading each stored value.
+     *
+     * @return Generator<int, array{row: stdClass, revenue: BigDecimal, cost: BigDecimal|null}>
+     */
+    private function lines(Builder $orders, bool $profit): Generator
     {
-        $allocations = DB::table('sales_order_stock_allocations')
-            ->select('sales_order_item_id')->selectRaw('SUM(quantity * unit_cost) as cost, SUM(quantity) as allocated_quantity, SUM(CASE WHEN unit_cost IS NULL THEN 1 ELSE 0 END) as missing_costs')
-            ->whereIn('sales_order_item_id', DB::table('sales_order_items')->select('id')->whereIn('sales_order_id', (clone $orders)->select('id')))
-            ->groupBy('sales_order_item_id');
-
-        return DB::table('sales_order_items as i')
+        $query = DB::table('sales_order_items as i')
             ->joinSub((clone $orders)->select('id', 'store_id'), 'o', 'o.id', '=', 'i.sales_order_id')
-            ->leftJoinSub($allocations, 'a', 'a.sales_order_item_id', '=', 'i.id');
+            ->select('i.id', 'i.sales_order_id', 'i.product_variant_id', 'o.store_id', 'i.net_sales_amount', 'i.quantity', 'i.conversion_factor')
+            ->orderBy('i.sales_order_id')->orderBy('i.id');
+        if ($profit) {
+            $query->leftJoin('sales_order_stock_allocations as a', 'a.sales_order_item_id', '=', 'i.id')
+                ->addSelect('a.quantity as allocated', 'a.unit_cost');
+        }
+
+        $line = null;
+        $allocated = BigDecimal::zero();
+        $cost = BigDecimal::zero();
+        $missing = false;
+        foreach ($query->cursor() as $row) {
+            if ($line !== null && $line->id !== $row->id) {
+                yield $this->line($line, $allocated, $cost, $missing);
+                $allocated = BigDecimal::zero();
+                $cost = BigDecimal::zero();
+                $missing = false;
+            }
+            $line = $row;
+            if ($profit) {
+                if ($row->unit_cost === null) {
+                    $missing = true;
+                } else {
+                    $quantity = (int) $row->allocated;
+                    $allocated = $allocated->plus($quantity);
+                    $cost = $cost->plus($this->decimal($row->unit_cost)->multipliedBy($quantity));
+                }
+            }
+        }
+        if ($line !== null) {
+            yield $this->line($line, $allocated, $cost, $missing);
+        }
     }
 
-    private function lineTotals(Builder $query): Builder
+    /** @return array{row: stdClass, revenue: BigDecimal, cost: BigDecimal|null} */
+    private function line(stdClass $row, BigDecimal $allocated, BigDecimal $cost, bool $missing): array
     {
-        $complete = self::COMPLETE_COST;
+        $expected = BigDecimal::of((int) $row->quantity)->multipliedBy((int) $row->conversion_factor);
+        $complete = ! $missing && $allocated->isEqualTo($expected) && $row->net_sales_amount !== null;
 
-        return $query->selectRaw("COUNT(*) as line_count, COUNT(DISTINCT i.sales_order_id) as orders_with_lines,
-            SUM(CASE WHEN {$complete} THEN 0 ELSE 1 END) as missing_lines,
-            SUM(COALESCE(i.net_sales_amount, 0)) as revenue,
-            SUM(CASE WHEN {$complete} THEN COALESCE(a.cost, 0) ELSE 0 END) as known_cost,
-            SUM(CASE WHEN {$complete} THEN i.net_sales_amount ELSE 0 END) as known_revenue");
+        return ['row' => $row, 'revenue' => $this->decimal($row->net_sales_amount ?? 0), 'cost' => $complete ? $cost : null];
+    }
+
+    /** @return LineTotals */
+    private function emptyLineTotals(): array
+    {
+        return ['revenue' => BigDecimal::zero(), 'known_cost' => BigDecimal::zero(), 'known_revenue' => BigDecimal::zero(),
+            'missing' => 0, 'count' => 0, 'orders' => 0, 'last_order' => null];
+    }
+
+    /** @return array<int, LineTotals> */
+    private function lineTotals(Builder $orders, bool $profit, ?string $group = null): array
+    {
+        $totals = [];
+        foreach ($this->lines($orders, $profit) as ['row' => $row, 'revenue' => $revenue, 'cost' => $cost]) {
+            $key = $group === null ? 0 : (int) $row->{$group};
+            $orderId = (int) $row->sales_order_id;
+            $total = $totals[$key] ?? $this->emptyLineTotals();
+            $total['revenue'] = $total['revenue']->plus($revenue);
+            $total['count']++;
+            if ($total['last_order'] !== $orderId) {
+                $total['orders']++;
+                $total['last_order'] = $orderId;
+            }
+            if ($cost === null) {
+                $total['missing']++;
+            } else {
+                $total['known_cost'] = $total['known_cost']->plus($cost);
+                $total['known_revenue'] = $total['known_revenue']->plus($revenue);
+            }
+            $totals[$key] = $total;
+        }
+
+        return $totals;
+    }
+
+    /** @return array<int, array{sales: BigDecimal, count: int}> */
+    private function orderTotals(Builder $orders, ?string $group = null): array
+    {
+        $totals = [];
+        foreach ($orders->addSelect('total', 'tax_amount')->cursor() as $row) {
+            if ($group !== null && $row->{$group} === null) {
+                continue;
+            }
+            $key = $group === null ? 0 : (int) $row->{$group};
+            $total = $totals[$key] ?? ['sales' => BigDecimal::zero(), 'count' => 0];
+            $totals[$key] = ['sales' => $total['sales']->plus($this->decimal($row->total)->minus($this->decimal($row->tax_amount))),
+                'count' => $total['count'] + 1];
+        }
+
+        return $totals;
     }
 
     /** @return array<string, mixed> */
     private function summary(Builder $orders, bool $profit): array
     {
-        $row = (clone $orders)->selectRaw('COUNT(*) as order_count, COALESCE(SUM(total - tax_amount), 0) as net_sales')->first();
-        $count = (int) ($row->order_count ?? 0);
-        $net = $this->money($row->net_sales ?? 0);
+        $total = $this->orderTotals(clone $orders)[0] ?? null;
+        $count = $total['count'] ?? 0;
+        $net = $total['sales'] ?? BigDecimal::zero();
+        $exactAverage = null;
+        if ($count > 0) {
+            try {
+                $exactAverage = $this->exact($net->dividedByExact($count));
+            } catch (RoundingNecessaryException) {
+                // A repeating average has no exact decimal representation.
+            }
+        }
 
-        return ['net_sales' => $net, 'order_count' => $count, 'average_sale' => $count > 0 ? round($net / $count, 2) : null,
-            'profitability' => $profit ? $this->profitability($this->lineTotals($this->lines($orders))->first(), $count, $net) : null];
+        return ['net_sales' => $this->money($net), 'order_count' => $count,
+            'average_sale' => $count > 0 ? $net->dividedBy($count, 2, RoundingMode::HalfUp)->toFloat() : null,
+            'exact' => ['net_sales' => $this->exact($net), 'average_sale' => $exactAverage],
+            'profitability' => $profit ? $this->profitability($this->lineTotals($orders, true)[0] ?? null, $count, $net) : null];
     }
 
-    /** @return array<string, mixed> */
-    private function profitability(?stdClass $row, int $orders, float $net): array
+    /** @param LineTotals|null $row
+     * @return array<string, mixed>
+     */
+    private function profitability(?array $row, int $orders, BigDecimal $net): array
     {
-        $missing = (int) ($row->missing_lines ?? 0) + max(0, $orders - (int) ($row->orders_with_lines ?? 0));
-        $knownCost = $this->money($row->known_cost ?? 0);
-        $knownRevenue = $this->money($row->known_revenue ?? 0);
+        $row ??= $this->emptyLineTotals();
+        $missing = $row['missing'] + max(0, $orders - $row['orders']);
         $complete = $missing === 0;
-        $profit = $this->money(BigDecimal::of((string) $net)->minus((string) $knownCost)->toString());
-        $lines = (int) ($row->line_count ?? 0);
+        $hasKnownCost = $complete || $row['missing'] < $row['count'];
+        $knownCost = $row['known_cost'];
+        $knownProfit = $row['known_revenue']->minus($knownCost);
+        $profit = $net->minus($knownCost);
+        $lines = $row['count'];
 
-        return ['complete' => $complete, 'gross_profit' => $complete ? $profit : null,
-            'margin' => $complete && $net > 0 ? round($profit / $net * 100, 2) : null,
-            'cost_of_goods' => $complete ? $knownCost : null, 'known_cost' => $knownCost,
-            'known_profit' => $this->money(BigDecimal::of((string) $knownRevenue)->minus((string) $knownCost)->toString()),
-            'missing_lines' => $missing, 'cost_coverage' => $complete ? 100 : ($lines > 0 ? round(max(0, $lines - $missing) / $lines * 100, 1) : 0)];
+        return ['complete' => $complete, 'gross_profit' => $complete ? $this->money($profit) : null,
+            'margin' => $complete && $net->isPositive() ? $profit->multipliedBy(100)->dividedBy($net, 2, RoundingMode::HalfUp)->toFloat() : null,
+            'cost_of_goods' => $complete ? $this->money($knownCost) : null, 'known_cost' => $this->money($knownCost),
+            'known_profit' => $this->money($knownProfit),
+            'missing_lines' => $missing, 'cost_coverage' => $complete ? 100 : ($lines > 0 ? round(max(0, $lines - $missing) / $lines * 100, 1) : 0),
+            'exact' => ['gross_profit' => $complete ? $this->exact($profit) : null,
+                'cost_of_goods' => $complete ? $this->exact($knownCost) : null, 'known_cost' => $hasKnownCost ? $this->exact($knownCost) : null,
+                'known_profit' => $hasKnownCost ? $this->exact($knownProfit) : null]];
     }
 
     /** @return list<array<string, mixed>> */
     private function products(Builder $orders, bool $profit): array
     {
-        $query = $this->lines($orders)->join('product_variants as v', 'v.id', '=', 'i.product_variant_id')
-            ->join('products as p', 'p.id', '=', 'v.product_id')
-            ->groupBy('v.id', 'v.identifier', 'p.name')
-            ->select('v.id as variant_id', 'v.identifier', 'p.name');
-        if ($profit) {
-            $query = $this->lineTotals($query);
-        } else {
-            $query->selectRaw('SUM(COALESCE(i.net_sales_amount, 0)) as revenue');
+        $totals = $this->lineTotals($orders, $profit, 'product_variant_id');
+        $ids = array_keys($totals);
+        usort($ids, fn (int $a, int $b): int => $totals[$b]['revenue']->compareTo($totals[$a]['revenue']) ?: $a <=> $b);
+        $ids = array_slice($ids, 0, 8);
+        $variants = DB::table('product_variants as v')->join('products as p', 'p.id', '=', 'v.product_id')
+            ->whereIn('v.id', $ids)->get(['v.id', 'v.identifier', 'p.name'])->keyBy('id');
+
+        $products = [];
+        foreach ($ids as $id) {
+            $variant = $variants->get($id);
+            if ($variant === null) {
+                continue;
+            }
+            $row = $totals[$id];
+            $net = $row['revenue'];
+            $products[] = ['variant_id' => $id, 'name' => $variant->name, 'identifier' => $variant->identifier,
+                'net_sales' => $this->money($net), 'exact' => ['net_sales' => $this->exact($net)],
+                'profitability' => $profit ? $this->profitability($row, $row['orders'], $net) : null];
         }
 
-        return array_values($query->orderByDesc('revenue')->orderBy('v.id')->limit(8)->get()->map(function (stdClass $row) use ($profit): array {
-            $net = $this->money($row->revenue ?? 0);
-
-            return ['variant_id' => (int) $row->variant_id, 'name' => $row->name, 'identifier' => $row->identifier, 'net_sales' => $net,
-                'profitability' => $profit ? $this->profitability($row, (int) $row->orders_with_lines, $net) : null];
-        })->all());
+        return $products;
     }
 
     /** @param ReportPeriod $period
@@ -164,11 +272,12 @@ final class DashboardService
         return ['granularity' => $step, 'points' => array_map(fn (array $point, int $i): array => [
             'at' => $point['at'], 'sales' => $point['sales'], 'comparison' => $comparison[$i]['sales'] ?? null,
             'comparison_at' => $comparison[$i]['at'] ?? null,
+            'exact' => ['sales' => $point['exact'], 'comparison' => $comparison[$i]['exact'] ?? null],
         ], $current, array_keys($current))];
     }
 
     /** Portable timezone-aware SQL buckets; bounded to 91 daily or 54 weekly groups.
-     * @return list<array{at: string, sales: float}>
+     * @return list<array{at: string, sales: float, exact: string}>
      */
     private function buckets(Builder $orders, CarbonImmutable $start, CarbonImmutable $end, string $step): array
     {
@@ -183,16 +292,16 @@ final class DashboardService
             $bindings[] = $this->periods->storageDate($cursor);
             $bindings[] = $this->periods->storageDate($next->min($end));
             $bindings[] = count($points);
-            $points[] = ['at' => $cursor->toIso8601String(), 'sales' => 0.0];
+            $points[] = ['at' => $cursor->toIso8601String(), 'sales' => 0.0, 'exact' => '0'];
         }
         if ($points === []) {
             return [];
         }
-        $rows = (clone $orders)->selectRaw('CASE ' . implode(' ', $cases) . ' END as bucket, SUM(total - tax_amount) as sales', $bindings)->groupBy('bucket')->get();
-        foreach ($rows as $row) {
-            if ($row->bucket !== null && isset($points[(int) $row->bucket])) {
-                $index = (int) $row->bucket;
-                $points[$index] = ['at' => $points[$index]['at'], 'sales' => $this->money($row->sales)];
+        $rows = $this->orderTotals((clone $orders)->selectRaw('CASE ' . implode(' ', $cases) . ' END as bucket', $bindings), 'bucket');
+        foreach ($points as $index => $point) {
+            if (isset($rows[$index])) {
+                $sales = $rows[$index]['sales'];
+                $points[$index] = ['at' => $point['at'], 'sales' => $this->money($sales), 'exact' => $this->exact($sales)];
             }
         }
 
@@ -242,11 +351,22 @@ final class DashboardService
             ->when(! $user->can(PermissionsEnum::SALES_VIEW_ALL->value), fn ($q) => $q->where('o.user_id', $user->id))
             ->where('p.created_at', '>=', $this->periods->storageDate($period['start']))
             ->where('p.created_at', '<', $this->periods->storageDate($period['end']))
-            ->groupBy('p.payment_method')->select('p.payment_method')->selectRaw('SUM(p.amount) as amount')->get();
+            ->select('p.payment_method', 'p.amount')->cursor();
 
-        return ['total' => $this->money($rows->sum('amount')), 'methods' => $rows->map(fn (stdClass $r): array => [
-            'method' => $r->payment_method, 'amount' => $this->money($r->amount),
-        ])->all()];
+        $methods = [];
+        $total = BigDecimal::zero();
+        foreach ($rows as $row) {
+            $amount = $this->decimal($row->amount);
+            $methods[$row->payment_method] = ($methods[$row->payment_method] ?? BigDecimal::zero())->plus($amount);
+            $total = $total->plus($amount);
+        }
+        ksort($methods);
+
+        return ['total' => $this->money($total), 'exact' => ['total' => $this->exact($total)], 'methods' => array_map(
+            fn (string $method, BigDecimal $amount): array => ['method' => $method, 'amount' => $this->money($amount),
+                'exact' => ['amount' => $this->exact($amount)]],
+            array_keys($methods), array_values($methods),
+        )];
     }
 
     /** @param list<int> $storeIds
@@ -258,22 +378,41 @@ final class DashboardService
         $base = DB::table('cash_register_shifts as shift')->join('cash_registers as r', 'r.id', '=', 'shift.cash_register_id')->whereIn('r.store_id', $storeIds);
         $closed = (clone $base)->whereIn('shift.status', ['closed', 'forced_close'])
             ->where('shift.closed_at', '>=', $this->periods->storageDate($period['start']))->where('shift.closed_at', '<', $this->periods->storageDate($period['end']))
-            ->selectRaw('COUNT(*) as closed_count, SUM(CASE WHEN difference < 0 THEN -difference ELSE 0 END) as shortages, SUM(CASE WHEN difference > 0 THEN difference ELSE 0 END) as overages')->first();
+            ->select('shift.difference')->cursor();
+        $closedCount = 0;
+        $shortages = BigDecimal::zero();
+        $overages = BigDecimal::zero();
+        foreach ($closed as $row) {
+            $closedCount++;
+            $difference = $this->decimal($row->difference ?? 0);
+            if ($difference->isNegative()) {
+                $shortages = $shortages->minus($difference);
+            } else {
+                $overages = $overages->plus($difference);
+            }
+        }
+
         $open = (clone $base)->where('shift.status', 'open');
         $openCount = (clone $open)->count();
-        $cash = DB::table('sales_order_payments')->where('payment_method', 'cash')->select('cash_register_shift_id')->selectRaw('SUM(amount) as cash')->groupBy('cash_register_shift_id');
-        $movements = DB::table('cash_register_movements')->select('cash_register_shift_id')->selectRaw("SUM(CASE WHEN type = 'cash_in' THEN amount ELSE -amount END) as net_movements")->groupBy('cash_register_shift_id');
-        $rows = $open->join('stores as s', 's.id', '=', 'r.store_id')->leftJoin('users as u', 'u.id', '=', 'shift.user_id')
-            ->leftJoinSub($cash, 'cash', 'cash.cash_register_shift_id', '=', 'shift.id')->leftJoinSub($movements, 'movement', 'movement.cash_register_shift_id', '=', 'shift.id')
-            ->select('shift.id', 'r.name as register_name', 's.name as store_name', 'u.first_name', 'u.last_name', 'shift.opened_at')
-            ->selectRaw('shift.opening_balance + COALESCE(cash.cash, 0) + COALESCE(movement.net_movements, 0) as expected_cash')
-            ->orderBy('shift.opened_at')->limit(5)->get();
+        $rows = CashRegisterShift::query()->whereIn('cash_register_shifts.id', $open->select('shift.id'))
+            ->join('cash_registers as r', 'r.id', '=', 'cash_register_shifts.cash_register_id')
+            ->join('stores as s', 's.id', '=', 'r.store_id')->leftJoin('users as u', 'u.id', '=', 'cash_register_shifts.user_id')
+            ->select('cash_register_shifts.*', 'r.name as register_name', 's.name as store_name', 'u.first_name', 'u.last_name')
+            ->orderBy('cash_register_shifts.opened_at')->limit(5)->get();
 
-        return ['open_count' => $openCount, 'closed_count' => (int) ($closed->closed_count ?? 0),
-            'shortages' => $this->money($closed->shortages ?? 0), 'overages' => $this->money($closed->overages ?? 0),
-            'open' => $rows->map(fn (stdClass $r): array => ['id' => (int) $r->id, 'register_name' => $r->register_name,
-                'store_name' => $r->store_name, 'cashier' => mb_trim(($r->first_name ?? '') . ' ' . ($r->last_name ?? '')),
-                'expected_cash' => $this->money($r->expected_cash), 'opened_at' => CarbonImmutable::parse($r->opened_at, config('app.timezone'))->toISOString()])->all()];
+        return ['open_count' => $openCount, 'closed_count' => $closedCount,
+            'shortages' => $this->money($shortages), 'overages' => $this->money($overages),
+            'exact' => ['shortages' => $this->exact($shortages), 'overages' => $this->exact($overages)],
+            'open' => $rows->map(function (CashRegisterShift $shift): array {
+                $cash = $this->cashShifts->reconciliation($shift);
+                $expected = $this->decimal($cash['exact']['expected_closing']);
+                $openedAt = CarbonImmutable::parse($shift->getRawOriginal('opened_at'), config('app.timezone'));
+
+                return ['id' => $shift->id, 'register_name' => $shift->getAttribute('register_name'), 'store_name' => $shift->getAttribute('store_name'),
+                    'cashier' => mb_trim(($shift->getAttribute('first_name') ?? '') . ' ' . ($shift->getAttribute('last_name') ?? '')),
+                    'expected_cash' => $this->money($expected), 'exact' => ['expected_cash' => $this->exact($expected)],
+                    'has_missing_receipt_evidence' => $cash['has_missing_receipt_evidence'], 'opened_at' => $openedAt->toISOString()];
+            })->all()];
     }
 
     /** @param list<int> $storeIds
@@ -282,23 +421,34 @@ final class DashboardService
     private function storePerformance(User $user, array $storeIds, Builder $orders, bool $profit, int $page): array
     {
         $stores = $this->scope->stores($user)->whereIn('id', $storeIds)->values();
-        $totals = (clone $orders)->select('store_id')->selectRaw('COUNT(*) as orders, SUM(total - tax_amount) as sales')->groupBy('store_id')->get()->keyBy('store_id');
-        $costs = $profit ? $this->lineTotals($this->lines($orders))->addSelect('o.store_id')->groupBy('o.store_id')->get()->keyBy('store_id') : collect();
+        $totals = $this->orderTotals((clone $orders)->select('store_id'), 'store_id');
+        $costs = $profit ? $this->lineTotals($orders, true, 'store_id') : [];
         $lastPage = max(1, (int) ceil($stores->count() / 10));
         $page = min($page, $lastPage);
 
         return ['data' => $stores->slice(($page - 1) * 10, 10)->map(function ($store) use ($totals, $costs, $profit): array {
-            $row = $totals->get($store->id);
-            $net = $this->money($row->sales ?? 0);
-            $count = (int) ($row->orders ?? 0);
+            $row = $totals[$store->id] ?? null;
+            $net = $row['sales'] ?? BigDecimal::zero();
+            $count = $row['count'] ?? 0;
 
-            return ['id' => $store->id, 'name' => $store->name, 'code' => $store->code, 'net_sales' => $net,
-                'order_count' => $count, 'profitability' => $profit ? $this->profitability($costs->get($store->id), $count, $net) : null];
+            return ['id' => $store->id, 'name' => $store->name, 'code' => $store->code,
+                'net_sales' => $this->money($net), 'exact' => ['net_sales' => $this->exact($net)],
+                'order_count' => $count, 'profitability' => $profit ? $this->profitability($costs[$store->id] ?? null, $count, $net) : null];
         })->values()->all(), 'meta' => ['current_page' => $page, 'last_page' => $lastPage, 'per_page' => 10, 'total' => $stores->count()]];
     }
 
-    private function money(mixed $value): float
+    private function decimal(mixed $value): BigDecimal
     {
-        return BigDecimal::of((string) $value)->toScale(2, RoundingMode::HalfUp)->toFloat();
+        return is_float($value) ? BigDecimal::fromFloatShortest($value) : BigDecimal::of((string) $value);
+    }
+
+    private function exact(BigDecimal $value): string
+    {
+        return $value->strippedOfTrailingZeros()->toString();
+    }
+
+    private function money(BigDecimal $value): float
+    {
+        return $value->toScale(2, RoundingMode::HalfUp)->toFloat();
     }
 }

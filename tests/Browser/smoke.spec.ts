@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { login } from './helpers';
+import { login, restrictToBrowserOrigin } from './helpers';
 
 const createUnit = (page: Page) => page.getByRole('button', { name: /^Agregar unidad de medida$/i });
 const unitRow = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) });
@@ -801,11 +801,7 @@ test('wide rows show only their direct actions and return focus on Escape from D
 });
 
 test('preserves the Inertia login’s Navy primary button and Lato styling', async ({ page }) => {
-  await page.route('**/*', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin === 'http://127.0.0.1:31847') await route.continue();
-    else await route.abort();
-  });
+  await restrictToBrowserOrigin(page);
   await page.goto('/login');
   const signIn = page.getByRole('button', { name: 'Iniciar Sesión' });
   await expect(signIn).toBeVisible();

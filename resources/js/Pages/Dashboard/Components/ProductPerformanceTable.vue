@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { Button } from "primevue";
 import { useI18n } from "vue-i18n";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
+import { useDashboardMoney } from "@/Composables/useDashboard";
 import type { ProductPerformance } from "@/Types/dashboard-types";
 defineProps<{ products: ProductPerformance[]; showProfit: boolean; canView: boolean }>();
 const emit = defineEmits<{ product: [id: number] }>();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { formatAmount } = useDashboardMoney();
 </script>
 
 <template>
@@ -33,12 +33,12 @@ const { formatCurrency } = useCurrencyFormatter();
         <dl class="m-0 grid grid-cols-2 gap-3 text-sm tabular-nums">
           <div>
             <dt class="text-surface-600 dark:text-surface-300">{{ t("Net sales") }}</dt>
-            <dd class="m-0 mt-1 font-medium">{{ formatCurrency(String(product.net_sales)) }}</dd>
+            <dd class="m-0 mt-1 font-medium">{{ formatAmount(product.exact.net_sales) }}</dd>
           </div>
           <div v-if="showProfit">
             <dt class="text-surface-600 dark:text-surface-300">{{ t("Gross profit") }}</dt>
             <dd class="m-0 mt-1 font-medium">
-              {{ product.profitability?.complete ? formatCurrency(String(product.profitability.gross_profit)) : t("Incomplete costs") }}
+              {{ product.profitability?.complete ? formatAmount(product.profitability.exact.gross_profit) : t("Incomplete costs") }}
             </dd>
           </div>
         </dl>
@@ -73,9 +73,9 @@ const { formatCurrency } = useCurrencyFormatter();
                 {{ product.identifier }}
               </span>
             </th>
-            <td class="whitespace-nowrap py-3 text-right">{{ formatCurrency(String(product.net_sales)) }}</td>
+            <td class="whitespace-nowrap py-3 text-right">{{ formatAmount(product.exact.net_sales) }}</td>
             <td v-if="showProfit" class="whitespace-nowrap py-3 pl-4 text-right">
-              {{ product.profitability?.complete ? formatCurrency(String(product.profitability.gross_profit)) : t("Incomplete costs") }}
+              {{ product.profitability?.complete ? formatAmount(product.profitability.exact.gross_profit) : t("Incomplete costs") }}
             </td>
           </tr>
         </tbody>

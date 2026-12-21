@@ -1,7 +1,28 @@
 import { router, usePoll } from "@inertiajs/vue3";
+import Decimal from "decimal.js";
 import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import { route } from "ziggy-js";
+import { useAuth } from "@/Composables/useAuth";
 import type { DashboardData, DashboardFilters } from "@/Types/dashboard-types";
+import { formatSaleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
+
+export function useDashboardMoney() {
+  const { getSetting } = useAuth();
+  const currency = () => getSetting("finance", "currency") || "USD";
+  const precision = () => salePrecision(getSetting("finance", "decimal_precision"));
+  const formatAmount = (value: string | null) => formatSaleAmount(value, currency(), precision());
+
+  function summarizeAmount(value: string | null) {
+    if (value === null) return "—";
+    const amount = saleDecimal(value);
+    const places = precision();
+    const rounded = amount.toDecimalPlaces(places, Decimal.ROUND_HALF_UP);
+    if (amount.gt(0) && rounded.isZero()) return `< ${currency()} ${saleDecimal(10).pow(-places).toFixed(places)}`;
+    return `${amount.eq(rounded) ? "" : "≈ "}${currency()} ${rounded.toFixed(places)}`;
+  }
+
+  return { formatAmount, summarizeAmount };
+}
 
 export function useDashboard(snapshot: () => DashboardData) {
   const loading = shallowRef(false);

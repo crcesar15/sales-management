@@ -38,6 +38,12 @@ export interface CashRegister {
 }
 
 export interface CashRegisterShift {
+  exact: {
+    opening_balance: string;
+    closing_balance: string | null;
+    expected_closing: string | null;
+    difference: string | null;
+  };
   id: number;
   cash_register_id: number;
   user_id: number | null;
@@ -59,6 +65,14 @@ export interface CashRegisterShift {
 }
 
 export interface ShiftReconciliation {
+  has_missing_receipt_evidence: boolean;
+  exact: {
+    opening_balance: string;
+    cash_sales: string;
+    cash_in: string;
+    cash_out: string;
+    expected_closing: string;
+  };
   opening_balance: number;
   cash_sales: number;
   cash_sales_count: number;
@@ -74,14 +88,14 @@ export interface ClosedShiftReconciliation extends ShiftReconciliation {
 }
 
 export interface PosCloseShiftPayload {
-  closing_balance: number;
+  closing_balance: number | string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;
 }
 
 export interface PosMovementPayload {
   type: "cash_in" | "cash_out";
-  amount: number;
+  amount: string;
   reason: string;
 }
 
@@ -119,7 +133,7 @@ export interface PosSellableUnit {
   saleUnitId: number | null;
   saleUnitName: string;
   conversionFactor: number;
-  unitPrice: number;
+  unitPrice: string;
 }
 
 export interface PosAddItemOptions {
@@ -129,7 +143,7 @@ export interface PosAddItemOptions {
 export interface PosProductInfo {
   product_name: string;
   brand_name: string | null;
-  unit_price: number;
+  unit_price: string;
   base_unit_name: string | null;
   sale_unit_name: string | null;
   conversion_factor: number;
@@ -144,8 +158,9 @@ export type PosPaymentMode = "cash" | "qr" | "split";
 
 export interface PosPaymentPayload {
   payment_mode: PosPaymentMode;
-  cash_received: number | null;
-  cash_amount: number | null;
+  collection_precision?: number;
+  cash_received: string | null;
+  cash_amount: string | null;
   qr_reference: string | null;
   qr_confirmed: boolean;
 }

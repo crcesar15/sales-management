@@ -42,19 +42,19 @@ const { t } = useI18n();
         <Card>
           <template #title>{{ t("Payments") }}</template>
           <template #content>
-            <OrderPaymentsTable :payments="order.payments ?? []" :outstanding-balance="order.outstanding_balance" />
+            <OrderPaymentsTable :payments="order.payments ?? []" :outstanding-balance="order.exact?.outstanding_balance ?? String(order.outstanding_balance)" />
           </template>
         </Card>
       </div>
       <aside class="col-span-12 lg:col-span-4">
         <div class="lg:sticky lg:top-4">
           <OrderTotalsCard
-            :sub-total="order.sub_total"
-            :discount="order.discount"
-            :tax-amount="order.tax_amount"
-            :total="order.total"
+            :sub-total="order.exact?.sub_total ?? String(order.sub_total ?? 0)"
+            :discount="order.exact?.discount ?? String(order.discount ?? 0)"
+            :tax-amount="order.exact?.tax_amount ?? String(order.tax_amount ?? 0)"
+            :total="order.exact?.total ?? String(order.total ?? 0)"
             :discount-type="order.discount_type"
-            :discount-value="order.discount_value"
+            :discount-value="order.exact?.discount_value ?? String(order.discount_value ?? 0)"
           />
           <Card v-if="order.cancellation_reason || order.notes" class="mt-4">
             <template #title>{{ order.cancellation_reason ? t("Cancellation Reason") : t("Notes") }}</template>

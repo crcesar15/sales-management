@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { Button, Dialog, InputNumber, Tag, Textarea, useConfirm, useToast } from "primevue";
+import { Button, Dialog, InputText, Tag, Textarea, useConfirm, useToast } from "primevue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
-import { number, object, string } from "yup";
+import { object, string } from "yup";
+import Decimal from "decimal.js";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { usePosClient } from "@/Composables/usePosClient";
+import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import type { PosCloseShiftResponse, ShiftReconciliation } from "@/Types/pos";
 
 const emit = defineEmits<{
@@ -17,16 +19,20 @@ const visible = defineModel<boolean>("visible", { default: false });
 const { t } = useI18n();
 const confirm = useConfirm();
 const toast = useToast();
-const { currencyCode, formatCurrencySymbol } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
 const posClient = usePosClient();
 const step = ref<"count" | "review" | "complete">("count");
 const summary = ref<ShiftReconciliation | null>(null);
 const closedShift = ref<PosCloseShiftResponse | null>(null);
 const discardingDrafts = ref(false);
 
+const decimalInput = /^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/;
 const schema = toTypedSchema(
   object({
-    closing_balance: number().required(t("Closing balance is required")).min(0, t("Closing balance must be at least 0")),
+    closing_balance: string().required(t("Closing balance is required")).matches(decimalInput, {
+      message: t("Enter a non-negative amount with up to six decimal places."),
+      excludeEmptyString: true,
+    }),
     closing_notes: string().nullable().optional(),
     discrepancy_reason: string().nullable().optional(),
   }),
@@ -34,21 +40,25 @@ const schema = toTypedSchema(
 
 const { handleSubmit, defineField, errors, isSubmitting, resetForm, setErrors, values } = useForm({
   validationSchema: schema,
-  initialValues: { closing_balance: 0, closing_notes: null, discrepancy_reason: null },
+  initialValues: { closing_balance: "0", closing_notes: null, discrepancy_reason: null },
 });
 
 const [closingBalance, closingBalanceAttrs] = defineField("closing_balance");
 const [closingNotes, closingNotesAttrs] = defineField("closing_notes");
 const [discrepancyReason, discrepancyReasonAttrs] = defineField("discrepancy_reason");
 
-const difference = computed(() => {
-  if (!summary.value || values.closing_balance === undefined) return null;
-  return Math.round((Number(values.closing_balance) - Number(summary.value.expected_closing)) * 100) / 100;
+const countedCash = computed(() => {
+  const value = values.closing_balance;
+  return value && decimalInput.test(value) ? value.replace(",", ".") : null;
 });
-const hasDiscrepancy = computed(() => difference.value !== null && difference.value !== 0);
-const discrepancyLabel = computed(() => (difference.value !== null && difference.value > 0 ? t("Overage") : t("Shortage")));
+const difference = computed(() => {
+  if (!summary.value || countedCash.value === null) return null;
+  return new Decimal(countedCash.value).minus(summary.value.exact.expected_closing);
+});
+const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
+const discrepancyLabel = computed(() => (difference.value?.gt(0) ? t("Overage") : t("Shortage")));
 const differenceSeverity = computed(() =>
-  difference.value === 0 ? "success" : difference.value && difference.value > 0 ? "warn" : "danger",
+  difference.value?.isZero() ? "success" : difference.value?.gt(0) ? "warn" : "danger",
 );
 const canConfirmClose = computed(() => (summary.value?.open_drafts_count ?? 0) === 0);
 
@@ -57,7 +67,7 @@ watch(visible, (isVisible) => {
   step.value = "count";
   summary.value = null;
   closedShift.value = null;
-  resetForm({ values: { closing_balance: 0, closing_notes: null, discrepancy_reason: null } });
+  resetForm({ values: { closing_balance: "0", closing_notes: null, discrepancy_reason: null } });
 });
 
 const review = handleSubmit(async () => {
@@ -70,7 +80,8 @@ const review = handleSubmit(async () => {
 });
 
 async function confirmClose(): Promise<void> {
-  if (!canConfirmClose.value) return;
+  const closingBalance = countedCash.value;
+  if (!canConfirmClose.value || closingBalance === null) return;
 
   if (hasDiscrepancy.value && !values.discrepancy_reason?.trim()) {
     setErrors({ discrepancy_reason: t("A discrepancy reason is required") });
@@ -79,7 +90,7 @@ async function confirmClose(): Promise<void> {
 
   try {
     closedShift.value = await posClient.closeShift({
-      closing_balance: Number(values.closing_balance),
+      closing_balance: closingBalance,
       closing_notes: values.closing_notes,
       discrepancy_reason: values.discrepancy_reason,
     });
@@ -151,20 +162,14 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
         {{ t("Count the cash in the register before reviewing the expected total.") }}
       </p>
       <div class="flex flex-col gap-2">
-        <label for="pos-closing-balance" class="font-medium">{{ t("Counted Cash") }}</label>
-        <InputNumber
+        <label for="pos-closing-balance" class="font-medium">{{ t("Counted Cash") }} ({{ currencyCode }})</label>
+        <InputText
           id="pos-closing-balance"
           v-model="closingBalance"
           v-bind="closingBalanceAttrs"
-          mode="currency"
-          :currency="currencyCode"
-          show-clear
-          :min="0"
-          :min-fraction-digits="2"
-          :max-fraction-digits="2"
+          inputmode="decimal"
           class="w-full"
-          input-class="w-full"
-          :class="{ 'p-invalid': errors.closing_balance }"
+          :invalid="!!errors.closing_balance"
         />
         <small v-if="errors.closing_balance" class="text-red-400 dark:text-red-300">{{ errors.closing_balance }}</small>
       </div>
@@ -177,23 +182,28 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
     <div v-else-if="step === 'review' && summary" class="flex flex-col gap-5">
       <div class="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-surface-200 py-4 dark:border-surface-700">
         <span class="text-surface-500">{{ t("Opening Balance") }}</span>
-        <strong>{{ formatCurrencySymbol(String(summary.opening_balance)) }}</strong>
-        <span class="text-surface-500">{{ t("Cash Sales") }} ({{ summary.cash_sales_count }})</span>
-        <strong>{{ formatCurrencySymbol(String(summary.cash_sales)) }}</strong>
+        <strong><ShiftAmount :amount="summary.exact.opening_balance" /></strong>
+        <span class="text-surface-500">{{ t("Cash Receipts") }} ({{ summary.cash_sales_count }})</span>
+        <strong><ShiftAmount :amount="summary.exact.cash_sales" /></strong>
         <span class="text-surface-500">{{ t("Cash In") }}</span>
-        <strong>{{ formatCurrencySymbol(String(summary.cash_in)) }}</strong>
+        <strong><ShiftAmount :amount="summary.exact.cash_in" /></strong>
         <span class="text-surface-500">{{ t("Cash Out") }}</span>
-        <strong>-{{ formatCurrencySymbol(String(summary.cash_out)) }}</strong>
+        <strong>-<ShiftAmount :amount="summary.exact.cash_out" /></strong>
         <span class="border-t border-surface-200 pt-3 font-medium dark:border-surface-700">{{ t("Expected Closing") }}</span>
         <strong class="border-t border-surface-200 pt-3 dark:border-surface-700">
-          {{ formatCurrencySymbol(String(summary.expected_closing)) }}
+          <ShiftAmount :amount="summary.exact.expected_closing" />
         </strong>
         <span class="font-medium">{{ t("Counted Cash") }}</span>
-        <strong>{{ formatCurrencySymbol(String(closingBalance)) }}</strong>
+        <strong><ShiftAmount :amount="countedCash" /></strong>
       </div>
+      <p v-if="summary.has_missing_receipt_evidence" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+        {{ t("Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.") }}
+      </p>
       <div class="flex items-center justify-between gap-4 rounded-md bg-surface-100 p-4 dark:bg-surface-800">
         <span class="font-medium">{{ t("Difference") }}</span>
-        <Tag :severity="differenceSeverity" :value="`${discrepancyLabel}: ${formatCurrencySymbol(String(Math.abs(difference ?? 0)))}`" />
+        <Tag :severity="differenceSeverity">
+          {{ discrepancyLabel }}: <ShiftAmount :amount="difference?.abs().toFixed() ?? null" />
+        </Tag>
       </div>
       <div
         v-if="summary.open_drafts_count > 0"
@@ -243,11 +253,11 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
       </div>
       <div class="grid grid-cols-2 gap-y-3 border-y border-surface-200 py-4 dark:border-surface-700">
         <span class="text-surface-500">{{ t("Expected Closing") }}</span>
-        <strong>{{ formatCurrencySymbol(String(closedShift.summary.expected_closing)) }}</strong>
+        <strong><ShiftAmount :amount="closedShift.shift.exact.expected_closing" /></strong>
         <span class="text-surface-500">{{ t("Counted Cash") }}</span>
-        <strong>{{ formatCurrencySymbol(String(closedShift.summary.counted_cash)) }}</strong>
+        <strong><ShiftAmount :amount="closedShift.shift.exact.closing_balance" /></strong>
         <span class="text-surface-500">{{ t("Difference") }}</span>
-        <strong>{{ formatCurrencySymbol(String(closedShift.summary.difference)) }}</strong>
+        <strong><ShiftAmount :amount="closedShift.shift.exact.difference" /></strong>
       </div>
     </div>
 

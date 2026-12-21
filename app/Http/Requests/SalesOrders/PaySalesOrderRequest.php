@@ -27,7 +27,7 @@ final class PaySalesOrderRequest extends FormRequest
         return [
             'payments' => ['required', 'array', 'min:1'],
             'payments.*.payment_method' => ['required', 'string', 'in:cash,credit_card,qr,transfer'],
-            'payments.*.amount' => ['required', 'numeric', 'min:0.01'],
+            'payments.*.amount' => ['required', 'numeric', 'min:0.000001'],
             'payments.*.reference' => ['nullable', 'string', 'max:255'],
         ];
     }

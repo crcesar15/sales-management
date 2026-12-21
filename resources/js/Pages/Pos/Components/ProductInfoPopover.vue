@@ -3,6 +3,8 @@ import { Popover } from "primevue";
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import { formatSaleAmount, salePrecision } from "@/Utils/salesOrderTotals";
+import { useAuth } from "@composables/useAuth";
 import type { PosProductInfo } from "@/Types/pos";
 
 const props = defineProps<{
@@ -10,7 +12,8 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
+const { getSetting } = useAuth();
 
 const popover = ref();
 
@@ -46,7 +49,7 @@ watch(
         </div>
         <div class="flex items-center justify-between gap-3">
           <span class="text-surface-500 dark:text-surface-400">{{ t("Unit Price") }}</span>
-          <span class="font-semibold tabular-nums">{{ formatCurrency(String(info.unit_price)) }}</span>
+          <span class="font-semibold tabular-nums">{{ formatSaleAmount(info.unit_price, currencyCode, salePrecision(getSetting('finance', 'decimal_precision'))) }}</span>
         </div>
         <div class="flex items-center justify-between gap-3">
           <span class="text-surface-500 dark:text-surface-400">{{ t("Base Unit") }}</span>

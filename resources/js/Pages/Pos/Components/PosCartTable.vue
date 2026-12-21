@@ -6,10 +6,14 @@ import PosCartPriceDialog from "./PosCartPriceDialog.vue";
 import PosCartRow from "./PosCartRow.vue";
 import ProductInfoPopover from "./ProductInfoPopover.vue";
 import type { PosCartItem, PosProductInfo } from "@/Types/pos";
+import { linePreview, retainsLineDiscount, type CommercialLine } from "@/Utils/salesOrderTotals";
 
 const props = defineProps<{
   getRemainingBaseExcludingLine: (variantId: number, lineId: string) => number | null;
   toastGroup?: string;
+  precision: number;
+  lineTotals?: string[];
+  savedLines?: readonly CommercialLine[];
   salesOrder?: boolean;
 }>();
 
@@ -38,7 +42,15 @@ const infoData = computed<PosProductInfo | null>(() => {
     conversion_factor: item.conversion_factor,
   };
 });
-const priceItem = computed(() => items.value.find((item) => item.id === priceItemId.value) ?? null);
+const priceItemIndex = computed(() => items.value.findIndex((item) => item.id === priceItemId.value));
+const priceItem = computed(() => items.value[priceItemIndex.value] ?? null);
+
+function keepsSavedDiscount(quantity: number, unit_price: string, line_discount: string): boolean {
+  if (priceItem.value === null || !props.savedLines?.length) return false;
+  const updated = [...items.value];
+  updated[priceItemIndex.value] = { ...priceItem.value, quantity, unit_price, line_discount };
+  return retainsLineDiscount(updated, priceItemIndex.value, props.savedLines);
+}
 
 function toggleInfo(event: Event, item: PosCartItem): void {
   infoItemId.value = item.id;
@@ -62,11 +74,11 @@ function updateQuantity(itemId: string, quantity: number | null): void {
   const maximum = maximumQuantity(current);
   if (maximum !== null && maximum < 1) return;
   const nextQuantity = Math.min(Math.max(Math.floor(quantity), 1), maximum ?? 99999);
-  if (Math.round(nextQuantity * current.unit_price * 100) < Math.round((current.line_discount ?? 0) * 100)) {
+  if (linePreview({ ...current, quantity: nextQuantity }, props.precision) === null) {
     toast.add({ severity: "warn", summary: t("Cannot update item"), detail: t("Reduce the line discount before lowering the quantity or price"), life: 4000, group: props.toastGroup });
     return;
   }
-  updated[index] = { ...current, quantity: nextQuantity, line_total: (Math.round(nextQuantity * current.unit_price * 100) - Math.round((current.line_discount ?? 0) * 100)) / 100 };
+  updated[index] = { ...current, quantity: nextQuantity };
   items.value = updated;
 }
 
@@ -76,7 +88,7 @@ function openPriceEditor(item: PosCartItem, trigger: HTMLElement): void {
   priceEditorVisible.value = true;
 }
 
-function updateItem(itemId: string, quantity: number, price: number, discount: number): void {
+function updateItem(itemId: string, quantity: number, price: string, discount: string): void {
   const index = items.value.findIndex((item) => item.id === itemId);
   if (index === -1) return;
 
@@ -87,7 +99,7 @@ function updateItem(itemId: string, quantity: number, price: number, discount: n
     toast.add({ severity: "warn", summary: t("Cannot update item"), detail: t("Quantity cannot exceed available stock"), life: 4000, group: props.toastGroup });
     return;
   }
-  updated[index] = { ...current, quantity, unit_price: price, line_discount: discount, line_total: (Math.round(price * quantity * 100) - Math.round(discount * 100)) / 100 };
+  updated[index] = { ...current, quantity, unit_price: price, line_discount: discount };
   items.value = updated;
 }
 
@@ -142,6 +154,8 @@ function confirmRemove(itemId: string): void {
             :key="item.id"
             :class="{ 'bg-surface-50 dark:bg-surface-800/50': index % 2 === 1 }"
             :item="item"
+            :precision="precision"
+            :line-total="lineTotals?.[index] ?? null"
             :maximum-quantity="maximumQuantity(item)"
             :toast-group="toastGroup"
             @update-quantity="updateQuantity(item.id, $event)"
@@ -157,6 +171,9 @@ function confirmRemove(itemId: string): void {
     <PosCartPriceDialog
       :visible="priceEditorVisible"
       :item="priceItem"
+      :precision="precision"
+      :keeps-saved-discount="keepsSavedDiscount"
+      :line-total="lineTotals?.[priceItemIndex] ?? null"
       :maximum-quantity="priceItem ? maximumQuantity(priceItem) : null"
       @update:visible="updatePriceEditorVisibility"
       @update-item="updateItem"

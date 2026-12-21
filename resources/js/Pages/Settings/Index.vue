@@ -185,7 +185,7 @@ const {
   initialValues: {
     currency: props.settings.finance?.currency ?? "USD",
     currency_symbol: props.settings.finance?.currency_symbol ?? "$",
-    decimal_precision: parseInt(props.settings.finance?.decimal_precision ?? "2") || 2,
+    decimal_precision: parseInt(props.settings.finance?.decimal_precision ?? "2", 10),
   },
 });
 

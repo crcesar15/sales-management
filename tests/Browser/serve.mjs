@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { browserHost, browserOrigin } from './origin.ts';
 
 const root = process.cwd();
 if (existsSync(path.join(root, 'public/hot')) || !existsSync(path.join(root, 'public/build/manifest.json'))) {
@@ -29,7 +30,7 @@ try {
     APP_BASE_PATH: sandbox,
     APP_ENV: 'testing',
     APP_KEY: `base64:${randomBytes(32).toString('base64')}`,
-    APP_URL: 'http://127.0.0.1:31847',
+    APP_URL: browserOrigin,
     DB_CONNECTION: 'sqlite',
     DB_DATABASE: database,
     CACHE_DRIVER: 'array',
@@ -47,7 +48,7 @@ try {
   if (setup.status !== 0) throw new Error(`Browser setup failed: ${setup.error ?? setup.status}`);
   // Own the server process directly so stopping the launcher cannot orphan an Artisan child.
   const router = path.join(root, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');
-  child = spawn('php', ['-S', '127.0.0.1:31847', router], { cwd: path.join(sandbox, 'public'), env, stdio: 'inherit' });
+  child = spawn('php', ['-S', browserHost, router], { cwd: path.join(sandbox, 'public'), env, stdio: 'inherit' });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
   const exit = await new Promise((resolve, reject) => {
     child.on('error', reject);

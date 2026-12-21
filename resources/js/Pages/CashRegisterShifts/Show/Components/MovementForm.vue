@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Dialog, Select, InputNumber, Button, useToast, Textarea } from "primevue";
+import { Dialog, Select, InputText, Button, useToast, Textarea } from "primevue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
-import { object, string, number } from "yup";
+import { object, string } from "yup";
+import Decimal from "decimal.js";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { watch, nextTick, computed } from "vue";
@@ -28,10 +29,16 @@ const typeOptions = computed(() => [
   { label: t("Cash Out"), value: "cash_out" },
 ]);
 
+const decimalInput = /^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/;
 const schema = toTypedSchema(
   object({
     type: string().required(t("Movement type is required")),
-    amount: number().required(t("Amount is required")).min(0.01, t("Amount must be at least 0.01")),
+    amount: string().required(t("Amount is required"))
+      .matches(decimalInput, { message: t("Enter a non-negative amount with up to six decimal places."), excludeEmptyString: true })
+      .test("minimum", t("Amount must be at least 0.01"), (value) => {
+        if (!value || !decimalInput.test(value)) return true;
+        return new Decimal(value.replace(",", ".")).gte("0.01");
+      }),
     reason: string().required(t("Reason is required")).max(255, t("Reason must not exceed 255 characters")),
   }),
 );
@@ -41,7 +48,7 @@ const { handleSubmit, errors, defineField, isSubmitting, setErrors, resetForm, s
   validateOnMount: false,
   initialValues: {
     type: "cash_in",
-    amount: 0,
+    amount: "",
     reason: "",
   },
 });
@@ -54,7 +61,7 @@ watch(
   () => props.visible,
   async (val) => {
     if (val) {
-      resetForm({ values: { type: "cash_in", amount: undefined, reason: "" } });
+      resetForm({ values: { type: "cash_in", amount: "", reason: "" } });
       await nextTick();
       document.getElementById("movement_type")?.focus();
     }
@@ -76,7 +83,7 @@ const submit = handleSubmit((values) => {
     });
   };
 
-  router.post(route("shifts.movements.store", props.shiftId), values, { onSuccess, onError });
+  router.post(route("shifts.movements.store", props.shiftId), { ...values, amount: values.amount.replace(",", ".") }, { onSuccess, onError });
 });
 </script>
 
@@ -114,19 +121,15 @@ const submit = handleSubmit((values) => {
 
       <div class="flex flex-col gap-2">
         <label for="movement_amount">
-          {{ t("Amount") }}
+          {{ t("Amount") }} ({{ currencyCode }})
           <span class="text-red-500">*</span>
         </label>
-        <InputNumber
+        <InputText
           id="movement_amount"
           v-model="amount"
           v-bind="amountAttrs"
-          mode="currency"
-          :currency="currencyCode"
-          show-clear
-          :min-fraction-digits="2"
-          :max-fraction-digits="2"
-          :class="{ 'p-invalid': submitCount > 0 && !!errors.amount }"
+          inputmode="decimal"
+          :invalid="submitCount > 0 && !!errors.amount"
         />
         <small v-if="submitCount > 0 && errors.amount" class="text-red-400 dark:text-red-300">
           {{ errors.amount }}

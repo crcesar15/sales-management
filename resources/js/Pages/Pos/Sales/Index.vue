@@ -22,7 +22,9 @@ import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import { usePosStore } from "@composables/usePosStore";
 import { usePosClient } from "@composables/usePosClient";
+import { useAuth } from "@composables/useAuth";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import { formatSaleAmount, salePrecision } from "@/Utils/salesOrderTotals";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import PosLayout from "@layouts/pos.vue";
 import OrderStatusBadge from "@pages/SalesOrders/Components/OrderStatusBadge.vue";
@@ -43,7 +45,9 @@ const props = defineProps<{
 
 const page = usePage();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { getSetting } = useAuth();
+const { currencyCode } = useCurrencyFormatter();
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 const { formatDatetime, parseDateOnly, toDateOnly, datePickerFormat } = useDatetimeFormatter();
 const confirm = useConfirm();
 const toast = useToast();
@@ -286,7 +290,7 @@ onUnmounted(() => clearTimeout(searchTimer));
           <Column field="items_count" :header="t('Items')" style="width: 90px" />
           <Column field="total" :header="t('Total')" style="min-width: 130px">
             <template #body="{ data }">
-              <span class="font-semibold tabular-nums">{{ formatCurrency(String(data.total ?? 0)) }}</span>
+              <span class="font-semibold tabular-nums">{{ formatSaleAmount(data.exact?.total ?? data.total ?? 0, currencyCode, precision) }}</span>
             </template>
           </Column>
           <Column :header="t('Actions')" style="width: 140px">

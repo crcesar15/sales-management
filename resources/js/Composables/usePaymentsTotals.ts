@@ -1,21 +1,29 @@
-import { computed, type ComputedRef, type Ref } from "vue";
+import type Decimal from "decimal.js";
+import { computed, type Ref } from "vue";
 import type { SalesOrderPaymentForm } from "@/Types/sales-order-types";
+import { MAX_AMOUNT, saleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
+import { collectionQuote } from "@/Utils/collectionQuote";
 
-/**
- * Shared payment totals for an order. Single-sources the running total,
- * mismatch magnitude, and direction (short vs. over) so the payments panel
- * and the submit handlers cannot drift apart.
- */
-export function usePaymentsTotals(
-  payments: Ref<SalesOrderPaymentForm[]>,
-  totalAmount: Ref<number> | ComputedRef<number>,
-) {
-  const paymentsTotal = computed(() => payments.value.reduce((sum, p) => sum + p.amount, 0));
-  const paymentsDifference = computed(() => Math.abs(paymentsTotal.value - totalAmount.value));
-  // positive shortfall = underpaid; negative = overpaid (operator owes change)
-  const paymentsShortfall = computed(() => totalAmount.value - paymentsTotal.value);
-  const isShortfall = computed(() => paymentsShortfall.value > 0);
-  const isBalanced = computed(() => paymentsDifference.value <= 0.01);
-
-  return { paymentsTotal, paymentsDifference, paymentsShortfall, isShortfall, isBalanced };
+export function usePaymentsTotals(payments: Ref<SalesOrderPaymentForm[]>, balance: Ref<string>, precision: Ref<number>) {
+  return computed(() => {
+    const debt = saleDecimal(balance.value);
+    const quote = saleDecimal(collectionQuote(balance.value, precision.value));
+    const amounts = payments.value.map(({ amount }) => saleAmount(amount.trim().replace(",", ".")));
+    const total = amounts.reduce<Decimal>((sum, amount) => sum.plus(amount ?? 0), saleDecimal("0"));
+    const difference = quote.minus(total);
+    const rows = amounts.map(amount => ({
+      invalid: !amount || !amount.gt(0) || amount.decimalPlaces() > precision.value || difference.lt(0),
+      remaining: difference.plus(amount ?? 0),
+    }));
+    const valid = rows.length > 0 && rows.every(row => !row.invalid);
+    return {
+      rows,
+      total,
+      valid,
+      excess: difference.lt(0),
+      requiresSplit: quote.gt(MAX_AMOUNT),
+      outstanding: total.lt(debt) ? debt.minus(total) : saleDecimal("0"),
+      rounding: valid && total.gt(debt) ? total.minus(debt) : saleDecimal("0"),
+    };
+  });
 }

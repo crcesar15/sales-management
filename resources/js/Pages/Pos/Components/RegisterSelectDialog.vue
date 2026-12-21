@@ -5,8 +5,8 @@ import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
-import { object, number, string } from "yup";
-import { Dialog, Button, RadioButton, InputNumber, ProgressSpinner, Textarea } from "primevue";
+import { object, string } from "yup";
+import { Dialog, Button, RadioButton, InputText, ProgressSpinner, Textarea } from "primevue";
 import { usePosStore } from "@/Composables/usePosStore";
 import { usePosClient } from "@/Composables/usePosClient";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
@@ -33,14 +33,18 @@ const selectedRegister = computed(() => registers.value.find((register) => regis
 // Opening balance form
 const schema = toTypedSchema(
   object({
-    opening_balance: number().required().min(0).default(0),
+    opening_balance: string().required(t("Opening balance is required"))
+      .matches(/^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/, {
+        message: t("Enter a non-negative amount with up to six decimal places."),
+        excludeEmptyString: true,
+      }),
     opening_notes: string().nullable().optional(),
   }),
 );
 
-const { handleSubmit, errors, defineField } = useForm({
+const { handleSubmit, errors, defineField, submitCount } = useForm({
   validationSchema: schema,
-  initialValues: { opening_balance: 0, opening_notes: null },
+  initialValues: { opening_balance: "0", opening_notes: null },
 });
 
 const [openingBalance, openingBalanceAttrs] = defineField("opening_balance");
@@ -71,7 +75,7 @@ const onSelectAndContinue = handleSubmit(async (values) => {
   if (!selectedRegisterId.value) return;
 
   try {
-    const session = await posClient.openShift(selectedRegisterId.value, values.opening_balance, values.opening_notes);
+    const session = await posClient.openShift(selectedRegisterId.value, values.opening_balance.replace(",", "."), values.opening_notes);
     if (session.store) posStore.setStore(session.store);
     if (session.register) posStore.setRegister(session.register);
     if (session.shift) posStore.setShift(session.shift);
@@ -145,24 +149,21 @@ function cancel(): void {
 
       <div v-if="selectedRegister" class="mb-4">
         <label for="opening-balance" class="block text-sm font-medium mb-2">
-          {{ t("Opening Balance") }}
+          {{ t("Opening Balance") }} ({{ currencyCode }})
         </label>
-        <InputNumber
+        <InputText
           id="opening-balance"
           v-model="openingBalance"
           v-bind="openingBalanceAttrs"
-          mode="currency"
-          :currency="currencyCode"
-          show-clear
-          :min="0"
-          :min-fraction-digits="2"
-          :max-fraction-digits="2"
+          inputmode="decimal"
           class="w-full"
-          input-class="w-full"
-          :class="{ 'p-invalid': errors.opening_balance }"
+          :invalid="submitCount > 0 && !!errors.opening_balance"
+          :aria-describedby="submitCount > 0 && errors.opening_balance ? 'opening-balance-error' : undefined"
           data-testid="opening-balance-input"
         />
-        <small v-if="errors.opening_balance" class="p-error">{{ errors.opening_balance }}</small>
+        <small v-if="submitCount > 0 && errors.opening_balance" id="opening-balance-error" class="text-red-600 dark:text-red-300">
+          {{ errors.opening_balance }}
+        </small>
       </div>
 
       <div v-if="selectedRegister" class="flex flex-col gap-2">

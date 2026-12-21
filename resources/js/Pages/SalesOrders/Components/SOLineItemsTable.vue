@@ -6,6 +6,7 @@ import PosCartTable from "@pages/Pos/Components/PosCartTable.vue";
 import PosProductPicker from "@pages/Pos/Components/PosProductPicker.vue";
 import type { PosAddItemOptions } from "@/Types/pos";
 import type { SalesOrderLineItemForm } from "@/Types/sales-order-types";
+import type { CommercialLine } from "@/Utils/salesOrderTotals";
 
 export type LineItem = SalesOrderLineItemForm;
 
@@ -14,6 +15,9 @@ const props = defineProps<{
   getRemainingBase?: (variantId: number) => number | null;
   getRemainingBaseExcludingLine?: (variantId: number, lineId: string) => number | null;
   storeId?: number | null;
+  precision: number;
+  lineTotals?: string[];
+  savedLines?: readonly CommercialLine[];
 }>();
 
 const emit = defineEmits<{
@@ -80,7 +84,6 @@ function onPickerAdd(item: LineItem, options?: PosAddItemOptions): void {
     ...existing,
     stock: existing.stock ?? item.stock,
     quantity,
-    line_total: (Math.round(quantity * existing.unit_price * 100) - Math.round((existing.line_discount ?? 0) * 100)) / 100,
   };
   items.value = updated;
   finishAddition(options);
@@ -122,6 +125,6 @@ function updateProductPickerVisibility(visible: boolean): void {
       @update:visible="updateProductPickerVisibility"
       @add="onPickerAdd"
     />
-    <PosCartTable v-model="items" sales-order :get-remaining-base-excluding-line="remainingExcludingLine" />
+    <PosCartTable v-model="items" :precision="precision" :line-totals="lineTotals" :saved-lines="savedLines" sales-order :get-remaining-base-excluding-line="remainingExcludingLine" />
   </div>
 </template>

@@ -17,7 +17,9 @@ import {
 
 import AppLayout from "@layouts/admin.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
+import { useAuth } from "@composables/useAuth";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import { formatSaleAmount, salePrecision } from "@/Utils/salesOrderTotals";
 
 import { computed, ref, watch } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -46,7 +48,9 @@ const props = defineProps<{
 
 const { formatDatetime, parseDateOnly, toDateOnly, datePickerFormat } = useDatetimeFormatter();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { getSetting } = useAuth();
+const { currencyCode } = useCurrencyFormatter();
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 
 const search = ref(props.filters.search ?? "");
 const status = ref(props.filters.status || "all");
@@ -285,7 +289,7 @@ function customerName(order: SalesOrderResponse): string {
           </Column>
           <Column field="total" :header="t('Total')" sortable style="min-width: 120px">
             <template #body="{ data }">
-              {{ formatCurrency(String(data.total ?? 0)) }}
+              {{ formatSaleAmount(data.exact?.total ?? data.total ?? 0, currencyCode, precision) }}
             </template>
           </Column>
           <Column :header="t('Actions')" :pt="{ columnHeaderContent: 'justify-start' }">

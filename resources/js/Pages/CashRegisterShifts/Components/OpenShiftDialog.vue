@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Dialog, Select, InputNumber, Textarea, Button, useToast } from "primevue";
+import { Dialog, Select, InputText, Textarea, Button, useToast } from "primevue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, number, string } from "yup";
@@ -45,7 +45,8 @@ const registerOptions = computed<RegisterGroupOption[]>(() => {
 const schema = toTypedSchema(
   object({
     cash_register_id: number().required(t("Register is required")),
-    opening_balance: number().required(t("Opening balance is required")).min(0, t("Opening balance must be at least 0")),
+    opening_balance: string().required(t("Opening balance is required"))
+      .matches(/^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/, { message: t("Enter a non-negative amount with up to six decimal places."), excludeEmptyString: true }),
     opening_notes: string().nullable().optional(),
   }),
 );
@@ -55,7 +56,7 @@ const { handleSubmit, errors, defineField, isSubmitting, setErrors, resetForm, s
   validateOnMount: false,
   initialValues: {
     cash_register_id: undefined as number | undefined,
-    opening_balance: 0,
+    opening_balance: "0",
     opening_notes: null as string | null,
   },
 });
@@ -68,7 +69,7 @@ watch(
   () => props.visible,
   async (val) => {
     if (val) {
-      resetForm({ values: { cash_register_id: undefined, opening_balance: 0, opening_notes: null } });
+      resetForm({ values: { cash_register_id: undefined, opening_balance: "0", opening_notes: null } });
       await nextTick();
       document.getElementById("cash_register_id")?.focus();
     }
@@ -90,7 +91,7 @@ const submit = handleSubmit((values) => {
     });
   };
 
-  router.post(route("shifts.open"), values, { onSuccess, onError });
+  router.post(route("shifts.open"), { ...values, opening_balance: values.opening_balance.replace(",", ".") }, { onSuccess, onError });
 });
 </script>
 
@@ -132,19 +133,15 @@ const submit = handleSubmit((values) => {
 
       <div class="flex flex-col gap-2">
         <label for="opening_balance">
-          {{ t("Opening Balance") }}
+          {{ t("Opening Balance") }} ({{ currencyCode }})
           <span class="text-red-500">*</span>
         </label>
-        <InputNumber
+        <InputText
           id="opening_balance"
           v-model="openingBalance"
           v-bind="openingBalanceAttrs"
-          mode="currency"
-          :currency="currencyCode"
-          show-clear
-          :min-fraction-digits="2"
-          :max-fraction-digits="2"
-          :class="{ 'p-invalid': submitCount > 0 && !!errors.opening_balance }"
+          inputmode="decimal"
+          :invalid="submitCount > 0 && !!errors.opening_balance"
         />
         <small v-if="submitCount > 0 && errors.opening_balance" class="text-red-400 dark:text-red-300">
           {{ errors.opening_balance }}

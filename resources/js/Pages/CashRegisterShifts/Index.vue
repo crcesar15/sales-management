@@ -3,7 +3,8 @@ import { DataTable, Card, Column, Button, Select, DatePicker, Popover, Badge, Ta
 
 import AppLayout from "@layouts/admin.vue";
 import OpenShiftDialog from "@pages/CashRegisterShifts/Components/OpenShiftDialog.vue";
-import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
+import Decimal from "decimal.js";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { computed, ref, watch } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -22,7 +23,6 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { formatCurrencySymbol } = useCurrencyFormatter();
 
 const { formatDatetime, parseDateOnly, toDateOnly, datePickerFormat } = useDatetimeFormatter();
 
@@ -136,10 +136,8 @@ function shiftStatusLabel(shiftStatus: string) {
   }
 }
 
-function differenceSeverity(diff: number | null) {
-  if (diff === null) return "secondary";
-  if (diff === 0) return "success";
-  return diff > 0 ? "success" : "danger";
+function differenceSeverity(diff: string) {
+  return new Decimal(diff).isNegative() ? "danger" : "success";
 }
 
 function viewShift(shiftId: number) {
@@ -296,21 +294,19 @@ const onShiftOpened = () => {
           </Column>
           <Column field="opening_balance" :header="t('Opening Balance')">
             <template #body="{ data }: { data: CashRegisterShiftResponse }">
-              {{ formatCurrencySymbol(String(data.opening_balance)) }}
+              <ShiftAmount :amount="data.exact.opening_balance" />
             </template>
           </Column>
           <Column field="closing_balance" :header="t('Closing Balance')">
             <template #body="{ data }: { data: CashRegisterShiftResponse }">
-              {{ data.closing_balance !== null ? formatCurrencySymbol(String(data.closing_balance)) : "---" }}
+              <ShiftAmount :amount="data.exact.closing_balance" />
             </template>
           </Column>
           <Column field="difference" :header="t('Difference')">
             <template #body="{ data }: { data: CashRegisterShiftResponse }">
-              <Tag
-                v-if="data.difference !== null"
-                :severity="differenceSeverity(data.difference)"
-                :value="formatCurrencySymbol(String(data.difference))"
-              />
+              <Tag v-if="data.exact.difference !== null" :severity="differenceSeverity(data.exact.difference)">
+                <ShiftAmount :amount="data.exact.difference" />
+              </Tag>
               <span v-else class="text-surface-400">---</span>
             </template>
           </Column>

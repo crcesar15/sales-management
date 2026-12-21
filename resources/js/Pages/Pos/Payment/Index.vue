@@ -6,6 +6,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplat
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import PosLayout from "@layouts/pos.vue";
+import { useAuth } from "@composables/useAuth";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import { usePosStore } from "@composables/usePosStore";
 import { usePosClient } from "@composables/usePosClient";
@@ -13,6 +14,8 @@ import PosPaymentForm from "@pages/Pos/Components/PosPaymentForm.vue";
 import PosHandoverPanel from "@pages/Pos/Components/PosHandoverPanel.vue";
 import type { PosPaymentPayload } from "@/Types/pos";
 import type { SalesOrderHandoverPreview, SalesOrderResponse } from "@/Types/sales-order-types";
+import { collectionQuote } from "@/Utils/collectionQuote";
+import { formatSaleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
 
 defineOptions({ layout: PosLayout });
 
@@ -21,7 +24,8 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { getSetting } = useAuth();
+const { currencyCode } = useCurrencyFormatter();
 const posStore = usePosStore();
 const posClient = usePosClient();
 const confirm = useConfirm();
@@ -36,7 +40,17 @@ const handoverDialogVisible = shallowRef(false);
 const isWideHandoverLayout = shallowRef(window.matchMedia("(min-width: 1280px)").matches);
 const shouldFocusPaymentAfterDialogClose = shallowRef(false);
 const paymentSection = useTemplateRef<HTMLElement>("paymentSection");
-const lineDiscountTotal = computed(() => (props.order.items ?? []).reduce((sum, item) => sum + (item.line_discount ?? 0), 0));
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
+const balance = computed(() => saleDecimal(props.order.exact.outstanding_balance));
+const quote = computed(() => collectionQuote(props.order.exact.outstanding_balance, precision.value));
+const rounding = computed(() => balance.value.gt(0) ? saleDecimal(quote.value).minus(balance.value) : saleDecimal("0"));
+const lineDiscountTotal = computed(() => (props.order.items ?? []).reduce(
+  (sum, item) => sum.plus(item.exact.line_discount), saleDecimal("0"),
+));
+
+function formatCurrency(value: string): string {
+  return formatSaleAmount(value, currencyCode, precision.value);
+}
 
 const handoverLayoutQuery = window.matchMedia("(min-width: 1280px)");
 
@@ -62,7 +76,12 @@ async function generateHandoverPreview(): Promise<void> {
   handoverPreview.value = null;
 
   try {
-    handoverPreview.value = await posClient.generateHandoverPreview(props.order.id);
+    const preview = await posClient.generateHandoverPreview(props.order.id);
+    if (preview.customer_id !== (props.order.customer?.id ?? null)) {
+      handoverError.value = t("The buyer changed. Reload the page before collecting payment.");
+      return;
+    }
+    handoverPreview.value = preview;
   } catch (error) {
     if (axios.isAxiosError<{ message?: string }>(error)) {
       handoverError.value = error.response?.data.message ?? t("Unable to generate the handover list. Please try again.");
@@ -141,7 +160,16 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
         <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p class="m-0 text-surface-700 dark:text-surface-200">{{ t("Amount due") }}</p>
-            <h1 class="m-0 mt-1 text-4xl font-bold tabular-nums">{{ formatCurrency(String(order.total)) }}</h1>
+            <h1 class="m-0 mt-1 text-4xl font-bold tabular-nums">{{ formatCurrency(quote) }}</h1>
+            <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
+              <span>{{ t("Commercial total") }}: <strong>{{ formatCurrency(order.exact.total) }}</strong></span>
+              <span v-if="!balance.eq(order.exact.total)">
+                {{ t("Outstanding Balance") }}: <strong>{{ formatCurrency(order.exact.outstanding_balance) }}</strong>
+              </span>
+              <span v-if="rounding.gt(0)">
+                <span>{{ t("Collection rounding") }}:</span> <strong>{{ formatCurrency(rounding.toFixed()) }}</strong>
+              </span>
+            </div>
           </div>
           <div class="flex flex-col gap-y-2 text-left text-surface-700 dark:text-surface-200 sm:text-right">
             <span>{{ t("Sales Order") }} #{{ order.id }}</span>
@@ -154,16 +182,18 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
         >
           <span>
             {{ t("Subtotal after line discounts") }}:
-            <strong>{{ formatCurrency(String(order.sub_total)) }}</strong>
+            <strong>{{ formatCurrency(order.exact.sub_total) }}</strong>
           </span>
           <span>
             {{ t("Order discount") }}:
-            <strong>−{{ formatCurrency(String(order.discount)) }}</strong>
+            <strong>−{{ formatCurrency(order.exact.discount) }}</strong>
           </span>
-          <span v-if="lineDiscountTotal > 0">{{ t("Line discounts included") }}: <strong>−{{ formatCurrency(String(lineDiscountTotal)) }}</strong></span>
+          <span v-if="lineDiscountTotal.gt(0)">
+            {{ t("Line discounts included") }}: <strong>−{{ formatCurrency(lineDiscountTotal.toFixed()) }}</strong>
+          </span>
           <span>
             {{ t("Tax") }}:
-            <strong>{{ formatCurrency(String(order.tax_amount)) }}</strong>
+            <strong>{{ formatCurrency(order.exact.tax_amount) }}</strong>
           </span>
         </div>
 
@@ -205,7 +235,8 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
           class="rounded-lg border border-surface-200 bg-surface-0 p-5 outline-none dark:border-surface-700 dark:bg-surface-900 xl:col-start-1 xl:row-start-1"
         >
           <PosPaymentForm
-            :total="order.total"
+            :quote="quote"
+            :precision="precision"
             :processing="processing"
             :disabled="handoverPreview === null || handoverLoading"
             :server-error="paymentError"

@@ -3,9 +3,11 @@ import { Button } from "primevue";
 import { computed, onMounted, onUnmounted, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import { formatSaleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
 
 const props = defineProps<{
-  total: number;
+  total: string | null;
+  precision: number;
   hasItems: boolean;
   customerChoiceMade: boolean;
   canPay: boolean;
@@ -18,12 +20,12 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
 const checkoutBar = useTemplateRef<HTMLElement>("checkoutBar");
 const hint = computed(() => {
   if (!props.hasItems) return t("Add products to continue");
   if (!props.customerChoiceMade) return t("Select a customer or Walk-in before payment");
-  if (props.total <= 0) return t("A draft can be saved, but the total must be greater than zero to pay");
+  if (props.total !== null && saleDecimal(props.total).lte(0)) return t("A draft can be saved, but the total must be greater than zero to pay");
 
   return "";
 });
@@ -52,7 +54,7 @@ onUnmounted(() => resizeObserver?.disconnect());
   >
     <div class="pos-checkout-bar__primary flex items-center justify-between gap-4">
       <span class="font-semibold">{{ t("Total") }}</span>
-      <span class="text-lg font-bold tabular-nums">{{ formatCurrency(String(total)) }}</span>
+      <span class="text-lg font-bold tabular-nums">{{ formatSaleAmount(total, currencyCode, precision) }}</span>
     </div>
     <Button
       :label="t('Continue to payment')"

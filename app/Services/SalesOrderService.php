@@ -22,6 +22,7 @@ use App\Models\SalesOrderStockAllocation;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VariantStoreLocation;
+use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -45,12 +47,14 @@ use InvalidArgumentException;
  *     expiry_date: string|null,
  *     location_code: string|null
  * }
- * @phpstan-type HandoverPreview array{token: string, allocations: list<HandoverAllocation>}
+ * @phpstan-type HandoverPreview array{token: string, customer_id?: int|null, allocations: list<HandoverAllocation>}
  */
 final class SalesOrderService
 {
     public function __construct(
         private readonly InventoryCostService $inventoryCostService,
+        private readonly SalesOrderTotalsService $totalsService,
+        private readonly MonetaryPrecisionService $money,
     ) {}
 
     /**
@@ -190,10 +194,12 @@ final class SalesOrderService
         return DB::transaction(function () use ($data, $actor): SalesOrder {
             $items = $data['items'] ?? [];
             $discountType = $data['discount_type'] ?? DiscountType::FLAT->value;
-            $discountValue = (float) ($data['discount_value'] ?? 0);
-            $taxRate = (float) Setting::get('tax_rate', 0);
-
-            $totals = $this->calculateTotals($items, $discountType, $discountValue, $taxRate);
+            $discountValue = SalesOrderTotalsService::inputAmount($data['discount_value'] ?? 0, SalesOrderTotalsService::MAX_DISCOUNT_VALUE);
+            // Setting::get() casts tax_rate to float for legacy consumers.
+            $taxRate = (string) (Setting::query()->where('key', 'tax_rate')->value('value') ?? '0');
+            $precision = (int) Setting::get('decimal_precision', 2);
+            $this->assertFixedDiscountPrecision($items, $discountType, $discountValue, $precision);
+            $totals = $this->totalsService->calculate($items, $discountType, $discountValue, $taxRate, $precision);
 
             $order = SalesOrder::create([
                 'customer_id' => $data['customer_id'] ?? null,
@@ -202,6 +208,8 @@ final class SalesOrderService
                 'cash_register_shift_id' => $data['cash_register_shift_id'] ?? null,
                 'status' => SalesOrderStatus::DRAFT,
                 'payment_status' => SalesOrderPaymentStatus::PENDING,
+                'monetary_precision' => $precision,
+                'tax_rate_snapshot' => $taxRate,
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
                 'sub_total' => $totals['sub_total'],
@@ -211,21 +219,7 @@ final class SalesOrderService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            foreach ($items as $item) {
-                $conversionFactor = $this->conversionFactorFor($item);
-                $lineTotal = $this->calculateLineTotal($item);
-
-                SalesOrderItem::create([
-                    'sales_order_id' => $order->id,
-                    'product_variant_id' => $item['product_variant_id'],
-                    'sale_unit_id' => $item['sale_unit_id'] ?? null,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                    'line_discount' => $item['line_discount'] ?? 0,
-                    'conversion_factor' => $conversionFactor,
-                    'line_total' => $lineTotal,
-                ]);
-            }
+            $this->createOrderItems($order, $items, $totals['line_totals']);
 
             activity('sales_order')
                 ->performedOn($order)
@@ -242,7 +236,9 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($data, $actor): SalesOrder {
             $shift = $this->requiredPosShift($actor, true);
-            $order = $this->create($this->preparePosDraftData($data, $shift), $actor);
+            $draft = $this->preparePosDraftData($data, $shift);
+            $draft['items'] = $this->normalizePosItems($draft['items']);
+            $order = $this->create($draft, $actor);
 
             return $this->loadPosOrder($order);
         });
@@ -256,9 +252,9 @@ final class SalesOrderService
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertPosDraft($lockedOrder, $actor, $shift);
 
-            $updatedOrder = $this->update($lockedOrder, $this->preparePosDraftData($data, $shift), $actor);
+            $this->updateLockedDraft($lockedOrder, $this->preparePosDraftData($data, $shift), $actor, pos: true);
 
-            return $this->loadPosOrder($updatedOrder);
+            return $this->loadPosOrder($lockedOrder);
         });
     }
 
@@ -298,20 +294,21 @@ final class SalesOrderService
                 $lockedOrder->load('items');
 
                 $preview = $this->handoverPreview($handoverToken, $lockedOrder, $actor);
+                $precision = (int) Setting::get('decimal_precision', 2);
+                if (($preview['collection_precision'] ?? null) !== $precision
+                    || (isset($data['collection_precision']) && (int) $data['collection_precision'] !== $precision)) {
+                    throw new InvalidArgumentException(__('The collection precision changed. Refresh the payment and confirm it again.'));
+                }
                 if (($preview['context'] ?? null) !== 'pos'
                     || ($preview['shift_id'] ?? null) !== $shift->id
                     || ($preview['order_fingerprint'] ?? null) !== $this->orderFingerprint($lockedOrder)) {
                     throw new InvalidArgumentException('The handover list is no longer available. Generate a new list.');
                 }
 
-                $total = round((float) $lockedOrder->total, 2);
-                if ($total <= 0) {
-                    throw new InvalidArgumentException('The sale total must be greater than zero.');
-                }
-
-                $payments = $this->posPayments($data, $total);
+                $total = $this->requirePositiveTotal($lockedOrder);
+                $payments = $this->posPayments($data, $total, $precision);
                 $validatedOrder = $this->validate($lockedOrder, $actor);
-                $paidOrder = $this->pay($validatedOrder, $payments, $actor);
+                $paidOrder = $this->pay($validatedOrder, $payments, $actor, $precision);
 
                 return $this->fulfillUsingPreview($paidOrder, $preview['allocations'], $actor);
             });
@@ -363,57 +360,7 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($order, $data, $actor): SalesOrder {
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if ($lockedOrder->status !== SalesOrderStatus::DRAFT) {
-                throw new InvalidArgumentException('Only draft orders can be updated.');
-            }
-
-            $items = $data['items'] ?? [];
-            $existingItems = $lockedOrder->items()->get()->keyBy(fn (SalesOrderItem $item): string => $item->product_variant_id . ':' . ($item->sale_unit_id ?? 'base'));
-            foreach ($items as &$item) {
-                $key = $item['product_variant_id'] . ':' . ($item['sale_unit_id'] ?? 'base');
-                $existingItem = $existingItems->get($key);
-                $item['line_discount'] ??= $existingItem instanceof SalesOrderItem ? (float) $existingItem->line_discount : 0;
-            }
-            unset($item);
-            $discountType = $data['discount_type'] ?? $lockedOrder->discount_type->value;
-            $discountValue = (float) ($data['discount_value'] ?? $lockedOrder->discount_value);
-            $taxRate = (float) Setting::get('tax_rate', 0);
-
-            $totals = $this->calculateTotals($items, $discountType, $discountValue, $taxRate);
-
-            $lockedOrder->update([
-                'customer_id' => array_key_exists('customer_id', $data) ? $data['customer_id'] : $lockedOrder->customer_id,
-                'discount_type' => $discountType,
-                'discount_value' => $discountValue,
-                'sub_total' => $totals['sub_total'],
-                'discount' => $totals['discount'],
-                'tax_amount' => $totals['tax_amount'],
-                'total' => $totals['total'],
-                'notes' => $data['notes'] ?? $lockedOrder->notes,
-            ]);
-
-            // Replace items
-            $lockedOrder->items()->delete();
-            foreach ($items as $item) {
-                $conversionFactor = $this->conversionFactorFor($item);
-                $lineTotal = $this->calculateLineTotal($item);
-
-                SalesOrderItem::create([
-                    'sales_order_id' => $lockedOrder->id,
-                    'product_variant_id' => $item['product_variant_id'],
-                    'sale_unit_id' => $item['sale_unit_id'] ?? null,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                    'line_discount' => $item['line_discount'] ?? 0,
-                    'conversion_factor' => $conversionFactor,
-                    'line_total' => $lineTotal,
-                ]);
-            }
-
-            activity('sales_order')
-                ->performedOn($lockedOrder)
-                ->causedBy($actor)
-                ->log("Order {$lockedOrder->id} updated");
+            $this->updateLockedDraft($lockedOrder, $data, $actor);
 
             return $this->loadOrder($lockedOrder);
         });
@@ -453,6 +400,7 @@ final class SalesOrderService
             if ($lockedOrder->status !== SalesOrderStatus::DRAFT) {
                 throw new InvalidArgumentException('Only draft orders can be validated.');
             }
+            $this->requirePositiveTotal($lockedOrder);
             $this->planFulfillmentAllocations($lockedOrder);
 
             $lockedOrder->update(['status' => SalesOrderStatus::VALIDATED, 'validated_at' => now()]);
@@ -490,6 +438,7 @@ final class SalesOrderService
         }
         $this->requirePaidOrNamedCustomer($order);
         $this->requireAssignedCashier($order, $actor);
+        $this->requirePositiveTotal($order);
 
         return $this->storeHandoverPreview($order, $actor, $this->planFulfillmentAllocations($order), 5);
     }
@@ -503,7 +452,7 @@ final class SalesOrderService
             ->with(['items.productVariant.product.brand', 'items.productVariant.product.measurementUnit'])
             ->findOrFail($order->id);
 
-        return $this->storeHandoverPreview(
+        return ['customer_id' => $order->customer_id] + $this->storeHandoverPreview(
             $order,
             $actor,
             $this->planFulfillmentAllocations($order),
@@ -522,6 +471,9 @@ final class SalesOrderService
 
         try {
             $preview = $this->handoverPreview($handoverToken, $order, $actor);
+            if (($preview['context'] ?? null) !== 'sales_order') {
+                throw new InvalidArgumentException('The handover list is no longer available. Generate a new list.');
+            }
             $fulfilledOrder = $this->fulfillUsingPreview($order, $preview['allocations'], $actor);
             Cache::forget($this->handoverPreviewCacheKey($handoverToken));
 
@@ -531,60 +483,70 @@ final class SalesOrderService
         }
     }
 
-    /** @param array<int, array{payment_method: string, amount: float, reference?: string|null, tendered_amount?: float|null, change_amount?: float}> $payments */
-    public function pay(SalesOrder $order, array $payments, User $actor): SalesOrder
+    /** @param array<int, array{payment_method: string, amount: int|float|string, reference?: string|null, tendered_amount?: int|float|string|null, change_amount?: int|float|string}> $payments */
+    public function pay(SalesOrder $order, array $payments, User $actor, ?int $confirmedPrecision = null): SalesOrder
     {
-        return DB::transaction(function () use ($order, $payments, $actor): SalesOrder {
+        return DB::transaction(function () use ($order, $payments, $actor, $confirmedPrecision): SalesOrder {
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
             if (! in_array($lockedOrder->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)) {
                 throw new InvalidArgumentException('Only validated or fulfilled orders can receive payments.');
             }
             $remaining = $this->remainingBalance($lockedOrder);
+            $precision = (int) Setting::get('decimal_precision', 2);
+            if ($confirmedPrecision !== null && $confirmedPrecision !== $precision) {
+                throw new InvalidArgumentException(__('The collection precision changed. Refresh the payment and confirm it again.'));
+            }
             foreach ($payments as $payment) {
-                $amount = (float) $payment['amount'];
-                if ($amount > $remaining + 0.01) {
+                $received = $this->manualReceipt($payment['amount'], $precision);
+                if (! $remaining->isPositive()) {
                     throw new InvalidArgumentException('Payments cannot exceed the remaining balance.');
                 }
-                if ($amount > 0) {
-                    $shiftId = null;
-                    if ($payment['payment_method'] === PaymentMethod::CASH->value) {
-                        $this->requireAssignedCashier($lockedOrder, $actor);
-                        $shiftQuery = CashRegisterShift::query()
-                            ->where('user_id', $actor->id)
-                            ->where('status', CashRegisterShiftStatus::OPEN);
-                        if ($lockedOrder->cash_register_shift_id !== null) {
-                            $shiftQuery->whereKey($lockedOrder->cash_register_shift_id);
-                        }
-                        $shiftId = $shiftQuery->lockForUpdate()->value('id');
-                        if ($shiftId === null) {
-                            throw new InvalidArgumentException('No matching open shift was found for this cash payment.');
-                        }
-                    }
-                    $createdPayment = SalesOrderPayment::create([
-                        'sales_order_id' => $lockedOrder->id,
-                        'user_id' => $actor->id,
-                        'cash_register_shift_id' => $shiftId,
-                        'payment_method' => $payment['payment_method'],
-                        'amount' => $amount,
-                        'reference' => $payment['reference'] ?? null,
-                        'tendered_amount' => $payment['tendered_amount'] ?? null,
-                        'change_amount' => $payment['change_amount'] ?? 0,
-                    ]);
-                    if ($lockedOrder->status === SalesOrderStatus::FULFILLED) {
-                        CustomerReceivableEntry::create([
-                            'customer_id' => $lockedOrder->customer_id,
-                            'sales_order_id' => $lockedOrder->id,
-                            'sales_order_payment_id' => $createdPayment->id,
-                            'user_id' => $actor->id,
-                            'type' => 'payment',
-                            'amount' => $amount,
-                        ]);
-                    }
-                    $remaining = round($remaining - $amount, 2);
+                $split = $this->money->splitCollection($remaining, $received, $precision);
+                if ($split['excess']->isPositive()) {
+                    throw new InvalidArgumentException('Payments cannot exceed the remaining balance.');
                 }
+                $shiftId = null;
+                if ($payment['payment_method'] === PaymentMethod::CASH->value) {
+                    $this->requireAssignedCashier($lockedOrder, $actor);
+                    $shiftQuery = CashRegisterShift::query()
+                        ->where('user_id', $actor->id)
+                        ->where('status', CashRegisterShiftStatus::OPEN);
+                    if ($lockedOrder->cash_register_shift_id !== null) {
+                        $shiftQuery->whereKey($lockedOrder->cash_register_shift_id);
+                    }
+                    $shiftId = $shiftQuery->lockForUpdate()->value('id');
+                    if ($shiftId === null) {
+                        throw new InvalidArgumentException('No matching open shift was found for this cash payment.');
+                    }
+                }
+                $createdPayment = SalesOrderPayment::create([
+                    'sales_order_id' => $lockedOrder->id,
+                    'user_id' => $actor->id,
+                    'cash_register_shift_id' => $shiftId,
+                    'payment_method' => $payment['payment_method'],
+                    'amount' => $split['applied'],
+                    'received_amount' => $split['received'],
+                    'monetary_precision' => $precision,
+                    'settlement_rounding' => $split['settlement_rounding'],
+                    'excess_amount' => $split['excess'],
+                    'reference' => $payment['reference'] ?? null,
+                    'tendered_amount' => $payment['tendered_amount'] ?? null,
+                    'change_amount' => $payment['change_amount'] ?? 0,
+                ]);
+                if ($lockedOrder->status === SalesOrderStatus::FULFILLED) {
+                    CustomerReceivableEntry::create([
+                        'customer_id' => $lockedOrder->customer_id,
+                        'sales_order_id' => $lockedOrder->id,
+                        'sales_order_payment_id' => $createdPayment->id,
+                        'user_id' => $actor->id,
+                        'type' => 'payment',
+                        'amount' => $split['applied'],
+                    ]);
+                }
+                $remaining = $split['balance'];
             }
-            $updates = ['payment_status' => $remaining <= 0.01 ? SalesOrderPaymentStatus::PAID : SalesOrderPaymentStatus::PARTIALLY_PAID];
-            if ($remaining <= 0.01) {
+            $updates = ['payment_status' => $remaining->isZero() ? SalesOrderPaymentStatus::PAID : SalesOrderPaymentStatus::PARTIALLY_PAID];
+            if ($remaining->isZero()) {
                 $updates['paid_at'] = now();
                 if ($lockedOrder->status === SalesOrderStatus::FULFILLED) {
                     $updates += ['status' => SalesOrderStatus::COMPLETED, 'completed_at' => now()];
@@ -595,35 +557,6 @@ final class SalesOrderService
 
             return $this->loadOrder($lockedOrder);
         });
-    }
-
-    /**
-     * @param  array<int, array{quantity: int, unit_price: float}>  $items
-     * @return array{sub_total: float, discount: float, tax_amount: float, total: float}
-     */
-    public function calculateTotals(array $items, string $discountType, float $discountValue, float $taxRate): array
-    {
-        $subTotal = 0.0;
-
-        foreach ($items as $item) {
-            $subTotal += $this->calculateLineTotal($item);
-        }
-
-        if ($discountType === DiscountType::FLAT->value) {
-            $discount = min($discountValue, $subTotal);
-        } else {
-            $discount = round($subTotal * (min($discountValue, 100) / 100), 2);
-        }
-
-        $taxAmount = round(($subTotal - $discount) * ($taxRate / 100), 2);
-        $total = round($subTotal - $discount + $taxAmount, 2);
-
-        return [
-            'sub_total' => round($subTotal, 2),
-            'discount' => round($discount, 2),
-            'tax_amount' => $taxAmount,
-            'total' => $total,
-        ];
     }
 
     public function cancel(SalesOrder $order, string $reason, User $actor): void
@@ -650,16 +583,258 @@ final class SalesOrderService
         });
     }
 
-    /** @param array<string, mixed> $item */
-    private function calculateLineTotal(array $item): float
+    /** @param array<string, mixed> $data */
+    private function updateLockedDraft(SalesOrder $lockedOrder, array $data, User $actor, bool $pos = false): void
     {
-        $gross = round((float) $item['unit_price'] * (int) $item['quantity'], 2);
-        $discount = (float) ($item['line_discount'] ?? 0);
-        if ($discount < 0 || round($discount, 2) !== $discount || $discount > $gross) {
-            throw new InvalidArgumentException('The line discount must be between zero and the line amount, with at most two decimal places.');
+        if ($lockedOrder->status !== SalesOrderStatus::DRAFT) {
+            throw new InvalidArgumentException('Only draft orders can be updated.');
         }
 
-        return round($gross - $discount, 2);
+        $savedItems = $lockedOrder->items;
+        $savedLines = $savedItems->toArray();
+        $items = $data['items'] ?? $savedLines;
+        $matchedItems = $this->matchSavedItems($items, $savedItems);
+        foreach ($items as $key => &$item) {
+            $item['line_discount'] ??= $matchedItems[$key]->line_discount ?? 0;
+            if ($pos && isset($matchedItems[$key])) {
+                $item['unit_price'] ??= $matchedItems[$key]->unit_price;
+            }
+        }
+        unset($item);
+        if ($pos) {
+            $items = $this->normalizePosItems($items);
+        }
+
+        $discountType = $data['discount_type'] ?? $lockedOrder->discount_type->value;
+        $discountValue = SalesOrderTotalsService::inputAmount($data['discount_value'] ?? $lockedOrder->discount_value, SalesOrderTotalsService::MAX_DISCOUNT_VALUE);
+        $commercialChange = $discountType !== $lockedOrder->discount_type->value
+            || ! $discountValue->isEqualTo($lockedOrder->discount_value ?? 0)
+            || $this->commercialLines($items) !== $this->commercialLines($savedLines);
+
+        $changes = [
+            'customer_id' => array_key_exists('customer_id', $data) ? $data['customer_id'] : $lockedOrder->customer_id,
+            'notes' => $data['notes'] ?? $lockedOrder->notes,
+        ];
+        if ($commercialChange) {
+            $precision = (int) Setting::get('decimal_precision', 2);
+            $this->assertFixedDiscountPrecision($items, $discountType, $discountValue, $precision, $lockedOrder, $matchedItems);
+            $taxRate = $lockedOrder->tax_rate_snapshot ?? throw new InvalidArgumentException(__('This order cannot be recalculated because its original tax rate is unknown.'));
+            $totals = $this->totalsService->calculate($items, $discountType, $discountValue, $taxRate, $precision);
+            $this->assertCollectedFloor($lockedOrder, $totals['total']);
+
+            $changes += [
+                'discount_type' => $discountType,
+                'discount_value' => $discountValue,
+                'monetary_precision' => $precision,
+                'sub_total' => $totals['sub_total'],
+                'discount' => $totals['discount'],
+                'tax_amount' => $totals['tax_amount'],
+                'total' => $totals['total'],
+            ];
+        }
+        $lockedOrder->update($changes);
+        if (isset($totals)) {
+            $lockedOrder->items()->delete();
+            $this->createOrderItems($lockedOrder, $items, $totals['line_totals'], $matchedItems);
+        }
+
+        activity('sales_order')
+            ->performedOn($lockedOrder)
+            ->causedBy($actor)
+            ->log("Order {$lockedOrder->id} updated");
+    }
+
+    private function lineKey(int $variantId, ?int $unitId): string
+    {
+        return $variantId . ':' . ($unitId ?? 'base');
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @return list<string>
+     */
+    private function commercialLines(array $items): array
+    {
+        $lines = [];
+        foreach ($items as $item) {
+            $lines[] = implode(':', [
+                $this->lineKey((int) $item['product_variant_id'], isset($item['sale_unit_id']) ? (int) $item['sale_unit_id'] : null),
+                (int) $item['quantity'],
+                SalesOrderTotalsService::inputAmount($item['unit_price'])->strippedOfTrailingZeros()->toString(),
+                SalesOrderTotalsService::inputAmount($item['line_discount'] ?? 0)->strippedOfTrailingZeros()->toString(),
+            ]);
+        }
+        sort($lines, SORT_STRING);
+
+        return $lines;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  Collection<int, SalesOrderItem>  $savedItems
+     * @return array<int, SalesOrderItem>
+     */
+    private function matchSavedItems(array $items, Collection $savedItems): array
+    {
+        $remaining = [];
+        foreach ($savedItems->sortBy('id') as $saved) {
+            $remaining[$this->lineKey($saved->product_variant_id, $saved->sale_unit_id)][$saved->id] = $saved;
+        }
+
+        $identities = [];
+        $compatible = [];
+        $sameAmounts = [];
+        foreach ($items as $key => $item) {
+            $identity = $identities[$key] = $this->lineKey((int) $item['product_variant_id'], isset($item['sale_unit_id']) ? (int) $item['sale_unit_id'] : null);
+            $price = isset($item['unit_price']) ? SalesOrderTotalsService::inputAmount($item['unit_price']) : null;
+            $discount = isset($item['line_discount']) ? SalesOrderTotalsService::inputAmount($item['line_discount']) : null;
+            foreach ($remaining[$identity] ?? [] as $saved) {
+                if (($price !== null && ! $price->isEqualTo($saved->unit_price ?? 0))
+                    || ($discount !== null && ! $discount->isEqualTo($saved->line_discount ?? 0))) {
+                    continue;
+                }
+                if ($saved->quantity === (int) $item['quantity']) {
+                    $compatible[$key][] = $saved->id;
+                } elseif ($price !== null || $discount !== null) {
+                    $sameAmounts[$key][$saved->id] = true;
+                }
+            }
+        }
+
+        uasort($compatible, static fn (array $left, array $right): int => count($left) <=> count($right));
+        $owners = [];
+        foreach (array_keys($compatible) as $key) {
+            $visited = [];
+            $this->assignCompatibleItem($key, $compatible, $owners, $visited);
+        }
+
+        $matches = [];
+        foreach ($owners as $savedId => $key) {
+            $identity = $identities[$key];
+            $matches[$key] = $remaining[$identity][$savedId];
+            unset($remaining[$identity][$savedId]);
+        }
+
+        // A quantity edit should not move a historical discount to another price.
+        foreach (['amounts', 'quantity', 'variant'] as $pass) {
+            foreach ($items as $key => $item) {
+                if (isset($matches[$key])) {
+                    continue;
+                }
+                $identity = $identities[$key];
+                foreach ($remaining[$identity] ?? [] as $saved) {
+                    if ($pass === 'amounts' && ! isset($sameAmounts[$key][$saved->id])) {
+                        continue;
+                    }
+                    if ($pass === 'quantity' && $saved->quantity !== (int) $item['quantity']) {
+                        continue;
+                    }
+
+                    $matches[$key] = $saved;
+                    unset($remaining[$identity][$saved->id]);
+                    break;
+                }
+            }
+        }
+
+        return $matches;
+    }
+
+    /**
+     * @param  array<array-key, list<int>>  $compatible
+     * @param  array<int, array-key>  $owners
+     * @param  array<int, true>  $visited
+     */
+    private function assignCompatibleItem(int|string $key, array $compatible, array &$owners, array &$visited): bool
+    {
+        foreach ($compatible[$key] as $savedId) {
+            if (! isset($owners[$savedId])) {
+                $owners[$savedId] = $key;
+
+                return true;
+            }
+        }
+
+        // If all candidates are occupied, try moving an earlier row along a compatible path.
+        foreach ($compatible[$key] as $savedId) {
+            if (isset($visited[$savedId])) {
+                continue;
+            }
+            $visited[$savedId] = true;
+            if ($this->assignCompatibleItem($owners[$savedId], $compatible, $owners, $visited)) {
+                $owners[$savedId] = $key;
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<int, SalesOrderItem>  $matchedItems
+     */
+    private function assertFixedDiscountPrecision(array $items, string $discountType, BigDecimal $discountValue, int $precision, ?SalesOrder $savedOrder = null, array $matchedItems = []): void
+    {
+        $message = __('A fixed discount must fit the current monetary precision (:precision decimal places).', ['precision' => $precision]);
+        $errors = [];
+        $savedFlatDiscount = $savedOrder?->discount_type === DiscountType::FLAT ? $savedOrder->discount_value : null;
+        if ($discountType === DiscountType::FLAT->value
+            && $discountValue->strippedOfTrailingZeros()->getScale() > $precision
+            && ($savedFlatDiscount === null || ! $discountValue->isEqualTo($savedFlatDiscount))) {
+            $errors['discount_value'] = $message;
+        }
+
+        foreach ($items as $index => $item) {
+            $amount = SalesOrderTotalsService::inputAmount($item['line_discount'] ?? 0)->strippedOfTrailingZeros();
+            $savedAmount = $matchedItems[$index]->line_discount ?? null;
+            if ($amount->getScale() > $precision && ($savedAmount === null || ! $amount->isEqualTo($savedAmount))) {
+                $errors["items.{$index}.line_discount"] = $message;
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    private function appliedAmount(SalesOrder $order): BigDecimal
+    {
+        $collected = BigDecimal::zero();
+        foreach ($order->payments()->get(['amount']) as $payment) {
+            $collected = $collected->plus($payment->amount ?? throw new InvalidArgumentException(__('A payment is missing its applied amount.')));
+        }
+
+        return $collected;
+    }
+
+    private function assertCollectedFloor(SalesOrder $order, BigDecimal $total): void
+    {
+        if ($total->isLessThan($this->appliedAmount($order))) {
+            throw new InvalidArgumentException(__('The corrected total cannot be lower than the amount already collected.'));
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<int, BigDecimal>  $lineTotals
+     * @param  array<int, SalesOrderItem>  $matchedItems
+     */
+    private function createOrderItems(SalesOrder $order, array $items, array $lineTotals, array $matchedItems = []): void
+    {
+        foreach ($items as $key => $item) {
+            SalesOrderItem::create([
+                'sales_order_id' => $order->id,
+                'product_variant_id' => $item['product_variant_id'],
+                'sale_unit_id' => $item['sale_unit_id'] ?? null,
+                'quantity' => $item['quantity'],
+                'unit_price' => $item['unit_price'],
+                'line_discount' => $item['line_discount'] ?? 0,
+                'conversion_factor' => $matchedItems[$key]->conversion_factor ?? $this->conversionFactorFor($item),
+                'line_total' => $lineTotals[$key],
+            ]);
+        }
     }
 
     /** @param array<int, mixed> $allocations */
@@ -672,6 +847,7 @@ final class SalesOrderService
             }
             $this->requirePaidOrNamedCustomer($lockedOrder);
             $this->requireAssignedCashier($lockedOrder, $actor);
+            $this->requirePositiveTotal($lockedOrder);
             $lockedOrder->load('items');
 
             $items = $lockedOrder->items->keyBy('id');
@@ -797,6 +973,7 @@ final class SalesOrderService
             'actor_id' => $actor->id,
             'shift_id' => $shiftId,
             'context' => $context,
+            'collection_precision' => $context === 'pos' ? (int) Setting::get('decimal_precision', 2) : null,
             'order_fingerprint' => $this->orderFingerprint($order),
             'allocations' => array_map(
                 fn (array $allocation): array => [
@@ -883,7 +1060,7 @@ final class SalesOrderService
         return "sales-order-handover-preview-lock:{$token}";
     }
 
-    /** @return array{order_id: int, actor_id: int, allocations: array<int, mixed>, shift_id?: int|null, context?: string, order_fingerprint?: string} */
+    /** @return array{order_id: int, actor_id: int, allocations: array<int, mixed>, shift_id?: int|null, context?: string, collection_precision?: int|null, order_fingerprint?: string} */
     private function handoverPreview(string $token, SalesOrder $order, User $actor): array
     {
         $preview = Cache::get($this->handoverPreviewCacheKey($token));
@@ -916,10 +1093,21 @@ final class SalesOrderService
         return hash('sha256', json_encode([
             'order_id' => $order->id,
             'actor_id' => $order->user_id,
+            'customer_id' => $order->customer_id,
             'store_id' => $order->store_id,
             'shift_id' => $order->cash_register_shift_id,
             'items' => $items,
         ], JSON_THROW_ON_ERROR));
+    }
+
+    private function requirePositiveTotal(SalesOrder $order): BigDecimal
+    {
+        $total = BigDecimal::of($order->total ?? 0);
+        if (! $total->isPositive()) {
+            throw new InvalidArgumentException(__('Total must be greater than zero'));
+        }
+
+        return $total;
     }
 
     private function requireAssignedCashier(SalesOrder $order, User $actor): void
@@ -936,9 +1124,19 @@ final class SalesOrderService
         }
     }
 
-    private function remainingBalance(SalesOrder $order): float
+    private function remainingBalance(SalesOrder $order): BigDecimal
     {
-        return round(max(0, (float) $order->total - (float) $order->payments()->sum('amount')), 2);
+        return BigDecimal::max(0, BigDecimal::of($order->total ?? 0)->minus($this->appliedAmount($order)));
+    }
+
+    private function manualReceipt(mixed $value, int $precision): BigDecimal
+    {
+        $amount = SalesOrderTotalsService::inputAmount($value);
+        if (! $amount->isPositive() || $amount->strippedOfTrailingZeros()->getScale() > $precision) {
+            throw new InvalidArgumentException(__('The payment must be positive and fit the current monetary precision.'));
+        }
+
+        return $amount;
     }
 
     private function loadOrder(SalesOrder $order): SalesOrder
@@ -1009,13 +1207,13 @@ final class SalesOrderService
             'cash_register_shift_id' => $shift->id,
             'discount_type' => $data['discount_type'],
             'discount_value' => $data['discount_value'],
-            'items' => $this->normalizePosItems($data['items']),
+            'items' => $data['items'],
         ];
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $items
-     * @return array<int, array{product_variant_id: int, sale_unit_id: int|null, quantity: int, unit_price: float}>
+     * @return array<int, array{product_variant_id: int, sale_unit_id: int|null, quantity: int, unit_price: mixed, line_discount?: mixed}>
      */
     private function normalizePosItems(array $items): array
     {
@@ -1036,27 +1234,23 @@ final class SalesOrderService
             }
 
             $saleUnitId = isset($item['sale_unit_id']) ? (int) $item['sale_unit_id'] : null;
-            $unitPrice = (float) $variant->price;
+            $unitPrice = $variant->price;
             if ($saleUnitId !== null) {
                 $saleUnit = $variant->activeSaleUnits->firstWhere('id', $saleUnitId);
                 if (! $saleUnit instanceof ProductVariantUnit) {
                     throw new InvalidArgumentException('A selected sale unit is no longer available.');
                 }
-                $unitPrice = (float) $saleUnit->price;
-            }
-
-            if (isset($item['unit_price'])) {
-                $unitPrice = (float) $item['unit_price'];
+                $unitPrice = $saleUnit->price;
             }
 
             $normalized = [
                 'product_variant_id' => $variantId,
                 'sale_unit_id' => $saleUnitId,
                 'quantity' => (int) $item['quantity'],
-                'unit_price' => $unitPrice,
+                'unit_price' => $item['unit_price'] ?? $unitPrice,
             ];
             if (array_key_exists('line_discount', $item)) {
-                $normalized['line_discount'] = (float) $item['line_discount'];
+                $normalized['line_discount'] = $item['line_discount'];
             }
 
             return $normalized;
@@ -1108,57 +1302,58 @@ final class SalesOrderService
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array<int, array{payment_method: string, amount: float, reference: string|null, tendered_amount: float|null, change_amount: float}>
+     * @return array<int, array{payment_method: string, amount: string, reference: string|null, tendered_amount: string|null, change_amount: string}>
      */
-    private function posPayments(array $data, float $total): array
+    private function posPayments(array $data, BigDecimal $balance, int $precision): array
     {
+        $total = $this->money->roundForCollection($balance, $precision);
         $reference = isset($data['qr_reference']) ? mb_trim((string) $data['qr_reference']) : null;
         $reference = $reference === '' ? null : $reference;
 
         if ($data['payment_mode'] === PaymentMethod::CASH->value) {
-            $received = round((float) $data['cash_received'], 2);
-            if ($received + 0.01 < $total) {
+            $received = $this->manualReceipt($data['cash_received'], $precision);
+            if ($received->isLessThan($total)) {
                 throw new InvalidArgumentException('Cash received must cover the sale total.');
             }
 
             return [[
                 'payment_method' => PaymentMethod::CASH->value,
-                'amount' => $total,
+                'amount' => (string) $total,
                 'reference' => null,
-                'tendered_amount' => $received,
-                'change_amount' => round(max(0, $received - $total), 2),
+                'tendered_amount' => (string) $received,
+                'change_amount' => (string) $received->minus($total),
             ]];
         }
 
         if ($data['payment_mode'] === PaymentMethod::QR->value) {
             return [[
                 'payment_method' => PaymentMethod::QR->value,
-                'amount' => $total,
+                'amount' => (string) $total,
                 'reference' => $reference,
                 'tendered_amount' => null,
-                'change_amount' => 0.0,
+                'change_amount' => '0',
             ]];
         }
 
-        $cashAmount = round((float) $data['cash_amount'], 2);
-        if ($cashAmount <= 0 || $cashAmount >= $total) {
+        $cashAmount = $this->manualReceipt($data['cash_amount'], $precision);
+        if ($cashAmount->isGreaterThanOrEqualTo($total)) {
             throw new InvalidArgumentException('Split cash amount must be less than the sale total.');
         }
 
         return [
             [
                 'payment_method' => PaymentMethod::CASH->value,
-                'amount' => $cashAmount,
+                'amount' => (string) $cashAmount,
                 'reference' => null,
-                'tendered_amount' => $cashAmount,
-                'change_amount' => 0.0,
+                'tendered_amount' => (string) $cashAmount,
+                'change_amount' => '0',
             ],
             [
                 'payment_method' => PaymentMethod::QR->value,
-                'amount' => round($total - $cashAmount, 2),
+                'amount' => (string) $total->minus($cashAmount),
                 'reference' => $reference,
                 'tendered_amount' => null,
-                'change_amount' => 0.0,
+                'change_amount' => '0',
             ],
         ];
     }

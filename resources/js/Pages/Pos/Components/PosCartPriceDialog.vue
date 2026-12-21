@@ -1,47 +1,61 @@
 <script setup lang="ts">
-import { Button, Dialog, InputNumber } from "primevue";
+import { Button, Dialog, InputNumber, InputText } from "primevue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
-import { number, object } from "yup";
+import { number, object, string } from "yup";
 import { computed, nextTick, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import type { PosCartItem } from "@/Types/pos";
+import { commercialErrors, formatSaleAmount, linePreview, saleAmount } from "@/Utils/salesOrderTotals";
 
 const props = defineProps<{
   item: PosCartItem | null;
   maximumQuantity: number | null;
+  precision: number;
+  lineTotal: string | null;
+  keepsSavedDiscount: (quantity: number, price: string, discount: string) => boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: "updateItem", itemId: string, quantity: number, price: number, discount: number): void;
+  (e: "updateItem", itemId: string, quantity: number, price: string, discount: string): void;
 }>();
 
 const visible = defineModel<boolean>("visible", { default: false });
 const { t } = useI18n();
-const { currencyCode, formatCurrency } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
 const schema = toTypedSchema(object({
   quantity: number().required().integer().min(1),
-  unitPrice: number().required().min(0),
-  lineDiscount: number().transform((value, originalValue) => (originalValue === null || originalValue === "" ? 0 : value)).required().min(0),
+  unitPrice: string().required(),
+  lineDiscount: string().defined(),
 }));
 const { handleSubmit, defineField, errors, resetForm, setFieldValue, setFieldError } = useForm({
   validationSchema: schema,
-  initialValues: { quantity: 1, unitPrice: 0, lineDiscount: 0 },
+  initialValues: { quantity: 1, unitPrice: "0", lineDiscount: "0" },
 });
 const [quantity, quantityAttrs] = defineField("quantity");
 const [unitPrice, unitPriceAttrs] = defineField("unitPrice");
 const [lineDiscount, lineDiscountAttrs] = defineField("lineDiscount");
-const grossAmount = computed(() => Math.round((unitPrice.value ?? 0) * (quantity.value ?? 0) * 100) / 100);
-const previewTotal = computed(() => Math.max(0, Math.round((grossAmount.value - (lineDiscount.value ?? 0)) * 100) / 100));
-const priceModified = computed(
-  () => props.item !== null && Number((unitPrice.value ?? 0).toFixed(2)) !== Number(props.item.original_unit_price.toFixed(2)),
-);
+const previewTotal = computed(() => {
+  const price = saleAmount(unitPrice.value ?? "");
+  const discount = saleAmount(lineDiscount.value || "0");
+  const count = quantity.value;
+  if (price === null || discount === null || !count) return null;
+  if (props.item && count === props.item.quantity &&
+      price.eq(props.item.unit_price) && discount.eq(props.item.line_discount ?? "0")) return props.lineTotal;
+  if (discount.decimalPlaces() > props.precision &&
+      !props.keepsSavedDiscount(count, price.toFixed(), discount.toFixed())) return null;
+  return linePreview({ quantity: count, unit_price: price.toFixed(), line_discount: discount.toFixed() }, props.precision);
+});
+const priceModified = computed(() => {
+  const price = saleAmount(unitPrice.value ?? "");
+  return props.item !== null && (price === null || !price.eq(props.item.original_unit_price));
+});
 
 watch(visible, (isVisible) => {
   if (!isVisible || props.item === null) return;
 
-  resetForm({ values: { quantity: props.item.quantity, unitPrice: props.item.unit_price, lineDiscount: props.item.line_discount ?? 0 } });
+  resetForm({ values: { quantity: props.item.quantity, unitPrice: props.item.unit_price, lineDiscount: props.item.line_discount ?? "0" } });
   void nextTick(() => document.getElementById("pos-unit-price")?.focus());
 });
 
@@ -52,13 +66,26 @@ const applyPrice = handleSubmit(({ quantity: nextQuantity, unitPrice: price, lin
     setFieldError("quantity", t("Quantity cannot exceed available stock"));
     return;
   }
-  const normalizedPrice = Number(price.toFixed(2));
-  const normalizedDiscount = Number(discount.toFixed(2));
-  if (Math.round(normalizedDiscount * 100) > Math.round(normalizedPrice * nextQuantity * 100)) {
-    setFieldError("lineDiscount", t("Line discount cannot exceed the line amount"));
+  const exactPrice = saleAmount(price);
+  const exactDiscount = saleAmount(discount || "0");
+  if (exactPrice === null) {
+    setFieldError("unitPrice", t(commercialErrors.amount));
     return;
   }
-  emit("updateItem", props.item.id, nextQuantity, normalizedPrice, normalizedDiscount);
+  if (exactDiscount === null) {
+    setFieldError("lineDiscount", t(commercialErrors.amount));
+    return;
+  }
+  if (exactDiscount.decimalPlaces() > props.precision &&
+      !props.keepsSavedDiscount(nextQuantity, exactPrice.toFixed(), exactDiscount.toFixed())) {
+    setFieldError("lineDiscount", t(commercialErrors.fixedDiscount).replace(":precision", String(props.precision)));
+    return;
+  }
+  if (exactDiscount.gt(exactPrice.times(nextQuantity))) {
+    setFieldError("lineDiscount", t(commercialErrors.lineDiscount));
+    return;
+  }
+  emit("updateItem", props.item.id, nextQuantity, exactPrice.toFixed(), exactDiscount.toFixed());
   visible.value = false;
 });
 
@@ -89,23 +116,18 @@ function resetPrice(): void {
 
       <div class="flex flex-col gap-1">
         <label for="pos-unit-price">{{ t("Unit Price") }}</label>
-        <InputNumber
-          input-id="pos-unit-price"
+        <InputText
+          id="pos-unit-price"
           v-model="unitPrice"
           v-bind="unitPriceAttrs"
-          mode="currency"
-          :currency="currencyCode"
-          show-clear
-          :min="0"
-          :min-fraction-digits="2"
-          :max-fraction-digits="2"
+          inputmode="decimal"
           :class="{ 'p-invalid': errors.unitPrice }"
-          input-class="min-h-11 tabular-nums"
+          class="min-h-11 tabular-nums"
         />
         <small v-if="errors.unitPrice" class="text-red-400 dark:text-red-300">{{ errors.unitPrice }}</small>
         <div v-if="props.item" class="flex items-center justify-between gap-3 text-sm text-surface-500 dark:text-surface-400">
           <span>{{ t("Original price") }}</span>
-          <span class="tabular-nums">{{ formatCurrency(String(props.item.original_unit_price)) }}</span>
+          <span class="tabular-nums">{{ formatSaleAmount(props.item.original_unit_price, currencyCode, precision) }}</span>
         </div>
       </div>
 
@@ -135,25 +157,20 @@ function resetPrice(): void {
 
       <div class="flex flex-col gap-1">
         <label for="pos-line-discount">{{ t("Line discount") }}</label>
-        <InputNumber
-          input-id="pos-line-discount"
+        <InputText
+          id="pos-line-discount"
           v-model="lineDiscount"
           v-bind="lineDiscountAttrs"
-          mode="currency"
-          :currency="currencyCode"
-          show-clear
-          :min="0"
-          :min-fraction-digits="2"
-          :max-fraction-digits="2"
+          inputmode="decimal"
           :class="{ 'p-invalid': errors.lineDiscount }"
-          input-class="min-h-11 tabular-nums"
+          class="min-h-11 tabular-nums"
         />
         <small v-if="errors.lineDiscount" class="text-red-400 dark:text-red-300">{{ errors.lineDiscount }}</small>
       </div>
 
       <div class="flex items-baseline justify-between gap-3 border-t border-surface-200 pt-4 dark:border-surface-700" aria-live="polite">
         <span class="font-semibold">{{ t("Line total") }}</span>
-        <span class="text-2xl font-bold tabular-nums">{{ formatCurrency(String(previewTotal)) }}</span>
+        <span class="text-2xl font-bold tabular-nums">{{ formatSaleAmount(previewTotal, currencyCode, precision) }}</span>
       </div>
     </form>
 

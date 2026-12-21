@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { Button, ConfirmDialog, Dialog, InputNumber, Tag, Textarea, useConfirm, useToast } from "primevue";
+import { Button, ConfirmDialog, Dialog, InputText, Tag, Textarea, useConfirm, useToast } from "primevue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
-import { number, object, string } from "yup";
+import { object, string } from "yup";
+import Decimal from "decimal.js";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import type { CashRegisterShiftResponse, ShiftReconciliation } from "@/Types/cash-register-types";
 
 const props = defineProps<{
@@ -20,31 +22,33 @@ const emit = defineEmits<{ (e: "update:visible", value: boolean): void; (e: "shi
 const toast = useToast();
 const confirm = useConfirm();
 const { t } = useI18n();
-const { currencyCode, formatCurrencySymbol } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
 const step = ref<"count" | "review">("count");
 const schema = toTypedSchema(
   object({
-    closing_balance: number().required(t("Closing balance is required")).min(0, t("Closing balance must be at least 0")),
+    closing_balance: string().required(t("Closing balance is required"))
+      .matches(/^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/, { message: t("Enter a non-negative amount with up to six decimal places."), excludeEmptyString: true }),
     closing_notes: string().nullable().optional(),
     discrepancy_reason: string().nullable().optional(),
   }),
 );
 const { handleSubmit, errors, defineField, isSubmitting, setErrors, resetForm, values } = useForm({
   validationSchema: schema,
-  initialValues: { closing_balance: 0, closing_notes: null, discrepancy_reason: null },
+  initialValues: { closing_balance: "", closing_notes: null, discrepancy_reason: null },
 });
 const [closingBalance, closingBalanceAttrs] = defineField("closing_balance");
 const [closingNotes, closingNotesAttrs] = defineField("closing_notes");
 const [discrepancyReason, discrepancyReasonAttrs] = defineField("discrepancy_reason");
+const countedCash = computed(() => values.closing_balance?.replace(",", ".") ?? null);
 const difference = computed(() =>
-  values.closing_balance === undefined
-    ? null
-    : Math.round((Number(values.closing_balance) - Number(props.reconciliation.expected_closing)) * 100) / 100,
+  step.value === "review" && countedCash.value !== null
+    ? new Decimal(countedCash.value).minus(props.reconciliation.exact.expected_closing)
+    : null,
 );
-const hasDiscrepancy = computed(() => difference.value !== null && difference.value !== 0);
-const discrepancyLabel = computed(() => (difference.value !== null && difference.value > 0 ? t("Overage") : t("Shortage")));
+const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
+const discrepancyLabel = computed(() => difference.value?.gt(0) ? t("Overage") : t("Shortage"));
 const differenceSeverity = computed(() =>
-  difference.value === 0 ? "success" : difference.value && difference.value > 0 ? "warn" : "danger",
+  difference.value?.isZero() ? "success" : difference.value?.gt(0) ? "warn" : "danger",
 );
 
 watch(
@@ -52,7 +56,7 @@ watch(
   (visible) => {
     if (!visible) return;
     step.value = "count";
-    resetForm({ values: { closing_balance: undefined, closing_notes: null, discrepancy_reason: null } });
+    resetForm({ values: { closing_balance: "", closing_notes: null, discrepancy_reason: null } });
   },
 );
 
@@ -85,7 +89,7 @@ function submit(): void {
 
 function doClose(): void {
   const routeName = props.forceClose ? "shifts.force-close" : "shifts.close";
-  router.patch(route(routeName, props.shift.id), values, {
+  router.patch(route(routeName, props.shift.id), { ...values, closing_balance: countedCash.value }, {
     onSuccess: () => {
       emit("update:visible", false);
       toast.add({
@@ -126,18 +130,13 @@ function doClose(): void {
           {{ t("Count the cash in the register before reviewing the expected total.") }}
         </p>
         <div class="flex flex-col gap-2">
-          <label for="closing_balance">{{ t("Counted Cash") }}</label>
-          <InputNumber
+          <label for="closing_balance">{{ t("Counted Cash") }} ({{ currencyCode }})</label>
+          <InputText
             id="closing_balance"
             v-model="closingBalance"
             v-bind="closingBalanceAttrs"
-            mode="currency"
-            :currency="currencyCode"
-            show-clear
-            :min="0"
-            :min-fraction-digits="2"
-            :max-fraction-digits="2"
-            :class="{ 'p-invalid': !!errors.closing_balance }"
+            inputmode="decimal"
+            :invalid="!!errors.closing_balance"
           />
           <small v-if="errors.closing_balance" class="text-red-400 dark:text-red-300">{{ errors.closing_balance }}</small>
         </div>
@@ -149,23 +148,28 @@ function doClose(): void {
       <div v-else class="flex flex-col gap-4">
         <div class="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-surface-200 py-4 dark:border-surface-700">
           <span class="text-surface-500">{{ t("Opening Balance") }}</span>
-          <strong>{{ formatCurrencySymbol(String(reconciliation.opening_balance)) }}</strong>
-          <span class="text-surface-500">{{ t("Cash Sales") }} ({{ reconciliation.cash_sales_count }})</span>
-          <strong>{{ formatCurrencySymbol(String(reconciliation.cash_sales)) }}</strong>
+          <strong><ShiftAmount :amount="reconciliation.exact.opening_balance" /></strong>
+          <span class="text-surface-500">{{ t("Cash Receipts") }} ({{ reconciliation.cash_sales_count }})</span>
+          <strong><ShiftAmount :amount="reconciliation.exact.cash_sales" /></strong>
           <span class="text-surface-500">{{ t("Cash In") }}</span>
-          <strong>{{ formatCurrencySymbol(String(reconciliation.cash_in)) }}</strong>
+          <strong><ShiftAmount :amount="reconciliation.exact.cash_in" /></strong>
           <span class="text-surface-500">{{ t("Cash Out") }}</span>
-          <strong>-{{ formatCurrencySymbol(String(reconciliation.cash_out)) }}</strong>
+          <strong>-<ShiftAmount :amount="reconciliation.exact.cash_out" /></strong>
           <span class="border-t border-surface-200 pt-3 font-medium dark:border-surface-700">{{ t("Expected Closing") }}</span>
           <strong class="border-t border-surface-200 pt-3 dark:border-surface-700">
-            {{ formatCurrencySymbol(String(reconciliation.expected_closing)) }}
+            <ShiftAmount :amount="reconciliation.exact.expected_closing" />
           </strong>
           <span class="font-medium">{{ t("Counted Cash") }}</span>
-          <strong>{{ formatCurrencySymbol(String(closingBalance)) }}</strong>
+          <strong><ShiftAmount :amount="countedCash" /></strong>
         </div>
+        <p v-if="reconciliation.has_missing_receipt_evidence" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+          {{ t("Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.") }}
+        </p>
         <div class="flex items-center justify-between rounded-md bg-surface-100 p-4 dark:bg-surface-800">
           <span class="font-medium">{{ t("Difference") }}</span>
-          <Tag :severity="differenceSeverity" :value="`${discrepancyLabel}: ${formatCurrencySymbol(String(Math.abs(difference ?? 0)))}`" />
+          <Tag :severity="differenceSeverity">
+            {{ discrepancyLabel }}: <ShiftAmount :amount="difference?.abs().toFixed() ?? null" />
+          </Tag>
         </div>
         <div v-if="hasDiscrepancy" class="flex flex-col gap-2">
           <label for="discrepancy_reason">

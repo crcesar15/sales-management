@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { Badge, DataTable, Column } from "primevue";
 import { useI18n } from "vue-i18n";
+import { useAuth } from "@/Composables/useAuth";
+import { formatSaleAmount, salePrecision } from "@/Utils/salesOrderTotals";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import type { SalesOrderItem } from "@/Types/sales-order-types";
 
 defineProps<{ items: SalesOrderItem[] }>();
 
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
+const { getSetting } = useAuth();
+const money = (value: string) => formatSaleAmount(value, currencyCode, salePrecision(getSetting("finance", "decimal_precision")));
 </script>
 
 <template>
@@ -55,7 +59,7 @@ const { formatCurrency } = useCurrencyFormatter();
           </div>
           <div class="min-w-0 text-right">
             <span class="block text-surface-500 dark:text-surface-400">{{ t("Unit Price") }}</span>
-            <span class="font-medium tabular-nums text-surface-900 dark:text-surface-50">{{ formatCurrency(String(item.unit_price)) }}</span>
+            <span class="font-medium tabular-nums text-surface-900 dark:text-surface-50">{{ money(item.exact?.unit_price ?? String(item.unit_price)) }}</span>
           </div>
           <div v-if="item.sale_unit && item.product_variant?.product?.measurement_unit" class="col-span-2 min-w-0 text-surface-500 dark:text-surface-400">
             1 {{ item.sale_unit.name }} = {{ item.sale_unit.conversion_factor }} {{ item.product_variant.product.measurement_unit.name }}
@@ -63,11 +67,11 @@ const { formatCurrency } = useCurrencyFormatter();
           <div class="col-span-2 flex items-center justify-between border-t border-surface-200 pt-3 dark:border-surface-700 text-[16px]">
             <span class="font-medium text-surface-600 dark:text-surface-300">{{ t("Line Total") }}</span>
             <span class="font-semibold tabular-nums text-surface-900 dark:text-surface-50">
-              {{ formatCurrency(String(item.line_total)) }}
+              {{ money(item.exact?.line_total ?? String(item.line_total)) }}
             </span>
           </div>
           <div v-if="(item.line_discount ?? 0) > 0" class="col-span-2 flex justify-between text-surface-600 dark:text-surface-300">
-            <span>{{ t("Line discount") }}</span><span>−{{ formatCurrency(String(item.line_discount)) }}</span>
+            <span>{{ t("Line discount") }}</span><span>−{{ money(item.exact?.line_discount ?? String(item.line_discount)) }}</span>
           </div>
         </div>
       </li>
@@ -105,13 +109,13 @@ const { formatCurrency } = useCurrencyFormatter();
       </Column>
       <Column :header="t('Unit Price')" style="min-width: 120px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
         <template #body="{ data }">
-          {{ formatCurrency(String(data.unit_price)) }}
+          {{ money(data.exact?.unit_price ?? String(data.unit_price)) }}
         </template>
       </Column>
       <Column :header="t('Line Total')" style="min-width: 120px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
         <template #body="{ data }">
-          <span class="font-medium">{{ formatCurrency(String(data.line_total)) }}</span>
-          <div v-if="data.line_discount > 0" class="text-sm text-surface-500">{{ t("Line discount") }}: −{{ formatCurrency(String(data.line_discount)) }}</div>
+          <span class="font-medium">{{ money(data.exact?.line_total ?? String(data.line_total)) }}</span>
+          <div v-if="data.line_discount > 0" class="text-sm text-surface-500">{{ t("Line discount") }}: −{{ money(data.exact?.line_discount ?? String(data.line_discount)) }}</div>
         </template>
       </Column>
     </DataTable>

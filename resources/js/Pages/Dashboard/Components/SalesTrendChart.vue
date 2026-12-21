@@ -4,25 +4,25 @@ import Chart from "primevue/chart";
 import type { ChartOptions } from "chart.js";
 import { useI18n } from "vue-i18n";
 import moment from "moment-timezone";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
+import { useDashboardMoney } from "@/Composables/useDashboard";
 import { useLayout } from "@/Layouts/Components/Composables/useLayout";
 import type { SalesTrend } from "@/Types/dashboard-types";
 
 const props = defineProps<{ trend: SalesTrend; timezone: string }>();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { formatAmount } = useDashboardMoney();
 const { isDarkMode } = useLayout();
 const label = (at: string) =>
   moment(at)
     .tz(props.timezone)
     .format(props.trend.granularity === "hour" ? "HH:mm" : "DD/MM");
-const hasSales = computed(() => props.trend.points.some((point) => point.sales !== 0 || (point.comparison ?? 0) !== 0));
+const hasSales = computed(() => props.trend.points.some(({ exact }) => exact.sales !== "0" || (exact.comparison ?? "0") !== "0"));
 const chartData = computed(() => ({
   labels: props.trend.points.map((point) => label(point.at)),
   datasets: [
     {
       label: t("Selected period"),
-      data: props.trend.points.map((point) => point.sales),
+      data: props.trend.points.map((point) => Number(point.exact.sales)),
       borderColor: isDarkMode.value ? "#92b8da" : "#00539b",
       backgroundColor: "transparent",
       borderWidth: 2.5,
@@ -33,7 +33,7 @@ const chartData = computed(() => ({
       ? [
           {
             label: t("Comparison period"),
-            data: props.trend.points.map((point) => point.comparison),
+            data: props.trend.points.map(({ exact }) => (exact.comparison === null ? null : Number(exact.comparison))),
             borderColor: isDarkMode.value ? "#94a3b8" : "#64748b",
             borderDash: [6, 5],
             borderWidth: 2,
@@ -50,7 +50,14 @@ const options = computed<ChartOptions<"line">>(() => ({
   interaction: { intersect: false, mode: "index" },
   plugins: {
     legend: { display: true, position: "bottom", labels: { color: isDarkMode.value ? "#f8fafc" : "#1e293b", font: { family: getComputedStyle(document.body).fontFamily } } },
-    tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${formatCurrency(String(context.parsed.y ?? 0))}` } },
+    tooltip: {
+      callbacks: {
+        label: (context) => {
+          const { exact } = props.trend.points[context.dataIndex];
+          return `${context.dataset.label}: ${formatAmount(context.datasetIndex === 0 ? exact.sales : exact.comparison)}`;
+        },
+      },
+    },
   },
   scales: {
     x: { grid: { display: false }, ticks: { color: isDarkMode.value ? "#94a3b8" : "#64748b", maxTicksLimit: 7 } },
@@ -98,8 +105,8 @@ const options = computed<ChartOptions<"line">>(() => ({
           <tbody>
             <tr v-for="point in trend.points" :key="point.at">
               <th scope="row" class="py-1 font-normal">{{ label(point.at) }}</th>
-              <td>{{ formatCurrency(String(point.sales)) }}</td>
-              <td>{{ point.comparison === null ? "—" : formatCurrency(String(point.comparison)) }}</td>
+              <td>{{ formatAmount(point.exact.sales) }}</td>
+              <td>{{ formatAmount(point.exact.comparison) }}</td>
             </tr>
           </tbody>
         </table>

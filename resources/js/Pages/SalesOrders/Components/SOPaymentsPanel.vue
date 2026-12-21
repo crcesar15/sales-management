@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { Button, Select, InputNumber, InputText, Divider } from "primevue";
+import { Button, Select, InputText, Divider } from "primevue";
 import { useI18n } from "vue-i18n";
+import { useAuth } from "@/Composables/useAuth";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
-import { usePaymentsTotals } from "@/Composables/usePaymentsTotals";
-import { computed, toRef } from "vue";
+import { formatSaleAmount, MAX_AMOUNT } from "@/Utils/salesOrderTotals";
+import type { usePaymentsTotals } from "@/Composables/usePaymentsTotals";
+import { computed } from "vue";
 import type { SalesOrderPaymentForm } from "@/Types/sales-order-types";
 
 const props = defineProps<{
   modelValue: SalesOrderPaymentForm[];
-  totalAmount: number;
+  totals: ReturnType<typeof usePaymentsTotals>["value"];
   error?: string;
 }>();
 
@@ -17,7 +19,9 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { formatCurrency, currencyCode } = useCurrencyFormatter();
+const { currencyCode } = useCurrencyFormatter();
+const { getSetting } = useAuth();
+const precision = computed(() => Number(getSetting("finance", "decimal_precision") ?? 2));
 
 const paymentMethodOptions = computed(() => [
   { name: t("Cash"), value: "cash" },
@@ -26,23 +30,8 @@ const paymentMethodOptions = computed(() => [
   { name: t("Transfer"), value: "transfer" },
 ]);
 
-const payments = computed({
-  get: () => props.modelValue,
-  set: (val) => emit("update:modelValue", val),
-});
-
-const { paymentsTotal, paymentsDifference, paymentsShortfall, isShortfall } = usePaymentsTotals(
-  payments,
-  toRef(() => props.totalAmount),
-);
-
-// Direction-aware mismatch callout: positive shortfall = underpaid ("Short",
-// sale can't close balanced — warn); negative = overpaid ("Over", operator
-// owes change — not an error). Icon + label + amount = three carriers so
-// color is never the sole state indicator (DESIGN.md Status-Pairs Rule).
-const mismatchLabel = computed(() => (isShortfall.value ? t("Short") : t("Over")));
-const mismatchAmount = computed(() => formatCurrency(String(Math.abs(paymentsShortfall.value))));
-const mismatchIcon = computed(() => (isShortfall.value ? "fa fa-circle-exclamation" : "fa fa-circle-check"));
+const payments = computed(() => props.modelValue);
+const money = (value: string) => formatSaleAmount(value, currencyCode, precision.value);
 
 function updatePaymentMethod(index: number, method: string) {
   const updated = [...payments.value];
@@ -50,15 +39,10 @@ function updatePaymentMethod(index: number, method: string) {
   emit("update:modelValue", updated);
 }
 
-function updatePaymentAmount(index: number, amount: number) {
+function updatePaymentAmount(index: number, amount: string) {
   const updated = [...payments.value];
-  updated[index] = { ...updated[index], amount: Math.min(Math.max(0, amount), maximumPaymentAmount(index)) };
+  updated[index] = { ...updated[index], amount };
   emit("update:modelValue", updated);
-}
-
-function maximumPaymentAmount(index: number): number {
-  const otherPayments = payments.value.reduce((sum, payment, paymentIndex) => (paymentIndex === index ? sum : sum + payment.amount), 0);
-  return Math.max(0, props.totalAmount - otherPayments);
 }
 
 function updatePaymentReference(index: number, reference: string | null) {
@@ -68,7 +52,7 @@ function updatePaymentReference(index: number, reference: string | null) {
 }
 
 function addPayment() {
-  emit("update:modelValue", [...payments.value, { payment_method: "cash", amount: 0, reference: null }]);
+  emit("update:modelValue", [...payments.value, { payment_method: "cash", amount: "", reference: null }]);
 }
 
 function removePayment(index: number) {
@@ -77,19 +61,8 @@ function removePayment(index: number) {
   emit("update:modelValue", updated);
 }
 
-// One-tap quick-fill: sets a row's amount to whatever is still owed after the
-// other rows. Serves the 60-second sale target — no manual subtraction.
 function applyRemaining(index: number) {
-  const othersTotal = payments.value.reduce((sum, p, i) => (i === index ? sum : sum + p.amount), 0);
-  const remaining = props.totalAmount - othersTotal;
-  updatePaymentAmount(index, Math.max(0, remaining));
-}
-
-function showApplyRemaining(index: number): boolean {
-  if (paymentsDifference.value <= 0.01) return false;
-  const othersTotal = payments.value.reduce((sum, p, i) => (i === index ? sum : sum + p.amount), 0);
-  const remaining = props.totalAmount - othersTotal;
-  return remaining > 0.01;
+  updatePaymentAmount(index, props.totals.rows[index].remaining.toFixed());
 }
 </script>
 
@@ -114,17 +87,14 @@ function showApplyRemaining(index: number): boolean {
       </div>
       <div class="flex flex-col gap-1 w-full sm:w-auto sm:flex-1 sm:min-w-[140px]">
         <label :for="`payment-amount-${index}`" class="text-sm">{{ t("Amount") }}</label>
-        <InputNumber
+        <InputText
           :id="`payment-amount-${index}`"
           :model-value="payment.amount"
-          mode="currency"
-          :currency="currencyCode"
-          show-clear
-          :min="0"
-          :max="maximumPaymentAmount(index)"
-          :min-fraction-digits="2"
+          inputmode="decimal"
+          :invalid="totals.rows[index].invalid"
+          :aria-invalid="totals.rows[index].invalid"
           class="w-full"
-          @update:model-value="updatePaymentAmount(index, $event ?? 0)"
+          @update:model-value="updatePaymentAmount(index, $event ?? '')"
         />
       </div>
       <div class="flex flex-col gap-1 sm:flex-1 min-w-0">
@@ -139,7 +109,8 @@ function showApplyRemaining(index: number): boolean {
       </div>
       <div class="flex items-center gap-1 self-end sm:mb-1">
         <Button
-          v-if="showApplyRemaining(index)"
+          v-if="totals.rows[index].remaining.gt(0) && totals.rows[index].remaining.lte(MAX_AMOUNT) && (totals.rows[index].invalid || totals.outstanding.gt(0))"
+          :aria-label="t('Apply remaining')"
           v-tooltip.top="t('Apply remaining')"
           icon="fa fa-fill-drip"
           size="small"
@@ -160,23 +131,21 @@ function showApplyRemaining(index: number): boolean {
     <Divider class="!my-1" />
     <div class="flex justify-between">
       <span class="text-surface-500">{{ t("Payment Total") }}</span>
-      <span class="font-medium">{{ formatCurrency(String(paymentsTotal)) }}</span>
+      <span class="font-medium">{{ money(totals.total.toFixed()) }}</span>
     </div>
-    <div
-      v-if="paymentsDifference > 0.01"
-      role="alert"
-      class="flex items-center justify-between rounded p-2"
-      :class="
-        isShortfall
-          ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400'
-          : 'bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-400'
-      "
-    >
-      <span class="flex items-center gap-2 font-medium">
-        <i :class="mismatchIcon" class="text-base" />
-        {{ mismatchLabel }}
-      </span>
-      <span class="font-semibold tabular-nums">{{ mismatchAmount }}</span>
+    <small v-if="totals.requiresSplit && !totals.valid" role="alert" class="text-red-500 dark:text-red-400">
+      {{ t("This amount exceeds the per-payment limit. Split the payment.") }}
+    </small>
+    <small v-else-if="!totals.valid" role="alert" class="text-red-500 dark:text-red-400">
+      {{ totals.excess ? t("Payments cannot exceed the remaining balance.") : t("The payment must be positive and fit the current monetary precision.") }}
+    </small>
+    <div v-else-if="totals.outstanding.gt(0)" class="flex justify-between">
+      <span>{{ t("Outstanding Balance") }}</span>
+      <span>{{ money(totals.outstanding.toFixed()) }}</span>
+    </div>
+    <div v-else-if="totals.rounding.gt(0)" class="flex justify-between">
+      <span>{{ t("Collection rounding") }}</span>
+      <span>{{ money(totals.rounding.toFixed()) }}</span>
     </div>
     <small v-if="error" class="text-red-500 dark:text-red-400">{{ error }}</small>
   </div>

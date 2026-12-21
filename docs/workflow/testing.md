@@ -20,7 +20,7 @@ For Xdebug coverage, use `XDEBUG_MODE=coverage` instead and add `--coverage` to 
 
 ## Browser validation
 
-Run browser validation only in an isolated checkout with installed dependencies and a built frontend. Do not use an operational `.env`, database, or server. `public/hot` must be absent; the launcher refuses to run otherwise. The launcher creates a temporary application root and a new file-backed SQLite database, verifies the SQLite connection before migrations, seeds synthetic data, and starts Laravel on `127.0.0.1:31847`. It does not reuse a server. The browser blocks requests outside that origin, including remote fonts. The temporary application root is removed when the launcher stops normally.
+Run browser validation only in an isolated checkout with installed dependencies and a built frontend. Do not use an operational `.env`, database, or server. `public/hot` must be absent; the launcher refuses to run otherwise. The launcher creates a temporary application root and a new file-backed SQLite database, verifies the SQLite connection before migrations, seeds synthetic data, and starts Laravel on `127.0.0.1:31847` by default. It does not reuse a server. The browser blocks requests outside that origin, including remote fonts. The temporary application root is removed when the launcher stops normally.
 
 ```bash
 npx playwright install chromium --only-shell
@@ -28,7 +28,7 @@ npm run build
 npm run test:e2e
 ```
 
-The default Chromium smoke checks use a real synthetic login, desktop filtering and editor, and the mobile dark editor. Port 31847 must be free. Install the matching Playwright Chromium browser separately if it is missing; do not run the tests against a different application.
+The default Chromium smoke checks use a real synthetic login, desktop filtering and editor, and the mobile dark editor. The selected port must be free. If another worktree uses 31847, set `PW_TEST_PORT` for one run, e.g. `PW_TEST_PORT=31861 npm run test:e2e`. Use a decimal port from 1 to 65535 without leading zeros. Only the port changes; the test origin remains restricted to IPv4 loopback. Install the matching Playwright Chromium browser separately if it is missing; do not run the tests against a different application.
 
 ### Visual comparison and accessibility audit
 

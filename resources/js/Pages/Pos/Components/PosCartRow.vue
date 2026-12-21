@@ -4,9 +4,12 @@ import { computed, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import type { PosCartItem } from "@/Types/pos";
+import { formatSaleAmount, linePreview, saleDecimal } from "@/Utils/salesOrderTotals";
 
 const props = defineProps<{
   item: PosCartItem;
+  precision: number;
+  lineTotal: string | null;
   maximumQuantity: number | null;
   toastGroup?: string;
 }>();
@@ -21,8 +24,8 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const toast = useToast();
 const quantityInputKey = shallowRef(0);
-const { formatCurrency } = useCurrencyFormatter();
-const priceModified = computed(() => Number(props.item.unit_price.toFixed(2)) !== Number(props.item.original_unit_price.toFixed(2)));
+const { currencyCode } = useCurrencyFormatter();
+const priceModified = computed(() => !saleDecimal(props.item.unit_price).eq(props.item.original_unit_price));
 
 function editPrice(event: MouseEvent): void {
   emit("editPrice", event.currentTarget as HTMLElement);
@@ -35,7 +38,7 @@ function updateQuantity(quantity: number | null): void {
     toast.add({ severity: "warn", summary: t("Stock limit reached"), detail: t("No more stock is available for this product"), life: 4000, group: props.toastGroup });
     return;
   }
-  if (Math.round(quantity * props.item.unit_price * 100) < Math.round((props.item.line_discount ?? 0) * 100)) {
+  if (linePreview({ ...props.item, quantity }, props.precision) === null) {
     quantityInputKey.value++;
     toast.add({ severity: "warn", summary: t("Cannot update item"), detail: t("Reduce the line discount before lowering the quantity or price"), life: 4000, group: props.toastGroup });
     return;
@@ -71,7 +74,7 @@ function updateQuantity(quantity: number | null): void {
     <div class="pos-cart-row__total shrink-0 text-right">
       <span class="pos-cart-row__field-label block text-xs font-medium text-surface-500 dark:text-surface-400">{{ t("Line total") }}</span>
       <span class="pos-cart-row__total-value block text-lg font-bold tabular-nums">
-        {{ formatCurrency(String(props.item.line_total)) }}
+        {{ formatSaleAmount(lineTotal, currencyCode, precision) }}
       </span>
     </div>
 
@@ -104,13 +107,13 @@ function updateQuantity(quantity: number | null): void {
     <div class="pos-cart-row__price min-w-0">
       <span class="pos-cart-row__field-label mb-1 block text-sm font-medium">{{ t("Unit Price") }}</span>
       <div class="pos-cart-row__price-control">
-        <span class="pos-cart-row__price-value tabular-nums">{{ formatCurrency(String(props.item.unit_price)) }}</span>
+        <span class="pos-cart-row__price-value tabular-nums">{{ formatSaleAmount(props.item.unit_price, currencyCode, precision) }}</span>
       </div>
       <small v-if="priceModified" class="pos-cart-row__price-change mt-1 block text-surface-500 dark:text-surface-400">
-        {{ t("Changed from") }} {{ formatCurrency(String(props.item.original_unit_price)) }}
+        {{ t("Changed from") }} {{ formatSaleAmount(props.item.original_unit_price, currencyCode, precision) }}
       </small>
-      <small v-if="(props.item.line_discount ?? 0) > 0" class="mt-1 block text-surface-500 dark:text-surface-400">
-        {{ t("Line discount") }}: −{{ formatCurrency(String(props.item.line_discount)) }}
+      <small v-if="saleDecimal(props.item.line_discount ?? '0').gt(0)" class="mt-1 block text-surface-500 dark:text-surface-400">
+        {{ t("Line discount") }}: −{{ formatSaleAmount(props.item.line_discount ?? '0', currencyCode, precision) }}
       </small>
     </div>
 

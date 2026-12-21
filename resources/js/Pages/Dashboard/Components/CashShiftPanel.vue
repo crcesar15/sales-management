@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Button } from "primevue";
 import { useI18n } from "vue-i18n";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
+import { useDashboardMoney } from "@/Composables/useDashboard";
 import { useDatetimeFormatter } from "@/Composables/useDatetimeFormatter";
 import type { DashboardCollections, DashboardShifts } from "@/Types/dashboard-types";
 defineProps<{ collections: DashboardCollections | null; shifts: DashboardShifts | null }>();
 const emit = defineEmits<{ shift: [id: number]; discrepancies: [] }>();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const { formatAmount } = useDashboardMoney();
 const { formatDatetime } = useDatetimeFormatter();
 const methodLabels = { cash: "Cash", credit_card: "Credit Card", qr: "QR", transfer: "Transfer" };
 </script>
@@ -20,8 +20,8 @@ const methodLabels = { cash: "Cash", credit_card: "Credit Card", qr: "QR", trans
     <h2 id="cash-shift-title" class="m-0 text-xl font-bold">{{ t("Collections and shifts") }}</h2>
     <template v-if="collections">
       <div class="mt-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 class="m-0 text-base font-medium">{{ t("Payments received") }}</h3>
-        <strong class="text-xl tabular-nums">{{ formatCurrency(String(collections.total)) }}</strong>
+        <h3 class="m-0 text-base font-medium">{{ t("Applied payments") }}</h3>
+        <strong class="text-xl tabular-nums">{{ formatAmount(collections.exact.total) }}</strong>
       </div>
       <p class="mb-3 mt-1 text-sm text-surface-600 dark:text-surface-300">
         {{ t("Selected period · includes tax and credit collections") }}
@@ -29,7 +29,7 @@ const methodLabels = { cash: "Cash", credit_card: "Credit Card", qr: "QR", trans
       <dl class="m-0 flex flex-wrap gap-x-6 gap-y-2 text-sm">
         <div v-for="method in collections.methods" :key="method.method">
           <dt class="text-surface-600 dark:text-surface-300">{{ t(methodLabels[method.method]) }}</dt>
-          <dd class="m-0 mt-1 font-medium tabular-nums">{{ formatCurrency(String(method.amount)) }}</dd>
+          <dd class="m-0 mt-1 font-medium tabular-nums">{{ formatAmount(method.exact.amount) }}</dd>
         </div>
       </dl>
     </template>
@@ -49,7 +49,10 @@ const methodLabels = { cash: "Cash", credit_card: "Credit Card", qr: "QR", trans
               <p class="m-0 mt-1 text-sm text-surface-600 dark:text-surface-300">
                 {{ shift.cashier }} · {{ formatDatetime(shift.opened_at) }}
               </p>
-              <p class="m-0 mt-1 text-sm">{{ t("Expected cash: {amount}", { amount: formatCurrency(String(shift.expected_cash)) }) }}</p>
+              <p class="m-0 mt-1 text-sm">{{ t("Expected cash: {amount}", { amount: formatAmount(shift.exact.expected_cash) }) }}</p>
+              <p v-if="shift.has_missing_receipt_evidence" class="m-0 mt-1 text-sm text-surface-600 dark:text-surface-300">
+                {{ t("Receipt evidence is missing for some cash payments. Their applied amounts are included.") }}
+              </p>
             </div>
             <Button
               icon="fa fa-arrow-right"
@@ -68,11 +71,11 @@ const methodLabels = { cash: "Cash", credit_card: "Credit Card", qr: "QR", trans
         <dl class="m-0 flex flex-wrap gap-5 text-sm">
           <div>
             <dt>{{ t("Cash shortages") }}</dt>
-            <dd class="m-0 mt-1 font-semibold tabular-nums">{{ formatCurrency(String(shifts.shortages)) }}</dd>
+            <dd class="m-0 mt-1 font-semibold tabular-nums">{{ formatAmount(shifts.exact.shortages) }}</dd>
           </div>
           <div>
             <dt>{{ t("Cash overages") }}</dt>
-            <dd class="m-0 mt-1 font-semibold tabular-nums">{{ formatCurrency(String(shifts.overages)) }}</dd>
+            <dd class="m-0 mt-1 font-semibold tabular-nums">{{ formatAmount(shifts.exact.overages) }}</dd>
           </div>
         </dl>
         <Button :label="t('Review closed shifts')" text size="small" class="dark:!text-primary-200" @click="emit('discrepancies')" />

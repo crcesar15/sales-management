@@ -65,6 +65,12 @@ interface CashRegisterShift {
   opening_notes: string | null;
   closing_notes: string | null;
   discrepancy_reason: string | null;
+  exact: {
+    opening_balance: string;
+    closing_balance: string | null;
+    expected_closing: string | null;
+    difference: string | null;
+  };
 }
 
 interface CashRegisterShiftResponse extends CashRegisterShift {
@@ -120,12 +126,12 @@ interface CashRegisterMovementResponse extends CashRegisterMovement {
 
 interface OpenShiftPayload {
   cash_register_id: number;
-  opening_balance: number;
+  opening_balance: string;
   opening_notes?: string | null;
 }
 
 interface CloseShiftPayload {
-  closing_balance: number;
+  closing_balance: string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;
 }
@@ -137,11 +143,19 @@ interface ShiftReconciliation {
   cash_in: number;
   cash_out: number;
   expected_closing: number;
+  has_missing_receipt_evidence: boolean;
+  exact: {
+    opening_balance: string;
+    cash_sales: string;
+    cash_in: string;
+    cash_out: string;
+    expected_closing: string;
+  };
 }
 
 interface MovementPayload {
   type: CashMovementType;
-  amount: number;
+  amount: string;
   reason: string;
 }
 

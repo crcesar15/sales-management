@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Casts\MonetaryAmount;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -70,11 +71,11 @@ final class SalesOrderItem extends Model
     {
         return [
             'quantity' => 'integer',
-            'unit_price' => 'decimal:2',
-            'line_discount' => 'decimal:2',
+            'unit_price' => MonetaryAmount::class,
+            'line_discount' => MonetaryAmount::class,
             'conversion_factor' => 'integer',
-            'line_total' => 'decimal:2',
-            'net_sales_amount' => 'decimal:2',
+            'line_total' => MonetaryAmount::class,
+            'net_sales_amount' => MonetaryAmount::class,
             'created_at' => 'datetime:Y-m-d H:i',
             'updated_at' => 'datetime:Y-m-d H:i',
         ];
