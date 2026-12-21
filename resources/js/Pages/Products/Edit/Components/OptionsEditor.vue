@@ -122,10 +122,10 @@ const confirmRemoveValue = (option: DisplayOption, item: DisplayValue) => {
         },
         onError: (errs) => {
           completed = true;
-          removalErrors.value[option.key] = message(errs.optionValueRemoval ?? Object.values(errs)[0] ?? "An error occurred");
+          removalErrors.value[option.key] = message(errs.optionValueRemoval ?? Object.values(errs)[0] ?? "An unexpected error occurred.");
         },
         onFinish: () => {
-          if (!completed) removalErrors.value[option.key] = t("An error occurred");
+          if (!completed) removalErrors.value[option.key] = t("An unexpected error occurred.");
           busy.value = false;
           emit("update:removing-value", false);
           restoreRemovalFocus(!!removalErrors.value[option.key]);
@@ -208,7 +208,7 @@ const submitValue = (option: DisplayOption) => handleSubmit((values) => {
       toast.add({ severity: "success", summary: t("Success"), detail: t("Value saved"), life: 3000, closable: false });
     },
     onError: (errs) => {
-      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An error occurred");
+      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An unexpected error occurred.");
       focusId = `value-${option.key}`;
     },
     onFinish: () => finishOptionSave(focusId),
@@ -231,7 +231,7 @@ const saveOption = (option: DisplayOption) => {
       toast.add({ severity: "success", summary: t("Success"), detail: t("Option saved"), life: 3000, closable: false });
     },
     onError: (errs) => {
-      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An error occurred");
+      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An unexpected error occurred.");
       focusId = `option-${option.key}`;
     },
     onFinish: () => finishOptionSave(focusId),
@@ -245,7 +245,7 @@ const deleteOption = (option: DisplayOption, index: number) => {
     delete removalErrors.value[option.key];
     router.delete(route("option.destroy", { product: props.productId, option: option.id }), {
       onError: (errs) => {
-        removalErrors.value[option.key] = message(errs.optionRemoval ?? Object.values(errs)[0] ?? "An error occurred");
+        removalErrors.value[option.key] = message(errs.optionRemoval ?? Object.values(errs)[0] ?? "An unexpected error occurred.");
         nextTick(() => document.getElementById(`option-row-${option.key}`)?.focus());
       },
       onFinish: () => { deletingIndex.value = null; busy.value = false; },
@@ -276,13 +276,13 @@ const deleteOption = (option: DisplayOption, index: number) => {
           <InputText v-else :id="`option-${option.key}`" :model-value="option.name" class="w-full" disabled />
           <small v-if="duplicateName(option) || (actionErrors[option.key] && activeKey !== option.key)" :id="`option-error-${option.key}`" class="text-red-700 dark:text-red-300" role="alert">{{ (activeKey !== option.key && actionErrors[option.key]) || t("This option name is already in use.") }}</small>
         </div>
-        <Button v-tooltip.left="t('Delete')" :aria-label="t('Remove option {name}', { name: option.name || index + 1 })" icon="fa fa-trash" text rounded class="col-start-2 row-start-1 md:col-start-3" :disabled="locked || busy" :loading="deletingIndex === index" @click="deleteOption(option, index)" />
+        <Button v-tooltip.left="t('Delete')" :aria-label="t('Remove option {name}', { name: option.name || index + 1 })" icon="fa fa-trash" text rounded severity="danger" class="!min-h-11 !min-w-11 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300 col-start-2 row-start-1 md:col-start-3" :disabled="locked || busy" :loading="deletingIndex === index" @click="deleteOption(option, index)" />
         <div class="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
-          <span v-for="(item, valueIndex) in option.values" :key="item.saved ? `saved-${item.id}` : `draft-${valueIndex}-${item.value}`" class="inline-flex min-h-[2.625rem] min-w-0 max-w-full items-center gap-2 rounded-md border border-surface-300 px-2 py-1 text-sm dark:border-surface-600">
+          <span v-for="(item, valueIndex) in option.values" :key="item.saved ? `saved-${item.id}` : `draft-${valueIndex}-${item.value}`" class="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-md bg-surface-100 pl-2 pr-1 text-sm ring-1 ring-inset ring-surface-300 dark:bg-surface-800 dark:ring-surface-600">
             <span class="min-w-0 [overflow-wrap:anywhere]">{{ item.value }}</span>
             <span v-if="item.saved && !locked && !removable(option, item)" v-can="'product.delete'" class="min-w-0 text-surface-700 dark:text-surface-200 [overflow-wrap:anywhere]"><i v-if="usedValueIds.has(item.id)" class="fa fa-lock" role="img" :aria-label="t('In use')" /><template v-else>{{ t("Last value") }}</template></span>
-            <Button v-if="!item.saved && option.local && !locked" icon="fa fa-xmark" text rounded size="small" :aria-label="t('Remove value {value}', { value: item.value })" :disabled="busy" @click="option.local.values.splice(valueIndex, 1)" />
-            <Button v-if="item.saved && !locked && removable(option, item)" v-can="'product.delete'" :id="`remove-value-${item.id}`" icon="fa fa-xmark" text rounded size="small" class="shrink-0 !text-surface-700 dark:!text-surface-200" :aria-label="t('Remove {value} from {option}', { value: item.value, option: option.name })" :disabled="busy" @click="confirmRemoveValue(option, item)" />
+            <Button v-if="!item.saved && option.local && !locked" icon="fa fa-xmark" text rounded size="small" severity="danger" class="!min-h-11 !min-w-11 shrink-0 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300" :aria-label="t('Remove value {value}', { value: item.value })" :disabled="busy" @click="option.local.values.splice(valueIndex, 1)" />
+            <Button v-if="item.saved && !locked && removable(option, item)" v-can="'product.delete'" :id="`remove-value-${item.id}`" icon="fa fa-xmark" text rounded size="small" severity="danger" class="!min-h-11 !min-w-11 shrink-0 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300" :aria-label="t('Remove {value} from {option}', { value: item.value, option: option.name })" :disabled="busy" @click="confirmRemoveValue(option, item)" />
           </span>
           <Button v-if="activeKey !== option.key && !locked" v-can="'product.edit'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
           <div v-if="activeKey === option.key && !locked" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">

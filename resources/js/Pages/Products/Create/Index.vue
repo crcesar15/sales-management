@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Button, Card, ConfirmDialog, InputText, Message, MultiSelect, Select, SelectButton, Textarea, useConfirm, useToast } from "primevue";
-import type { ToastMessageOptions } from "primevue/toast";
 
 import { router } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
@@ -23,6 +22,9 @@ import CreateBrandDialog from "@pages/Products/Components/CreateBrandDialog.vue"
 import CreateCategoryDialog from "@pages/Products/Components/CreateCategoryDialog.vue";
 import CreateMeasurementUnitDialog from "@pages/Products/Components/CreateMeasurementUnitDialog.vue";
 import ProductImages from "@pages/Products/Components/ProductImages.vue";
+import ProductFieldError from "@pages/Products/Components/ProductFieldError.vue";
+import ProductFormActions from "@pages/Products/Components/ProductFormActions.vue";
+import { optionNameIssue, productFieldIds, useProductFormFeedback } from "@pages/Products/useProductFormFeedback";
 import OptionsEditor from "@pages/Products/Create/Components/OptionsEditor.vue";
 import VariantsPanel from "@pages/Products/Create/Components/VariantsPanel.vue";
 
@@ -123,32 +125,29 @@ onUnmounted(() => {
 
 // Options state (local for create)
 const localOptions = ref<Array<{ name: string; values: string[]; saved: boolean }>>([]);
+const optionNameField = (index: number) => `options.${index}.name`;
+const { serverErrors, clearServerErrors, trackFieldChanges, visibleErrors, applyServerErrors, clearValidationToast, reportInvalidFields } = useProductFormFeedback(productFieldIds, () =>
+  Object.fromEntries(hasVariants.value ? localOptions.value.map((_, index) => [optionNameField(index), `option-${index}`]) : []),
+);
+const optionNameIssues = computed(() => {
+  const names = localOptions.value.map((option) => option.name);
+  return names.map((_, index) => optionNameIssue(names, index));
+});
+const clearOptionNameError = (index: number) => { delete serverErrors[optionNameField(index)]; };
 const optionNames = ref<string[]>([]);
 const selectionProblem = ref(false);
 
 // Variants state
 const variants = ref<CreateVariant[]>([]);
 const saving = ref(false);
-let submitErrorToast: ToastMessageOptions | undefined;
 const variantErrors = ref<Record<string, Record<string, string>>>({});
-const errorSummary = ref<HTMLElement | null>(null);
-const serverSummary = ref<string[]>([]);
-const { te } = useI18n();
-const message = (value: string) => te(value) ? t(value) : value;
-const variantTarget = (key: string) => `variant-${Array.from({ length: key.length }, (_, index) => key.charCodeAt(index).toString(16).padStart(4, "0")).join("")}`;
-const summaryFields = [
-  { field: "name", id: "name", label: "Name" },
-  { field: "description", id: "description", label: "Description" },
-  { field: "categories_ids", id: "categories", label: "Categories" },
-  { field: "brand_id", id: "brand", label: "Brand" },
-  { field: "measurement_unit_id", id: "measurement-unit", label: "Measurement Unit" },
-] as const;
+const formErrors = ref<string[]>([]);
 const confirmedOptions = computed(() => localOptions.value.map((o) => ({ name: o.name, values: o.values })));
 const selectionKey = (values: Record<string, string>) => JSON.stringify(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)));
 const optionsReady = computed(() => localOptions.value.length > 0 &&
-  localOptions.value.every((option) => !!option.name.trim() && option.values.length > 0 &&
-    option.values.every((value) => !!value.trim()) && new Set(option.values).size === option.values.length) &&
-  new Set(localOptions.value.map((option) => option.name)).size === localOptions.value.length);
+  !optionNameIssues.value.some(Boolean) &&
+  localOptions.value.every((option) => option.values.length > 0 &&
+    option.values.every((value) => !!value.trim()) && new Set(option.values).size === option.values.length));
 const selectionReady = computed(() => optionsReady.value && variants.value.length > 0 &&
   new Set(variants.value.map((variant) => variant.key)).size === variants.value.length &&
   variants.value.every((variant) => Object.keys(variant.option_values).length === localOptions.value.length &&
@@ -163,7 +162,7 @@ watch(() => localOptions.value.map((option) => option.name), (names) => {
     optionNames.value = [...names];
     return;
   }
-  if (names.length !== optionNames.value.length || names.some((name) => !name.trim()) || new Set(names).size !== names.length) return;
+  if (names.length !== optionNames.value.length || optionNameIssues.value.some(Boolean)) return;
   if (names.every((name, index) => name === optionNames.value[index])) return;
   const previous = optionNames.value;
   const updatedErrors: Record<string, Record<string, string>> = {};
@@ -204,6 +203,11 @@ const onAddOption = () => confirmSelectionLoss(variants.value, () => {
 const onRemoveOption = (index: number) => confirmSelectionLoss(variants.value, () => {
   variants.value = [];
   variantErrors.value = {};
+  for (let current = index; current < localOptions.value.length; current++) {
+    const nextError = serverErrors[optionNameField(current + 1)];
+    if (nextError) serverErrors[optionNameField(current)] = nextError;
+    else clearOptionNameError(current);
+  }
   localOptions.value = localOptions.value.filter((_, current) => current !== index);
 });
 const onRemoveValue = (index: number, value: string) => {
@@ -244,6 +248,7 @@ watch(hasVariants, (newVal, oldVal) => {
       acceptProps: { label: t("Switch to Simple"), severity: "danger" },
       accept: () => {
         variants.value = [];
+        localOptions.value.forEach((_, index) => clearOptionNameError(index));
         localOptions.value = [];
         variantErrors.value = {};
       },
@@ -266,7 +271,7 @@ const schema = toTypedSchema(
   }),
 );
 
-const { handleSubmit, errors, defineField, isSubmitting, setErrors, submitCount, resetForm } = useForm({
+const { handleSubmit, errors: clientErrors, defineField, isSubmitting, values, setErrors, submitCount, resetForm } = useForm({
   validationSchema: schema,
   validateOnMount: false,
   initialValues: {
@@ -285,6 +290,17 @@ const [status, statusAttrs] = defineField("status");
 const [brandId, brandIdAttrs] = defineField("brand_id");
 const [measurementUnitId, measurementUnitIdAttrs] = defineField("measurement_unit_id");
 const [categoriesIds, categoriesIdsAttrs] = defineField("categories_ids");
+trackFieldChanges(values, clientErrors, setErrors);
+const errors = computed(() => visibleErrors(clientErrors.value));
+
+const optionNameErrors = computed(() => optionNameIssues.value.map((issue, index) => {
+  if (issue && (submitCount.value > 0 || issue === "This option name is already in use.")) return t(issue);
+  return serverErrors[optionNameField(index)];
+}));
+const errorsForSubmit = (invalidErrors: Record<string, string | undefined>) => ({
+  ...visibleErrors(invalidErrors),
+  ...Object.fromEntries(hasVariants.value ? optionNameErrors.value.flatMap((error, index) => error ? [[optionNameField(index), error]] : []) : []),
+});
 
 const addOption = <T extends { id: number; name: string }>(options: T[], option: T): T[] => {
   return [...options, option].sort((a, b) => a.name.localeCompare(b.name));
@@ -342,21 +358,16 @@ const submitValidated = handleSubmit((values) => {
     } : {}),
   };
 
-  if (hasVariants.value) {
-    if (!selectionReady.value) {
-      selectionProblem.value = true;
-      nextTick(() => document.getElementById("configurable-variants-heading")?.focus());
-      return;
-    }
-
+  clearValidationToast();
+  if (hasVariants.value && !selectionReady.value) {
+    selectionProblem.value = !optionNameIssues.value.some(Boolean);
+    reportInvalidFields(errorsForSubmit({}));
+    return;
   }
 
   variantErrors.value = {};
-  serverSummary.value = [];
-  if (submitErrorToast) {
-    toast.remove(submitErrorToast);
-    submitErrorToast = undefined;
-  }
+  formErrors.value = [];
+  let rejected = false;
   saving.value = true;
   router.post(route("products.store"), payload, {
     onSuccess: (page) => {
@@ -369,7 +380,7 @@ const submitValidated = handleSubmit((values) => {
         selectionProblem.value = false;
         pendingMedia.value = [];
         variantErrors.value = {};
-        serverSummary.value = [];
+        formErrors.value = [];
         hasVariants.value = false;
         freshEditorKey.value++;
         hideNotice();
@@ -392,28 +403,26 @@ const submitValidated = handleSubmit((values) => {
       });
     },
     onError: (errs) => {
-      setErrors(errs);
+      rejected = true;
+      const otherErrors = applyServerErrors(errs);
       const rows: Record<string, Record<string, string>> = {};
-      for (const [field, value] of Object.entries(errs)) {
+      for (const [field, error] of otherErrors) {
         const match = /^variants\.(\d+)\.(.+)$/.exec(field);
         const key = match && submittedVariants[Number(match[1])];
-        if (key && match) (rows[key] ??= {})[match[2]] = message(value);
+        if (key && match) (rows[key] ??= {})[match[2]] = error;
+        else formErrors.value.push(error);
       }
       variantErrors.value = rows;
-      serverSummary.value = Object.entries(errs).filter(([field]) => !/^variants\.\d+\./.test(field)).map(([, value]) => message(value));
-      nextTick(() => errorSummary.value?.focus());
-      submitErrorToast = {
-        severity: "error",
-        summary: t("Error"),
-        detail: message(Object.values(errs)[0] ?? "An error occurred"),
-        life: 3000,
-      };
-      toast.add(submitErrorToast);
+      if (!Object.keys(errs).length) formErrors.value = [t("An unexpected error occurred.")];
     },
-    onFinish: () => { saving.value = false; },
+    onFinish: () => {
+      saving.value = false;
+      if (rejected) reportInvalidFields(errorsForSubmit(clientErrors.value));
+      else clearServerErrors();
+    },
   });
-}, () => {
-  nextTick(() => document.querySelector<HTMLElement>(".p-invalid input, input.p-invalid, .p-invalid[tabindex]")?.focus());
+}, ({ errors: invalidErrors }) => {
+  reportInvalidFields(errorsForSubmit(invalidErrors));
 });
 const onSubmit = () => {
   hideNotice();
@@ -423,7 +432,7 @@ const onSubmit = () => {
 
 <template>
   <div class="mx-auto w-full max-w-6xl">
-    <AdminPageHeader :title="t('Add Product')" ref="pageHeading" class="mb-3" />
+    <AdminPageHeader :title="t('Add Product')" ref="pageHeading" class="mb-3 [html:not(.app-dark)_&_.compact-list]:[--p-button-outlined-secondary-color:var(--p-surface-600)]" />
 
     <div role="status" aria-live="polite" aria-atomic="true" class="sr-only">{{ savedNotice ? t("Product saved. You do not have access to configure its variants.") : "" }}</div>
     <div v-if="savedNotice" ref="savedNoticeElement" class="mb-4" @pointerenter="onNoticePointer(true)" @pointerleave="onNoticePointer(false)" @focusin="onNoticeFocusIn" @focusout="onNoticeFocusOut">
@@ -431,42 +440,32 @@ const onSubmit = () => {
         {{ t("Product saved. You do not have access to configure its variants.") }}
       </Message>
     </div>
-    <div v-if="serverSummary.length || Object.keys(variantErrors).length" ref="errorSummary" tabindex="-1" role="alert" class="mb-4">
-      <p>{{ t("Please review the errors in the form") }}</p>
-      <ul><li v-for="(error, index) in serverSummary" :key="index">{{ error }}</li></ul>
-      <ul>
-        <template v-for="item in summaryFields" :key="item.field">
-          <li v-if="errors[item.field]"><a :href="`#${item.id}`">{{ t(item.label) }}: {{ message(errors[item.field]!) }}</a></li>
-        </template>
-      </ul>
-      <ul>
-        <li v-for="(fields, key) in variantErrors" :key="key">
-          <a :href="`#${variantTarget(key)}`">{{ key }}: {{ Object.values(fields).join(", ") }}</a>
-        </li>
-      </ul>
+    <div v-if="formErrors.length" role="alert" class="mb-4 text-sm text-red-700 dark:text-red-300">
+      <p v-for="(error, index) in formErrors" :key="index">{{ error }}</p>
     </div>
     <div class="flex flex-col gap-4">
         <Card class="border border-surface-200 dark:border-surface-700">
           <template #title>{{ t("Identification") }}</template>
           <template #content>
             <div class="flex flex-col gap-4">
+              <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("Fields marked * are required.") }}</p>
               <div class="flex flex-col gap-2">
-                <label for="name">{{ t("Name") }} <span class="text-red-400">*</span></label>
-                <InputText id="name" v-model="name" v-bind="nameAttrs" autocomplete="off" required :aria-describedby="errors.name ? 'name-error' : undefined" :class="{ 'p-invalid': submitCount > 0 && !!errors.name }" />
-                <small id="name-error" v-if="submitCount > 0 && errors.name" class="text-red-400 dark:text-red-300">{{ message(errors.name) }}</small>
+                <label for="name">{{ t("Name") }} <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
+                <InputText id="name" v-model="name" v-bind="nameAttrs" autocomplete="off" required :aria-describedby="submitCount > 0 && errors.name ? 'name-error' : undefined" :invalid="submitCount > 0 && !!errors.name" :aria-invalid="submitCount > 0 && errors.name ? 'true' : undefined" />
+                <ProductFieldError v-if="submitCount > 0 && errors.name" id="name-error" :message="errors.name" />
               </div>
               <div class="flex flex-col gap-2">
                 <label for="description">{{ t("Description") }}</label>
-                <Textarea id="description" v-model="description" v-bind="descriptionAttrs" rows="2" :auto-resize="true" :aria-describedby="errors.description ? 'description-error' : undefined" :class="{ 'p-invalid': submitCount > 0 && !!errors.description }" @input="onDescriptionInput" />
+                <Textarea id="description" v-model="description" v-bind="descriptionAttrs" rows="2" :auto-resize="true" :aria-describedby="submitCount > 0 && errors.description ? 'description-error' : undefined" :invalid="submitCount > 0 && !!errors.description" :aria-invalid="submitCount > 0 && errors.description ? 'true' : undefined" @input="onDescriptionInput" />
                 <div class="flex justify-end"><small class="text-surface-500 dark:text-surface-400">{{ descriptionCharCount }} / 350</small></div>
-                <small id="description-error" v-if="submitCount > 0 && errors.description" class="text-red-400 dark:text-red-300">{{ message(errors.description) }}</small>
+                <ProductFieldError v-if="submitCount > 0 && errors.description" id="description-error" :message="errors.description" />
               </div>
               <div class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
             <div class="flex min-w-0 flex-col gap-2">
               <div class="flex items-center justify-between">
                 <label for="categories">
                   {{ t("Categories") }}
-                  <span class="text-red-400">*</span>
+                  <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
                 </label>
                 <Button
                   v-can="'category.create'"
@@ -489,16 +488,14 @@ const onSubmit = () => {
                 :options="categories"
                 option-label="name"
                 option-value="id"
-                :pt="{ hiddenInput: { 'aria-required': 'true', 'aria-describedby': submitCount > 0 && errors.categories_ids ? 'categories-error' : undefined } }"
+                :pt="{ pcChip: { root: { class: '!bg-surface-200 !text-surface-900 dark:!bg-surface-700 dark:!text-surface-50' } }, hiddenInput: { 'aria-required': 'true', 'aria-describedby': submitCount > 0 && errors.categories_ids ? 'categories-error' : undefined } }"
                 :invalid="submitCount > 0 && !!errors.categories_ids"
               />
-              <small id="categories-error" v-if="submitCount > 0 && errors.categories_ids" class="text-red-400 dark:text-red-300">
-                {{ message(errors.categories_ids) }}
-              </small>
+              <ProductFieldError v-if="submitCount > 0 && errors.categories_ids" id="categories-error" :message="errors.categories_ids" />
             </div>
             <div class="flex min-w-0 flex-col gap-2">
               <div class="flex items-center justify-between">
-                <label for="brand">{{ t("Brand") }} <span aria-hidden="true">*</span></label>
+                <label id="brand-label">{{ t("Brand") }} <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
                 <Button
                   v-can="'brand.create'"
                   v-tooltip.top="t('Add Brand')"
@@ -513,6 +510,7 @@ const onSubmit = () => {
               </div>
               <Select
                 input-id="brand"
+                aria-labelledby="brand-label"
                 v-model="brandId"
                 v-bind="brandIdAttrs"
                 filter
@@ -523,13 +521,11 @@ const onSubmit = () => {
                 :pt="{ label: { 'aria-required': 'true', 'aria-describedby': submitCount > 0 && errors.brand_id ? 'brand-error' : undefined } }"
                 :invalid="submitCount > 0 && !!errors.brand_id"
               />
-              <small id="brand-error" v-if="submitCount > 0 && errors.brand_id" class="text-red-400 dark:text-red-300">
-                {{ message(errors.brand_id) }}
-              </small>
+              <ProductFieldError v-if="submitCount > 0 && errors.brand_id" id="brand-error" :message="errors.brand_id" />
             </div>
             <div class="flex min-w-0 flex-col gap-2">
               <div class="flex items-center justify-between">
-                <label for="measurement-unit">{{ t("Measurement Unit") }} <span aria-hidden="true">*</span></label>
+                <label id="measurement-unit-label">{{ t("Measurement Unit") }} <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
                 <Button
                   v-can="'measurement_unit.create'"
                   v-tooltip.top="t('Add Measurement Unit')"
@@ -544,6 +540,7 @@ const onSubmit = () => {
               </div>
               <Select
                 input-id="measurement-unit"
+                aria-labelledby="measurement-unit-label"
                 v-model="measurementUnitId"
                 v-bind="measurementUnitIdAttrs"
                 show-clear
@@ -553,7 +550,7 @@ const onSubmit = () => {
                 :pt="{ label: { 'aria-required': 'true', 'aria-describedby': submitCount > 0 && errors.measurement_unit_id ? 'unit-error' : undefined } }"
                 :invalid="submitCount > 0 && !!errors.measurement_unit_id"
               />
-              <small id="unit-error" v-if="submitCount > 0 && errors.measurement_unit_id" class="text-red-400 dark:text-red-300">{{ message(errors.measurement_unit_id) }}</small>
+              <ProductFieldError v-if="submitCount > 0 && errors.measurement_unit_id" id="unit-error" :message="errors.measurement_unit_id" />
             </div>
               </div>
             </div>
@@ -563,11 +560,12 @@ const onSubmit = () => {
               <div class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
                 <div class="flex min-w-0 flex-col gap-2">
                   <label id="product-type-label">{{ t("Product Type") }}</label>
-                  <SelectButton v-model="hasVariants" :options="productTypeOptions" :allow-empty="false" :disabled="saving" option-label="label" option-value="value" aria-labelledby="product-type-label" fluid :pt="{ pcToggleButton: { root: { class: 'min-w-0 flex-1' }, label: { class: 'whitespace-normal break-words text-center' } } }" />
+                  <SelectButton v-model="hasVariants" :options="productTypeOptions" :allow-empty="false" :disabled="saving" option-label="label" option-value="value" aria-labelledby="product-type-label" fluid :pt="{ pcToggleButton: { root: { class: 'min-w-0 flex-1 [html:not(.app-dark)_&]:[--p-togglebutton-color:var(--p-surface-600)]' }, label: { class: 'whitespace-normal break-words text-center' } } }" />
                 </div>
                 <div class="flex min-w-0 flex-col gap-2">
-                  <label for="status">{{ t("Status") }}</label>
-                  <Select id="status" v-model="status" v-bind="statusAttrs" :options="[{ name: t('Active'), value: 'active' }, { name: t('Inactive'), value: 'inactive' }, { name: t('Archived'), value: 'archived' }]" option-label="name" option-value="value" />
+                  <label id="status-label">{{ t("Status") }} <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
+                  <Select input-id="status" aria-labelledby="status-label" v-model="status" v-bind="statusAttrs" :options="[{ name: t('Active'), value: 'active' }, { name: t('Inactive'), value: 'inactive' }, { name: t('Archived'), value: 'archived' }]" option-label="name" option-value="value" :invalid="submitCount > 0 && !!errors.status" :pt="{ label: { 'aria-required': 'true', 'aria-describedby': submitCount > 0 && errors.status ? 'status-error' : undefined } }" />
+                  <ProductFieldError v-if="submitCount > 0 && errors.status" id="status-error" :message="errors.status" />
                 </div>
               </div>
             </div>
@@ -579,7 +577,7 @@ const onSubmit = () => {
           <template #content>
             <div class="flex flex-col gap-4">
               <p v-if="selectionProblem" role="alert" class="m-0 text-sm text-red-500 dark:text-red-300">{{ t("Complete the options and select at least one valid combination.") }}</p>
-              <OptionsEditor :key="freshEditorKey" v-model="localOptions" hide-confirmation delegate-removals delegate-add @add-option-request="onAddOption" @remove-option-request="onRemoveOption" @remove-value-request="onRemoveValue" />
+              <OptionsEditor :key="freshEditorKey" v-model="localOptions" :name-errors="optionNameErrors" @option-name-changed="clearOptionNameError" hide-confirmation delegate-removals delegate-add @add-option-request="onAddOption" @remove-option-request="onRemoveOption" @remove-value-request="onRemoveValue" />
               <VariantsPanel direct :options="confirmedOptions" :variants="variants" :row-errors="variantErrors" @update:variants="onVariantsUpdate" />
             </div>
           </template>
@@ -593,9 +591,7 @@ const onSubmit = () => {
           </template>
         </Card>
     </div>
-    <div class="create-save-row mt-4 flex border-t border-surface-200 pt-4 dark:border-surface-700">
-      <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="create-save-button uppercase" raised :loading="saving || isSubmitting" :disabled="mediaProcessing || saving" @click="onSubmit()" />
-    </div>
+    <ProductFormActions :saving="saving" :loading="saving || isSubmitting" :disabled="mediaProcessing || saving" @save="onSubmit" />
 
     <!-- Toggle variant confirmation -->
     <ConfirmDialog group="headless" />
@@ -615,21 +611,3 @@ const onSubmit = () => {
     <CreateMeasurementUnitDialog v-model:show-modal="showMeasurementUnitEditor" @created="onMeasurementUnitCreated" />
   </div>
 </template>
-
-<style scoped>
-.create-save-button {
-  width: 100%;
-}
-
-@media (min-width: 768px) and (orientation: portrait) {
-  .create-save-button {
-    width: 50%;
-  }
-}
-
-@media (min-width: 900px) and (min-height: 500px) and (orientation: landscape), (min-width: 1280px) {
-  .create-save-button {
-    width: 33%;
-  }
-}
-</style>

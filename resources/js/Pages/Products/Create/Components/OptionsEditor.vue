@@ -3,10 +3,13 @@ import { Button, InputText } from "primevue";
 
 import { useI18n } from "vue-i18n";
 import { computed, nextTick, ref, watch } from "vue";
+import ProductFieldError from "@pages/Products/Components/ProductFieldError.vue";
+import { optionNameIssue } from "@pages/Products/useProductFormFeedback";
 
 const props = withDefaults(
   defineProps<{
     modelValue?: LocalOption[];
+    nameErrors: (string | undefined)[];
     confirmed?: boolean;
     hideConfirmation?: boolean;
     delegateRemovals?: boolean;
@@ -23,6 +26,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: LocalOption[]): void;
+  (e: "option-name-changed", index: number): void;
   (e: "update:confirmed", value: boolean): void;
   (e: "options-unlocked"): void;
   (e: "remove-option-request", index: number): void;
@@ -64,10 +68,9 @@ watch(
 );
 
 const canConfirm = computed(() => {
-  return (
-    options.value.length > 0 &&
-    options.value.every((o) => o.name.length > 0 && o.values.length > 0) &&
-    !options.value.some((o, i) => hasDuplicateName(i))
+  const names = options.value.map((option) => option.name);
+  return options.value.length > 0 && options.value.every((option, index) =>
+    !optionNameIssue(names, index) && option.values.length > 0,
   );
 });
 
@@ -128,12 +131,6 @@ const removeOptionValue = (index: number, value: string) => {
   nextTick(() => document.getElementById(`values-${index}`)?.focus());
 };
 
-const hasDuplicateName = (index: number) => {
-  const current = options.value[index]?.name;
-  if (!current) return false;
-  return options.value.some((o, i) => i !== index && o.name === current);
-};
-
 const confirmOptions = () => {
   if (canConfirm.value) {
     emit("update:confirmed", true);
@@ -165,19 +162,22 @@ const unlockOptions = () => {
             v-model="option.name"
             class="w-full"
             :placeholder="t('Option Name')"
-            :invalid="hasDuplicateName(index)"
-            :aria-describedby="hasDuplicateName(index) ? `option-name-error-${index}` : undefined"
+            :invalid="!!nameErrors[index]"
+            :aria-invalid="nameErrors[index] ? 'true' : undefined"
+            :aria-describedby="nameErrors[index] ? `option-name-error-${index}` : undefined"
             autocomplete="off"
             :disabled="confirmed"
+            required
+            @update:model-value="emit('option-name-changed', index)"
           />
-          <small v-if="hasDuplicateName(index)" :id="`option-name-error-${index}`" class="text-red-500 dark:text-red-300">{{ t("This option name is already in use.") }}</small>
+          <ProductFieldError v-if="nameErrors[index]" :id="`option-name-error-${index}`" :message="nameErrors[index]" />
         </div>
 
-        <Button v-if="!confirmed" v-tooltip.left="t('Delete')" :aria-label="t('Remove option {name}', { name: option.name || index + 1 })" icon="fa fa-trash" variant="text" rounded class="col-start-2 row-start-1 md:col-start-3" @click="deleteOption(index)" />
+        <Button v-if="!confirmed" v-tooltip.left="t('Delete')" :aria-label="t('Remove option {name}', { name: option.name || index + 1 })" icon="fa fa-trash" variant="text" rounded severity="danger" class="!min-h-11 !min-w-11 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300 col-start-2 row-start-1 md:col-start-3" @click="deleteOption(index)" />
         <div class="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
-          <span v-for="value in option.values" :key="value" class="inline-flex max-w-full items-center gap-2 rounded-md border border-surface-300 px-2 py-1 text-sm dark:border-surface-600">
-            <span class="break-words">{{ value }}</span>
-            <Button v-if="!confirmed" icon="fa fa-xmark" text rounded size="small" :aria-label="t('Remove value {value}', { value })" @click="removeOptionValue(index, value)" />
+          <span v-for="value in option.values" :key="value" class="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-md bg-surface-100 pl-2 pr-1 text-sm ring-1 ring-inset ring-surface-300 dark:bg-surface-800 dark:ring-surface-600">
+            <span class="min-w-0 wrap-anywhere">{{ value }}</span>
+            <Button v-if="!confirmed" icon="fa fa-xmark" text rounded size="small" severity="danger" class="!min-h-11 !min-w-11 shrink-0 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300" :aria-label="t('Remove value {value}', { value })" @click="removeOptionValue(index, value)" />
           </span>
           <Button v-if="!valueEditing[index] && !confirmed" :id="`add-value-${index}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed" :disabled="!option.name.length" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValueEditor(index)" />
           <div v-if="valueEditing[index] && !confirmed" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
