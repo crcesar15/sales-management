@@ -35,12 +35,15 @@ final class InventoryCostService
     /** Must run inside the fulfillment transaction, before the order is recognized. */
     public function snapshotLineRevenue(SalesOrder $order): void
     {
+        $net = BigDecimal::of((string) $order->total)->minus((string) $order->tax_amount)->strippedOfTrailingZeros();
+        $scale = max(2, $net->getScale());
         $weights = [];
         foreach ($order->items as $item) {
-            $weights[$item->id] = (string) $item->line_total;
+            $weight = BigDecimal::of((string) $item->line_total)->strippedOfTrailingZeros();
+            $weights[$item->id] = (string) $weight;
+            $scale = max($scale, $weight->getScale());
         }
-        $net = BigDecimal::of((string) $order->total)->minus((string) $order->tax_amount);
-        $amounts = $this->allocator->allocate((string) $net, $weights);
+        $amounts = $this->allocator->allocate((string) $net, $weights, $scale);
         foreach ($order->items as $item) {
             $item->update(['net_sales_amount' => $amounts[$item->id]]);
         }
