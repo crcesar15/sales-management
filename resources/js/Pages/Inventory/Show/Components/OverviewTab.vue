@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Button, InputNumber, InputText, Message, Select, ToggleSwitch, useToast } from "primevue";
 
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { router } from "@inertiajs/vue3";
 import { toTypedSchema } from "@vee-validate/yup";
 import { useForm } from "vee-validate";
@@ -9,6 +9,8 @@ import { boolean, number, object, string } from "yup";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import type { InventoryVariantDetail, VariantOverviewPayload, VariantOverviewUpdatePayload } from "@app-types/inventory-variant-types";
+
+import { retainVariantFieldErrors, useVariantValidationFeedback } from "./useVariantValidationFeedback";
 
 const props = defineProps<{
   variant: InventoryVariantDetail;
@@ -20,7 +22,16 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 const toast = useToast();
-const formElement = useTemplateRef<HTMLFormElement>("overviewForm");
+const { report, translate } = useVariantValidationFeedback();
+const feedbackFields = {
+  identifier: "identifier", barcode: "barcode", status: "variant-status",
+  minimum_stock_level: "minimum-stock-level", has_expiration: "has-expiration",
+} as const;
+function reportErrors(errors: Record<string, string | undefined>) {
+  const ids = Object.entries(feedbackFields).map(([field, id]) => errors[field] ? id : null);
+  const other = Object.entries(errors).find(([field, message]) => message && !(field in feedbackFields))?.[1];
+  report(ids, other);
+}
 const replicateInventoryPolicy = ref(false);
 const isSaving = ref(false);
 
@@ -42,11 +53,12 @@ const initialValues = (): VariantOverviewPayload => ({
   status: props.variant.status,
 });
 
-const { handleSubmit, errors, defineField, setErrors, resetForm, meta, submitCount, isSubmitting } = useForm<VariantOverviewPayload>({
+const { handleSubmit, errors: clientErrors, defineField, setErrors, resetForm, meta, submitCount, isSubmitting, values } = useForm<VariantOverviewPayload>({
   validationSchema: schema,
   validateOnMount: false,
   initialValues: initialValues(),
 });
+const { errors, rememberServerErrors, clearServerErrors } = retainVariantFieldErrors(clientErrors, () => ({ ...values }), setErrors);
 
 const [identifier, identifierAttrs] = defineField("identifier");
 const [barcode, barcodeAttrs] = defineField("barcode");
@@ -73,6 +85,7 @@ watch(
   (variant, previousVariant) => {
     if (variant.id === previousVariant?.id && isDirty.value) return;
 
+    clearServerErrors();
     resetForm({ values: initialValues() });
     clearReplication();
   },
@@ -82,7 +95,7 @@ const onSubmit = handleSubmit((values) => {
   if (isSaving.value) return;
 
   isSaving.value = true;
-  let rejected = false;
+  let rejection: Record<string, string> | undefined;
   const payload: VariantOverviewUpdatePayload = {
     ...values,
     section: "overview",
@@ -95,6 +108,7 @@ const onSubmit = handleSubmit((values) => {
     {
       preserveScroll: true,
       onSuccess: () => {
+        clearServerErrors();
         resetForm({ values: initialValues() });
         const replicated = replicateInventoryPolicy.value;
         clearReplication();
@@ -106,35 +120,26 @@ const onSubmit = handleSubmit((values) => {
         });
       },
       onError: (serverErrors) => {
-        rejected = true;
-        setErrors(serverErrors);
-        toast.add({ severity: "error", summary: t("Error"), detail: t("Please review the errors in the form"), life: 3000 });
+        rejection = serverErrors;
+        rememberServerErrors(serverErrors);
       },
       onFinish: () => {
         isSaving.value = false;
-        if (rejected) {
-          nextTick(() => {
-            const inputs = formElement.value?.querySelectorAll<HTMLInputElement>("#identifier.p-invalid:not(:disabled), #barcode.p-invalid:not(:disabled)");
-            const firstVisible = inputs && Array.from(inputs).find((input) => input.getClientRects().length > 0);
-            (firstVisible ?? formElement.value?.querySelector<HTMLElement>(".p-invalid"))?.focus();
-          });
-        }
+        if (rejection) reportErrors(rejection);
       },
     },
   );
-}, () => {
-  nextTick(() => formElement.value?.querySelector<HTMLInputElement>(".p-invalid")?.focus());
-});
+}, ({ errors: invalidErrors }) => reportErrors({ ...invalidErrors, ...errors.value }));
 </script>
 
 <template>
-  <form ref="overviewForm" class="flex flex-col gap-8" @submit.prevent="onSubmit">
+  <form class="@container flex flex-col gap-4" @submit.prevent="onSubmit">
     <section class="flex flex-col gap-4" aria-labelledby="variant-identification-heading">
       <div>
         <h2 id="variant-identification-heading" class="m-0 text-lg font-semibold">{{ t("Identification") }}</h2>
       </div>
       <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
+        <div class="col-span-12 @lg:col-span-6 flex flex-col gap-2">
           <label for="identifier">{{ t("Identifier") }}</label>
           <InputText
             id="identifier"
@@ -145,9 +150,9 @@ const onSubmit = handleSubmit((values) => {
             :invalid="submitCount > 0 && !!errors.identifier"
             :aria-describedby="errors.identifier ? 'identifier-error' : undefined"
           />
-          <small id="identifier-error" v-if="submitCount > 0 && errors.identifier" class="text-red-500 dark:text-red-300">{{ errors.identifier }}</small>
+          <small v-if="submitCount > 0 && errors.identifier" id="identifier-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.identifier) }}</small>
         </div>
-        <div class="col-span-12 md:col-span-6 flex flex-col gap-2">
+        <div class="col-span-12 @lg:col-span-6 flex flex-col gap-2">
           <label for="barcode">{{ t("Barcode") }}</label>
           <InputText
             id="barcode"
@@ -158,18 +163,19 @@ const onSubmit = handleSubmit((values) => {
             :invalid="submitCount > 0 && !!errors.barcode"
             :aria-describedby="errors.barcode ? 'barcode-error' : undefined"
           />
-          <small id="barcode-error" v-if="submitCount > 0 && errors.barcode" class="text-red-500 dark:text-red-300">{{ errors.barcode }}</small>
+          <small v-if="submitCount > 0 && errors.barcode" id="barcode-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.barcode) }}</small>
         </div>
       </div>
     </section>
-    <hr class="m-0" />
+    <hr class="m-0 border-0 border-t border-surface-300 dark:border-surface-700" />
     <section class="flex flex-col gap-4" aria-labelledby="variant-policy-heading">
       <div>
         <h2 id="variant-policy-heading" class="m-0 text-lg font-semibold">{{ t("Inventory Policy") }}</h2>
       </div>
+      <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("Fields marked * are required.") }}</p>
       <div class="grid grid-cols-12 gap-4">
-        <div class="col-span-12 md:col-span-4 flex flex-col gap-2">
-          <label for="variant-status">{{ t("Status") }}</label>
+        <div class="col-span-12 @2xl:col-span-4 flex flex-col gap-2">
+          <label for="variant-status">{{ t("Status") }} <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
           <Select
             input-id="variant-status"
             v-model="status"
@@ -179,10 +185,11 @@ const onSubmit = handleSubmit((values) => {
             option-value="value"
             :disabled="!canEdit || isSaving"
             :invalid="submitCount > 0 && !!errors.status"
+            :pt="{ label: { 'aria-required': 'true', 'aria-describedby': errors.status ? 'variant-status-error' : undefined } }"
           />
-          <small v-if="submitCount > 0 && errors.status" class="text-red-500 dark:text-red-300">{{ errors.status }}</small>
+          <small v-if="errors.status" id="variant-status-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.status) }}</small>
         </div>
-        <div class="col-span-12 md:col-span-4 flex flex-col gap-2">
+        <div class="col-span-12 @2xl:col-span-4 flex flex-col gap-2">
           <label for="minimum-stock-level">{{ t("Minimum Stock Level") }}</label>
           <InputNumber
             input-id="minimum-stock-level"
@@ -191,50 +198,45 @@ const onSubmit = handleSubmit((values) => {
             :min="0"
             :disabled="!canEdit || isSaving"
             :invalid="submitCount > 0 && !!errors.minimum_stock_level"
+            :pt="{ pcInputText: { root: { 'aria-describedby': errors.minimum_stock_level ? 'minimum-stock-error' : undefined } } }"
+            fluid
             placeholder="—"
             autocomplete="off"
           />
-          <small v-if="submitCount > 0 && errors.minimum_stock_level" class="text-red-500 dark:text-red-300">
-            {{ errors.minimum_stock_level }}
-          </small>
+          <small v-if="errors.minimum_stock_level" id="minimum-stock-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.minimum_stock_level) }}</small>
         </div>
-        <div class="col-span-12 md:col-span-4 flex flex-col gap-2">
-          <div class="flex items-center gap-2">
-            <label for="has-expiration">{{ t("Requires Expiration Date") }}</label>
-            <i
-              v-tooltip.top="t('When enabled, expiry date will be required when receiving or editing batches')"
-              class="fa fa-circle-question cursor-help text-sm text-surface-500 dark:text-surface-400"
-              :aria-label="t('When enabled, expiry date will be required when receiving or editing batches')"
-              role="img"
-              tabindex="0"
+        <div class="col-span-12 @2xl:col-span-4 flex flex-col gap-2">
+          <label for="has-expiration">{{ t("Requires Expiration Date") }}</label>
+          <div class="flex min-h-11 items-center gap-3">
+            <ToggleSwitch
+              input-id="has-expiration"
+              v-model="hasExpiration"
+              v-bind="hasExpirationAttrs"
+              :disabled="!canEdit || isSaving"
+              :invalid="submitCount > 0 && !!errors.has_expiration"
+              :pt="{ input: { 'aria-describedby': errors.has_expiration ? 'expiration-help expiration-error' : 'expiration-help' } }"
             />
-          </div>
-          <div class="flex min-h-10 items-center gap-3">
-            <ToggleSwitch input-id="has-expiration" v-model="hasExpiration" v-bind="hasExpirationAttrs" :disabled="!canEdit || isSaving" />
             <span class="text-sm text-surface-600 dark:text-surface-300">{{ hasExpiration ? t("Yes") : t("No") }}</span>
           </div>
+          <small id="expiration-help" class="text-surface-600 dark:text-surface-300">{{ t("When enabled, expiry date will be required when receiving or editing batches") }}</small>
+          <small v-if="errors.has_expiration" id="expiration-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.has_expiration) }}</small>
         </div>
       </div>
-      <div v-if="siblingCount > 0 && canEdit" class="flex flex-wrap items-center gap-3 pt-4">
+      <div v-if="siblingCount > 0 && canEdit" class="flex flex-wrap items-start gap-3 pt-4">
         <div class="flex items-center gap-3">
           <ToggleSwitch input-id="replicate-inventory-policy" v-model="replicateInventoryPolicy" :disabled="isSaving" />
           <label for="replicate-inventory-policy" class="font-medium">{{ t("Apply to all variants") }}</label>
         </div>
-        <Message v-if="replicateInventoryPolicy" severity="warn" icon="fa fa-triangle-exclamation" :closable="false" class="m-0 flex-1">
+        <Message v-if="replicateInventoryPolicy" severity="warn" icon="fa fa-triangle-exclamation" :closable="false" class="m-0 min-w-0 basis-full">
           {{ t("Copies stock policy to {count} variants. Statuses stay unchanged.", { count: siblingCount }) }}
         </Message>
       </div>
     </section>
-    <div v-if="canEdit" class="flex justify-end border-t border-surface-200 pt-4 dark:border-surface-700">
-      <Button
-        type="submit"
-        :label="t('Save changes')"
-        icon="fa fa-save"
-        raised
-        class="uppercase"
-        :loading="isSaving || isSubmitting"
-        :disabled="!isDirty || isSaving"
-      />
+    <div v-if="canEdit">
+      <hr class="mt-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
+      <div class="flex justify-end">
+        <Button type="submit" :label="t(isSaving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="isSaving || isSubmitting" :disabled="!isDirty || isSaving || isSubmitting" />
+      </div>
     </div>
   </form>
 </template>

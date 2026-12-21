@@ -84,54 +84,33 @@ onUnmounted(() => {
   <div>
     <Head :title="`${t('Configure Variant')} · ${product.name}`" />
 
-    <AdminPageHeader :title="product.name" :may-leave="confirmLeaving" class="mb-4">
-      <template v-if="siblings.length > 1" #actions>
-        <div class="flex w-full items-center gap-2 sm:w-auto">
-          <Button
-            icon="fa fa-chevron-left"
-            text
-            rounded
-            :aria-label="t('Previous variant')"
-            :disabled="previousSibling === null"
-            @click="previousSibling && visitVariant(previousSibling.id)"
-          />
-          <Select
-            :model-value="variant.id"
-            :options="siblings"
-            option-label="label"
-            option-value="id"
-            class="min-w-0 flex-1 sm:w-72 sm:flex-none"
-            :aria-label="t('Select variant')"
-            @update:model-value="visitVariant"
-          />
-          <Button
-            icon="fa fa-chevron-right"
-            text
-            rounded
-            :aria-label="t('Next variant')"
-            :disabled="nextSibling === null"
-            @click="nextSibling && visitVariant(nextSibling.id)"
-          />
-          <span class="hidden text-sm text-surface-500 dark:text-surface-400 lg:inline">
-            {{ t("Variant {current} of {total}", { current: currentSiblingIndex + 1, total: siblings.length }) }}
-          </span>
-        </div>
-      </template>
-    </AdminPageHeader>
+    <AdminPageHeader
+      :title="`${t('Configure Variant')} #${variant.id} · ${product.name}`"
+      :compact-title="t('Variant #{id}', { id: variant.id })"
+      :may-leave="confirmLeaving"
+      class="mb-4 [html:not(.app-dark)_&_.compact-list]:[--p-button-outlined-secondary-color:var(--p-surface-600)]"
+    />
+
+    <p class="mb-3 mt-0 wrap-anywhere font-medium md:hidden">{{ product.name }}</p>
+    <div v-if="siblings.length > 1" class="mb-4 max-w-xl">
+      <label for="workspace-variant" class="mb-1 block text-sm font-medium">{{ t("Select variant") }}</label>
+      <div class="flex min-w-0 items-center gap-2">
+        <Button icon="fa fa-chevron-left" text rounded severity="secondary" class="!min-h-11 !min-w-11 shrink-0" :aria-label="t('Previous variant')" :disabled="previousSibling === null" @click="previousSibling && visitVariant(previousSibling.id)" />
+        <Select input-id="workspace-variant" :model-value="variant.id" :options="siblings" option-label="label" option-value="id" class="min-w-0 flex-1" :aria-label="t('Select variant')" @update:model-value="visitVariant" />
+        <Button icon="fa fa-chevron-right" text rounded severity="secondary" class="!min-h-11 !min-w-11 shrink-0" :aria-label="t('Next variant')" :disabled="nextSibling === null" @click="nextSibling && visitVariant(nextSibling.id)" />
+      </div>
+      <p class="mb-0 mt-1 text-sm text-surface-600 dark:text-surface-300">
+        {{ t("Variant {current} of {total}", { current: currentSiblingIndex + 1, total: siblings.length }) }}
+      </p>
+    </div>
 
     <div class="grid grid-cols-12 gap-4">
-      <main class="col-span-12 lg:col-span-8" aria-label="Variant configuration">
-        <Card>
+      <main class="col-span-12 min-w-0 2xl:col-span-8" :aria-label="t('Configure Variant')">
+        <Card class="border border-surface-300 !shadow-none dark:border-surface-700">
           <template #content>
-            <Tabs v-model:value="activeTab" scrollable>
-              <TabList
-                :pt="{
-                  activeBar: {
-                    class: 'border-2 border-primary',
-                  },
-                }"
-              >
-                <Tab value="overview">
+            <Tabs v-model:value="activeTab" class="variant-tabs">
+              <TabList :pt="{ tabList: { class: 'flex-wrap gap-1' }, activeBar: { class: 'hidden' } }">
+                <Tab value="overview" :aria-label="overviewDirty ? t('{tab} · Unsaved changes', { tab: t('Overview') }) : undefined">
                   <span class="flex items-center gap-2">
                     {{ t("Overview") }}
                     <i
@@ -142,7 +121,7 @@ onUnmounted(() => {
                     />
                   </span>
                 </Tab>
-                <Tab value="pricing">
+                <Tab value="pricing" :aria-label="pricingDirty ? t('{tab} · Unsaved changes', { tab: t('Pricing') }) : undefined">
                   <span class="flex items-center gap-2">
                     {{ t("Pricing") }}
                     <i
@@ -154,7 +133,7 @@ onUnmounted(() => {
                   </span>
                 </Tab>
                 <Tab value="units">{{ t("Units") }}</Tab>
-                <Tab value="locations">
+                <Tab value="locations" :aria-label="locationsDirty ? t('{tab} · Unsaved changes', { tab: t('Locations') }) : undefined">
                   <span class="flex items-center gap-2">
                     {{ t("Locations") }}
                     <i
@@ -165,7 +144,7 @@ onUnmounted(() => {
                     />
                   </span>
                 </Tab>
-                <Tab v-if="product.has_variants" value="images">
+                <Tab v-if="product.has_variants" value="images" :aria-label="imagesDirty ? t('{tab} · Unsaved changes', { tab: t('Images') }) : undefined">
                   <span class="flex items-center gap-2">
                     {{ t("Images") }}
                     <i
@@ -232,7 +211,7 @@ onUnmounted(() => {
         </Card>
       </main>
 
-      <aside class="col-span-12 lg:col-span-4" :aria-label="t('Summary')">
+      <aside class="col-span-12 min-w-0 2xl:col-span-4" :aria-label="t('Summary')">
         <VariantContextPanel :product="product" :variant="variant" :stores="stores" :can-edit-product="canEditProduct" />
       </aside>
     </div>
@@ -240,7 +219,13 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.p-tab-active {
-  @apply bg-primary-50 dark:bg-primary-900;
+.variant-tabs > :deep(.p-tablist .p-tab) {
+  min-height: 44px;
+  padding: .5rem .75rem;
+  white-space: normal;
+}
+
+.variant-tabs > :deep(.p-tablist .p-tab-active) {
+  border-bottom-color: currentColor;
 }
 </style>
