@@ -83,6 +83,7 @@ Use representative synthetic records spanning multiple pages. In addition to aut
 - Delay a response, then search immediately after applying a filter or try to change pages during sorting. Verify that the URL, applied controls, rows, and highlighted page agree when requests finish.
 - Open a valid non-default query URL, including a supported page size outside the usual presets when allowed. Check that controls display the applied values. For an out-of-range page with matching records, verify that returning to page one preserves the query.
 - Resize across the table and stacked layouts with filters or record details open. Check that dismissal does not apply draft changes and that focus returns to the appropriate control as described in [Responsive behavior](../../DESIGN.md#14-responsive-behavior).
+- Resize in both directions between table and stacked layouts while typing in the search field with a partial text selection. Verify that the value, focus and selection survive the transition.
 
 ## Test Conventions
 

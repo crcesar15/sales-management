@@ -329,6 +329,8 @@ Choose layouts based on the space available inside the content container after n
 
 If a layout change replaces an overlay’s trigger, return focus on dismissal to the equivalent control for the same record or task. If that control is no longer available, focus the results region.
 
+When a layout change replaces an active editable control, preserve its value, keyboard focus, caret position and text selection in the equivalent control. Changing the layout must not interrupt an ongoing interaction.
+
 When an editable table no longer fits, keep simple edits inline. For several fields per item, consider continuous entry with direct access to any item.
 
 ## 15. Accessibility and motion
