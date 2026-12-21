@@ -1,21 +1,20 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef } from "vue";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { Button, Badge, Popover } from "primevue";
 import { router } from "@inertiajs/vue3";
 import { storeToRefs } from "pinia";
 import { route } from "ziggy-js";
 import { usePosStore } from "@/Composables/usePosStore";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { usePosLayout } from "@composables/usePosLayout";
 import CloseShiftDialog from "@pages/Pos/Components/CloseShiftDialog.vue";
 import ShiftStatusBadge from "@pages/Pos/Components/ShiftStatusBadge.vue";
+import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 
 const { t } = useI18n();
 const posStore = usePosStore();
-const { formatCurrency } = useCurrencyFormatter();
-const { isSidebarCollapsed, isCompactViewport, isMobileNavigationOpen, toggleNavigation } = usePosLayout();
-const { shift: shiftStatus, isShiftOpen, isCashier } = storeToRefs(posStore);
+const { isSidebarCollapsed, isCompactViewport, isMobileNavigationOpen, toggleNavigation, canCloseShift } = usePosLayout();
+const { shift: shiftStatus, isShiftOpen } = storeToRefs(posStore);
 const shiftDetailsPopover = useTemplateRef<{ toggle: (event: Event) => void }>("shiftDetailsPopover");
 
 const storeName = computed(() => posStore.store?.name ?? t("Store"));
@@ -35,13 +34,12 @@ const navigationLabel = computed(() => {
 });
 const isNavigationExpanded = computed(() => (isCompactViewport.value ? isMobileNavigationOpen.value : !isSidebarCollapsed.value));
 
-const formattedOpeningBalance = computed(() => {
-  if (!shiftStatus.value) return formatCurrency("0");
-  return formatCurrency(shiftStatus.value.opening_balance.toString());
+watch(canCloseShift, (allowed) => {
+  if (!allowed) showCloseDialog.value = false;
 });
 
 function closeShift(): void {
-  showCloseDialog.value = true;
+  if (canCloseShift.value) showCloseDialog.value = true;
 }
 
 function toggleShiftDetails(event: Event): void {
@@ -117,9 +115,9 @@ function completeClose(): void {
         <Badge :value="t('No shift')" severity="danger" />
       </div>
 
-      <!-- Close shift button (only visible when shift is open and user is cashier) -->
+      <!-- Ordinary close for the signed-in cashier -->
       <Button
-        v-if="isShiftOpen && isCashier"
+        v-if="canCloseShift"
         icon="fa fa-lock"
         :label="t('Close shift')"
         severity="primary"
@@ -141,7 +139,7 @@ function completeClose(): void {
         <dt class="text-surface-500 dark:text-surface-400">{{ t("Cash Register") }}</dt>
         <dd class="max-w-48 truncate text-right font-medium" :title="registerName">{{ registerName }}</dd>
         <dt class="text-surface-500 dark:text-surface-400">{{ t("Opening Balance") }}</dt>
-        <dd class="text-right font-medium">{{ formattedOpeningBalance }}</dd>
+        <dd class="text-right font-medium"><ShiftAmount :amount="shiftStatus.exact.opening_balance" /></dd>
       </dl>
     </div>
   </Popover>

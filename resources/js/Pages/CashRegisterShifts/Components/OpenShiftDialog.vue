@@ -12,7 +12,7 @@ import type { RegisterOption } from "@/Types/cash-register-types";
 
 interface RegisterGroupOption {
   label: string;
-  registers: Array<{ label: string; value: number; disabled: boolean }>;
+  registers: Array<{ label: string; value: number }>;
 }
 
 const props = defineProps<{
@@ -35,7 +35,7 @@ const registerOptions = computed<RegisterGroupOption[]>(() => {
   for (const register of props.registers) {
     const storeName = register.store.name;
     const group = groups.get(storeName) ?? { label: storeName, registers: [] };
-    group.registers.push({ label: register.name, value: register.id, disabled: register.has_open_shift });
+    group.registers.push({ label: register.name, value: register.id });
     groups.set(storeName, group);
   }
 
@@ -121,7 +121,6 @@ const submit = handleSubmit((values) => {
           option-value="value"
           option-group-label="label"
           option-group-children="registers"
-          option-disabled="disabled"
           :placeholder="t('Select register')"
           :empty-message="t('No available options')"
           :class="{ 'p-invalid': submitCount > 0 && !!errors.cash_register_id }"

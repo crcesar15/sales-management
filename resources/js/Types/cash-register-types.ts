@@ -17,7 +17,7 @@ interface CashRegister {
 interface CashRegisterResponse extends CashRegister {
   id: number;
   store: { id: number; name: string; code: string };
-  current_shift: CashRegisterShiftResponse | null;
+  current_shift: { status: "open" } | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -47,19 +47,23 @@ interface RegisterOption {
   name: string;
   code: string;
   store: { id: number; name: string };
-  has_open_shift: boolean;
 }
 
 // ── Cash Register Shift ──
+
+interface ShiftUser {
+  id: number;
+  full_name: string;
+}
 
 interface CashRegisterShift {
   cash_register_id: number;
   user_id: number;
   status: CashRegisterShiftStatus;
-  opening_balance: number;
-  closing_balance: number | null;
-  expected_closing: number | null;
-  difference: number | null;
+  opening_balance: string;
+  closing_balance: string | null;
+  expected_closing: string | null;
+  difference: string | null;
   opened_at: string | null;
   closed_at: string | null;
   opening_notes: string | null;
@@ -76,7 +80,7 @@ interface CashRegisterShift {
 interface CashRegisterShiftResponse extends CashRegisterShift {
   id: number;
   cash_register: { id: number; name: string; code: string };
-  user: { id: number; full_name: string };
+  user?: ShiftUser | null;
   movements: CashRegisterMovementResponse[];
   created_at: string | null;
   updated_at: string | null;
@@ -111,13 +115,13 @@ interface CashRegisterMovement {
   cash_register_shift_id: number;
   user_id: number;
   type: CashMovementType;
-  amount: number;
+  amount: string;
   reason: string;
 }
 
 interface CashRegisterMovementResponse extends CashRegisterMovement {
   id: number;
-  user: { id: number; full_name: string };
+  user?: ShiftUser | null;
   created_at: string | null;
   updated_at: string | null;
 }

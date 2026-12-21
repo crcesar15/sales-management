@@ -7,7 +7,8 @@ import CloseShiftDialog from "@/Pages/CashRegisterShifts/Show/Components/CloseSh
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import Decimal from "decimal.js";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { useAuth } from "@composables/useAuth";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import type { CashRegisterShiftResponse, CashRegisterMovementResponse, ShiftReconciliation } from "@/Types/cash-register-types";
@@ -26,6 +27,20 @@ const { formatDatetime } = useDatetimeFormatter();
 const showMovementDialog = ref(false);
 const showCloseDialog = ref(false);
 const isForceClose = ref(false);
+const { user, can, canAll } = useAuth();
+const isOwnShift = computed(() => user.value?.id === props.shift.user_id);
+const canManagePeerShift = computed(() => canAll(["shift.view", "shift.view_all", "shift.manage"]));
+const isOpen = computed(() => props.shift.status === "open");
+const canClose = computed(() => isOpen.value && isOwnShift.value && can("shift.close"));
+const canForceClose = computed(() => isOpen.value && (isOwnShift.value ? can("shift.manage") : canManagePeerShift.value));
+const canAddMovement = computed(() => isOpen.value && can("cash_movement.create") && (isOwnShift.value || canManagePeerShift.value));
+
+watch(canAddMovement, (allowed) => {
+  if (!allowed) showMovementDialog.value = false;
+});
+watch(() => (isForceClose.value ? canForceClose.value : canClose.value), (allowed) => {
+  if (!allowed) showCloseDialog.value = false;
+});
 
 function shiftStatusSeverity(status: string) {
   switch (status) {
@@ -80,6 +95,7 @@ const onMovementAdded = () => {
 };
 
 const openCloseDialog = (force: boolean) => {
+  if (!(force ? canForceClose.value : canClose.value)) return;
   isForceClose.value = force;
   showCloseDialog.value = true;
 };
@@ -94,8 +110,7 @@ const openCloseDialog = (force: boolean) => {
         <Tag :severity="shiftStatusSeverity(shift.status)" :value="shiftStatusLabel(shift.status)" />
       </div>
       <Button
-        v-if="shift.status === 'open'"
-        v-can="'shift.close'"
+        v-if="canClose"
         :label="t('Close Shift')"
         icon="fa fa-lock"
         raised
@@ -112,8 +127,7 @@ const openCloseDialog = (force: boolean) => {
             <div class="flex justify-between items-center">
               <span>{{ t("Movements") }}</span>
               <Button
-                v-if="shift.status === 'open'"
-                v-can="'cash_movement.create'"
+                v-if="canAddMovement"
                 :label="t('Add Movement')"
                 icon="fa fa-plus"
                 size="small"
@@ -142,7 +156,7 @@ const openCloseDialog = (force: boolean) => {
                         : 'text-red-600 dark:text-red-400 font-medium'
                     "
                   >
-                    {{ data.type === "cash_in" ? "+" : "-" }}<ShiftAmount :amount="String(data.amount)" />
+                    {{ data.type === "cash_in" ? "+" : "-" }}<ShiftAmount :amount="data.amount" />
                   </span>
                 </template>
               </Column>
@@ -243,9 +257,8 @@ const openCloseDialog = (force: boolean) => {
           </template>
         </Card>
 
-        <div v-if="shift.status === 'open'">
+        <div v-if="canForceClose">
           <Button
-            v-can="'shift.manage'"
             :label="t('Force Close Shift')"
             icon="fa fa-exclamation-triangle"
             severity="danger"

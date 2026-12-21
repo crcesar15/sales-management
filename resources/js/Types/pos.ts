@@ -31,7 +31,7 @@ export interface CashRegister {
   store_id: number;
   is_default: boolean;
   status: "active" | "inactive";
-  current_shift?: CashRegisterShift | null;
+  current_shift?: { status: "open" } | null;
   store?: PosStore | null;
   created_at: string;
   updated_at: string;
@@ -47,10 +47,10 @@ export interface CashRegisterShift {
   id: number;
   cash_register_id: number;
   user_id: number | null;
-  opening_balance: number;
-  closing_balance: number | null;
-  expected_closing: number | null;
-  difference: number | null;
+  opening_balance: string;
+  closing_balance: string | null;
+  expected_closing: string | null;
+  difference: string | null;
   status: "open" | "closed" | "forced_close";
   opened_at: string | null;
   closed_at: string | null;
@@ -61,7 +61,7 @@ export interface CashRegisterShift {
   user?: {
     id: number;
     full_name: string;
-  };
+  } | null;
 }
 
 export interface ShiftReconciliation {

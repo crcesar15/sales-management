@@ -9,6 +9,7 @@ import { object, string } from "yup";
 import { Dialog, Button, RadioButton, InputText, ProgressSpinner, Textarea } from "primevue";
 import { usePosStore } from "@/Composables/usePosStore";
 import { usePosClient } from "@/Composables/usePosClient";
+import { usePosLayout } from "@composables/usePosLayout";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import type { CashRegister } from "@/Types/pos";
 
@@ -21,6 +22,7 @@ const visible = defineModel<boolean>("visible", { default: false });
 const { t } = useI18n();
 const posStore = usePosStore();
 const posClient = usePosClient();
+const { canOpenShift } = usePosLayout();
 const { currencyCode } = useCurrencyFormatter();
 
 const registers = ref<CashRegister[]>([]);
@@ -51,6 +53,8 @@ const [openingBalance, openingBalanceAttrs] = defineField("opening_balance");
 const [openingNotes, openingNotesAttrs] = defineField("opening_notes");
 
 async function loadRegisters(): Promise<void> {
+  if (!visible.value || !canOpenShift.value) return;
+  selectedRegisterId.value = null;
   loading.value = true;
   error.value = null;
   try {
@@ -66,19 +70,16 @@ async function loadRegisters(): Promise<void> {
 
 // Load registers when dialog opens
 watch(visible, (isVisible) => {
-  if (isVisible && registers.value.length === 0) {
-    loadRegisters();
-  }
-});
+  if (isVisible) void loadRegisters();
+}, { immediate: true });
 
 const onSelectAndContinue = handleSubmit(async (values) => {
-  if (!selectedRegisterId.value) return;
+  const register = selectedRegister.value;
+  if (!visible.value || !canOpenShift.value || !register || loading.value || error.value) return;
 
   try {
-    const session = await posClient.openShift(selectedRegisterId.value, values.opening_balance.replace(",", "."), values.opening_notes);
-    if (session.store) posStore.setStore(session.store);
-    if (session.register) posStore.setRegister(session.register);
-    if (session.shift) posStore.setShift(session.shift);
+    const session = await posClient.openShift(register.id, values.opening_balance.replace(",", "."), values.opening_notes);
+    posStore.setSession(session);
     visible.value = false;
   } catch (err) {
     error.value = err instanceof Error ? t(err.message) : t("Failed to open shift");
@@ -177,7 +178,7 @@ function cancel(): void {
         <Button :label="t('Cancel')" severity="secondary" @click="cancel" data-testid="cancel-button" />
         <Button
           :label="t('Open Shift')"
-          :disabled="!selectedRegisterId || loading"
+          :disabled="!selectedRegister || loading || !!error"
           @click="onSelectAndContinue"
           data-testid="select-button"
         />

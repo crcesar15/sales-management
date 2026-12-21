@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import { Menu } from "primevue";
 import type { MenuItem } from "primevue/menuitem";
@@ -7,7 +7,6 @@ import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
 import { usePosLayout } from "@composables/usePosLayout";
 import { useLayout } from "@layouts/Components/Composables/useLayout";
-import { usePosStore } from "@/Composables/usePosStore";
 import { useAuth } from "@/Composables/useAuth";
 import { useUserPreferences } from "@composables/useUserPreferences";
 
@@ -23,10 +22,17 @@ interface PosNavigationItem {
 
 const { t } = useI18n();
 const page = usePage();
-const { isSidebarCollapsed, isCompactViewport, isMobileNavigationOpen, closeMobileNavigation, openCashMovementDialog } = usePosLayout();
+const {
+  isSidebarCollapsed,
+  isCompactViewport,
+  isMobileNavigationOpen,
+  closeMobileNavigation,
+  openCashMovementDialog,
+  closeCashMovementDialog,
+  canRecordCashMovement,
+} = usePosLayout();
 const { isDarkMode } = useLayout();
 const { locale, migrateLegacyThemePreference, updateLocale, updateTheme } = useUserPreferences();
-const posStore = usePosStore();
 const { can } = useAuth();
 const userMenu = ref();
 const currentRouteName = computed(() => (page.url ? (route().current() ?? "") : ""));
@@ -71,7 +77,7 @@ const navigationItems = computed<PosNavigationItem[]>(() => [
     key: "cash-movements",
     label: t("Cash movements"),
     icon: "fa fa-money-bill-transfer",
-    enabled: posStore.isShiftOpen && can("cash_movement.create"),
+    enabled: canRecordCashMovement.value,
     command: openCashMovementDialog,
   },
 ]);
@@ -121,6 +127,10 @@ function openCashMovement(): void {
   closeMobileNavigation();
   openCashMovementDialog();
 }
+
+watch(canRecordCashMovement, (allowed) => {
+  if (!allowed) closeCashMovementDialog();
+});
 
 onMounted(migrateLegacyThemePreference);
 </script>

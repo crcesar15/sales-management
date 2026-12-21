@@ -5,6 +5,7 @@ import AppLayout from "@layouts/admin.vue";
 import OpenShiftDialog from "@pages/CashRegisterShifts/Components/OpenShiftDialog.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import Decimal from "decimal.js";
+import { useAuth } from "@composables/useAuth";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { computed, ref, watch } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -18,6 +19,7 @@ const props = defineProps<{
   shifts: ShiftListResponse;
   filters: ShiftFilters;
   registers: RegisterOption[];
+  openingRegisters: RegisterOption[];
   cashiers: Array<{ id: number; full_name: string }>;
   stores: Array<{ id: number; name: string }>;
 }>();
@@ -145,7 +147,12 @@ function viewShift(shiftId: number) {
 }
 
 // Open Shift dialog
+const { can } = useAuth();
+const canOpenShift = computed(() => can("shift.open"));
 const showOpenDialog = ref(false);
+watch(canOpenShift, (allowed) => {
+  if (!allowed) showOpenDialog.value = false;
+});
 const onShiftOpened = () => {
   showOpenDialog.value = false;
   router.visit(route("shifts"), { preserveState: false });
@@ -159,7 +166,7 @@ const onShiftOpened = () => {
         {{ t("Shifts") }}
       </h2>
       <Button
-        v-can="'shift.open'"
+        v-if="canOpenShift"
         :label="t('Open Shift')"
         icon="fa fa-clock"
         raised
@@ -320,6 +327,6 @@ const onShiftOpened = () => {
         </DataTable>
       </template>
     </Card>
-    <OpenShiftDialog v-model:visible="showOpenDialog" :registers="registers" @shift-opened="onShiftOpened" />
+    <OpenShiftDialog v-model:visible="showOpenDialog" :registers="openingRegisters" @shift-opened="onShiftOpened" />
   </div>
 </template>

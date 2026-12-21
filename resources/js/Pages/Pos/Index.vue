@@ -14,7 +14,7 @@ import { usePosStore } from "@/Composables/usePosStore";
 import { usePosClient } from "@/Composables/usePosClient";
 import { useStockLedger } from "@composables/useStockLedger";
 import { commercialErrors, saleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
-import { router, useForm, usePage } from "@inertiajs/vue3";
+import { router, useForm } from "@inertiajs/vue3";
 import { storeToRefs } from "pinia";
 import type { PosAddItemOptions, PosCartItem } from "@/Types/pos";
 import type { SalesOrderResponse } from "@/Types/sales-order-types";
@@ -32,12 +32,11 @@ const props = defineProps<{
 const { t } = useI18n();
 const posStore = usePosStore();
 const posClient = usePosClient();
-const page = usePage();
 const confirm = useConfirm();
 const toast = useToast();
 const discardForm = useForm({});
-const { getSetting } = useAuth();
-const { isCompactViewport } = usePosLayout();
+const { getSetting, user } = useAuth();
+const { isCompactViewport, canOpenShift } = usePosLayout();
 const { cartItems } = storeToRefs(posStore);
 
 const showRegisterDialog = ref(false);
@@ -131,9 +130,7 @@ async function loadSession(): Promise<void> {
     }
     posStore.setSession(session);
 
-    if (session.shift?.status !== "open") {
-      showRegisterDialog.value = true;
-    }
+    showRegisterDialog.value = canOpenShift.value && !posStore.isShiftOpen;
   } catch {
     sessionError.value = true;
   } finally {
@@ -266,17 +263,16 @@ function hydrateIncomingDraft(): void {
 }
 
 onMounted(async () => {
-  // Set user info from Inertia page props
-  const authUser = page.props.auth?.user as unknown as { id: number; name: string; email: string } | undefined;
-  if (authUser) {
-    posStore.setUserId(authUser.id);
-  }
+  if (user.value) posStore.setUserId(user.value.id);
 
   await loadSession();
   hydrateIncomingDraft();
 });
 
 watch(() => props.draft, hydrateIncomingDraft);
+watch(canOpenShift, (allowed) => {
+  showRegisterDialog.value = allowed && !sessionLoading.value && !sessionError.value && !posStore.isShiftOpen;
+});
 </script>
 
 <template>
@@ -416,9 +412,9 @@ watch(() => props.draft, hydrateIncomingDraft);
       class="flex min-h-[calc(100dvh-5rem)] flex-col items-center justify-center gap-3 text-center text-surface-500 dark:text-surface-400 lg:h-full lg:min-h-0"
     >
       <i class="fa fa-cash-register text-4xl" aria-hidden="true" />
-      <p class="m-0 font-medium">{{ t("Select a register to start a sale") }}</p>
+      <p class="m-0 font-medium">{{ canOpenShift ? t("Select a register to start a sale") : t("No shift") }}</p>
     </div>
 
-    <RegisterSelectDialog v-model:visible="showRegisterDialog" />
+    <RegisterSelectDialog v-if="canOpenShift" v-model:visible="showRegisterDialog" />
   </div>
 </template>

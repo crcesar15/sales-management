@@ -8,6 +8,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { usePosClient } from "@/Composables/usePosClient";
+import { usePosLayout } from "@composables/usePosLayout";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import type { PosCloseShiftResponse, ShiftReconciliation } from "@/Types/pos";
 
@@ -21,6 +22,7 @@ const confirm = useConfirm();
 const toast = useToast();
 const { currencyCode } = useCurrencyFormatter();
 const posClient = usePosClient();
+const { canCloseShift } = usePosLayout();
 const step = ref<"count" | "review" | "complete">("count");
 const summary = ref<ShiftReconciliation | null>(null);
 const closedShift = ref<PosCloseShiftResponse | null>(null);
@@ -60,7 +62,7 @@ const discrepancyLabel = computed(() => (difference.value?.gt(0) ? t("Overage") 
 const differenceSeverity = computed(() =>
   difference.value?.isZero() ? "success" : difference.value?.gt(0) ? "warn" : "danger",
 );
-const canConfirmClose = computed(() => (summary.value?.open_drafts_count ?? 0) === 0);
+const canConfirmClose = computed(() => canCloseShift.value && summary.value?.open_drafts_count === 0);
 
 watch(visible, (isVisible) => {
   if (!isVisible) return;
@@ -71,8 +73,12 @@ watch(visible, (isVisible) => {
 });
 
 const review = handleSubmit(async () => {
+  if (!visible.value || !canCloseShift.value) return;
+
   try {
-    summary.value = await posClient.getClosingSummary();
+    const closingSummary = await posClient.getClosingSummary();
+    if (!visible.value || !canCloseShift.value) return;
+    summary.value = closingSummary;
     step.value = "review";
   } catch (error) {
     toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
@@ -81,7 +87,7 @@ const review = handleSubmit(async () => {
 
 async function confirmClose(): Promise<void> {
   const closingBalance = countedCash.value;
-  if (!canConfirmClose.value || closingBalance === null) return;
+  if (!visible.value || !canConfirmClose.value || closingBalance === null) return;
 
   if (hasDiscrepancy.value && !values.discrepancy_reason?.trim()) {
     setErrors({ discrepancy_reason: t("A discrepancy reason is required") });
@@ -101,7 +107,7 @@ async function confirmClose(): Promise<void> {
 }
 
 function discardAllDrafts(): void {
-  if (!summary.value || summary.value.open_drafts_count === 0) return;
+  if (!visible.value || !canCloseShift.value || !summary.value || summary.value.open_drafts_count === 0) return;
 
   confirm.require({
     header: t("Discard all drafts"),
@@ -111,11 +117,12 @@ function discardAllDrafts(): void {
     acceptLabel: t("Discard all drafts"),
     acceptProps: { severity: "danger" },
     accept: async () => {
+      if (!visible.value || !canCloseShift.value) return;
       discardingDrafts.value = true;
 
       try {
         const { discarded_count: discardedCount } = await posClient.discardCurrentShiftDrafts();
-        summary.value = await posClient.getClosingSummary();
+        if (visible.value && canCloseShift.value) summary.value = await posClient.getClosingSummary();
         toast.add({
           severity: "success",
           summary: t("Drafts discarded"),
@@ -263,7 +270,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
 
     <template #footer>
       <Button v-if="step === 'count'" severity="secondary" :label="t('Cancel')" @click="visible = false" />
-      <Button v-if="step === 'count'" :label="t('Review Closing')" :loading="isSubmitting" @click="review" />
+      <Button v-if="step === 'count' && canCloseShift" :label="t('Review Closing')" :loading="isSubmitting" @click="review" />
       <Button v-if="step === 'review'" severity="secondary" :label="t('Back')" @click="step = 'count'" />
       <Button v-if="step === 'review'" severity="danger" :label="t('Confirm Close')" :disabled="!canConfirmClose" @click="confirmClose" />
       <Button v-if="step === 'complete'" :label="t('Finish')" @click="emit('completed')" />
