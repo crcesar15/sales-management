@@ -680,15 +680,20 @@ final class SalesOrderService
 
         $identities = [];
         $compatible = [];
+        $sameAmounts = [];
         foreach ($items as $key => $item) {
             $identity = $identities[$key] = $this->lineKey((int) $item['product_variant_id'], isset($item['sale_unit_id']) ? (int) $item['sale_unit_id'] : null);
             $price = isset($item['unit_price']) ? SalesOrderTotalsService::inputAmount($item['unit_price']) : null;
             $discount = isset($item['line_discount']) ? SalesOrderTotalsService::inputAmount($item['line_discount']) : null;
             foreach ($remaining[$identity] ?? [] as $saved) {
-                if ($saved->quantity === (int) $item['quantity']
-                    && ($price === null || $price->isEqualTo($saved->unit_price ?? 0))
-                    && ($discount === null || $discount->isEqualTo($saved->line_discount ?? 0))) {
+                if (($price !== null && ! $price->isEqualTo($saved->unit_price ?? 0))
+                    || ($discount !== null && ! $discount->isEqualTo($saved->line_discount ?? 0))) {
+                    continue;
+                }
+                if ($saved->quantity === (int) $item['quantity']) {
                     $compatible[$key][] = $saved->id;
+                } elseif ($price !== null && $discount !== null) {
+                    $sameAmounts[$key][$saved->id] = true;
                 }
             }
         }
@@ -707,15 +712,18 @@ final class SalesOrderService
             unset($remaining[$identity][$savedId]);
         }
 
-        // Match commercial edits to the closest remaining row, without displacing compatible matches.
-        foreach ([true, false] as $sameQuantity) {
+        // A quantity edit should not move a historical discount to another price.
+        foreach (['amounts', 'quantity', 'variant'] as $pass) {
             foreach ($items as $key => $item) {
                 if (isset($matches[$key])) {
                     continue;
                 }
                 $identity = $identities[$key];
                 foreach ($remaining[$identity] ?? [] as $saved) {
-                    if ($sameQuantity && $saved->quantity !== (int) $item['quantity']) {
+                    if ($pass === 'amounts' && ! isset($sameAmounts[$key][$saved->id])) {
+                        continue;
+                    }
+                    if ($pass === 'quantity' && $saved->quantity !== (int) $item['quantity']) {
                         continue;
                     }
 

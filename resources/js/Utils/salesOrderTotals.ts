@@ -109,18 +109,18 @@ function lineSignature(line: CommercialLine): string {
   return `${lineKey(line)}:${line.quantity}:${saleDecimal(line.unit_price).toFixed()}:${saleDecimal(line.line_discount ?? "0").toFixed()}`;
 }
 
-// Both preview payloads supply both amounts. Mirror PHP's three passes for
-// matching saved rows, so duplicate variant/unit rows cannot borrow a discount.
+// As in PHP, preserve an unchanged price/discount pair before matching by quantity.
 function matchSavedLines(lines: readonly CommercialLine[], savedLines: readonly CommercialLine[]): Map<number, CommercialLine> {
   const remaining = new Set(savedLines);
   const matches = new Map<number, CommercialLine>();
-  for (const pass of ["unchanged", "quantity", "variant"]) {
+  for (const pass of ["unchanged", "amounts", "quantity", "variant"]) {
     lines.forEach((line, index) => {
       if (matches.has(index)) return;
       for (const saved of remaining) {
         if (lineKey(saved) !== lineKey(line)) continue;
-        if (pass !== "variant" && saved.quantity !== line.quantity) continue;
-        if (pass === "unchanged" && lineSignature(saved) !== lineSignature(line)) continue;
+        if ((pass === "unchanged" || pass === "quantity") && saved.quantity !== line.quantity) continue;
+        if ((pass === "unchanged" || pass === "amounts") &&
+            (!saleDecimal(saved.unit_price).eq(line.unit_price) || !saleDecimal(saved.line_discount ?? "0").eq(line.line_discount ?? "0"))) continue;
         matches.set(index, saved);
         remaining.delete(saved);
         break;
