@@ -50,7 +50,7 @@ watch(() => props.options[2]?.values, (values) => {
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-4 border-b border-surface-200 pb-4 dark:border-surface-700" aria-labelledby="edit-picker-heading">
+  <section class="@container mb-4 flex min-w-0 flex-col gap-4 rounded-lg border border-surface-300 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-900" aria-labelledby="edit-picker-heading">
     <h2 id="edit-picker-heading" tabindex="-1" class="m-0 text-base font-semibold">{{ t("Select combinations") }}</h2>
     <template v-if="bounded">
       <p class="m-0 flex items-center gap-2 text-sm text-surface-700 dark:text-surface-200">
@@ -69,7 +69,7 @@ watch(() => props.options[2]?.values, (values) => {
         </template>
       </div>
       <template v-else-if="options.length >= 2 && layerValid">
-        <div class="hidden max-w-full overflow-x-auto md:block">
+        <div class="hidden max-w-full overflow-x-auto @3xl:block">
           <table class="w-full table-fixed border-collapse text-sm" :style="{ minWidth: `${(options[1].values.length + 1) * 120}px` }">
             <thead><tr><th scope="col" class="break-words p-2">{{ options[0].name }} / {{ options[1].name }}</th><th v-for="second in options[1].values" :key="second.id" scope="col" class="break-words p-2">{{ second.value }}</th></tr></thead>
             <tbody><tr v-for="first in options[0].values" :key="first.id">
@@ -81,7 +81,7 @@ watch(() => props.options[2]?.values, (values) => {
             </tr></tbody>
           </table>
         </div>
-        <div class="flex flex-col gap-4 md:hidden">
+        <div class="flex flex-col gap-4 @3xl:hidden">
           <div v-for="first in options[0].values" :key="first.id" class="flex flex-col gap-2">
             <h3 class="m-0 text-sm font-semibold">{{ options[0].name }}: {{ first.value }}</h3>
             <template v-for="second in options[1].values" :key="second.id">
