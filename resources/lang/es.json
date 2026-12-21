@@ -592,6 +592,7 @@
   "Amount received": "Importe recibido",
   "Amount applied": "Importe aplicado",
   "Excess amount": "Importe excedente",
+  "This amount exceeds the per-payment limit. Split the payment.": "El importe supera el máximo por pago. Divida el cobro.",
   "Payments cannot exceed the remaining balance.": "Los pagos no pueden superar el saldo pendiente.",
   "Historical cost": "Costo histórico",
   "Known historical cost": "Costo histórico conocido",

@@ -3,7 +3,7 @@ import { Button, Select, InputText, Divider } from "primevue";
 import { useI18n } from "vue-i18n";
 import { useAuth } from "@/Composables/useAuth";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
-import { formatSaleAmount } from "@/Utils/salesOrderTotals";
+import { formatSaleAmount, MAX_AMOUNT } from "@/Utils/salesOrderTotals";
 import type { usePaymentsTotals } from "@/Composables/usePaymentsTotals";
 import { computed } from "vue";
 import type { SalesOrderPaymentForm } from "@/Types/sales-order-types";
@@ -109,7 +109,7 @@ function applyRemaining(index: number) {
       </div>
       <div class="flex items-center gap-1 self-end sm:mb-1">
         <Button
-          v-if="totals.rows[index].remaining.gt(0) && (totals.rows[index].invalid || totals.outstanding.gt(0))"
+          v-if="totals.rows[index].remaining.gt(0) && totals.rows[index].remaining.lte(MAX_AMOUNT) && (totals.rows[index].invalid || totals.outstanding.gt(0))"
           :aria-label="t('Apply remaining')"
           v-tooltip.top="t('Apply remaining')"
           icon="fa fa-fill-drip"
@@ -133,7 +133,10 @@ function applyRemaining(index: number) {
       <span class="text-surface-500">{{ t("Payment Total") }}</span>
       <span class="font-medium">{{ money(totals.total.toFixed()) }}</span>
     </div>
-    <small v-if="!totals.valid" role="alert" class="text-red-500 dark:text-red-400">
+    <small v-if="totals.requiresSplit && !totals.valid" role="alert" class="text-red-500 dark:text-red-400">
+      {{ t("This amount exceeds the per-payment limit. Split the payment.") }}
+    </small>
+    <small v-else-if="!totals.valid" role="alert" class="text-red-500 dark:text-red-400">
       {{ totals.excess ? t("Payments cannot exceed the remaining balance.") : t("The payment must be positive and fit the current monetary precision.") }}
     </small>
     <div v-else-if="totals.outstanding.gt(0)" class="flex justify-between">

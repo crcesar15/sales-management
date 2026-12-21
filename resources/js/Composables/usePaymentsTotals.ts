@@ -1,7 +1,7 @@
 import type Decimal from "decimal.js";
 import { computed, type Ref } from "vue";
 import type { SalesOrderPaymentForm } from "@/Types/sales-order-types";
-import { saleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
+import { MAX_AMOUNT, saleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
 import { collectionQuote } from "@/Utils/collectionQuote";
 
 export function usePaymentsTotals(payments: Ref<SalesOrderPaymentForm[]>, balance: Ref<string>, precision: Ref<number>) {
@@ -21,6 +21,7 @@ export function usePaymentsTotals(payments: Ref<SalesOrderPaymentForm[]>, balanc
       total,
       valid,
       excess: difference.lt(0),
+      requiresSplit: quote.gt(MAX_AMOUNT),
       outstanding: total.lt(debt) ? debt.minus(total) : saleDecimal("0"),
       rounding: valid && total.gt(debt) ? total.minus(debt) : saleDecimal("0"),
     };

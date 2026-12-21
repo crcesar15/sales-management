@@ -8,7 +8,7 @@ import { useI18n } from "vue-i18n";
 import { boolean, object, string } from "yup";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import type { PosPaymentMode, PosPaymentPayload } from "@/Types/pos";
-import { formatSaleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
+import { formatSaleAmount, MAX_AMOUNT, saleDecimal } from "@/Utils/salesOrderTotals";
 import PosPaymentMethodSelector from "./PosPaymentMethodSelector.vue";
 
 const props = defineProps<{
@@ -42,6 +42,7 @@ function cashField(mode: "cash" | "split") {
     if (amount.decimalPlaces() > props.precision) {
       return this.createError({ message: t("The amount must fit the current monetary precision ({precision} decimal places).", { precision: props.precision }) });
     }
+    if (amount.gt(MAX_AMOUNT)) return this.createError({ message: t("Enter a valid monetary amount.") });
     if (mode === "cash" && (amount.lte(0) || amount.lt(amountDue.value))) {
       return this.createError({ message: t("Cash received must cover the total") });
     }
@@ -88,9 +89,11 @@ const paymentMode = computed<PosPaymentMode>({
   },
 });
 
+const requiresSplit = computed(() => paymentMode.value !== "split" && amountDue.value.gt(MAX_AMOUNT));
+
 const cashPreview = computed(() => {
   const amount = declaredMoney(cashReceived.value);
-  if (!amount || amount.lte(0) || amount.decimalPlaces() > props.precision || amount.lt(amountDue.value)) return null;
+  if (!amount || amount.lte(0) || amount.gt(MAX_AMOUNT) || amount.decimalPlaces() > props.precision || amount.lt(amountDue.value)) return null;
   const change = amount.minus(amountDue.value);
   return { change, net: amount.minus(change) };
 });
@@ -126,6 +129,7 @@ function applyHalfCash(): void {
 }
 
 const submit = handleSubmit((values) => {
+  if (requiresSplit.value) return;
   const mode = values.payment_mode as PosPaymentMode;
   emit("submit", {
     payment_mode: mode,
@@ -147,6 +151,9 @@ const submit = handleSubmit((values) => {
 <template>
   <form ref="form" class="flex flex-col gap-6" @submit.prevent="submit">
     <PosPaymentMethodSelector v-model="paymentMode" />
+    <Message v-if="requiresSplit" severity="error" :closable="false">
+      {{ t("This amount exceeds the per-payment limit. Split the payment.") }}
+    </Message>
 
     <Message v-if="serverError" severity="error" :closable="false">{{ serverError }}</Message>
 
@@ -252,7 +259,7 @@ const submit = handleSubmit((values) => {
       :label="t('Confirm payment and handover')"
       icon="fa fa-check"
       :loading="processing"
-      :disabled="processing || disabled"
+      :disabled="processing || disabled || requiresSplit"
       raised
       class="min-h-14 w-full uppercase"
     />

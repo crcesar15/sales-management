@@ -592,6 +592,7 @@
   "Amount received": "Amount received",
   "Amount applied": "Amount applied",
   "Excess amount": "Excess amount",
+  "This amount exceeds the per-payment limit. Split the payment.": "This amount exceeds the per-payment limit. Split the payment.",
   "Payments cannot exceed the remaining balance.": "Payments cannot exceed the remaining balance.",
   "Historical cost": "Historical cost",
   "Known historical cost": "Known historical cost",

@@ -3,7 +3,7 @@ import type { DiscountType, SalesOrderResponse } from "../Types/sales-order-type
 
 // Match SalesOrderTotalsService: no rounding until the stated commercial stage.
 const Money = Decimal.clone({ precision: 48, rounding: Decimal.ROUND_HALF_UP });
-const MAX_AMOUNT = "9999999999.999999";
+export const MAX_AMOUNT = "9999999999.999999";
 const MAX_DISCOUNT = "99999999.999999";
 const decimalInput = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 
