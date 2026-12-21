@@ -418,7 +418,7 @@ it('accepts tiny numeric JSON sale amounts but rejects a seventh decimal place',
     'POS update' => [true, true],
 ]);
 
-it('keeps historical discounts when quantities swap on repeated variants', function (): void {
+it('keeps historical discounts when quantities swap on repeated variants', function (bool $omitDiscount): void {
     Setting::set('decimal_precision', '3');
     $first = ($this->line)('10', 1, '0.125');
     $second = array_replace($first, ['unit_price' => '20', 'quantity' => 2, 'line_discount' => '0.345']);
@@ -432,12 +432,15 @@ it('keeps historical discounts when quantities swap on repeated variants', funct
     Setting::set('decimal_precision', '2');
     $payload['items'][0]['quantity'] = 2;
     $payload['items'][1]['quantity'] = 1;
+    if ($omitDiscount) {
+        unset($payload['items'][0]['line_discount'], $payload['items'][1]['line_discount']);
+    }
     $this->put(route('sales-orders.update', $order), $payload)->assertSessionHasNoErrors()->assertRedirect();
     $this->get(route('sales-orders.edit', $order))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('order.items.0.exact.line_discount', '0.125')->where('order.items.0.exact.line_total', '19.88')
         ->where('order.items.1.exact.line_discount', '0.345')->where('order.items.1.exact.line_total', '19.66')
         ->where('order.exact.total', '39.54'));
-});
+})->with([false, true]);
 
 it('preserves repeated saved rows on metadata edits with omitted inputs and no tax snapshot', function (bool $pos): void {
     if ($pos) {
