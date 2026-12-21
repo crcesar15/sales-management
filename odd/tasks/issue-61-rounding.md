@@ -80,9 +80,9 @@ T1 scoped checks passed. T2 isolated checks passed; T3 verified; T4 current flow
 - [x] T5 — S3–S6 · Consumer reconciliation · Route: Cash, QR, Dashboard/Reports and affected allocation consumers · AC-14, AC-18–23 including #62 · Current flows per L17; commits: e47d7cda, 527b7fd5, 4e27961b, fff3e0ad, 5b5ec6c4, a9f8f723, 0f85df64, 43576494.
 
 - [x] T6 — S6 · MariaDB smoke checks · ephemeral only, see L24.
-- [ ] T7 — S7 · POS buyer and zero sale guards · PHP and review · Commit: pending.
-- [ ] T8 — S8 · Historical row matching, both sales lists and POS cash inputs · PHP/Vue and review · Commit: pending.
-- [ ] T9 — S9 · Collection range boundary · PHP/Vue and review · Commit: pending.
+- [x] T7 — S7 · POS buyer and zero sale guards · PHP and review · Commits: 5b10a4fb, a6fcf194. Six new RED cases; focused GREEN 16 tests/225 assertions, including fresh confirmations and unchanged inventory on rejection. Follow-up: bee8d8da, 2de5737c, 8235c0bb, a218deaa. POS preview customer must match the displayed buyer; Administration rejects POS tokens. Browser confirmed disabled checkout, no POST and the buyer warning at 1440 and 390 px.
+- [x] T8 — S8 · Historical row matching, both sales lists and POS cash inputs · PHP/Vue and review · Commits: 16897c6f, 2e57812c, e7edd25e, bdf537cb, 79f8a43c, 867fdc86, 4b2b7c44. Exact entry and lists: five API cases and four browser cases. Repeated variants RED then GREEN in Node and Pest, including omitted discounts (4 cases/216 assertions on the final matching paths).
+- [x] T9 — S9 · Collection range boundary · PHP/Vue and review · Commits: f4c063d3, 90817778. Existing server cap verified: rejection without writes and representable split (12 assertions). Sales and POS overflow cases RED then GREEN after rebuilding; distinct partial payment remains available.
 
 ### Dependencies by first affected phase
 
@@ -148,3 +148,11 @@ L23. Final full SQLite suite: exit 2, 10,759 assertions, 1,062 deprecations, 58 
 L24. Temporary MariaDB 11.8.6 at b657c8fb: forward migration preserved 9999999999.99 and null evidence, exact 9999999999.999999 round trip, second connection blocked on FOR UPDATE and repeat rejected after commit. One receipt 10.13 = 10.125 applied + 0.005 rounding. Clean shutdown and disposal. No interrupted ALTER recovery test.
 
 L25. “Ok, vamos con tu recomendacion” — owner authorized the six integrated review findings in S7–S9, minimal corrections and separate commits with focused tests and independent review. No #55 expansion, publication or merge.
+
+L26. Independent review reopened T7 for a POS token used in Administration and a renewed POS preview for a different buyer than the one displayed. T8 must also retain discounts when omitted with unchanged prices. S9 passed static review. 9ff583f2 made the T7 fixture keys and token explicit after scoped PHPStan; same 16 tests pass with 227 assertions.
+
+L27. Review slices against b657c8fb on issue-61-rounding (base development 39eba359, not origin/master): T7 confirmation guards, T8 matching and cash/list consumers, T9 single-receipt limit. Regressions used ephemeral SQLite with XDEBUG_MODE=off php artisan test --compact. Initial checkout, POS session, cash, collection and guard selection: 78 cases/918 assertions; final POS preview, checkout, collection, guard and SalesOrderPrecisionTest selection after L26: 79 cases/1,641 assertions. Both exit 0 with deprecations; selections overlap. node --test tests/Browser/salesOrderTotals.test.mjs passed. No additional schema or MariaDB changes.
+
+L28. npm run build then PW_TEST_PORT=31861 npm run test:e2e -- 'pos-cash-lists.smoke.spec.ts|collection.smoke.spec.ts|split-precision.smoke.spec.ts|commercial-precision.smoke.spec.ts': 23/23 before the L26 preview changes. Earlier overflow checks used stale assets and failed; rebuilding resolved both. Independent static follow-up on bee8d8da plus implementation diff accepted S7–S9. Scoped ESLint, npm run type-check, Pint --test and PHPStan passed. Global vendor/bin/phpstan analyse exited 1 with the same MeasurementUnitTest:120 and ProductDescriptionValidationTest:17,27 diagnostics as L23's baseline period. No full Pest rerun or changes to the deferred flows.
+
+L29. Final application tree a218deaa: POS collection build passed; nine browser checks green and the new renewal check passed separately after scoping its two responsive warnings at the corresponding widths (the unscoped locator matched both; the narrow layout is hidden at desktop width). No application changes for this test adjustment. npm run lint exited 1; final output matched the pre-change baseline byte-for-byte (cmp 0: 25 errors, 4 warnings). No new diagnostics. Independent follow-up accepted all six fixes. No publication or merge.
