@@ -3,19 +3,19 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { router, useForm } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
-import { Button, Card, Column, ConfirmDialog, DataTable, Menu, Paginator, Select, Tag, useConfirm, useToast, type DataTableSortEvent } from "primevue";
+import { Button, Card, Column, ConfirmDialog, DataTable, Dialog, Paginator, Select, Tag, useConfirm, useToast, type DataTableSortEvent } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import ItemViewer from "@pages/Products/List/ItemViewer.vue";
 import ProductListToolbar from "@pages/Products/List/ProductListToolbar.vue";
 import type { ProductListResponse, ProductFilters } from "@/Types/product-types";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
+import { useProductPrice } from "@pages/Products/List/formatProductPrice";
 import { useAuth } from "@/Composables/useAuth";
 
 defineOptions({ layout: AppLayout });
 const props = defineProps<{ products: { data: ProductListResponse[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }; filters: ProductFilters }>();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
+const price = useProductPrice();
 const { can } = useAuth();
 const confirm = useConfirm();
 const toast = useToast();
@@ -28,9 +28,13 @@ const pagination = ref<HTMLElement | null>(null);
 const paginationWidth = ref(0);
 const viewerToggle = ref(false);
 const selectedProduct = ref<ProductListResponse | null>(null);
-const menu = ref<InstanceType<typeof Menu>>();
-const menuProduct = ref<ProductListResponse | null>(null);
-const menuVisible = ref(false);
+const pageSizes = [15, 25, 50, 100];
+type SecondaryAction = "edit" | "delete" | "restore";
+interface RowActions { id: number; opener: HTMLElement }
+const rowActions = ref<RowActions | null>(null);
+const rowSheetOpen = ref(false);
+let chosenAction: SecondaryAction | undefined;
+let confirmationOrigin: RowActions | undefined;
 let opener: HTMLElement | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sequence = 0;
@@ -41,7 +45,7 @@ let lastQuery: Query = { ...props.filters, page: props.products.meta.current_pag
 let observer: ResizeObserver | undefined;
 let paginationObserver: ResizeObserver | undefined;
 onMounted(() => {
-  observer = new ResizeObserver(([entry]) => { compact.value = entry.contentRect.width < 850; });
+  observer = new ResizeObserver(([entry]) => { compact.value = entry.contentRect.width < 925; });
   if (results.value) observer.observe(results.value);
   paginationObserver = new ResizeObserver(([entry]) => { paginationWidth.value = entry.contentRect.width; });
   if (pagination.value) paginationObserver.observe(pagination.value);
@@ -105,7 +109,7 @@ watch(() => props.filters, (filters) => {
   search.value = filters.filter ?? "";
   syncing = false;
 }, { deep: true });
-function applyFilters(filters: { status: string | null; brand_id: number | null; category_id: number | null }) {
+function applyFilters(filters: Pick<ProductFilters, "status" | "brand_id" | "category_id" | "order_by" | "order_direction" | "per_page">) {
   visit({ ...filters, status: filters.status ?? undefined, filter: search.value || null });
 }
 function clearQuery() {
@@ -132,24 +136,32 @@ function openViewer(product: ProductListResponse, event: Event) {
   selectedProduct.value = product;
   viewerToggle.value = true;
 }
-watch(viewerToggle, (visible) => {
-  if (!visible) nextTick(() => { if (opener?.isConnected) opener.focus(); else results.value?.focus(); });
-});
-function price(product: ProductListResponse) {
-  const min = product.price_min; const max = product.price_max;
-  if (min === null && max === null) return "—";
-  if (min === null) return formatCurrency(String(max));
-  if (max === null || min === max) return formatCurrency(String(min));
-  return `${formatCurrency(String(min))} – ${formatCurrency(String(max))}`;
+function restoreViewerFocus() {
+  const id = selectedProduct.value?.id;
+  const replacement = results.value?.querySelector<HTMLElement>(`#product-view-${id}`);
+  const target = opener?.isConnected ? opener : replacement ?? results.value;
+  if (target !== document.activeElement) target?.focus();
 }
 function statusLabel(status: string) { return t(status === "active" ? "Active" : status === "inactive" ? "Inactive" : "Archived"); }
 function statusSeverity(status: string) { return status === "active" ? "success" : status === "inactive" ? "warn" : "danger"; }
 function editProduct(id: number) { router.visit(route("products.edit", { product: id })); }
-function mutate(product: ProductListResponse, restore: boolean) {
+function mutate(product: ProductListResponse, restore: boolean, opener: HTMLElement | null) {
+  const action = restore ? "restore" : "delete";
+  if (!canRun(product, action)) return;
+  confirmationOrigin = opener ? { id: product.id, opener } : undefined;
+  const label = t(restore ? "Restore" : "Delete");
   confirm.require({
-    message: t(restore ? "Are you sure you want to restore this product?" : "Are you sure you want to delete this product?"),
-    header: t("Confirm"), icon: "fas fa-exclamation-triangle", rejectLabel: t("Cancel"), acceptLabel: t(restore ? "Restore" : "Delete"), rejectClass: "p-button-secondary",
+    message: [product.name, t(restore ? "The product will no longer be marked as deleted." : "The product will be marked as deleted.")].join("\n"),
+    header: label,
+    position: "center",
+    defaultFocus: "reject",
+    rejectLabel: t("Cancel"),
+    acceptLabel: label,
+    rejectProps: { severity: "secondary", outlined: true },
+    acceptProps: { severity: restore ? "primary" : "danger" },
     accept: () => {
+      const current = props.products.data.find(row => row.id === product.id);
+      if (!current || !canRun(current, action)) return;
       const form = useForm({});
       const options = {
         onSuccess: () => toast.add({ severity: "success", summary: t("Success"), detail: t(restore ? "Product restored successfully" : "Product deleted successfully"), life: 3000 }),
@@ -160,25 +172,75 @@ function mutate(product: ProductListResponse, restore: boolean) {
     },
   });
 }
-function hasActions(product: ProductListResponse) { return product.deleted_at ? can("product.restore") : can("product.edit") || can("product.delete"); }
-const menuItems = computed(() => {
-  const product = menuProduct.value;
-  if (!product) return [];
-  return [
-    ...(!product.deleted_at && can("product.edit") ? [{ label: t("Edit"), icon: "fa fa-edit", command: () => editProduct(product.id) }] : []),
-    ...(!product.deleted_at && can("product.delete") ? [{ label: t("Delete"), icon: "fa fa-trash", command: () => mutate(product, false) }] : []),
-    ...(product.deleted_at && can("product.restore") ? [{ label: t("Restore"), icon: "fa fa-trash-arrow-up", command: () => mutate(product, true) }] : []),
-  ];
+function canRun(product: ProductListResponse, action: SecondaryAction) {
+  return Boolean(product.deleted_at) === (action === "restore") && can(`product.${action}`);
+}
+const secondaryActions = ["edit", "delete", "restore"] as const;
+function hasActions(product: ProductListResponse) {
+  return secondaryActions.some(action => canRun(product, action));
+}
+const actionProduct = computed(() => {
+  if (failed.value || loading.value || !rowActions.value) return;
+  return props.products.data.find(row => row.id === rowActions.value?.id);
 });
-function openMenu(product: ProductListResponse, event: Event) {
-  if (menuVisible.value && menuProduct.value?.id !== product.id) {
-    menu.value?.hide();
-    menuProduct.value = product;
-    nextTick(() => menu.value?.show(event));
-  } else {
-    menuProduct.value = product;
-    menu.value?.toggle(event);
+function openRowActions(product: ProductListResponse, event: Event) {
+  if (rowActions.value || !hasActions(product)) return;
+  rowActions.value = { id: product.id, opener: event.currentTarget as HTMLElement };
+  rowSheetOpen.value = true;
+}
+function selectRowAction(action: SecondaryAction) {
+  if (!rowSheetOpen.value || !actionProduct.value || !canRun(actionProduct.value, action)) return;
+  chosenAction = action;
+  rowSheetOpen.value = false;
+}
+function focusRowOrigin(origin: RowActions) {
+  const replacement = results.value?.querySelector<HTMLElement>(`#product-more-${origin.id}`)
+    ?? results.value?.querySelector<HTMLElement>(`#product-view-${origin.id}`);
+  const target = origin.opener.isConnected && origin.opener.getClientRects().length ? origin.opener : replacement ?? results.value;
+  if (target !== document.activeElement) target?.focus();
+  return target ?? null;
+}
+function finishRowActions() {
+  const origin = rowActions.value;
+  const action = chosenAction;
+  const product = actionProduct.value;
+  rowActions.value = null;
+  chosenAction = undefined;
+  if (!origin) return;
+  const target = focusRowOrigin(origin);
+  if (!action || !product || !canRun(product, action)) return;
+  if (action === "edit") editProduct(product.id);
+  else mutate(product, action === "restore", target);
+}
+function closeRowActions() {
+  chosenAction = undefined;
+  rowSheetOpen.value = false;
+}
+watch(compact, value => {
+  if (!value && rowActions.value) closeRowActions();
+  // The toolbar moves between the table header and the compact list.
+  const searchInput = results.value?.querySelector<HTMLInputElement>('input[type="search"]');
+  if (searchInput && searchInput === document.activeElement) {
+    const { selectionStart, selectionEnd } = searchInput;
+    nextTick(() => {
+      const replacement = results.value?.querySelector<HTMLInputElement>('input[type="search"]');
+      replacement?.focus();
+      replacement?.setSelectionRange(selectionStart, selectionEnd);
+    });
+    return;
   }
+  const trigger = results.value?.querySelector("#product-filter-trigger");
+  if (trigger?.getAttribute("aria-expanded") === "true" || trigger === document.activeElement) {
+    nextTick(() => results.value?.querySelector<HTMLElement>("#product-filter-trigger")?.focus());
+  }
+});
+watch(() => actionProduct.value && hasActions(actionProduct.value), eligible => {
+  if (!eligible && rowActions.value) closeRowActions();
+});
+function restoreConfirmationFocus() {
+  const origin = confirmationOrigin;
+  confirmationOrigin = undefined;
+  if (origin && document.activeElement === document.body) focusRowOrigin(origin);
 }
 </script>
 
@@ -186,67 +248,111 @@ function openMenu(product: ProductListResponse, event: Event) {
   <div>
     <AdminPageHeader :title="t('Products')" class="mb-3">
       <template #actions>
-        <Button v-can="'product.create'" :label="t('Product')" :aria-label="t('Add Product')" icon="fa fa-add" raised class="uppercase" @click="router.visit(route('products.create'))" />
+        <Button v-can="'product.create'" :label="t('Add')" :aria-label="t('Add Product')" icon="fa fa-plus" @click="router.visit(route('products.create'))" />
       </template>
     </AdminPageHeader>
-    <ConfirmDialog />
+    <ConfirmDialog :draggable="false" :pt="{ transition: { onAfterLeave: restoreConfirmationFocus }, content: { class: 'whitespace-pre-line wrap-anywhere' } }" />
     <Card class="border border-surface-200 !shadow-none dark:border-surface-700">
       <template #content>
         <div ref="results" tabindex="-1">
-          <DataTable v-if="!compact" :value="failed ? [] : props.products.data" :loading="loading" lazy resizable-columns :paginator="!failed && !unavailablePage" :first="(props.products.meta.current_page - 1) * props.products.meta.per_page" :rows="props.products.meta.per_page" :total-records="props.products.meta.total" :rows-per-page-options="[15, 25, 50, 100]" :table-style="{ width: '100%', tableLayout: 'fixed' }" :pt="{ pcPaginator: { paginatorContainer: { 'aria-label': t('Pagination') } } }" :sort-field="props.filters.order_by" :sort-order="props.filters.order_direction === 'desc' ? -1 : 1" @page="onPage" @sort="onSort">
-            <template #header><ProductListToolbar v-model="search" :filters="props.filters" @apply="applyFilters" /></template>
-            <template #paginatorstart><span class="text-sm">{{ t("Showing {start}–{end} of {total}", { start: rangeStart, end: rangeEnd, total: props.products.meta.total }) }}</span></template>
+          <DataTable v-if="!compact" :value="failed ? [] : props.products.data" :loading="loading" lazy resizable-columns :paginator="!failed && props.products.meta.total > 0 && !unavailablePage" :first="(props.products.meta.current_page - 1) * props.products.meta.per_page" :rows="props.products.meta.per_page" :total-records="props.products.meta.total" :table-style="{ width: '100%', tableLayout: 'fixed' }" :pt="{ pcPaginator: { root: { 'aria-label': t('Pagination') } } }" :sort-field="props.filters.order_by" :sort-order="props.filters.order_direction === 'desc' ? -1 : 1" @page="onPage" @sort="onSort">
+            <template #header>
+              <ProductListToolbar v-model="search" :filters="props.filters" :compact="compact" :per-page="props.products.meta.per_page" :page-sizes="pageSizes" @apply="applyFilters" />
+            </template>
+            <template #paginatorstart>
+              <span class="text-sm">{{ t("Showing {start}–{end} of {total}", { start: rangeStart, end: rangeEnd, total: props.products.meta.total }) }}</span>
+            </template>
+            <template #paginatorend>
+              <Select :aria-label="t('Per page')" :model-value="props.products.meta.per_page" :options="pageSizes" :disabled="loading" @update:model-value="onPage({ page: 0, rows: $event })" />
+            </template>
             <template #empty>
               <div v-if="failed" role="alert" class="flex flex-col items-center gap-3 py-8"><span>{{ t("Could not load products") }}</span><Button :label="t('Retry')" @click="visit(lastQuery)" /></div>
               <div v-else-if="!loading && unavailablePage" class="flex flex-col items-center gap-3 py-8"><span>{{ t("This page is no longer available") }}</span><Button :label="t('Go to first page')" severity="secondary" outlined @click="goToFirstPage" /></div>
               <div v-else-if="!loading && hasQuery" class="flex flex-col items-center gap-3 py-8"><span>{{ t("No products match your filters") }}</span><Button :label="t('Clear search and filters')" outlined severity="secondary" @click="clearQuery" /></div>
               <div v-else-if="!loading" class="flex flex-col items-center gap-3 py-8"><i class="fa fa-folder-open text-4xl" aria-hidden="true"></i><span>{{ t("No products found") }}</span><Button v-can="'product.create'" :label="t('Add Product')" @click="router.visit(route('products.create'))" /></div>
             </template>
-            <Column field="name" :header="t('Product')" sortable style="width: 22%"><template #body="{ data }"><div class="flex min-w-0 items-center gap-2"><img v-if="data.media.length" :src="data.media[0].thumb_url" alt="" class="h-11 w-11 shrink-0 rounded object-cover" /><span v-else class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-surface-100 font-medium dark:bg-surface-800">{{ data.name.substring(0, 2).toUpperCase() }}</span><span class="min-w-0 whitespace-normal font-medium [overflow-wrap:anywhere]">{{ data.name }}</span></div></template></Column>
+            <Column field="name" :header="t('Product')" sortable><template #body="{ data }"><div class="flex min-w-0 items-center gap-2"><img v-if="data.media.length" :src="data.media[0].thumb_url" alt="" class="h-11 w-11 shrink-0 rounded object-cover" /><span v-else class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-surface-100 font-medium dark:bg-surface-800">{{ data.name.substring(0, 2).toUpperCase() }}</span><span class="min-w-0 whitespace-normal font-medium [overflow-wrap:anywhere]">{{ data.name }}</span></div></template></Column>
             <Column :header="t('Brand')" style="width: 11%"><template #body="{ data }"><span class="whitespace-normal [overflow-wrap:anywhere]">{{ data.brand?.name ?? "—" }}</span></template></Column>
             <Column field="status" :header="t('Status')" sortable style="width: 11%"><template #body="{ data }"><Tag :value="statusLabel(data.status)" :severity="statusSeverity(data.status)" /></template></Column>
-            <Column :header="t('Price')" style="width: 13%"><template #body="{ data }"><span class="whitespace-normal [overflow-wrap:anywhere]">{{ price(data) }}</span></template></Column>
-            <Column :header="t('Inventory')" style="width: 13%"><template #body="{ data }"><span class="whitespace-normal [overflow-wrap:anywhere]">{{ data.variants_count > 1 ? t("variants stock", { stock: data.stock, counter: data.variants_count }) : t("variant stock", { stock: data.stock }) }}</span></template></Column>
-            <Column :header="t('Unit')" style="width: 9%" header-style="white-space: normal"><template #body="{ data }"><span class="whitespace-normal [overflow-wrap:anywhere]">{{ data.measurement_unit?.name ?? "—" }}</span></template></Column>
-            <Column :header="t('Actions')" style="width: 21%; padding-left: 0.5rem; padding-right: 0.5rem">
+            <Column :header="t('Price')" style="width: 16%" :pt="{ columnHeaderContent: { class: 'justify-end' } }"><template #body="{ data }"><span class="block text-right tabular-nums wrap-anywhere">{{ price(data.price_min, data.price_max) }}</span></template></Column>
+            <Column :header="t('Inventory')" style="width: 14%" :pt="{ columnHeaderContent: { class: 'justify-end' } }"><template #body="{ data }"><span class="block text-right tabular-nums wrap-anywhere">{{ data.variants_count > 1 ? t("variants stock", { stock: data.stock, counter: data.variants_count }) : t("variant stock", { stock: data.stock }) }}</span></template></Column>
+            <Column :header="t('Unit')" style="width: 10%" header-style="white-space: normal"><template #body="{ data }"><span class="whitespace-normal [overflow-wrap:anywhere]">{{ data.measurement_unit?.name ?? "—" }}</span></template></Column>
+            <Column :header="t('Actions')" style="width: 10.5rem; padding-inline: 0.5rem">
               <template #body="{ data }">
-                <div class="flex flex-wrap items-center">
-                  <Button v-can="'product.view'" v-tooltip.top="t('View product')" :aria-label="t('View product: {name}', { name: data.name })" icon="fa fa-eye" text rounded size="large" class="min-h-11 min-w-11" @click="openViewer(data, $event)" />
-                  <Button v-if="!data.deleted_at" v-can="'product.edit'" v-tooltip.top="t('Edit')" :aria-label="`${t('Edit')}: ${data.name}`" icon="fa fa-edit" text rounded size="large" class="min-h-11 min-w-11" @click="editProduct(data.id)" />
-                  <Button v-if="!data.deleted_at" v-can="'product.delete'" v-tooltip.top="t('Delete')" :aria-label="`${t('Delete')}: ${data.name}`" icon="fa fa-trash" text rounded size="large" class="min-h-11 min-w-11" @click="mutate(data, false)" />
-                  <Button v-if="data.deleted_at" v-can="'product.restore'" v-tooltip.top="t('Restore')" :aria-label="`${t('Restore')}: ${data.name}`" icon="fa fa-trash-arrow-up" text rounded size="large" class="min-h-11 min-w-11" @click="mutate(data, true)" />
+                <div class="flex items-center">
+                  <Button v-can="'product.view'" :id="`product-view-${data.id}`" v-tooltip.top="t('View product')" :aria-label="t('View product: {name}', { name: data.name })" icon="fa fa-eye" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="openViewer(data, $event)" />
+                  <Button v-if="!data.deleted_at" v-can="'product.edit'" v-tooltip.top="t('Edit')" :aria-label="`${t('Edit')}: ${data.name}`" icon="fa fa-edit" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="editProduct(data.id)" />
+                  <Button v-if="!data.deleted_at" v-can="'product.delete'" v-tooltip.top="t('Delete')" :aria-label="`${t('Delete')}: ${data.name}`" icon="fa fa-trash" text rounded size="large" severity="danger" class="desktop-delete !min-h-11 !min-w-11" @click="mutate(data, false, $event.currentTarget as HTMLElement)" />
+                  <Button v-if="data.deleted_at" v-can="'product.restore'" v-tooltip.top="t('Restore')" :aria-label="`${t('Restore')}: ${data.name}`" icon="fa fa-trash-arrow-up" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="mutate(data, true, $event.currentTarget as HTMLElement)" />
                 </div>
               </template>
             </Column>
           </DataTable>
           <div v-else>
-            <ProductListToolbar v-model="search" :filters="props.filters" @apply="applyFilters" />
+            <ProductListToolbar v-model="search" :filters="props.filters" :compact="compact" :per-page="props.products.meta.per_page" :page-sizes="pageSizes" @apply="applyFilters" />
             <div v-if="loading" role="status" class="py-8 text-center">{{ t("Loading…") }}</div>
             <div v-else-if="failed" role="alert" class="flex flex-col items-center gap-3 py-8"><span>{{ t("Could not load products") }}</span><Button :label="t('Retry')" @click="visit(lastQuery)" /></div>
             <div v-else-if="unavailablePage" class="flex flex-col items-center gap-3 py-8"><span>{{ t("This page is no longer available") }}</span><Button :label="t('Go to first page')" severity="secondary" outlined @click="goToFirstPage" /></div>
             <div v-else-if="!props.products.data.length && hasQuery" class="flex flex-col items-center gap-3 py-8"><span>{{ t("No products match your filters") }}</span><Button :label="t('Clear search and filters')" outlined severity="secondary" @click="clearQuery" /></div>
             <div v-else-if="!props.products.data.length" class="flex flex-col items-center gap-3 py-8"><i class="fa fa-folder-open text-4xl" aria-hidden="true"></i><span>{{ t("No products found") }}</span><Button v-can="'product.create'" :label="t('Add Product')" @click="router.visit(route('products.create'))" /></div>
-            <ul v-else class="m-0 mt-4 list-none divide-y divide-surface-200 p-0 dark:divide-surface-700">
+            <ul v-else role="list" class="m-0 list-none divide-y divide-surface-300 border-y border-surface-300 p-0 dark:divide-surface-700 dark:border-surface-700">
               <li v-for="product in props.products.data" :key="product.id" class="flex flex-col gap-3 py-4">
-                <div class="flex min-w-0 gap-3"><img v-if="product.media.length" :src="product.media[0].thumb_url" alt="" class="h-11 w-11 shrink-0 rounded object-cover" /><span v-else class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-surface-100 font-medium dark:bg-surface-800">{{ product.name.substring(0, 2).toUpperCase() }}</span><div class="min-w-0"><div class="break-words font-semibold">{{ product.name }}</div><div class="break-words text-surface-600 dark:text-surface-300">{{ t("Brand") }}: {{ product.brand?.name ?? "—" }}</div></div></div>
-                <div class="flex flex-wrap items-center gap-3"><Tag :value="statusLabel(product.status)" :severity="statusSeverity(product.status)" /><span>{{ t("Price") }}: {{ price(product) }}</span><span>{{ t("Stock") }}: {{ product.stock }}</span><span>{{ t("Measurement Unit") }}: {{ product.measurement_unit?.name ?? "—" }}</span></div>
-                <div class="flex items-center justify-between"><Button v-if="hasActions(product)" v-tooltip.top="t('More actions: {name}', { name: product.name })" :aria-label="t('More actions: {name}', { name: product.name })" aria-haspopup="menu" aria-controls="product-actions-menu_list" :aria-expanded="menuVisible && menuProduct?.id === product.id" icon="fa fa-ellipsis" text severity="secondary" class="min-h-11 min-w-11" @click="openMenu(product, $event)" /><span v-else></span><Button v-can="'product.view'" :label="t('View product')" :aria-label="t('View product: {name}', { name: product.name })" text severity="primary" size="small" class="min-h-11 min-w-11" :pt="{ label: { class: 'dark:text-[var(--p-primary-200)]' } }" @click="openViewer(product, $event)" /></div>
+                <div class="flex min-w-0 items-center gap-2">
+                  <img v-if="product.media.length" :src="product.media[0].thumb_url" alt="" class="size-11 shrink-0 rounded object-cover" />
+                  <span v-else aria-hidden="true" class="flex size-11 shrink-0 items-center justify-center rounded bg-surface-100 font-medium dark:bg-surface-800">{{ product.name.substring(0, 2).toUpperCase() }}</span>
+                  <h2 class="!m-0 min-w-0 flex-1 wrap-anywhere text-base font-semibold">{{ product.name }}</h2>
+                  <div class="ml-auto flex shrink-0 items-center gap-1">
+                    <Button v-can="'product.view'" :id="`product-view-${product.id}`" v-tooltip.top="t('View product')" :aria-label="t('View product: {name}', { name: product.name })" icon="fa fa-eye" text rounded size="large" severity="secondary" class="!size-11 !p-0" @click="openViewer(product, $event)" />
+                    <Button v-if="hasActions(product)" :id="`product-more-${product.id}`" v-tooltip.top="t('More actions: {name}', { name: product.name })" :aria-label="t('More actions: {name}', { name: product.name })" aria-haspopup="dialog" :aria-controls="rowSheetOpen && rowActions?.id === product.id ? 'product-row-actions' : undefined" :aria-expanded="rowSheetOpen && rowActions?.id === product.id" icon="fa fa-ellipsis" text rounded size="large" severity="secondary" class="!size-11 !p-0" @click="openRowActions(product, $event)" />
+                  </div>
+                </div>
+                <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 wrap-anywhere [&>dd]:text-right">
+                  <dt class="text-surface-600 dark:text-surface-300">{{ t("Brand") }}</dt><dd>{{ product.brand?.name ?? "—" }}</dd>
+                  <dt class="text-surface-600 dark:text-surface-300">{{ t("Status") }}</dt><dd><Tag :value="statusLabel(product.status)" :severity="statusSeverity(product.status)" /></dd>
+                  <dt class="text-surface-600 dark:text-surface-300">{{ t("Price") }}</dt><dd class="tabular-nums">{{ price(product.price_min, product.price_max) }}</dd>
+                  <dt class="text-surface-600 dark:text-surface-300">{{ t("Stock") }}</dt><dd class="tabular-nums">{{ product.stock }}</dd>
+                  <dt class="text-surface-600 dark:text-surface-300"><span aria-hidden="true">{{ t("Unit") }}</span><span class="sr-only">{{ t("Measurement Unit") }}</span></dt><dd>{{ product.measurement_unit?.name ?? "—" }}</dd>
+                </dl>
               </li>
             </ul>
           </div>
-          <nav v-if="compact && !failed && !unavailablePage" ref="pagination" :aria-label="t('Pagination')" class="flex flex-col gap-3 pt-4">
-            <div class="flex items-center justify-between gap-2 text-sm"><span>{{ t("Showing {start}–{end} of {total}", { start: rangeStart, end: rangeEnd, total: props.products.meta.total }) }}</span><label for="product-per-page" class="sr-only">{{ t("Per page") }}</label><Select input-id="product-per-page" :aria-label="t('Per page')" :model-value="props.products.meta.per_page" :options="[15, 25, 50, 100]" :disabled="loading" class="min-h-11" @update:model-value="visit({ per_page: $event, filter: search || null })" /></div>
-            <Paginator :first="(props.products.meta.current_page - 1) * props.products.meta.per_page" :rows="props.products.meta.per_page" :total-records="props.products.meta.total" :page-link-size="paginationWidth >= 280 ? 3 : 1" :disabled="loading" template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink" :pt="{ root: { style: { flexWrap: 'nowrap', padding: '0', gap: '0', justifyContent: 'center' } } }" class="compact-paginator !flex-nowrap !gap-0 !p-0" @page="onPage" />
+          <nav v-if="compact && !failed && !unavailablePage && props.products.meta.total > 0" ref="pagination" :aria-label="t('Pagination')" class="flex flex-col gap-3 pt-4">
+            <p class="m-0 text-center text-sm">{{ t("Showing {start}–{end} of {total}", { start: rangeStart, end: rangeEnd, total: props.products.meta.total }) }}</p>
+            <Paginator :first="(props.products.meta.current_page - 1) * props.products.meta.per_page" :rows="props.products.meta.per_page" :total-records="props.products.meta.total" :page-link-size="paginationWidth >= 308 ? 3 : 1" :disabled="loading" template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink" :pt="{ root: { style: { flexWrap: 'nowrap', padding: '0', gap: '0', justifyContent: 'center' } } }" class="compact-paginator !flex-nowrap !gap-0 !p-0" @page="onPage" />
           </nav>
         </div>
       </template>
     </Card>
-    <Menu id="product-actions-menu" ref="menu" :model="menuItems" :aria-label="menuProduct ? t('More actions: {name}', { name: menuProduct.name }) : undefined" popup @show="menuVisible = true" @hide="menuVisible = false" />
-    <ItemViewer v-model:show-dialog="viewerToggle" :product="selectedProduct" />
+    <Dialog
+      id="product-row-actions" v-model:visible="rowSheetOpen" :header="actionProduct ? t('More actions: {name}', { name: actionProduct.name }) : undefined"
+      position="bottom" modal :draggable="false"
+      :style="{ width: '100%', maxHeight: 'calc(100dvh - 1rem)', margin: '0', borderBottomLeftRadius: '0', borderBottomRightRadius: '0' }"
+      :pt="{ title: { class: 'min-w-0 wrap-anywhere' } }"
+      :close-button-props="{ severity: 'secondary', text: true, rounded: true, 'aria-label': t('Close'), class: '!min-h-11 !min-w-11' }"
+      @after-hide="finishRowActions"
+    >
+      <template v-if="actionProduct">
+        <p class="m-0 wrap-anywhere text-surface-600 dark:text-surface-300">{{ t("Brand") }}: {{ actionProduct.brand?.name ?? "—" }}</p>
+        <div class="mt-4 flex flex-col gap-2 border-t border-surface-300 pt-4 dark:border-surface-700">
+          <Button v-if="canRun(actionProduct, 'edit')" v-can="'product.edit'" :label="t('Edit')" icon="fa fa-edit" severity="secondary" outlined class="!min-h-12 w-full" @click="selectRowAction('edit')" />
+          <Button v-if="canRun(actionProduct, 'delete')" v-can="'product.delete'" :label="t('Delete')" icon="fa fa-trash" severity="danger" outlined class="!min-h-12 w-full" @click="selectRowAction('delete')" />
+          <Button v-if="canRun(actionProduct, 'restore')" v-can="'product.restore'" :label="t('Restore')" icon="fa fa-trash-arrow-up" severity="secondary" outlined class="!min-h-12 w-full" @click="selectRowAction('restore')" />
+        </div>
+      </template>
+    </Dialog>
+    <ItemViewer v-model:show-dialog="viewerToggle" :product="selectedProduct" @closed="restoreViewerFocus" />
   </div>
 </template>
 
 <style scoped>
+.desktop-delete:not(:hover, :focus-visible, :active) {
+  color: var(--p-button-text-secondary-color);
+}
+
+.desktop-delete:focus-visible {
+  outline-color: var(--p-button-text-danger-color);
+}
+
 .compact-paginator :deep(.p-paginator-pages) {
   gap: 0;
 }
