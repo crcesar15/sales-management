@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Head, router } from "@inertiajs/vue3";
+import { Head, router, usePage } from "@inertiajs/vue3";
 import { Button, Message } from "primevue";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
@@ -20,6 +20,7 @@ import StorePerformanceTable from "./Components/StorePerformanceTable.vue";
 defineOptions({ layout: AppLayout });
 const props = defineProps<{ dashboard: DashboardData; stores: DashboardStore[] }>();
 const { t } = useI18n();
+const page = usePage();
 const { formatDatetime } = useDatetimeFormatter();
 const { loading, stale, accessLost, errors, refresh, apply, hasWidgets } = useDashboard(() => props.dashboard);
 const periodLabel = computed(() => `${formatDatetime(props.dashboard.period.start)} — ${formatDatetime(props.dashboard.period.end)}`);
@@ -43,6 +44,9 @@ function alerts(storeId: number | null, tab: "low-stock" | "expiry") {
 }
 function product(id: number) {
   router.visit(route("inventory.variants.show", { variant: id, store_id: props.dashboard.filters.store_id }));
+}
+function shiftDetails(id: number) {
+  router.visit(route("shifts.show", { shift: id, _query: { return: page.url } }));
 }
 function closedShifts() {
   router.visit(
@@ -145,7 +149,7 @@ function closedShifts() {
             v-if="dashboard.collections || dashboard.shifts"
             :collections="dashboard.collections"
             :shifts="dashboard.shifts"
-            @shift="router.visit(route('shifts.show', $event))"
+            @shift="shiftDetails"
             @discrepancies="closedShifts"
           />
         </div>

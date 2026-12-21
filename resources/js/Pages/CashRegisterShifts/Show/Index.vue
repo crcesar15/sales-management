@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { goBack } from "@composables/goBack";
-import { Card, Button, Tag, DataTable, Column } from "primevue";
-import AppLayout from "@layouts/admin.vue";
-import MovementForm from "@/Pages/CashRegisterShifts/Show/Components/MovementForm.vue";
-import CloseShiftDialog from "@/Pages/CashRegisterShifts/Show/Components/CloseShiftDialog.vue";
-import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
-import Decimal from "decimal.js";
-import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
+import { Button, Card, Tag } from "primevue";
 import { computed, ref, watch } from "vue";
-import { useAuth } from "@composables/useAuth";
-import { router } from "@inertiajs/vue3";
-import { route } from "ziggy-js";
-import type { CashRegisterShiftResponse, CashRegisterMovementResponse, ShiftReconciliation } from "@/Types/cash-register-types";
+import { router, usePage } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
+import { route } from "ziggy-js";
+import Decimal from "decimal.js";
+import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
+import MovementForm from "@pages/CashRegisterShifts/Show/Components/MovementForm.vue";
+import CloseShiftDialog from "@pages/CashRegisterShifts/Show/Components/CloseShiftDialog.vue";
+import MovementList from "@pages/CashRegisterShifts/Show/Components/MovementList.vue";
+import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
+import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
+import { useAuth } from "@composables/useAuth";
+import type { CashRegisterShiftResponse, ShiftReconciliation } from "@app-types/cash-register-types";
 
 defineOptions({ layout: AppLayout });
 
@@ -23,6 +24,25 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const { formatDatetime } = useDatetimeFormatter();
+const page = usePage();
+const listUrl = route("shifts");
+// Restore a query only on the two pages that link to a shift.
+function shiftOrigin(source: string) {
+  const base = window.location.origin;
+  try {
+    const origin = new URL(source, base).searchParams.get("return");
+    if (!origin) return undefined;
+    const candidate = new URL(origin, base);
+    if (candidate.origin !== base || candidate.username || candidate.password) return undefined;
+    if (candidate.pathname === new URL(listUrl, base).pathname || candidate.pathname === new URL(route("home"), base).pathname) {
+      return candidate.pathname + candidate.search;
+    }
+  } catch {
+    return undefined;
+  }
+}
+const returnUrl = shiftOrigin(page.url);
+const returnLabel = computed(() => t(returnUrl ? "Go back" : "View list"));
 
 const showMovementDialog = ref(false);
 const showCloseDialog = ref(false);
@@ -42,56 +62,47 @@ watch(() => (isForceClose.value ? canForceClose.value : canClose.value), (allowe
   if (!allowed) showCloseDialog.value = false;
 });
 
-function shiftStatusSeverity(status: string) {
-  switch (status) {
-    case "open":
-      return "success";
-    case "closed":
-      return "info";
-    case "forced_close":
-      return "danger";
-    default:
-      return "secondary";
-  }
-}
-
-function shiftStatusLabel(status: string) {
-  switch (status) {
-    case "open":
-      return t("Open");
-    case "closed":
-      return t("Closed");
-    case "forced_close":
-      return t("Forced Close");
-    default:
-      return status;
-  }
-}
-
-function movementTypeSeverity(type: string) {
-  return type === "cash_in" ? "success" : "danger";
-}
-
-function movementTypeLabel(type: string) {
-  return type === "cash_in" ? t("Cash In") : t("Cash Out");
-}
-
-const differenceClass = computed(() => {
-  if (props.shift.exact.difference === null) return "";
+const statuses = {
+  open: { label: "Open", severity: "success" },
+  closed: { label: "Closed", severity: "info" },
+  forced_close: { label: "Forced Close", severity: "danger" },
+} as const;
+const status = computed(() => statuses[props.shift.status]);
+const information = computed(() => [
+  { label: "Cash Register", value: props.shift.cash_register?.name ?? "---" },
+  { label: "Cashier", value: props.shift.user?.full_name ?? "---" },
+  { label: "Opening Time", value: formatDatetime(props.shift.opened_at) },
+  { label: "Closing Time", value: props.shift.closed_at && formatDatetime(props.shift.closed_at) },
+  { label: "Opening Notes", value: props.shift.opening_notes },
+  { label: "Closing Notes", value: props.shift.closing_notes },
+  { label: "Discrepancy Reason", value: props.shift.discrepancy_reason },
+].filter(field => field.value));
+const amounts = computed(() => [
+  { label: "Opening Balance", value: props.shift.exact.opening_balance },
+  { label: "Cash Receipts", value: props.reconciliation.exact.cash_sales },
+  { label: "Cash In", value: props.reconciliation.exact.cash_in },
+  { label: "Cash Out", value: props.reconciliation.exact.cash_out, outgoing: true },
+  { label: "Closing Balance", value: props.shift.exact.closing_balance },
+  { label: "Expected Closing", value: props.shift.exact.expected_closing },
+].filter(amount => amount.value !== null));
+const differenceSeverity = computed(() => {
+  if (props.shift.exact.difference === null) return "secondary";
   const diff = new Decimal(props.shift.exact.difference);
-  if (diff.isZero()) return "text-green-600 dark:text-green-400 font-bold";
-  if (diff.isPositive()) return "text-amber-600 dark:text-amber-400 font-bold";
-  return "text-red-600 dark:text-red-400 font-bold";
+  return diff.isZero() ? "success" : diff.isNegative() ? "danger" : "warn";
 });
+
+function refreshDetail() {
+  router.visit(route("shifts.show", { shift: props.shift.id, _query: { return: returnUrl } }), { preserveState: false });
+}
 
 const onShiftClosed = () => {
   showCloseDialog.value = false;
-  router.visit(route("shifts.show", props.shift.id), { preserveState: false });
+  refreshDetail();
 };
 
 const onMovementAdded = () => {
   showMovementDialog.value = false;
-  router.visit(route("shifts.show", props.shift.id), { preserveState: false });
+  refreshDetail();
 };
 
 const openCloseDialog = (force: boolean) => {
@@ -102,174 +113,88 @@ const openCloseDialog = (force: boolean) => {
 </script>
 
 <template>
-  <div>
-    <div class="flex justify-between items-center mb-3">
-      <div class="flex items-center gap-3">
-        <Button icon="fa fa-arrow-left" text rounded severity="secondary" :aria-label="t('Back')" @click="goBack" />
-        <h2 class="text-2xl font-bold m-0">{{ t("Shift Details") }}</h2>
-        <Tag :severity="shiftStatusSeverity(shift.status)" :value="shiftStatusLabel(shift.status)" />
-      </div>
-      <Button
-        v-if="canClose"
-        :label="t('Close Shift')"
-        icon="fa fa-lock"
-        raised
-        @click="openCloseDialog(false)"
-      />
-    </div>
+  <main class="grid min-w-0 gap-4">
+    <AdminPageHeader :title="t('Shift Details')" :compact-title="`${t('Shift Details')} #${shift.id}`">
+      <template #actions>
+        <Button
+          v-if="can('shift.view')" :label="returnLabel" :aria-label="returnLabel"
+          :icon="returnUrl ? 'fa fa-arrow-left' : 'fa fa-list'" severity="secondary" :text="!!returnUrl" :outlined="!returnUrl"
+          :class="returnUrl ? 'shift-return' : 'shift-list'"
+          :pt="{ label: { class: 'hidden text-surface-600 md:inline dark:text-inherit' } }"
+          @click="router.visit(returnUrl ?? listUrl)"
+        />
+      </template>
+    </AdminPageHeader>
 
-
-    <div class="grid grid-cols-12 gap-4">
-      <!-- Main column: Movements -->
-      <div class="col-span-12 lg:col-span-8">
-        <Card>
-          <template #title>
-            <div class="flex justify-between items-center">
-              <span>{{ t("Movements") }}</span>
-              <Button
-                v-if="canAddMovement"
-                :label="t('Add Movement')"
-                icon="fa fa-plus"
-                size="small"
-                @click="showMovementDialog = true"
-              />
-            </div>
-          </template>
-          <template #content>
-            <DataTable
-              v-if="shift.movements && shift.movements.length > 0"
-              :value="shift.movements"
-              resizable-columns
-              class="border-t-2 border-surface-200 dark:border-surface-700"
+    <Card class="min-w-0">
+      <template #content>
+        <div class="@container min-w-0">
+          <div class="grid min-w-0 gap-4 @min-[720px]:grid-cols-2 @min-[720px]:gap-6">
+            <section aria-labelledby="shift-info-title" class="min-w-0">
+              <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <h2 id="shift-info-title" class="m-0 text-xl font-semibold">{{ t("Shift Info") }}</h2>
+                <span class="text-sm tabular-nums text-surface-600 dark:text-surface-300">#{{ shift.id }}</span>
+                <Tag :severity="status.severity" :value="t(status.label)" />
+              </div>
+              <dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-2 wrap-anywhere">
+                <template v-for="field in information" :key="field.label">
+                  <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t(field.label) }}</dt>
+                  <dd class="m-0 whitespace-pre-line font-medium max-md:text-end">{{ field.value }}</dd>
+                </template>
+              </dl>
+            </section>
+            <section
+              aria-labelledby="shift-summary-title"
+              class="min-w-0 border-t border-surface-300 pt-4 dark:border-surface-700 @min-[720px]:border-s @min-[720px]:border-t-0 @min-[720px]:ps-6 @min-[720px]:pt-0"
             >
-              <Column field="type" :header="t('Movement Type')">
-                <template #body="{ data }: { data: CashRegisterMovementResponse }">
-                  <Tag :severity="movementTypeSeverity(data.type)" :value="movementTypeLabel(data.type)" />
+              <h2 id="shift-summary-title" class="mb-3 mt-0 text-xl font-semibold">{{ t("Financial Summary") }}</h2>
+              <dl class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 wrap-anywhere tabular-nums">
+                <template v-for="amount in amounts" :key="amount.label">
+                  <dt class="text-surface-600 dark:text-surface-300">{{ t(amount.label) }}</dt>
+                  <dd class="m-0 text-end font-medium">
+                    {{ amount.outgoing ? '−' : '' }}<ShiftAmount :amount="amount.value" />
+                  </dd>
                 </template>
-              </Column>
-              <Column field="amount" :header="t('Amount')">
-                <template #body="{ data }: { data: CashRegisterMovementResponse }">
-                  <span
-                    :class="
-                      data.type === 'cash_in'
-                        ? 'text-green-600 dark:text-green-400 font-medium'
-                        : 'text-red-600 dark:text-red-400 font-medium'
-                    "
-                  >
-                    {{ data.type === "cash_in" ? "+" : "-" }}<ShiftAmount :amount="data.amount" />
-                  </span>
-                </template>
-              </Column>
-              <Column field="reason" :header="t('Reason')" />
-              <Column field="user" :header="t('Cashier')">
-                <template #body="{ data }: { data: CashRegisterMovementResponse }">
-                  {{ data.user?.full_name ?? "---" }}
-                </template>
-              </Column>
-              <Column field="created_at" :header="t('Created At')">
-                <template #body="{ data }: { data: CashRegisterMovementResponse }">
-                  {{ formatDatetime(data.created_at) }}
-                </template>
-              </Column>
-            </DataTable>
-            <div v-else class="flex flex-col items-center py-8 text-surface-400">
-              <i class="fa fa-receipt text-4xl mb-3"></i>
-              <span>{{ t("No movements recorded") }}</span>
-            </div>
-          </template>
-        </Card>
-      </div>
-
-      <!-- Sidebar: Info + Financial Summary -->
-      <div class="col-span-12 lg:col-span-4">
-        <Card class="mb-4">
-          <template #title>{{ t("Shift Info") }}</template>
-          <template #content>
-            <div class="flex flex-col gap-3">
-              <div>
-                <span class="text-sm text-surface-500 block">{{ t("Cash Register") }}</span>
-                <span class="font-medium">{{ shift.cash_register?.name ?? "---" }}</span>
-              </div>
-              <div>
-                <span class="text-sm text-surface-500 block">{{ t("Cashier") }}</span>
-                <span class="font-medium">{{ shift.user?.full_name ?? "---" }}</span>
-              </div>
-              <div>
-                <span class="text-sm text-surface-500 block">{{ t("Opening Time") }}</span>
-                <span class="font-medium">{{ formatDatetime(shift.opened_at) }}</span>
-              </div>
-              <div v-if="shift.closed_at">
-                <span class="text-sm text-surface-500 block">{{ t("Closing Time") }}</span>
-                <span class="font-medium">{{ formatDatetime(shift.closed_at) }}</span>
-              </div>
-              <div v-if="shift.opening_notes">
-                <span class="text-sm text-surface-500 block">{{ t("Opening Notes") }}</span>
-                <span class="font-medium">{{ shift.opening_notes }}</span>
-              </div>
-              <div v-if="shift.closing_notes">
-                <span class="text-sm text-surface-500 block">{{ t("Closing Notes") }}</span>
-                <span class="font-medium">{{ shift.closing_notes }}</span>
-              </div>
-              <div v-if="shift.discrepancy_reason">
-                <span class="text-sm text-surface-500 block">{{ t("Discrepancy Reason") }}</span>
-                <span class="font-medium">{{ shift.discrepancy_reason }}</span>
-              </div>
-            </div>
-          </template>
-        </Card>
-
-        <Card class="mb-4">
-          <template #title>{{ t("Financial Summary") }}</template>
-          <template #content>
-            <div class="flex flex-col gap-3">
-              <div class="flex justify-between">
-                <span class="text-surface-500">{{ t("Opening Balance") }}</span>
-                <span class="font-bold"><ShiftAmount :amount="shift.exact.opening_balance" /></span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-surface-500">{{ t("Cash Receipts") }}</span>
-                <ShiftAmount :amount="reconciliation.exact.cash_sales" class="font-bold" />
-              </div>
-              <p v-if="reconciliation.has_missing_receipt_evidence" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+                <div v-if="shift.exact.difference !== null" class="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-surface-300 pt-2 dark:border-surface-700">
+                  <dt class="font-semibold">{{ t("Difference") }}</dt>
+                  <dd class="m-0 min-w-0 text-end"><Tag :severity="differenceSeverity"><ShiftAmount :amount="shift.exact.difference" /></Tag></dd>
+                </div>
+              </dl>
+              <p v-if="reconciliation.has_missing_receipt_evidence" class="mb-0 mt-3 text-sm text-surface-600 dark:text-surface-300">
                 {{ t("Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.") }}
               </p>
-              <div class="flex justify-between">
-                <span class="text-surface-500">{{ t("Cash In") }}</span>
-                <span class="font-bold"><ShiftAmount :amount="reconciliation.exact.cash_in" /></span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-surface-500">{{ t("Cash Out") }}</span>
-                <span class="font-bold">-<ShiftAmount :amount="reconciliation.exact.cash_out" /></span>
-              </div>
-              <div v-if="shift.closing_balance !== null" class="flex justify-between">
-                <span class="text-surface-500">{{ t("Closing Balance") }}</span>
-                <span class="font-bold"><ShiftAmount :amount="shift.exact.closing_balance" /></span>
-              </div>
-              <div v-if="shift.expected_closing !== null" class="flex justify-between">
-                <span class="text-surface-500">{{ t("Expected Closing") }}</span>
-                <span class="font-bold"><ShiftAmount :amount="shift.exact.expected_closing" /></span>
-              </div>
-              <div v-if="shift.difference !== null" class="flex justify-between pt-2 border-t border-surface-200 dark:border-surface-700">
-                <span class="text-surface-500">{{ t("Difference") }}</span>
-                <span :class="differenceClass"><ShiftAmount :amount="shift.exact.difference" /></span>
-              </div>
-            </div>
-          </template>
-        </Card>
-
-        <div v-if="canForceClose">
-          <Button
-            :label="t('Force Close Shift')"
-            icon="fa fa-exclamation-triangle"
-            severity="danger"
-            class="w-full"
-            @click="openCloseDialog(true)"
-          />
+            </section>
+          </div>
         </div>
+      </template>
+    </Card>
+
+    <Card class="min-w-0">
+      <template #content>
+        <section aria-labelledby="shift-movements-title" class="@container min-w-0">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="shift-movements-title" class="m-0 text-xl font-semibold">{{ t("Movements") }}</h2>
+            <Button v-if="canAddMovement" :label="t('Add Movement')" icon="fa fa-plus" @click="showMovementDialog = true" />
+          </div>
+          <MovementList :movements="shift.movements ?? []" />
+        </section>
+      </template>
+    </Card>
+
+    <div v-if="canClose || canForceClose">
+      <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
+      <div class="flex flex-col gap-2 md:flex-row-reverse md:flex-wrap">
+        <Button
+          v-if="canClose" :label="t('Close Shift')" icon="fa fa-lock"
+          class="[--admin-control-min:3rem] w-full md:w-auto" @click="openCloseDialog(false)"
+        />
+        <Button
+          v-if="canForceClose" :label="t('Force Close Shift')" icon="fa fa-exclamation-triangle" severity="danger" outlined
+          class="[--admin-control-min:3rem] w-full md:w-auto" @click="openCloseDialog(true)"
+        />
       </div>
     </div>
 
-    <!-- Dialogs -->
     <MovementForm v-model:visible="showMovementDialog" :shift-id="shift.id" @movement-added="onMovementAdded" />
     <CloseShiftDialog
       v-model:visible="showCloseDialog"
@@ -278,5 +203,21 @@ const openCloseDialog = (force: boolean) => {
       :force-close="isForceClose"
       @shift-closed="onShiftClosed"
     />
-  </div>
+  </main>
 </template>
+
+<style scoped>
+@media (width < 768px) {
+  .shift-return, .shift-list {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .shift-return {
+    order: -1;
+    margin-inline-start: -.75rem;
+  }
+  .shift-list { margin-inline-start: auto; }
+}
+</style>
