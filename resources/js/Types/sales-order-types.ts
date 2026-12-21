@@ -78,6 +78,7 @@ export interface SalesOrderHandoverAllocation {
 
 export interface SalesOrderHandoverPreview {
   token: string;
+  customer_id?: number | null;
   allocations: SalesOrderHandoverAllocation[];
 }
 

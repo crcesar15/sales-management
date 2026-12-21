@@ -76,7 +76,12 @@ async function generateHandoverPreview(): Promise<void> {
   handoverPreview.value = null;
 
   try {
-    handoverPreview.value = await posClient.generateHandoverPreview(props.order.id);
+    const preview = await posClient.generateHandoverPreview(props.order.id);
+    if (preview.customer_id !== (props.order.customer?.id ?? null)) {
+      handoverError.value = t("The buyer changed. Reload the page before collecting payment.");
+      return;
+    }
+    handoverPreview.value = preview;
   } catch (error) {
     if (axios.isAxiosError<{ message?: string }>(error)) {
       handoverError.value = error.response?.data.message ?? t("Unable to generate the handover list. Please try again.");

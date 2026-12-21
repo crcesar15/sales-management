@@ -47,7 +47,7 @@ use InvalidArgumentException;
  *     expiry_date: string|null,
  *     location_code: string|null
  * }
- * @phpstan-type HandoverPreview array{token: string, allocations: list<HandoverAllocation>}
+ * @phpstan-type HandoverPreview array{token: string, customer_id?: int|null, allocations: list<HandoverAllocation>}
  */
 final class SalesOrderService
 {
@@ -452,7 +452,7 @@ final class SalesOrderService
             ->with(['items.productVariant.product.brand', 'items.productVariant.product.measurementUnit'])
             ->findOrFail($order->id);
 
-        return $this->storeHandoverPreview(
+        return ['customer_id' => $order->customer_id] + $this->storeHandoverPreview(
             $order,
             $actor,
             $this->planFulfillmentAllocations($order),
@@ -471,6 +471,9 @@ final class SalesOrderService
 
         try {
             $preview = $this->handoverPreview($handoverToken, $order, $actor);
+            if (($preview['context'] ?? null) !== 'sales_order') {
+                throw new InvalidArgumentException('The handover list is no longer available. Generate a new list.');
+            }
             $fulfilledOrder = $this->fulfillUsingPreview($order, $preview['allocations'], $actor);
             Cache::forget($this->handoverPreviewCacheKey($handoverToken));
 

@@ -1660,6 +1660,7 @@
   "QR payment received": "Pago por QR recibido",
   "QR reference": "Referencia QR",
   "QR remainder": "Saldo por QR",
+  "The buyer changed. Reload the page before collecting payment.": "El comprador cambió. Recargue la página antes de cobrar.",
   "Refresh list": "Actualizar lista",
   "Stock is rechecked when you confirm the sale.": "El stock se vuelve a verificar al confirmar la venta.",
   "These batches were deducted from inventory.": "Estos lotes se descontaron del inventario.",
