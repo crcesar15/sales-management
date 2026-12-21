@@ -4,7 +4,8 @@ import { Card, Button, Tag, DataTable, Column } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import MovementForm from "@/Pages/CashRegisterShifts/Show/Components/MovementForm.vue";
 import CloseShiftDialog from "@/Pages/CashRegisterShifts/Show/Components/CloseShiftDialog.vue";
-import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
+import Decimal from "decimal.js";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { computed, ref } from "vue";
 import { router } from "@inertiajs/vue3";
@@ -20,7 +21,6 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { formatCurrencySymbol } = useCurrencyFormatter();
 const { formatDatetime } = useDatetimeFormatter();
 
 const showMovementDialog = ref(false);
@@ -62,10 +62,10 @@ function movementTypeLabel(type: string) {
 }
 
 const differenceClass = computed(() => {
-  const diff = props.shift.difference;
-  if (diff === null) return "";
-  if (diff === 0) return "text-green-600 dark:text-green-400 font-bold";
-  if (diff > 0) return "text-amber-600 dark:text-amber-400 font-bold";
+  if (props.shift.exact.difference === null) return "";
+  const diff = new Decimal(props.shift.exact.difference);
+  if (diff.isZero()) return "text-green-600 dark:text-green-400 font-bold";
+  if (diff.isPositive()) return "text-amber-600 dark:text-amber-400 font-bold";
   return "text-red-600 dark:text-red-400 font-bold";
 });
 
@@ -142,7 +142,7 @@ const openCloseDialog = (force: boolean) => {
                         : 'text-red-600 dark:text-red-400 font-medium'
                     "
                   >
-                    {{ data.type === "cash_in" ? "+" : "-" }}{{ formatCurrencySymbol(String(data.amount)) }}
+                    {{ data.type === "cash_in" ? "+" : "-" }}<ShiftAmount :amount="String(data.amount)" />
                   </span>
                 </template>
               </Column>
@@ -210,31 +210,34 @@ const openCloseDialog = (force: boolean) => {
             <div class="flex flex-col gap-3">
               <div class="flex justify-between">
                 <span class="text-surface-500">{{ t("Opening Balance") }}</span>
-                <span class="font-bold">{{ formatCurrencySymbol(String(shift.opening_balance)) }}</span>
+                <span class="font-bold"><ShiftAmount :amount="shift.exact.opening_balance" /></span>
               </div>
               <div class="flex justify-between">
-                <span class="text-surface-500">{{ t("Cash Sales") }}</span>
-                <span class="font-bold">{{ formatCurrencySymbol(String(reconciliation.cash_sales)) }}</span>
+                <span class="text-surface-500">{{ t("Cash Receipts") }}</span>
+                <ShiftAmount :amount="reconciliation.exact.cash_sales" class="font-bold" />
               </div>
+              <p v-if="reconciliation.has_missing_receipt_evidence" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+                {{ t("Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.") }}
+              </p>
               <div class="flex justify-between">
                 <span class="text-surface-500">{{ t("Cash In") }}</span>
-                <span class="font-bold">{{ formatCurrencySymbol(String(reconciliation.cash_in)) }}</span>
+                <span class="font-bold"><ShiftAmount :amount="reconciliation.exact.cash_in" /></span>
               </div>
               <div class="flex justify-between">
                 <span class="text-surface-500">{{ t("Cash Out") }}</span>
-                <span class="font-bold">-{{ formatCurrencySymbol(String(reconciliation.cash_out)) }}</span>
+                <span class="font-bold">-<ShiftAmount :amount="reconciliation.exact.cash_out" /></span>
               </div>
               <div v-if="shift.closing_balance !== null" class="flex justify-between">
                 <span class="text-surface-500">{{ t("Closing Balance") }}</span>
-                <span class="font-bold">{{ formatCurrencySymbol(String(shift.closing_balance)) }}</span>
+                <span class="font-bold"><ShiftAmount :amount="shift.exact.closing_balance" /></span>
               </div>
               <div v-if="shift.expected_closing !== null" class="flex justify-between">
                 <span class="text-surface-500">{{ t("Expected Closing") }}</span>
-                <span class="font-bold">{{ formatCurrencySymbol(String(shift.expected_closing)) }}</span>
+                <span class="font-bold"><ShiftAmount :amount="shift.exact.expected_closing" /></span>
               </div>
               <div v-if="shift.difference !== null" class="flex justify-between pt-2 border-t border-surface-200 dark:border-surface-700">
                 <span class="text-surface-500">{{ t("Difference") }}</span>
-                <span :class="differenceClass">{{ formatCurrencySymbol(String(shift.difference)) }}</span>
+                <span :class="differenceClass"><ShiftAmount :amount="shift.exact.difference" /></span>
               </div>
             </div>
           </template>

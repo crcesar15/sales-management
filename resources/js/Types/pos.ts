@@ -38,6 +38,12 @@ export interface CashRegister {
 }
 
 export interface CashRegisterShift {
+  exact: {
+    opening_balance: string;
+    closing_balance: string | null;
+    expected_closing: string | null;
+    difference: string | null;
+  };
   id: number;
   cash_register_id: number;
   user_id: number | null;
@@ -59,6 +65,14 @@ export interface CashRegisterShift {
 }
 
 export interface ShiftReconciliation {
+  has_missing_receipt_evidence: boolean;
+  exact: {
+    opening_balance: string;
+    cash_sales: string;
+    cash_in: string;
+    cash_out: string;
+    expected_closing: string;
+  };
   opening_balance: number;
   cash_sales: number;
   cash_sales_count: number;
@@ -74,7 +88,7 @@ export interface ClosedShiftReconciliation extends ShiftReconciliation {
 }
 
 export interface PosCloseShiftPayload {
-  closing_balance: number;
+  closing_balance: number | string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;
 }
