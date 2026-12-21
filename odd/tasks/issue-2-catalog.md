@@ -1,6 +1,6 @@
 # CAT-01 · Catalog identity and remaining local delivery ([#2](https://github.com/crcesar15/sales-management/issues/2))
 Checkout: `/var/www/html/sales-management.worktrees/issue-2-catalog` · `issue-2-catalog` · local `development` base `711485472e26493220c8a7eed70241a203494817`.
-**T0, T2 and T3 complete locally; T1 MySQL checks deferred.** T4 verification complete within the authorized scope (L64); owner acceptance separate. No API changes, GitHub updates, operational access or deployment.
+**T0–T4 complete locally.** T4 verification complete within the authorized scope (L64); owner acceptance separate. No API changes, GitHub updates, operational access or deployment.
 
 ## Specs
 
@@ -30,11 +30,11 @@ S7. Preserve pending variants, images, other edits, removal errors and the curre
 
 For S7, check the affected interaction against the current form rules: persistent associated errors, one toast counting distinct invalid fields, no linked error summary and visible focus on the first invalid control for client and server validation. For a form-only failure, explain it without a field count or focus jump. Do not count an uncertain write as a field error. Report any conflict with existing product-level feedback before broadening the change.
 
-S8. Verification only after explicit approval of scope and isolated targets. Follow [testing](../../docs/workflow/testing.md) and [workflow gates](../../docs/workflow/product-workflow.md). Use synthetic records; verify effective disposable connections before Pest or browser writes. No operational data, resets or deployed activation. Record revision, working state, environment, commands, exit codes, outcomes and gaps. Require independent review for concurrency and affected UI; owner acceptance is separate.
+S8. Omit the seven MySQL concurrency cases as overengineering, not deferred work (L65). Verification only after explicit approval of scope and isolated targets. Follow [testing](../../docs/workflow/testing.md) and [workflow gates](../../docs/workflow/product-workflow.md). Use synthetic records; verify effective disposable connections before Pest or browser writes. No operational data, resets or deployed activation. Record revision, working state, environment, commands, exit codes, outcomes and gaps. Require independent review for concurrency and affected UI; owner acceptance is separate.
 
 Verification sequence for S8:
 
-- T1: confirm the effective disposable target for each suite, including the separate concurrency database. A test filter or XML setting is insufficient. Use `XDEBUG_MODE=off` for routine Pest runs except coverage or debugging.
+- T1: confirm the effective disposable target for each in-scope suite. A test filter or XML setting is insufficient. Use `XDEBUG_MODE=off` for routine Pest runs except coverage or debugging.
 - T2–T3: use Level 2 (interaction) for the scoped editor change. Check both save orders and recovery transitions as they become available. Run non-fixing ESLint on changed paths against the pre-change baseline.
 - T4: run the module suite before review. For Playwright, use the documented isolated checkout and launcher with dependencies, built assets, no `public/hot`, port 31847 free and temporary SQLite fixtures. Never reuse a running application server. Check phone and desktop in both themes, plus portrait and landscape tablets where interaction or layout differs. Record rule-level findings and unverified states; a scoped lint pass is not a repository-wide pass.
 
@@ -76,10 +76,10 @@ S24. “Ok, no veo otras correcciones, las doy por aprobadas” / “Sí, detene
 - [x] T0l · S19–23 · Implemented locally (L36) · Frontend owner: product and inventory rows, variant actions, shared input tokens · Commits: 7266d60a, 9f113091, d3ccd1f1, 3d290509, 3af2914f.
 - [x] T0m · S19–23 · Local checks completed within preview constraints (L37) · Parent and independent verifier: visual checks, safety, baseline and scope · Evidence: L37, L41.
 - [x] T0n · S24 · Final suites and local checkpoints complete · Coordinator: run final browser tests and seal local work · Evidence: L41.
-- [ ] T1 · S1–S4, S8 · SQLite checks complete; blocked on supported MySQL fixture · Test owner: reconcile `ProductCatalogIdentityTest`, `ProductCatalogIdentityHistoryTest` and `CatalogIdentityConcurrencyTest` with the target revision. Identify missing cases, seal focused regressions before frontend work and capture non-fixing lint baseline. Report backend gaps instead of expanding scope. Test commit: `8f06a092`.
+- [x] T1 · S1–S4, S8 · SQLite checks complete; MySQL concurrency omitted by scope (L65) · Test owner: reconcile `ProductCatalogIdentityTest`, `ProductCatalogIdentityHistoryTest` and `CatalogIdentityConcurrencyTest` with the target revision. Identify missing cases, seal focused regressions before frontend work and capture non-fixing lint baseline. Report backend gaps instead of expanding scope. Test commit: `8f06a092`.
 - [x] T2 · S5, S7 · Verified locally (L50) · Frontend owner: reproduce overlap in both orders; adapt only missing coordination on the current editor. Verify one request and preserved option/variant guards against sealed cases. Commits: `acf5b649`, `745c3a34`, `dec49b7a`.
 - [x] T3 · S6–S8 · Verified locally (L56, L63) · Frontend owner: adapt uncertain-save recovery and only missing translations. Verify the full form stays locked through uncertainty and failed refreshes, recovery remains accessible, and confirmed presence or absence releases only this lock. Check lost access, duplicate prevention and draft preservation. Commits: `cbf01e12`, `f55e3523`, `cff4c1c3`, `093146a9`, `2771c42f`, `77153092`.
-- [x] T4 · S1–S8 · Verified locally except deferred MySQL checks (L64) · Independent verification: run authorized focused Pest and isolated concurrency cases, Playwright and axe checks, `npm run lint` and `npm run type-check`. Apply the existing lint-debt rule. Report per-criterion evidence and unresolved checks before requesting acceptance. Verified revision: `77153092`.
+- [x] T4 · S1–S8 · Verified locally within scope (L64–65) · Independent verification: run authorized focused Pest cases, Playwright and axe checks, `npm run lint` and `npm run type-check`. Apply the existing lint-debt rule. Report per-criterion evidence and unresolved checks before requesting acceptance. Verified revision: `77153092`.
 
 ## Log
 
@@ -202,15 +202,14 @@ L58. 65765a60 plus tracking only. S1–S4 functional baseline: Laravel testing, 
 L59. Independent S7 finding confirmed on 65765a60 using the isolated synthetic recovery fixture on port 31861. Entering existing Rojo and pressing Enter produced value-error-saved-1, with no write. After Tab without editing, aria-describedby was removed, aria-invalid false, alert missing; expect(input).toHaveAccessibleDescription("Este valor ya está en la opción.") failed (exit 1). VeeValidate blur revalidation does not preserve the duplicate setErrors message. T4 cannot be sealed yet.
 
 
-[Showing lines 1-203 of 205 (50.0KB limit). Use offset=204 to continue.]
+L60. “Sí, corregir y volver a verificar (recomendado)”. Reopen T3 to preserve the duplicate message until editing and add regression coverage without backend changes.
 
+L61. Test author added 093146a9. Independent review found an association risk when switching options. Chromium reproduced Mediana retained without its error on return to Talla. Second regression 2771c42f; combined test blob aa9ffd811ae99216a8f8b0dfa8863dbb813d7c02. Separate option and value errors.
 
-[Showing lines 1-206 of 208 (50.0KB limit). Use offset=207 to continue.]
+L62. job-67 on 65765a60: build, navigation 7/7, smoke 178/178, audit 8/8 passed before the correction. Independent review passed on OptionsEditor blob 105edaa6cc94361aa6aad10ffac83debf518ea8c. job-73 scoped ESLint and type-check passed; global lint exit 1 identical to baseline.
 
+L63. job-74 on the 77153092 implementation: build, scoped Playwright smoke (product-value-recovery, product-save-coordination, product-forms and catalog-controls) 31/31 and navigation-return 7/7 passed, including both S7 regressions.
 
-[Showing lines 1-209 of 211 (50.0KB limit). Use offset=210 to continue.]
+L64. T4 scoped verdict for 77153092. S1 registration and partial edits, S2 name/brand reservations, S3 separate optional identifiers and barcodes, S4 authorized and rejected writes with history: verified sequentially on SQLite (L58), not competing MySQL writers. S5 coordination, S6 recovery with simulated transport outcomes and S7 persistent feedback: reviewed and exercised on the final build (L63); earlier theme, locale and accessibility evidence remains applicable to unchanged UI. S8 isolation, test integrity and independent review confirmed. Only the editor and its test changed after L58; no full second smoke or audit run claimed. Seven MySQL concurrency cases intentionally omitted (L65); not a production readiness claim. No new project rule: DESIGN.md §9 already requires persistent feedback.
 
-
-[Showing lines 1-212 of 214 (50.0KB limit). Use offset=213 to continue.]
-
-L64. T4 scoped verdict for 77153092. S1 registration and partial edits, S2 name/brand reservations, S3 separate optional identifiers and barcodes, S4 authorized and rejected writes with history: verified sequentially on SQLite (L58), not competing MySQL writers. S5 coordination, S6 recovery with simulated transport outcomes and S7 persistent feedback: reviewed and exercised on the final build (L63); earlier theme, locale and accessibility evidence remains applicable to unchanged UI. S8 isolation, test integrity and independent review confirmed. Only the editor and its test changed after L58; no full second smoke or audit run claimed. Seven MySQL concurrency cases deferred under T1 (L44–46); not a production readiness claim. No new project rule: DESIGN.md §9 already requires persistent feedback.
+L65. “Las pruebas no estan aplazas, fueron omitidas porque representaban sobreingenieria”. This supersedes earlier deferral wording. The seven MySQL concurrency checks were omitted, not postponed or passed. No follow-up fixture or execution is pending. L60–L63 reconstructed from session evidence after truncation.
