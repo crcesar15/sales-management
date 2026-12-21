@@ -1,5 +1,5 @@
 # CSH-02 — Scope shift access and preserve actual actors [#53](https://github.com/crcesar15/sales-management/issues/53)
-Target: `/var/www/html/sales-management.worktrees/issue-53-shift-access`, branch `issue-53-shift-access`, rebased onto local `development` at `711485472e26493220c8a7eed70241a203494817` (includes #61).
+Target: `/var/www/html/sales-management.worktrees/issue-53-shift-access`, branch `issue-53-shift-access`, rebased onto local `development` at `93847680cbeda75e82cfe165a1313149a5d140aa` (includes #61).
 **Owner-approved execution for #53 only.** Local implementation, isolated checks, checkpoint commits and #53 tracking authorized. No push, release, operational data or other issue changes.
 
 ## Specs
@@ -10,7 +10,7 @@ S2. “quién puede consultar, operar y cerrar turnos propios o ajenos por tiend
 
 S3. “shift.view + shift.view_all (recomendado)” — `shift.view` reads own shifts without an open shift; both grants are required for colleagues. Neither `shift.view_all` alone nor `shift.manage` alone supplies colleague consultation. Apply before filtering, pagination, counting, aggregation and truncation. Cover list, detail, cashier choices, register options, movements, Dashboard counts, differences, names, amounts, previews and links. No new Dashboard entry grant. Shift visibility never substitutes for `sales.view_all` or sale access.
 
-**Role defaults.** Owner: “Incluir el historial propio por defecto”. Add `shift.view` to `salesman` alongside its existing POS, opening, ordinary closing and movement grants. This includes own history and own Dashboard data in authorized stores. Do not grant `shift.manage` or `shift.view_all` to that role by default. Only `super administrator` receives `shift.view_all` by default through its full grant set. Other eligible actors can receive explicit grants; do not hardcode a manager role. Cover both fresh setup and existing role provisioning without resetting unrelated or direct grants. Do not depend solely on the sample pharmacy seeder.
+**Role defaults.** Owner: “Incluir el historial propio por defecto”. The general seeder adds only `shift.view` to `salesman`. Preserve existing grants and omissions, including revoked operational permissions. Keep the pharmacy preset’s existing POS, opening, ordinary closing and movement grants. This includes own history and own Dashboard data in authorized stores. Do not grant `shift.manage` or `shift.view_all` to that role by default. Only `super administrator` receives `shift.view_all` by default through its full grant set. Other eligible actors can receive explicit grants; do not hardcode a manager role. Cover both fresh setup and existing role provisioning without resetting unrelated or direct grants. Do not depend solely on the sample pharmacy seeder.
 
 S4. “permisos por acción” — enforce the following matrix on the server. All rows inherit S2; POS additionally requires `pos.access`. Keep Web and API rules consistent without adding routes for actions a channel does not offer. Judge independent history reads by S3, not by possession of an action grant.
 
@@ -31,6 +31,8 @@ S6. “Titular y actor de cada acción (recomendado)” — preserve immutable o
 
 **Single closer record (approved interface).** Keep `cash_register_shifts.user_id` as the original cashier. Use one nullable `cash_register_shifts.closed_by` user reference for both close types, with existing `closed_at` as actual time. #53 defines identity, archived-user lookup and authorized projection; #54 owns the single forward migration and writes the authenticated closer with the terminal state and evidence in one transaction. No second field, migration or activity-log dependency in #53. Confirm the shared schema before #54 T3; sequence the closer projection after the column is available. Open shifts and legacy closes without reliable evidence retain null, not a guessed actor. Verify rollback leaves no closer on a failed close.
 
+S7. “Listado y detalle de Turnos (recomendado)” — apply `DESIGN.md` and the canonical admin list blueprint to `CashRegisterShifts/Index.vue` and `CashRegisterShifts/Show/Index.vue`. Keep server-driven filters/pagination, clear result states and permission-aware actions. Match the Measurement Units list pattern where applicable. Preserve exact financial information, distinguish state and identity, use flat semantic surfaces, responsive tabular/stacked layouts and accessible labels, focus and keyboard interactions. Verify desktop and mobile, light and dark, authorized actions and empty/filtered states. Separate visual commit after review; no visual redesign of dialogs, POS, Dashboard or shared shell. “Si, me referia a esa distribucion, en mobile deben ser botones full width” — place close actions after movements with a divider, minimum height 48px, right-aligned on desktop (outlined danger then primary), full-width stacked on mobile (ordinary first). “[Image #1]  Debemos alinear a la derecha los items "Motivo", "Registrado Por" y "Fecha"” — align the three stacked movement values with the amount. “Perdon, mala mia. Deberia decir "Forzado"” — list status only. “Un ligero cambio mas en los items de "Información del Turno", los valores debe ser igual a la derecha” “Eso ultimo era solo para mobile, no desktop” “Aplicar las reglas nuevas (recomendado)” — “Usar el ícono de ver con ayuda y nombre accesible, dar más espacio a los valores y preservar la edición de filtros al redimensionar.”
+
 ### Acceptance and boundaries
 
 - **Read isolation (S1–S3):** use two cashiers in A and a third in B. Compare own-only, both grants, additional grant alone, management alone, configuration-only and eligible administrator without assignments. Check direct detail, filter IDs, actual response keys and totals, including when more than five shifts exist. Hidden rows must not affect totals, options or links.
@@ -45,14 +47,14 @@ S6. “Titular y actor de cada acción (recomendado)” — preserve immutable o
 
 ## Tasks
 
-T1 in progress. Tasks are checked only after verification.
+Verification complete for #53. Tasks are checked only after verification.
 
-- [ ] T1 · S1–S5 · Test contract — isolate grants, store transitions, ownership and nested financial fields through public HTTP responses and persisted outcomes using synthetic data. Record baseline and seal before implementation. Commit: pending.
-- [ ] T2 · S2–S4 · Laravel authorization — register `shift.view_all` in enum/seeding, apply S3 role defaults, reuse account and store eligibility, distinguish history from operation, and share ownership/action checks across controllers, requests and services. Commit: pending.
-- [ ] T3 · S1–S3 · Laravel reads — protect shift data in configuration and nested sale resources; scope shift queries, selectors, POS session/summary and Dashboard before projection or aggregation. Commit: pending.
-- [ ] T4 · S2, S4–S6 · Laravel writes — authorize submitted and current targets for opening, movement and both close paths; authorize contextual review independently of history, preserve actor attribution and expose it to authorized history. Preserve #61 exact inputs and reconciliation. Coordinate S6 with #54 before its schema work; no duplicate closer write. Commit: pending.
-- [ ] T5 · S1–S6 · Vue/Inertia — align existing controls, selectors, types, history and Dashboard links with server decisions. Preserve authorized exact amounts and evidence indicators, server pagination, accessible filters, responsive states and existing channel boundaries. No client-only enforcement. Commit: pending.
-- [ ] T6 · S1–S6 · Independent verification — after authorization run focused Pest and regression checks in an isolated environment, applicable PHP lint/static analysis, ESLint, type-check and browser checks under `docs/workflow/testing.md`. Review security, financial effects, response compatibility and any schema changes independently. Recheck #61 Web/POS and Dashboard precision regressions; record outstanding #54 integration checks separately. Commit: pending.
+- [x] T1 · S1–S5 · Test contract — isolate grants, store transitions, ownership and nested financial fields through public HTTP responses and persisted outcomes using synthetic data. Record baseline and seal before implementation. Commit: `e267e74f`.
+- [x] T2 · S2–S4 · Laravel authorization — register `shift.view_all` in enum/seeding, apply S3 role defaults, reuse account and store eligibility, distinguish history from operation, and share ownership/action checks across controllers, requests and services. Commit: `8d50d4ab`.
+- [x] T3 · S1–S3 · Laravel reads — protect shift data in configuration and nested sale resources; scope shift queries, selectors, POS session/summary and Dashboard before projection or aggregation. Commit: `ec626bb3`.
+- [x] T4 · S2, S4–S6 · Laravel writes — authorize submitted and current targets for opening, movement and both close paths; authorize contextual review independently of history, preserve actor attribution and expose it to authorized history. Preserve #61 exact inputs and reconciliation. Coordinate S6 with #54 before its schema work; no duplicate closer write. Commit: `d42e0e95`.
+- [x] T5 · S1–S7 · Vue/Inertia — align existing controls, selectors, types, history and Dashboard links with server decisions. Preserve authorized exact amounts and evidence indicators, server pagination, accessible filters, responsive states and existing channel boundaries. No client-only enforcement. Commit: `73fe4ba5`.
+- [x] T6 · S1–S7 · Independent verification — after authorization run focused Pest and regression checks in an isolated environment, applicable PHP lint/static analysis, ESLint, type-check and browser checks under `docs/workflow/testing.md`. Review security, financial effects, response compatibility and any schema changes independently. Recheck #61 Web/POS and Dashboard precision regressions; record outstanding #54 integration checks separately. Verified revision: `73fe4ba5`. Evidence commit: `chore: record final shift access verification for #53` (this checkpoint).
 
 ## Log
 
@@ -77,3 +79,55 @@ L9. Static evidence at `933ed7e9`: `app/Http/Controllers/SalesOrderController.ph
 L10. `app/Http/Controllers/Api/PosSessionController.php:68–77` currently returns a summary with POS access before counting. `tests/Feature/CashRegisterShifts/CashReceiptPrecisionTest.php:199–254` checks that flow; coordinate its timing with #54. `tests/Feature/Dashboard/DashboardPrecisionTest.php:115–136` checks precision, not cashier isolation. Tests inspected, not executed.
 
 L11. “Sí, ejecutar el plan de #53” — “Levantar la pausa solo para #53, verificar los requisitos previos y comenzar por el contrato de pruebas. Sin push ni ejecución de otros issues.” Owner confirmed discovery and cross-module review. Clean baseline `4edf3596`; verified Laravel testing SQLite `:memory:` with empty database file before tests. No other execution hold lifted.
+
+L12. “Solo shift.view, conservando los demás (recomendado)” — the general seeder must not provision or restore operational grants for `salesman`. #53 confirmed In progress without execution hold. Pre-change Pest exit 0 (546 assertions, 43 deprecations); PHPStan exit 1 (three existing errors in MeasurementUnitTest and ProductDescriptionValidationTest); ESLint exit 1 (25 errors, four warnings). Browser RED: 2 peer-action failures, 3 passing; adapted precision fixture passed. Initial scoped test PHPStan identified seven issues to resolve before seal.
+
+L13. T1 seal `4807f556`, tree `4b2ffd1e9e4f0bee40b51c38c448cdca9e809c82` (tests only). RED by design: 13 failing Pest cases, 8 deprecated, 136 assertions; 2 failing peer Web cases. Existing fixture checks 25 deprecated, 420 assertions, exit 0. Scoped PHPStan and Pint now pass. GREEN remains required after implementation.
+
+L14. “Duda, no deberiamos aprovechar esta sesion para aplicar el nuevo set de reglas de DESIGN.md a turnos?” Owner selected “Listado y detalle de Turnos (recomendado)”. Extend T5 and T6 only; retain sealed authorization tests and the #54 boundary.
+
+L15. T2 role provisioning GREEN after correcting unmatched filter to `provisions only own shift history`: 7 assertions, exit 0, deprecation reported. Scoped Pint and PHPStan pass. Policy integration coverage follows in T3–T4. Risk: item 2 (permissions).
+
+L16. T3 HTTP RED 8 failures then GREEN 128 assertions across 13 cases with deprecations. Scoped Pint/PHPStan passed. T5 consumes separate `openingRegisters`; #54 timing pending. Risk: items 2 and 3 (shared financial serializers).
+
+L17. T4 RED 4 failures then GREEN 81 assertions; scoped Pint and PHPStan passed. Expanded #53/precision/POS/Dashboard Pest: 70 cases (69 with deprecations), 815 assertions, exit 0. #54 owns transactional `closed_by`, count-first and final review. Risk: items 2 and 3 (authorization and shared service).
+
+L18. T5 permission layer b325e100. Web actions 5/5 and precision 1/1 passed. POS fixture lacked shift.user_id and exact amounts; independent test writer amendment 8ccfc9f5 only changed synthetic data, unchanged assertions. New tests tree e8590536315824b444f84f0b4cb5219beeab93f3. POS rerun 4/4. Scoped ESLint, type-check and build passed. Full Pest exit 2: 17 failures, 1098 deprecated, 58 passed, 11251 assertions. All 17 diagnostic signatures reproduced on isolated 71148547 (BrandTest, CatalogTest, CategoryTest, MeasurementUnitTest, VendorCrudTest). PHPStan matches original 3 errors. S7 visual round pending acceptance.
+
+L19. Independent review confirmed S1–S6 within #53; S7 blockers reproduced in Chromium: invalid typed date lost on blur, compact heading missing ID, no filtered Dashboard return. Supplemental browser-only regression seal `bc7cb8ad` adds shift-presentation.smoke.spec.ts without touching any existing tests (tree 666ddb5e57e47cf723e7eef496700d4298f3fdcf). All three RED. Correct the Dashboard detail link only, not its presentation. Visual review and acceptance pending.
+
+L20. `5ba1c6de`: independent test writer adjusted only S7 query iteration for TS2488, preserving origin, path, count and all key/value assertions. Final tests tree `9c3be6c268c4445854a3841f2e2d6d2fbe38077f`. Type-check passes. Global ESLint diagnostics identical to 4edf3596. Initial smoke 154/154; scoped rerun required after visual corrections.
+
+L21. Independent review passed S7 source and test seal after fixes. Reproduced the invalid blur and duplicate mobile movement table before correction. Final build, scoped ESLint and type-check passed. Chromium at 1440/390, light/dark: no overflow, clipped cells or duplicate table; Escape restores focus. Both dates retain impossible typed values, disable Apply, recover and submit 2026-02-28. General audit 8/8 (before final filter and table fixes, not a shift-specific audit).
+
+L22. Final visual evidence: 11/11 focused smoke passed. Full smoke 156/157 (Recepciones :258 timeout, vendor intercepted tap; passed in first suite and separately with all three S7 probes, 4/4). Mobile end scroll clears fixed nav. Stable axe found 4.39:1 on detail return label; local semantic surface fix, then build, type-check, scoped lint, 12/12 main-region axe variants and eight screenshots clean. Owner visual acceptance pending.
+
+L23. “Hagamos otro rebase” — local development `93847680` replaces `71148547` as base. All 11 patches equivalent by range-diff, HEAD `2c5cace0`. T5 controls `23f247f8`, fixture `0d7741ae`, S7 probes `d5536be5` and `2c5cace0`. All #53 test files byte-identical; upstream changes make the combined tests tree `5429b5c229417056043086288722071b328ea308`. Nine uncommitted files restored, including both translation merges. Visual acceptance remains pending; L1–L22 refer to pre-rebase evidence.
+
+L24. “Solo tengo un cambio, los botones "Cerrar Turno" y "Forzar Cierre De Turno" como si fue el Boton guardar en formularios, que opinas?” — “Si, me referia a esa distribucion, en mobile deben ser botones full width”
+
+L25. S7/L24 independent source review passed. Chromium #25 RED at 44px above movements, then GREEN after relocation: both 358×48 at 390px and 708×48 at 740px, ordinary first; right-aligned at 1440px. Axe main region clean at 390 and 1440 in both themes. Build and scoped ESLint passed. No close executed against review data.
+
+L26. “[Image #1]  Debemos alinear a la derecha los items "Motivo", "Registrado Por" y "Fecha"” Previous S7 controls passed type-check and 8/8 browser tests.
+
+L27. “Cambio menor, en la lista en lugar de "Cierre forzado" en el estado, mejor solo "Cierre"” L26 verified with zero pixel offsets, build, scoped ESLint and type-check.
+
+L28. “Perdon, mala mia. Deberia decir "Forzado"”
+
+L29. “Un ligero cambio mas en los items de "Información del Turno", los valores debe ser igual a la derecha” L28 verified at 390 and 1440px, build, scoped ESLint and type-check passed.
+
+L30. “Eso ultimo era solo para mobile, no desktop”
+
+L31. “OK, esas fueron todas mis observaciones” — visual review accepted after L30. Chromium confirmed right alignment at 390/767px and original left alignment at 768/1440px. On `2c5cace0` with the pending UI, `npm run build`, scoped ESLint and `npm run type-check` exited 0. Review scope: list and filters, detail and movements, Dashboard return link, bilingual labels. No push or issue closure.
+
+L32. “Aplicar las reglas nuevas (recomendado)” — updated DESIGN.md:244,273,332 from rebase. Final independent review passed S1–S6 and L26–L30. Before this delta 15/15 focused Web/POS/precision smoke passed. Owner will review updated UI before seal.
+
+L33. Chromium RED: equal 156px tracks, text action and loss of open date on resize. GREEN on `2c5cace0` + pending UI: 114px/198px, rounded icon with tooltip and record label. Selection [2,7] in `2026-02-1` survives 390→1440→390; caret [5,5] in `2026-02-28` survives 1440→1350→390→1440. Keyboard Escape returns focus. Corrected the manual probe to avoid re-focusing a closing control. Scoped ESLint and build exit 0.
+
+L34. “Esta todo bien, continuemos” — owner accepted the revised preview. T5 controls `23f247f8`, visual checkpoint `73fe4ba5` (list, detail, return link and translations reviewed together, separate from authorization). Final UI review passed after the focus correction. `npm run type-check` and `PW_TEST_PORT=31853 npm run test:e2e -- tests/Browser/shift-presentation.smoke.spec.ts` exited 0 (3/3); preceding shift access + presentation run passed 8/8. No test drift.
+
+L35. T6 — local base `93847680`, implementation `73fe4ba5`, sealed tests tree `5429b5c229417056043086288722071b328ea308`. Independent review passed S1–S7 within #53, including the final focus handoff. Risk: items 2 and 3 (permissions and shared financial projections). No migration, operational data change or publication. #54 retains post-count review and transactional closer persistence; #56 retains concurrency. Opening a POS shift does not grant sales authority (#44).
+
+- Reuse L17–L18: `git diff --exit-code 5ba1c6de 73fe4ba5 -- app database config routes composer.lock $(git diff --name-only 93847680 73fe4ba5 -- tests)` exited 0. PHP and all #53 tests unchanged. Pest on testing SQLite in memory, XDEBUG_MODE=off: 70 cases/815 assertions, exit 0; full run exit 2 with 17 matching baseline failures. No post-rebase full Pest rerun.
+- On `2c5cace0` with UI/ODD pending, non-fixing `vendor/bin/pint --test` and `vendor/bin/phpstan analyse` on all 20 changed PHP paths exited 0; global PHPStan exit 1 matches the three original diagnostics. `npm run lint` exit 1 matched baseline output byte for byte (25 errors, 4 warnings); `node_modules/.bin/eslint` on all 15 changed application paths exited 0 and the two subsequent edits passed scoped lint. No dependency changes.
+- Post-rebase `PW_TEST_PORT=31853 npm run test:e2e -- tests/Browser/shift-access.smoke.spec.ts tests/Browser/shift-presentation.smoke.spec.ts tests/Browser/cash-precision.smoke.spec.ts tests/Browser/dashboard-precision.smoke.spec.ts tests/Browser/pos-cash-lists.smoke.spec.ts` exit 0 (15/15). Later list and focus checks L33–L34. L22 records the earlier suite timeout and isolated pass; no full smoke or global audit rerun after rebase. Final `git diff --check` clean. Owner acceptance applies to the local UI only.
