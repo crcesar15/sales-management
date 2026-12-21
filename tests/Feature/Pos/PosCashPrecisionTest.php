@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 use App\Enums\PermissionsEnum;
 use App\Models\CashRegister;
+use App\Models\Store;
 use App\Models\User;
 
 beforeEach(function () {
@@ -13,9 +14,10 @@ beforeEach(function () {
     $cashier->givePermissionTo([
         PermissionsEnum::POS_ACCESS->value,
         PermissionsEnum::SHIFTS_OPEN->value,
+        PermissionsEnum::SHIFTS_CLOSE->value,
         PermissionsEnum::CASH_MOVEMENTS_CREATE->value,
     ]);
-    $this->register = CashRegister::factory()->create();
+    $this->register = CashRegister::factory()->for(Store::factory()->state(['status' => 'active']))->create();
     $cashier->stores()->attach($this->register->store_id);
     $this->actingAs($cashier, 'sanctum');
 });

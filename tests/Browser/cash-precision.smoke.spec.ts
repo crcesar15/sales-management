@@ -5,9 +5,11 @@ import { hydrate } from './precisionFixture';
 test('cash review identifies missing receipt evidence and requires a reason for a micro-difference', async ({ page }) => {
   await login(page);
   const path = '/shifts/61001';
+  const cashierId = 61011;
   await hydrate(page, path, 'CashRegisterShifts/Show/Index', {
+    auth: { user: { id: cashierId, name: 'Browser Cashier', roles: [], permissions: ['shift.view', 'shift.close'], locale: 'es' } },
     shift: {
-      id: 61001, status: 'open', opened_at: new Date().toISOString(), movements: [],
+      id: 61001, user_id: cashierId, status: 'open', opened_at: new Date().toISOString(), movements: [],
       exact: { opening_balance: '0.00', closing_balance: null, expected_closing: null, difference: null },
     },
     reconciliation: {

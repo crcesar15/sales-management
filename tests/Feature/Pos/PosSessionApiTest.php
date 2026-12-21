@@ -31,8 +31,18 @@ beforeEach(function () {
     ]);
 });
 
+/** @param array<string, mixed> $attributes */
+function posSessionShiftFor(User $cashier, array $attributes = []): CashRegisterShift
+{
+    $store = Store::factory()->create(['status' => 'active']);
+    $cashier->stores()->attach($store);
+    $register = CashRegister::factory()->for($store)->create();
+
+    return CashRegisterShift::factory()->create($attributes + ['user_id' => $cashier->id, 'cash_register_id' => $register->id]);
+}
+
 it('returns the authenticated cashiers open POS shift', function () {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $this->cashier->stores()->attach($store);
     $register = CashRegister::factory()->create(['store_id' => $store->id]);
     $shift = CashRegisterShift::factory()->create([
@@ -50,8 +60,8 @@ it('returns the authenticated cashiers open POS shift', function () {
 });
 
 it('lists only available registers in the cashiers assigned stores', function () {
-    $assignedStore = Store::factory()->create();
-    $unassignedStore = Store::factory()->create();
+    $assignedStore = Store::factory()->create(['status' => 'active']);
+    $unassignedStore = Store::factory()->create(['status' => 'active']);
     $this->cashier->stores()->attach($assignedStore);
 
     $availableRegister = CashRegister::factory()->create(['store_id' => $assignedStore->id]);
@@ -74,7 +84,7 @@ it('lists only available registers in the cashiers assigned stores', function ()
 });
 
 it('opens a shift on an available assigned register', function () {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $register = CashRegister::factory()->create(['store_id' => $store->id]);
     $this->cashier->stores()->attach($store);
 
@@ -99,10 +109,7 @@ it('opens a shift on an available assigned register', function () {
 });
 
 it('returns the server-calculated POS closing summary', function () {
-    $shift = CashRegisterShift::factory()->create([
-        'user_id' => $this->cashier->id,
-        'opening_balance' => 100,
-    ]);
+    $shift = posSessionShiftFor($this->cashier, ['opening_balance' => 100]);
     CashRegisterMovement::factory()->create(['cash_register_shift_id' => $shift->id, 'type' => CashMovementType::CASH_IN->value, 'amount' => 25]);
     CashRegisterMovement::factory()->create(['cash_register_shift_id' => $shift->id, 'type' => CashMovementType::CASH_OUT->value, 'amount' => 10]);
     SalesOrderPayment::factory()->create(['cash_register_shift_id' => $shift->id, 'payment_method' => PaymentMethod::CASH->value, 'amount' => 50]);
@@ -120,7 +127,7 @@ it('returns the server-calculated POS closing summary', function () {
 });
 
 it('requires a discrepancy reason before closing a POS shift with a difference', function () {
-    CashRegisterShift::factory()->create(['user_id' => $this->cashier->id, 'opening_balance' => 100]);
+    posSessionShiftFor($this->cashier, ['opening_balance' => 100]);
 
     actingAs($this->cashier, 'sanctum')
         ->patchJson(route('api.v1.pos.session.shift.close'), ['closing_balance' => 90])
@@ -129,7 +136,7 @@ it('requires a discrepancy reason before closing a POS shift with a difference',
 });
 
 it('closes the POS shift with separate closing notes and discrepancy reason', function () {
-    $shift = CashRegisterShift::factory()->create(['user_id' => $this->cashier->id, 'opening_balance' => 100, 'opening_notes' => 'Opening float verified.']);
+    $shift = posSessionShiftFor($this->cashier, ['opening_balance' => 100, 'opening_notes' => 'Opening float verified.']);
 
     actingAs($this->cashier, 'sanctum')
         ->patchJson(route('api.v1.pos.session.shift.close'), [
@@ -151,7 +158,7 @@ it('closes the POS shift with separate closing notes and discrepancy reason', fu
 });
 
 it('discards every pending draft from the cashiers current shift', function () {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $this->cashier->stores()->attach($store);
     $register = CashRegister::factory()->create(['store_id' => $store->id]);
     $shift = CashRegisterShift::factory()->create([
@@ -205,7 +212,7 @@ it('discards every pending draft from the cashiers current shift', function () {
 });
 
 it('records a POS cash movement against the authenticated cashiers open shift', function () {
-    $shift = CashRegisterShift::factory()->create(['user_id' => $this->cashier->id]);
+    $shift = posSessionShiftFor($this->cashier);
 
     actingAs($this->cashier, 'sanctum')
         ->postJson(route('api.v1.pos.session.shift.movements.store'), [
@@ -225,7 +232,7 @@ it('records a POS cash movement against the authenticated cashiers open shift', 
 });
 
 it('rejects opening a shift on an occupied register', function () {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $register = CashRegister::factory()->create(['store_id' => $store->id]);
     $this->cashier->stores()->attach($store);
     CashRegisterShift::factory()->create(['cash_register_id' => $register->id]);
@@ -240,7 +247,7 @@ it('rejects opening a shift on an occupied register', function () {
 });
 
 it('rejects opening another shift for a cashier with an open shift', function () {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $this->cashier->stores()->attach($store);
     $currentRegister = CashRegister::factory()->create(['store_id' => $store->id]);
     $availableRegister = CashRegister::factory()->create(['store_id' => $store->id]);

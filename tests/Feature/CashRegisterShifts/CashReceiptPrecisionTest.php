@@ -8,12 +8,13 @@ use App\Enums\RolesEnum;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\SalesOrderPayment;
+use App\Models\Store;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('reconciles recorded cash receipts and identifies missing legacy evidence', function () {
     $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
-    $register = CashRegister::factory()->create(['status' => 'active']);
+    $register = CashRegister::factory()->for(Store::factory()->state(['status' => 'active']))->create();
     $this->actingAs($cashier)->post(route('shifts.open'), [
         'cash_register_id' => $register->id,
         'opening_balance' => '1.000001',
@@ -159,7 +160,7 @@ it('rejects unrepresentable JSON counted cash instead of silently rounding it', 
 
 it('preserves JSON monetary input for opening a shift and adding a movement', function () {
     $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
-    $register = CashRegister::factory()->create(['status' => 'active']);
+    $register = CashRegister::factory()->for(Store::factory()->state(['status' => 'active']))->create();
     $list = route('shifts');
     $open = route('shifts.open');
 
@@ -198,7 +199,9 @@ it('preserves JSON monetary input for opening a shift and adding a movement', fu
 
 it('preserves decimal strings and the exact discrepancy when closing through POS', function () {
     $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $register = CashRegister::factory()->for(Store::factory()->state(['status' => 'active']))->create();
     $shift = CashRegisterShift::factory()->create([
+        'cash_register_id' => $register->id,
         'user_id' => $cashier->id,
         'status' => CashRegisterShiftStatus::OPEN,
         'opening_balance' => '1.000001',
