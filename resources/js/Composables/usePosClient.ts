@@ -116,6 +116,21 @@ export function usePosClient() {
   };
 }
 
+export function getPosRequestError(error: unknown): { fields: Record<string, string>; message?: string } {
+  if (axios.isAxiosError<{ message?: string; errors?: Record<string, string | string[]> }>(error)) {
+    const response = error.response?.data;
+    return {
+      message: response?.message,
+      fields: Object.fromEntries(Object.entries(response?.errors ?? {}).flatMap(([key, value]) => {
+        const first = Array.isArray(value) ? value[0] : value;
+        return first ? [[key, first]] : [];
+      })),
+    };
+  }
+
+  return { fields: {}, message: error instanceof Error ? error.message : undefined };
+}
+
 function handleApiError(error: unknown): void {
   if (axios.isAxiosError(error)) {
     const status = error.response?.status;

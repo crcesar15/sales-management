@@ -5,8 +5,9 @@ import { toTypedSchema } from "@vee-validate/yup";
 import { object, number, string } from "yup";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
-import { watch, nextTick, computed } from "vue";
+import { watch, nextTick, computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { cashAmountText, useCashPrecision } from "@composables/useCashPrecision";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import type { RegisterOption } from "@/Types/cash-register-types";
 
@@ -27,6 +28,7 @@ const emit = defineEmits<{
 
 const toast = useToast();
 const { t } = useI18n();
+const { amountRule, cashError } = useCashPrecision();
 const { currencyCode } = useCurrencyFormatter();
 
 const registerOptions = computed<RegisterGroupOption[]>(() => {
@@ -42,11 +44,11 @@ const registerOptions = computed<RegisterGroupOption[]>(() => {
   return [...groups.values()];
 });
 
+const operationError = ref("");
 const schema = toTypedSchema(
   object({
     cash_register_id: number().required(t("Register is required")),
-    opening_balance: string().required(t("Opening balance is required"))
-      .matches(/^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/, { message: t("Enter a non-negative amount with up to six decimal places."), excludeEmptyString: true }),
+    opening_balance: amountRule(t("Opening balance is required")),
     opening_notes: string().nullable().optional(),
   }),
 );
@@ -69,6 +71,7 @@ watch(
   () => props.visible,
   async (val) => {
     if (val) {
+      operationError.value = "";
       resetForm({ values: { cash_register_id: undefined, opening_balance: "0", opening_notes: null } });
       await nextTick();
       document.getElementById("cash_register_id")?.focus();
@@ -77,6 +80,7 @@ watch(
 );
 
 const submit = handleSubmit((values) => {
+  operationError.value = "";
   const onSuccess = () => {
     emit("update:visible", false);
     toast.add({ severity: "success", summary: t("Success"), detail: t("Shift opened successfully"), life: 3000 });
@@ -84,14 +88,15 @@ const submit = handleSubmit((values) => {
   };
 
   const onError = (errs: Record<string, string>) => {
-    setErrors(errs);
+    operationError.value = errs.shift ? cashError(errs.shift) : "";
+    setErrors(Object.fromEntries(Object.entries(errs).map(([key, message]) => [key, cashError(message)])));
     nextTick(() => {
       const el = document.querySelector<HTMLInputElement>(".p-invalid");
       el?.focus();
     });
   };
 
-  router.post(route("shifts.open"), { ...values, opening_balance: values.opening_balance.replace(",", ".") }, { onSuccess, onError });
+  router.post(route("shifts.open"), { ...values, opening_balance: cashAmountText(values.opening_balance) }, { onSuccess, onError });
 });
 </script>
 
@@ -141,8 +146,9 @@ const submit = handleSubmit((values) => {
           v-bind="openingBalanceAttrs"
           inputmode="decimal"
           :invalid="submitCount > 0 && !!errors.opening_balance"
+          :aria-describedby="submitCount > 0 && errors.opening_balance ? 'opening_balance-error' : undefined"
         />
-        <small v-if="submitCount > 0 && errors.opening_balance" class="text-red-400 dark:text-red-300">
+        <small v-if="submitCount > 0 && errors.opening_balance" id="opening_balance-error" class="text-red-400 dark:text-red-300">
           {{ errors.opening_balance }}
         </small>
       </div>
@@ -152,6 +158,7 @@ const submit = handleSubmit((values) => {
         <Textarea id="opening_notes" v-model="openingNotes" v-bind="openingNotesAttrs" rows="3" />
       </div>
     </div>
+    <p v-if="operationError" role="alert" class="text-sm text-red-600 dark:text-red-300">{{ operationError }}</p>
     <template #footer>
       <Button severity="secondary" :label="t('Cancel')" :disabled="isSubmitting" @click="emit('update:visible', false)" />
       <Button severity="primary" :label="t('Open Shift')" :loading="isSubmitting" @click="submit" />

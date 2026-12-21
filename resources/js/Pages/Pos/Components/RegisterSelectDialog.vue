@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { cashAmountText, useCashPrecision } from "@composables/useCashPrecision";
+import { getPosRequestError, usePosClient } from "@composables/usePosClient";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useForm } from "vee-validate";
@@ -8,7 +10,6 @@ import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
 import { Dialog, Button, RadioButton, InputText, ProgressSpinner, Textarea } from "primevue";
 import { usePosStore } from "@/Composables/usePosStore";
-import { usePosClient } from "@/Composables/usePosClient";
 import { usePosLayout } from "@composables/usePosLayout";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import type { CashRegister } from "@/Types/pos";
@@ -20,6 +21,7 @@ defineEmits<{
 const visible = defineModel<boolean>("visible", { default: false });
 
 const { t } = useI18n();
+const { amountRule, cashError } = useCashPrecision();
 const posStore = usePosStore();
 const posClient = usePosClient();
 const { canOpenShift } = usePosLayout();
@@ -28,6 +30,7 @@ const { currencyCode } = useCurrencyFormatter();
 const registers = ref<CashRegister[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
+const openingError = ref("");
 const selectedRegisterId = ref<number | null>(null);
 
 const selectedRegister = computed(() => registers.value.find((register) => register.id === selectedRegisterId.value) ?? null);
@@ -35,16 +38,12 @@ const selectedRegister = computed(() => registers.value.find((register) => regis
 // Opening balance form
 const schema = toTypedSchema(
   object({
-    opening_balance: string().required(t("Opening balance is required"))
-      .matches(/^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/, {
-        message: t("Enter a non-negative amount with up to six decimal places."),
-        excludeEmptyString: true,
-      }),
+    opening_balance: amountRule(t("Opening balance is required")),
     opening_notes: string().nullable().optional(),
   }),
 );
 
-const { handleSubmit, errors, defineField, submitCount } = useForm({
+const { handleSubmit, errors, defineField, submitCount, setFieldError, isSubmitting } = useForm({
   validationSchema: schema,
   initialValues: { opening_balance: "0", opening_notes: null },
 });
@@ -77,12 +76,15 @@ const onSelectAndContinue = handleSubmit(async (values) => {
   const register = selectedRegister.value;
   if (!visible.value || !canOpenShift.value || !register || loading.value || error.value) return;
 
+  openingError.value = "";
   try {
-    const session = await posClient.openShift(register.id, values.opening_balance.replace(",", "."), values.opening_notes);
+    const session = await posClient.openShift(register.id, cashAmountText(values.opening_balance), values.opening_notes);
     posStore.setSession(session);
     visible.value = false;
   } catch (err) {
-    error.value = err instanceof Error ? t(err.message) : t("Failed to open shift");
+    const { message, fields } = getPosRequestError(err);
+    if (fields.opening_balance) setFieldError("opening_balance", cashError(fields.opening_balance));
+    else openingError.value = cashError(fields.register_id ?? message ?? "Failed to open shift");
   }
 });
 
@@ -173,12 +175,14 @@ function cancel(): void {
       </div>
     </div>
 
+    <p v-if="openingError" role="alert" class="text-sm text-red-600 dark:text-red-300">{{ openingError }}</p>
     <template #footer>
       <div class="flex justify-end gap-2">
         <Button :label="t('Cancel')" severity="secondary" @click="cancel" data-testid="cancel-button" />
         <Button
           :label="t('Open Shift')"
           :disabled="!selectedRegister || loading || !!error"
+          :loading="isSubmitting"
           @click="onSelectAndContinue"
           data-testid="select-button"
         />

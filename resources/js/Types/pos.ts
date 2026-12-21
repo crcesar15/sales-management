@@ -65,6 +65,7 @@ export interface CashRegisterShift {
 }
 
 export interface ShiftReconciliation {
+  review_token?: string | null;
   has_missing_receipt_evidence: boolean;
   exact: {
     opening_balance: string;
@@ -88,6 +89,7 @@ export interface ClosedShiftReconciliation extends ShiftReconciliation {
 }
 
 export interface PosCloseShiftPayload {
+  review_token?: string | null;
   closing_balance: number | string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;

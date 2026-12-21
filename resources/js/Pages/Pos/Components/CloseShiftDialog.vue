@@ -7,7 +7,7 @@ import Decimal from "decimal.js";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
-import { usePosClient } from "@/Composables/usePosClient";
+import { getPosRequestError, usePosClient } from "@/Composables/usePosClient";
 import { usePosLayout } from "@composables/usePosLayout";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import type { PosCloseShiftResponse, ShiftReconciliation } from "@/Types/pos";
@@ -27,6 +27,9 @@ const step = ref<"count" | "review" | "complete">("count");
 const summary = ref<ShiftReconciliation | null>(null);
 const closedShift = ref<PosCloseShiftResponse | null>(null);
 const discardingDrafts = ref(false);
+const closing = ref(false);
+const problem = ref("");
+const needsReconfirmation = ref(false);
 
 const decimalInput = /^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/;
 const schema = toTypedSchema(
@@ -69,6 +72,8 @@ watch(visible, (isVisible) => {
   step.value = "count";
   summary.value = null;
   closedShift.value = null;
+  problem.value = "";
+  needsReconfirmation.value = false;
   resetForm({ values: { closing_balance: "0", closing_notes: null, discrepancy_reason: null } });
 });
 
@@ -79,6 +84,7 @@ const review = handleSubmit(async () => {
     const closingSummary = await posClient.getClosingSummary();
     if (!visible.value || !canCloseShift.value) return;
     summary.value = closingSummary;
+    problem.value = "";
     step.value = "review";
   } catch (error) {
     toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
@@ -87,22 +93,46 @@ const review = handleSubmit(async () => {
 
 async function confirmClose(): Promise<void> {
   const closingBalance = countedCash.value;
-  if (!visible.value || !canConfirmClose.value || closingBalance === null) return;
+  if (!visible.value || !canConfirmClose.value || closing.value || closingBalance === null) return;
 
   if (hasDiscrepancy.value && !values.discrepancy_reason?.trim()) {
     setErrors({ discrepancy_reason: t("A discrepancy reason is required") });
     return;
   }
 
+  closing.value = true;
   try {
     closedShift.value = await posClient.closeShift({
       closing_balance: closingBalance,
       closing_notes: values.closing_notes,
       discrepancy_reason: values.discrepancy_reason,
+      review_token: summary.value?.review_token,
     });
+    problem.value = "";
     step.value = "complete";
   } catch (error) {
-    toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
+    const { message, fields } = getPosRequestError(error);
+    if (message === "The cash breakdown changed or has not been reviewed. Refresh it and confirm the close again." || fields.review_token) {
+      needsReconfirmation.value = true;
+      summary.value = null;
+      step.value = "count";
+      problem.value = t(fields.review_token ?? message ?? "Unable to close shift");
+      try {
+        const refreshed = await posClient.getClosingSummary();
+        if (visible.value && canCloseShift.value) {
+          summary.value = refreshed;
+          step.value = "review";
+        }
+      } catch (refreshError) {
+        problem.value = `${problem.value} ${messageFor(refreshError)}`;
+      }
+    } else {
+      setErrors(Object.fromEntries(Object.entries(fields).map(([field, detail]) => [field, t(detail)])));
+      if (fields.closing_balance || fields.closing_notes) step.value = "count";
+      toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
+    }
+  } finally {
+    closing.value = false;
   }
 }
 
@@ -146,12 +176,8 @@ function discardAllDrafts(): void {
 }
 
 function messageFor(error: unknown, fallback = t("Unable to close shift")): string {
-  if (typeof error === "object" && error !== null && "response" in error) {
-    const response = error.response as { data?: { message?: string } } | undefined;
-    return response?.data?.message ?? fallback;
-  }
-
-  return error instanceof Error ? error.message : fallback;
+  const { message } = getPosRequestError(error);
+  return message ? t(message) : fallback;
 }
 </script>
 
@@ -159,11 +185,13 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
   <Dialog
     v-model:visible="visible"
     modal
-    :closable="step !== 'complete'"
+    :closable="step !== 'complete' && !closing"
+    :close-on-escape="!closing"
     :header="t('Close Shift')"
     :style="{ width: '560px', maxHeight: 'calc(100dvh - 1rem)' }"
     :breakpoints="{ '768px': '98vw' }"
   >
+    <p v-if="problem" role="alert" class="mb-4 mt-0 text-sm text-red-700 dark:text-red-300">{{ problem }}</p>
     <div v-if="step === 'count'" class="flex flex-col gap-5">
       <p class="m-0 text-surface-600 dark:text-surface-300">
         {{ t("Count the cash in the register before reviewing the expected total.") }}
@@ -269,10 +297,13 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
     </div>
 
     <template #footer>
-      <Button v-if="step === 'count'" severity="secondary" :label="t('Cancel')" @click="visible = false" />
-      <Button v-if="step === 'count' && canCloseShift" :label="t('Review Closing')" :loading="isSubmitting" @click="review" />
-      <Button v-if="step === 'review'" severity="secondary" :label="t('Back')" @click="step = 'count'" />
-      <Button v-if="step === 'review'" severity="danger" :label="t('Confirm Close')" :disabled="!canConfirmClose" @click="confirmClose" />
+      <Button v-if="step === 'count'" severity="secondary" :label="t('Cancel')" :disabled="closing" @click="visible = false" />
+      <Button v-if="step === 'count' && canCloseShift" :label="t('Review Closing')" :loading="isSubmitting || closing" @click="review" />
+      <Button v-if="step === 'review'" severity="secondary" :label="t('Back')" :disabled="closing" @click="step = 'count'" />
+      <Button
+        v-if="step === 'review'" severity="danger" :label="t(needsReconfirmation ? 'Confirm updated close' : 'Confirm Close')"
+        :disabled="!canConfirmClose" :loading="closing" @click="confirmClose"
+      />
       <Button v-if="step === 'complete'" :label="t('Finish')" @click="emit('completed')" />
     </template>
   </Dialog>

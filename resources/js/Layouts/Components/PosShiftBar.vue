@@ -138,7 +138,7 @@ function completeClose(): void {
         <dd class="max-w-48 truncate text-right font-medium" :title="storeName">{{ storeName }}</dd>
         <dt class="text-surface-500 dark:text-surface-400">{{ t("Cash Register") }}</dt>
         <dd class="max-w-48 truncate text-right font-medium" :title="registerName">{{ registerName }}</dd>
-        <dt class="text-surface-500 dark:text-surface-400">{{ t("Opening Balance") }}</dt>
+        <dt class="text-surface-500 dark:text-surface-400">{{ t("Original opening balance") }}</dt>
         <dd class="text-right font-medium"><ShiftAmount :amount="shiftStatus.exact.opening_balance" /></dd>
       </dl>
     </div>

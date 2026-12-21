@@ -6,8 +6,9 @@ import { object, string } from "yup";
 import Decimal from "decimal.js";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
-import { watch, nextTick, computed } from "vue";
+import { watch, nextTick, computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { cashDecimalPlaces, cashAmountText, useCashPrecision } from "@composables/useCashPrecision";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 
 const props = defineProps<{
@@ -23,21 +24,21 @@ const emit = defineEmits<{
 const { currencyCode } = useCurrencyFormatter();
 const toast = useToast();
 const { t } = useI18n();
+const { amountRule, cashError } = useCashPrecision();
 
 const typeOptions = computed(() => [
   { label: t("Cash In"), value: "cash_in" },
   { label: t("Cash Out"), value: "cash_out" },
 ]);
 
-const decimalInput = /^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/;
+const operationError = ref("");
 const schema = toTypedSchema(
   object({
     type: string().required(t("Movement type is required")),
-    amount: string().required(t("Amount is required"))
-      .matches(decimalInput, { message: t("Enter a non-negative amount with up to six decimal places."), excludeEmptyString: true })
+    amount: amountRule(t("Amount is required"))
       .test("minimum", t("Amount must be at least 0.01"), (value) => {
-        if (!value || !decimalInput.test(value)) return true;
-        return new Decimal(value.replace(",", ".")).gte("0.01");
+        if (!value || cashDecimalPlaces(value) === null) return true;
+        return new Decimal(cashAmountText(value)).gte("0.01");
       }),
     reason: string().required(t("Reason is required")).max(255, t("Reason must not exceed 255 characters")),
   }),
@@ -61,6 +62,7 @@ watch(
   () => props.visible,
   async (val) => {
     if (val) {
+      operationError.value = "";
       resetForm({ values: { type: "cash_in", amount: "", reason: "" } });
       await nextTick();
       document.getElementById("movement_type")?.focus();
@@ -69,6 +71,7 @@ watch(
 );
 
 const submit = handleSubmit((values) => {
+  operationError.value = "";
   const onSuccess = () => {
     emit("update:visible", false);
     toast.add({ severity: "success", summary: t("Success"), detail: t("Movement added successfully"), life: 3000 });
@@ -76,14 +79,15 @@ const submit = handleSubmit((values) => {
   };
 
   const onError = (errs: Record<string, string>) => {
-    setErrors(errs);
+    operationError.value = errs.movement ? cashError(errs.movement) : "";
+    setErrors(Object.fromEntries(Object.entries(errs).map(([key, message]) => [key, cashError(message)])));
     nextTick(() => {
       const el = document.querySelector<HTMLInputElement>(".p-invalid");
       el?.focus();
     });
   };
 
-  router.post(route("shifts.movements.store", props.shiftId), { ...values, amount: values.amount.replace(",", ".") }, { onSuccess, onError });
+  router.post(route("shifts.movements.store", props.shiftId), { ...values, amount: cashAmountText(values.amount) }, { onSuccess, onError });
 });
 </script>
 
@@ -130,8 +134,9 @@ const submit = handleSubmit((values) => {
           v-bind="amountAttrs"
           inputmode="decimal"
           :invalid="submitCount > 0 && !!errors.amount"
+          :aria-describedby="submitCount > 0 && errors.amount ? 'movement_amount-error' : undefined"
         />
-        <small v-if="submitCount > 0 && errors.amount" class="text-red-400 dark:text-red-300">
+        <small v-if="submitCount > 0 && errors.amount" id="movement_amount-error" class="text-red-400 dark:text-red-300">
           {{ errors.amount }}
         </small>
       </div>
@@ -153,6 +158,7 @@ const submit = handleSubmit((values) => {
         </small>
       </div>
     </div>
+    <p v-if="operationError" role="alert" class="text-sm text-red-600 dark:text-red-300">{{ operationError }}</p>
     <template #footer>
       <Button severity="secondary" :label="t('Cancel')" :disabled="isSubmitting" @click="emit('update:visible', false)" />
       <Button severity="primary" :label="t('Save')" :loading="isSubmitting" @click="submit" />

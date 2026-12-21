@@ -61,6 +61,7 @@ interface CashRegisterShift {
   user_id: number;
   status: CashRegisterShiftStatus;
   opening_balance: string;
+  opening_precision?: number | null;
   closing_balance: string | null;
   expected_closing: string | null;
   difference: string | null;
@@ -122,8 +123,29 @@ interface CashRegisterMovement {
 interface CashRegisterMovementResponse extends CashRegisterMovement {
   id: number;
   user?: ShiftUser | null;
+  monetary_precision?: number | null;
   created_at: string | null;
   updated_at: string | null;
+}
+
+export interface ShiftCorrection {
+  id: number;
+  movement_id: number | null;
+  previous_id: number | null;
+  action: "replace" | "annul";
+  amount: string | null;
+  type: CashMovementType | null;
+  reason: string;
+  mode: "open" | "historical";
+  actor?: ShiftUser | null;
+  created_at: string | null;
+  original_precision: number | null;
+  precision_evidence: string | null;
+}
+
+export interface ShiftComparison {
+  expected_closing: string;
+  difference: string;
 }
 
 // ── Payloads ──
@@ -135,12 +157,15 @@ interface OpenShiftPayload {
 }
 
 interface CloseShiftPayload {
+  review_token?: string | null;
   closing_balance: string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;
 }
 
 interface ShiftReconciliation {
+  review_token?: string | null;
+  has_frozen_breakdown?: boolean;
   opening_balance: number;
   cash_sales: number;
   cash_sales_count: number;
