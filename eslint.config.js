@@ -68,6 +68,7 @@ export default [
       parserOptions: {
         projectService: { allowDefaultProject: ["vite.config.ts", "playwright.config.ts"] },
         tsconfigRootDir: import.meta.dirname,
+        extraFileExtensions: [".vue"],
       },
     },
   },
