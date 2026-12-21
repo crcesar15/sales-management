@@ -398,3 +398,34 @@ test('S7: the duplicate value error survives blur until the value is edited', as
   await expect(input).toHaveValue('Celeste');
   expect(requests).toEqual([]);
 });
+
+test('S7: a duplicate value error stays with its draft when switching options', async ({ page }) => {
+  const { requests } = await openEditor(page);
+  await button(page, 'Agregar otra opción').click();
+  const name = page.getByRole('textbox', { name: 'Nombre de la Opción', exact: true }).last();
+  await name.fill('Talla');
+  const addSize = button(page, 'Agregar valor a Talla');
+  const input = valueInput(page);
+  await addSize.click();
+  await input.fill('Mediana');
+  await input.press('Enter');
+  await expect(page.getByText('Mediana', { exact: true })).toBeVisible();
+
+  await addSize.click();
+  await input.fill('Mediana');
+  await input.press('Enter');
+  const duplicate = 'Este valor ya está en la opción.';
+  const alert = page.getByRole('alert').filter({ hasText: duplicate });
+  await expect(input).toHaveAccessibleDescription(duplicate);
+  await expect(alert).toBeVisible();
+
+  await addColor(page).click();
+  await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(name).not.toHaveAccessibleDescription(duplicate);
+  await expect(alert).toBeHidden();
+
+  await addSize.click();
+  await expect(input).toHaveValue('Mediana');
+  await expect(input).toHaveAccessibleDescription(duplicate);
+  expect(requests).toEqual([]);
+});
