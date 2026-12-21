@@ -75,9 +75,16 @@ test('shift detail returns to a filtered Dashboard but ignores an external retur
   await openShiftDetail(page, dashboardPath);
   await expect(back).toBeVisible();
   await back.click();
-  await expect(page).toHaveURL(url => url.origin === dashboard.origin && url.pathname === dashboard.pathname
-    && url.searchParams.size === dashboard.searchParams.size
-    && [...dashboard.searchParams].every(([key, value]) => url.searchParams.get(key) === value));
+  await expect(page).toHaveURL(url => {
+    if (url.origin !== dashboard.origin || url.pathname !== dashboard.pathname
+      || url.searchParams.size !== dashboard.searchParams.size) return false;
+
+    let matches = true;
+    dashboard.searchParams.forEach((value, key) => {
+      if (url.searchParams.get(key) !== value) matches = false;
+    });
+    return matches;
+  });
   await expect(page.getByRole('heading', { level: 1, name: 'Panel', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Comparación', exact: true })).toHaveText('Sin comparación');
 });
