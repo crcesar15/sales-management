@@ -39,3 +39,30 @@ test('Sales quotes the exact historical balance and keeps applied payments disti
   ]);
   expect(request.postDataJSON()).toEqual({ payments: [{ payment_method: 'cash', amount: '5.13', reference: null }] });
 });
+
+test('Sales explains an overflowing receipt and allows an exact partial amount', async ({ page }) => {
+  await login(page);
+  const path = '/sales-orders/61001/edit';
+  const paymentPath = '/sales-orders/61001/pay';
+  const order = {
+    id: 61001, status: 'validated', customer_id: null, payment_status: 'pending',
+    total: 10.12, sub_total: 10.12, discount: 0, tax_amount: 0, outstanding_balance: 5.12,
+    exact: { total: '9999999999.999999', sub_total: '9999999999.999999', outstanding_balance: '9999999999.999999', discount: '0', tax_amount: '0' },
+    items: [{ id: 1, quantity: 1, unit_price: 10.12, line_total: 10.12, line_discount: 0,
+      exact: { unit_price: '9999999999.999999', line_total: '9999999999.999999', line_discount: '0' } }], payments: [],
+    created_at: '2025-01-01T00:00:00Z',
+  };
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order }, 2);
+  await page.route(`**${paymentPath}`, route => route.abort());
+  await page.goto(path);
+  await page.getByRole('button', { name: 'Pagos', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pagos' });
+  const warning = dialog.getByText('El importe supera el máximo por pago. Divida el cobro.', { exact: true });
+  await expect(warning).toBeVisible();
+  const amount = dialog.locator('#payment-amount-0');
+  await expect(amount).toHaveAttribute('aria-invalid', 'true');
+  await amount.fill('1');
+  await expect(warning).toHaveCount(0);
+  await expect(amount).toHaveAttribute('aria-invalid', 'false');
+  await expect(dialog.getByText('USD 9999999998.999999', { exact: true })).toBeVisible();
+});

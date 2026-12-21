@@ -7,7 +7,7 @@ const path = `/pos/sales/${orderId}/payment`;
 const complete = `/pos/sales/${orderId}/complete`;
 const token = '00000000-0000-4000-8000-000000000061';
 
-async function openCheckout(page: Page, total: string, balance: string, precision: number) {
+async function openCheckout(page: Page, total: string, balance: string, precision: number, canPayInCash = true) {
   await login(page);
   await hydrate(page, path, 'Pos/Payment/Index', { order: {
     id: orderId, customer: null, items: [],
@@ -27,7 +27,7 @@ async function openCheckout(page: Page, total: string, balance: string, precisio
   });
   await page.goto(path);
   const submit = page.getByRole('button', { name: 'Confirmar pago y entrega' });
-  await expect(submit).toBeEnabled();
+  await expect(submit).toBeEnabled({ enabled: canPayInCash });
   return {
     submit, writes,
     cash: page.getByRole('textbox', { name: 'Efectivo recibido (USD)', exact: true }),
@@ -133,4 +133,22 @@ test('POS QR-only uses the quote and keeps its existing manual acknowledgement a
   await page.getByRole('checkbox', { name: 'Pago por QR recibido' }).check();
   const [request] = await Promise.all([page.waitForRequest(r => new URL(r.url()).pathname === complete && r.method() === 'POST'), submit.click()]);
   expect(request.postDataJSON()).toEqual({ payment_mode: 'qr', collection_precision: 2, cash_received: null, cash_amount: null, qr_reference: 'Synthetic QR reference', qr_confirmed: true, handover_token: token });
+});
+
+test('POS blocks an overflowing single receipt but allows two representable payments', async ({ page }) => {
+  const { submit, writes } = await openCheckout(page, '9999999999.999999', '9999999999.999999', 2, false);
+  const warning = page.getByText('El importe supera el máximo por pago. Divida el cobro.', { exact: true });
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: 'QR', exact: true }).click();
+  await expect(warning).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(writes).toEqual([]);
+
+  await page.getByRole('button', { name: 'Efectivo + QR', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Monto en efectivo (USD)', exact: true }).fill('1');
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Pago por QR', exact: true }).getByText('USD 9999999999.00', { exact: true })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Pago por QR recibido' }).check();
+  const [request] = await Promise.all([page.waitForRequest(r => new URL(r.url()).pathname === complete && r.method() === 'POST'), submit.click()]);
+  expect(request.postDataJSON()).toEqual({ payment_mode: 'split', collection_precision: 2, cash_received: null, cash_amount: '1', qr_reference: null, qr_confirmed: true, handover_token: token });
 });

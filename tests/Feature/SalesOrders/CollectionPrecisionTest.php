@@ -77,3 +77,28 @@ it('rejects excess or overprecise manual receipts without posting any part of th
         ->and(SalesOrderPayment::query()->count())->toBe(0)
         ->and(CustomerReceivableEntry::query()->count())->toBe(0);
 })->with(['10.126', '10.14']);
+
+it('rejects an overflowing receipt without preventing a representable split', function (): void {
+    Setting::set('decimal_precision', '0');
+    $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => '9999999999.99']);
+    $before = $order->refresh()->getAttributes();
+    $url = route('sales-orders.pay', $order);
+    $this->post($url, ['payments' => [
+        ['payment_method' => 'transfer', 'amount' => '10000000000'],
+    ]])->assertSessionHasErrors();
+    expect($order->refresh()->getAttributes())->toBe($before)
+        ->and($order->payments()->count())->toBe(0)
+        ->and(CustomerReceivableEntry::query()->count())->toBe(0);
+
+    $this->post($url, ['payments' => [
+        ['payment_method' => 'transfer', 'amount' => '1'],
+        ['payment_method' => 'transfer', 'amount' => '9999999999'],
+    ]])->assertRedirect()->assertSessionHasNoErrors();
+    $payments = $order->payments()->orderBy('id')->get();
+    expect($order->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PAID)
+        ->and($order->total)->toBe('9999999999.99')
+        ->and($payments->pluck('received_amount')->all())->toBe(['1.00', '9999999999.00'])
+        ->and($payments->pluck('amount')->all())->toBe(['1.00', '9999999998.99'])
+        ->and($payments->pluck('settlement_rounding')->all())->toBe(['0.00', '0.01'])
+        ->and(CustomerReceivableEntry::query()->orderBy('id')->pluck('amount')->all())->toBe(['1.00', '9999999998.99']);
+});
