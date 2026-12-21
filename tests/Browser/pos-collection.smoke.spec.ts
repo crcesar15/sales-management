@@ -142,10 +142,11 @@ test('POS refuses a refreshed handover for a different buyer than the one displa
     json: { data: { token, customer_id: 42, allocations: [] } },
   }));
   await page.getByRole('button', { name: 'Actualizar lista', exact: true }).click();
-  for (const name of ['Total a pagar', 'Productos por recoger']) {
-    const region = page.getByRole('region', { name, exact: true });
-    await expect(region.getByText('El comprador cambió. Recargue la página antes de cobrar.', { exact: true })).toBeVisible();
-  }
+  const message = 'El comprador cambió. Recargue la página antes de cobrar.';
+  await expect(page.getByRole('region', { name: 'Productos por recoger' }).getByText(message, { exact: true })).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('region', { name: 'Total a pagar' }).getByText(message, { exact: true })).toBeVisible();
   await expect(submit).toBeDisabled();
   expect(writes).toEqual([]);
 });
