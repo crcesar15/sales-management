@@ -6,7 +6,8 @@ namespace App\Http\Resources\CashRegisterShift;
 
 use App\Http\Resources\CashRegister\CashRegisterResource;
 use App\Http\Resources\CashRegisterMovement\CashRegisterMovementResource;
-use App\Http\Resources\User\UserResource;
+use App\Models\CashRegisterMovement;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -41,10 +42,23 @@ final class CashRegisterShiftResource extends JsonResource
             'closing_notes' => $this->closing_notes ?? null,
             'discrepancy_reason' => $this->discrepancy_reason ?? null,
             'cash_register' => $this->whenLoaded('register', fn ($register) => (new CashRegisterResource($register))->resolve()),
-            'user' => $this->whenLoaded('cashier', fn ($cashier) => (new UserResource($cashier))->resolve()),
-            'movements' => $this->whenLoaded('movements', fn () => CashRegisterMovementResource::collection($this->movements)->resolve(), []),
+            'user' => $this->whenLoaded('cashier', self::identity(...)),
+            'movements' => $this->whenLoaded('movements', fn () => $this->movements->map(function (CashRegisterMovement $movement) use ($request): array {
+                $data = (new CashRegisterMovementResource($movement->withoutRelations()))->resolve($request);
+                if ($movement->relationLoaded('user')) {
+                    $data['user'] = $movement->user !== null ? self::identity($movement->user) : null;
+                }
+
+                return $data;
+            })->all(), []),
             'created_at' => ! empty($this->created_at) ? $this->created_at->toISOString() : null,
             'updated_at' => ! empty($this->updated_at) ? $this->updated_at->toISOString() : null,
         ];
+    }
+
+    /** @return array{id: int, full_name: string} */
+    private static function identity(User $user): array
+    {
+        return ['id' => $user->id, 'full_name' => $user->full_name];
     }
 }

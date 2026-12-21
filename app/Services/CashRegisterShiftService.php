@@ -41,11 +41,12 @@ final class CashRegisterShiftService
     {
         $dateColumn = ($filters['date_basis'] ?? 'opened') === 'closed' ? 'closed_at' : 'opened_at';
         $timezone = (string) Setting::get('timezone', config('app.timezone'));
-        $storeIds = $actor !== null ? app(ReportingScopeService::class)->storeIds($actor, isset($filters['store_id']) ? (int) $filters['store_id'] : null) : [];
+        $query = $actor === null
+            ? CashRegisterShift::query()->with('cashier')
+            : app(ShiftAccessService::class)->visibleShifts($actor, isset($filters['store_id']) ? (int) $filters['store_id'] : null)
+                ->with(['cashier' => fn ($cashier) => $cashier->withTrashed()->select('id', 'first_name', 'last_name')]);
 
-        return CashRegisterShift::query()
-            ->when($actor !== null, fn ($q) => $q->whereHas('register', fn ($r) => $r->whereIn('store_id', $storeIds)))
-            ->with(['register', 'cashier', 'movements'])
+        return $query->with(['register', 'movements'])
             ->when(
                 isset($filters['cash_register_id']),
                 fn ($q) => $q->where('cash_register_id', $filters['cash_register_id']),

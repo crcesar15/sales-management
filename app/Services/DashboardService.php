@@ -29,6 +29,7 @@ final class DashboardService
         private readonly ReportingPeriodService $periods,
         private readonly StockAlertService $alerts,
         private readonly CashRegisterShiftService $cashShifts,
+        private readonly ShiftAccessService $shiftAccess,
     ) {}
 
     /** @param array<string, mixed> $filters
@@ -42,7 +43,7 @@ final class DashboardService
         $sales = $user->can(PermissionsEnum::SALES_VIEW->value);
         $profit = $sales && $user->can(PermissionsEnum::DASHBOARD_PROFIT_VIEW->value);
         $inventory = $user->can(PermissionsEnum::STOCK_ALERTS_VIEW->value);
-        $shifts = $user->can(PermissionsEnum::SHIFTS_VIEW->value);
+        $shifts = $this->shiftAccess->canViewHistory($user);
 
         // A short read transaction keeps the widgets on one database snapshot.
         return DB::transaction(function () use ($user, $filters, $storeId, $storeIds, $period, $sales, $profit, $inventory, $shifts): array {
@@ -68,7 +69,7 @@ final class DashboardService
                 'products' => $sales ? $this->products($orders, $profit) : null,
                 'inventory' => $inventory ? $this->inventory($storeIds, $period) : null,
                 'collections' => $sales ? $this->collections($user, $storeIds, $period) : null,
-                'shifts' => $shifts ? $this->shifts($storeIds, $period) : null,
+                'shifts' => $shifts ? $this->shifts($user, $storeId, $period) : null,
                 'stores' => $sales && $storeId === null ? $this->storePerformance($user, $storeIds, $orders, $profit, (int) ($filters['store_page'] ?? 1)) : null,
             ];
         });
@@ -369,16 +370,15 @@ final class DashboardService
         )];
     }
 
-    /** @param list<int> $storeIds
-     * @param  ReportPeriod  $period
+    /** @param ReportPeriod $period
      * @return array<string, mixed>
      */
-    private function shifts(array $storeIds, array $period): array
+    private function shifts(User $user, ?int $storeId, array $period): array
     {
-        $base = DB::table('cash_register_shifts as shift')->join('cash_registers as r', 'r.id', '=', 'shift.cash_register_id')->whereIn('r.store_id', $storeIds);
-        $closed = (clone $base)->whereIn('shift.status', ['closed', 'forced_close'])
-            ->where('shift.closed_at', '>=', $this->periods->storageDate($period['start']))->where('shift.closed_at', '<', $this->periods->storageDate($period['end']))
-            ->select('shift.difference')->cursor();
+        $base = $this->shiftAccess->visibleShifts($user, $storeId);
+        $closed = (clone $base)->whereIn('status', ['closed', 'forced_close'])
+            ->where('closed_at', '>=', $this->periods->storageDate($period['start']))->where('closed_at', '<', $this->periods->storageDate($period['end']))
+            ->select('difference')->toBase()->cursor();
         $closedCount = 0;
         $shortages = BigDecimal::zero();
         $overages = BigDecimal::zero();
@@ -392,9 +392,9 @@ final class DashboardService
             }
         }
 
-        $open = (clone $base)->where('shift.status', 'open');
+        $open = (clone $base)->where('cash_register_shifts.status', 'open');
         $openCount = (clone $open)->count();
-        $rows = CashRegisterShift::query()->whereIn('cash_register_shifts.id', $open->select('shift.id'))
+        $rows = $open
             ->join('cash_registers as r', 'r.id', '=', 'cash_register_shifts.cash_register_id')
             ->join('stores as s', 's.id', '=', 'r.store_id')->leftJoin('users as u', 'u.id', '=', 'cash_register_shifts.user_id')
             ->select('cash_register_shifts.*', 'r.name as register_name', 's.name as store_name', 'u.first_name', 'u.last_name')

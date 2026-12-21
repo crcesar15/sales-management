@@ -23,7 +23,8 @@ final class CashRegisterService
         ?string $filter = null,
     ): LengthAwarePaginator {
         return CashRegister::query()
-            ->with(['store', 'currentShift'])
+            ->with('store')
+            ->withExists('currentShift as has_open_shift')
             ->when(
                 $storeId !== null,
                 fn ($q) => $q->where('store_id', $storeId),

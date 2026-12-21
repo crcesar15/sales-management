@@ -14,9 +14,11 @@ use App\Http\Resources\CashRegisterShift\CashRegisterShiftCollection;
 use App\Http\Resources\CashRegisterShift\CashRegisterShiftResource;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
+use App\Models\Store;
 use App\Models\User;
 use App\Services\CashRegisterShiftService;
 use App\Services\ReportingScopeService;
+use App\Services\ShiftAccessService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -24,19 +26,16 @@ use InvalidArgumentException;
 
 final class CashRegisterShiftController extends Controller
 {
-    private readonly CashRegisterShiftService $shiftService;
-
-    public function __construct(CashRegisterShiftService $shiftService)
-    {
-        $this->shiftService = $shiftService;
-    }
+    public function __construct(
+        private readonly CashRegisterShiftService $shiftService,
+        private readonly ShiftAccessService $shiftAccess,
+    ) {}
 
     public function index(IndexShiftRequest $request): InertiaResponse
     {
         $this->authorize(PermissionsEnum::SHIFTS_VIEW);
 
         $actor = $request->user() ?? abort(401);
-        $storeIds = app(ReportingScopeService::class)->storeIds($actor, $request->integer('store_id') ?: null);
         $filters = [
             'store_id' => $request->integer('store_id') ?: null,
             'date_basis' => $request->string('date_basis', 'opened')->toString(),
@@ -54,26 +53,24 @@ final class CashRegisterShiftController extends Controller
             actor: $actor,
         );
 
+        $visibleShifts = $this->shiftAccess->visibleShifts($actor, $filters['store_id']);
         $registers = CashRegister::query()
-            ->whereIn('store_id', $storeIds)
-            ->with('store')
-            ->where('status', 'active')
-            ->withExists('currentShift as has_open_shift')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (CashRegister $register) => [
-                'id' => $register->id,
-                'name' => $register->name,
-                'code' => $register->code,
-                'store' => ['id' => $register->store->id, 'name' => $register->store->name],
-                'has_open_shift' => (bool) $register->has_open_shift,
-            ]);
+            ->whereIn('id', (clone $visibleShifts)->select('cash_register_id'))
+            ->with(['store' => fn ($store) => $store->withTrashed()->select('id', 'name')])
+            ->orderBy('name')->get()->map(self::registerOption(...));
+        $openingRegisters = $this->shiftAccess->availableRegisters($actor)
+            ->with('store:id,name')
+            ->orderBy('name')->get()->map(self::registerOption(...));
+        $cashiers = User::withTrashed()->whereIn('id', $visibleShifts->select('user_id'))
+            ->orderBy('first_name')->get(['id', 'first_name', 'last_name'])
+            ->map(fn (User $cashier) => ['id' => $cashier->id, 'full_name' => $cashier->full_name]);
 
         return Inertia::render('CashRegisterShifts/Index', [
             'shifts' => new CashRegisterShiftCollection($shifts),
             'registers' => $registers,
+            'openingRegisters' => $openingRegisters,
             'stores' => app(ReportingScopeService::class)->stores($actor)->map->only(['id', 'name']),
-            'cashiers' => User::whereHas('shifts.register', fn ($q) => $q->whereIn('store_id', $storeIds))->orderBy('first_name')->get(['id', 'first_name', 'last_name'])->map(fn (User $u) => ['id' => $u->id, 'full_name' => $u->first_name . ' ' . $u->last_name]),
+            'cashiers' => $cashiers,
             'filters' => array_merge($filters, ['per_page' => request()->integer('per_page', 20)]),
         ]);
     }
@@ -147,8 +144,12 @@ final class CashRegisterShiftController extends Controller
     {
         $this->authorize(PermissionsEnum::SHIFTS_VIEW);
 
-        abort_unless(in_array($shift->register?->store_id, app(ReportingScopeService::class)->storeIds(auth()->user() ?? abort(401)), true), 403);
-        $shift->load(['register.store', 'cashier', 'movements.user']);
+        abort_unless($this->shiftAccess->canViewShift(auth()->user() ?? abort(401), $shift), 403);
+        $shift->load([
+            'register.store' => fn ($store) => $store->withTrashed(),
+            'cashier' => fn ($cashier) => $cashier->withTrashed()->select('id', 'first_name', 'last_name'),
+            'movements.user' => fn ($user) => $user->withTrashed()->select('id', 'first_name', 'last_name'),
+        ]);
 
         return Inertia::render('CashRegisterShifts/Show/Index', [
             'shift' => (new CashRegisterShiftResource($shift))->resolve(),
@@ -173,5 +174,19 @@ final class CashRegisterShiftController extends Controller
         }
 
         return redirect()->route('shifts.show', $shift->id)->with('success', 'Movement added successfully.');
+    }
+
+    /** @return array{id: int, name: string, code: string, store: array{id: int, name: string}} */
+    private static function registerOption(CashRegister $register): array
+    {
+        /** @var Store $store */
+        $store = $register->store;
+
+        return [
+            'id' => $register->id,
+            'name' => $register->name,
+            'code' => $register->code,
+            'store' => ['id' => $store->id, 'name' => $store->name],
+        ];
     }
 }

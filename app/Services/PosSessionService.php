@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CashRegisterShiftStatus;
-use App\Enums\CashRegisterStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\User;
@@ -24,26 +23,23 @@ final class PosSessionService
     public function __construct(
         private readonly CashRegisterShiftService $shiftService,
         private readonly SalesOrderService $salesOrderService,
+        private readonly ShiftAccessService $shiftAccess,
     ) {}
 
     public function currentShift(User $user): ?CashRegisterShift
     {
-        return CashRegisterShift::query()
-            ->with(['register.store', 'cashier'])
-            ->where('user_id', $user->id)
-            ->where('status', CashRegisterShiftStatus::OPEN)
-            ->latest('opened_at')
-            ->first();
+        $shift = $this->findCurrentShift($user);
+
+        return $shift !== null && $this->shiftAccess->canAccessPosShift($user, $shift)
+            ? $shift->load(['register.store', 'cashier'])
+            : null;
     }
 
     /** @return Collection<int, CashRegister> */
     public function availableRegisters(User $user): Collection
     {
-        return CashRegister::query()
+        return $this->shiftAccess->availableRegisters($user, pos: true)
             ->with('store')
-            ->where('status', CashRegisterStatus::ACTIVE)
-            ->whereHas('store.users', fn ($query) => $query->whereKey($user->id))
-            ->whereDoesntHave('currentShift')
             ->orderBy('name')
             ->get();
     }
@@ -61,7 +57,10 @@ final class PosSessionService
     /** @return ShiftReconciliation */
     public function closingSummary(User $user): array
     {
-        return $this->shiftService->reconciliation($this->requiredCurrentShift($user));
+        $shift = $this->requiredCurrentShift($user);
+        abort_unless($this->shiftAccess->canReviewOwnPosClose($user, $shift), 403);
+
+        return $this->shiftService->reconciliation($shift);
     }
 
     public function closeShift(
@@ -101,6 +100,18 @@ final class PosSessionService
 
     private function requiredCurrentShift(User $user): CashRegisterShift
     {
-        return $this->currentShift($user) ?? throw new InvalidArgumentException('No open shift was found for this cashier.');
+        $shift = $this->findCurrentShift($user) ?? throw new InvalidArgumentException('No open shift was found for this cashier.');
+        abort_unless($this->shiftAccess->canAccessPosShift($user, $shift), 403);
+
+        return $shift;
+    }
+
+    private function findCurrentShift(User $user): ?CashRegisterShift
+    {
+        return CashRegisterShift::query()
+            ->where('user_id', $user->id)
+            ->where('status', CashRegisterShiftStatus::OPEN)
+            ->latest('opened_at')
+            ->first();
     }
 }

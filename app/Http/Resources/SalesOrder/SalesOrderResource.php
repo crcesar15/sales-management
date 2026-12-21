@@ -9,6 +9,9 @@ use App\Http\Resources\SalesOrderItem\SalesOrderItemResource;
 use App\Http\Resources\SalesOrderPayment\SalesOrderPaymentResource;
 use App\Http\Resources\Store\StoreResource;
 use App\Http\Resources\User\UserResource;
+use App\Models\CashRegisterShift;
+use App\Models\User;
+use App\Services\ShiftAccessService;
 use Brick\Math\RoundingMode;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -72,7 +75,13 @@ final class SalesOrderResource extends JsonResource
             ]),
             'user' => $this->whenLoaded('user', fn () => (new UserResource($this->user))->resolve()),
             'store' => $this->whenLoaded('store', fn () => (new StoreResource($this->store))->resolve()),
-            'cash_register_shift' => $this->whenLoaded('cashRegisterShift', fn () => (new CashRegisterShiftResource($this->cashRegisterShift))->resolve()),
+            'cash_register_shift' => $this->whenLoaded('cashRegisterShift', function (CashRegisterShift $shift) use ($request): ?array {
+                $actor = $request->user();
+
+                return $actor instanceof User && app(ShiftAccessService::class)->canViewShift($actor, $shift)
+                    ? (new CashRegisterShiftResource($shift))->resolve($request)
+                    : null;
+            }),
             'fulfiller' => $this->whenLoaded('fulfiller', fn () => (new UserResource($this->fulfiller))->resolve()),
             'items' => $this->relationLoaded('items')
                 ? SalesOrderItemResource::collection($this->items)->resolve()

@@ -70,7 +70,7 @@ final class CashRegisterController extends Controller
     {
         $this->authorize(PermissionsEnum::CASH_REGISTERS_EDIT);
 
-        $cashRegister->load(['store', 'currentShift']);
+        $cashRegister->load('store')->loadExists('currentShift as has_open_shift');
 
         return Inertia::render('CashRegisters/Edit/Index', [
             'cashRegister' => (new CashRegisterResource($cashRegister))->resolve(),
