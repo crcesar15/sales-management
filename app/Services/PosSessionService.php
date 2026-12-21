@@ -12,6 +12,13 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
 
+/**
+ * @phpstan-type ShiftReconciliation array{
+ *     opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float,
+ *     expected_closing: float, open_drafts_count: int, has_missing_receipt_evidence: bool,
+ *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string}
+ * }
+ */
 final class PosSessionService
 {
     public function __construct(
@@ -51,7 +58,7 @@ final class PosSessionService
         return $this->shiftService->openShift($register, $user, $openingBalance, $openingNotes);
     }
 
-    /** @return array{opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float, expected_closing: float, open_drafts_count: int} */
+    /** @return ShiftReconciliation */
     public function closingSummary(User $user): array
     {
         return $this->shiftService->reconciliation($this->requiredCurrentShift($user));
@@ -59,7 +66,7 @@ final class PosSessionService
 
     public function closeShift(
         User $user,
-        float $closingBalance,
+        float|string $closingBalance,
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
     ): CashRegisterShift {
@@ -86,7 +93,7 @@ final class PosSessionService
         return $this->salesOrderService->discardCurrentPosDrafts($user);
     }
 
-    /** @return array{opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float, expected_closing: float, open_drafts_count: int} */
+    /** @return ShiftReconciliation */
     public function reconciliation(CashRegisterShift $shift): array
     {
         return $this->shiftService->reconciliation($shift);

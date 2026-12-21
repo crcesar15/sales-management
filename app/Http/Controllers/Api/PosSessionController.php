@@ -88,7 +88,7 @@ final class PosSessionController extends Controller
         try {
             $shift = $this->posSessionService->closeShift(
                 $user,
-                (float) $validated['closing_balance'],
+                $validated['closing_balance'],
                 $validated['closing_notes'] ?? null,
                 $validated['discrepancy_reason'] ?? null,
             );

@@ -16,10 +16,12 @@ use App\Models\CashRegisterShift;
 use App\Models\SalesOrder;
 use App\Models\Setting;
 use App\Models\User;
+use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use LogicException;
 
 final class CashRegisterShiftService
 {
@@ -78,7 +80,7 @@ final class CashRegisterShiftService
     public function openShift(
         CashRegister $register,
         User $cashier,
-        float $openingBalance,
+        float|string $openingBalance,
         ?string $openingNotes = null,
     ): CashRegisterShift {
         return DB::transaction(function () use ($register, $cashier, $openingBalance, $openingNotes): CashRegisterShift {
@@ -130,7 +132,7 @@ final class CashRegisterShiftService
      */
     public function closeShift(
         CashRegisterShift $shift,
-        float $closingBalance,
+        float|string $closingBalance,
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
     ): CashRegisterShift {
@@ -138,14 +140,15 @@ final class CashRegisterShiftService
             $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
             $this->validateTransition($lockedShift->status->value, CashRegisterShiftStatus::CLOSED->value);
             $this->requireNoOpenPosDrafts($lockedShift);
-            $reconciliation = $this->reconciliation($lockedShift);
-            $difference = round($closingBalance - $reconciliation['expected_closing'], 2);
+            $expected = $this->reconciliation($lockedShift)['exact']['expected_closing'];
+            $counted = is_float($closingBalance) ? BigDecimal::fromFloatShortest($closingBalance) : BigDecimal::of($closingBalance);
+            $difference = $counted->minus($expected);
             $this->validateDiscrepancyReason($difference, $discrepancyReason);
 
             $lockedShift->update([
                 'status' => CashRegisterShiftStatus::CLOSED,
-                'closing_balance' => $closingBalance,
-                'expected_closing' => $reconciliation['expected_closing'],
+                'closing_balance' => $counted,
+                'expected_closing' => $expected,
                 'difference' => $difference,
                 'closed_at' => now(),
                 'closing_notes' => $closingNotes,
@@ -155,7 +158,7 @@ final class CashRegisterShiftService
             activity('cash_register_shift')
                 ->performedOn($lockedShift)
                 ->causedBy(auth()->user())
-                ->withProperties(['difference' => $difference])
+                ->withProperties(['difference' => $difference->toString()])
                 ->log("Shift closed. Difference: {$difference}");
 
             return $lockedShift->load(['register', 'cashier', 'movements']);
@@ -170,7 +173,7 @@ final class CashRegisterShiftService
     public function forceCloseShift(
         CashRegisterShift $shift,
         User $manager,
-        float $closingBalance,
+        float|string $closingBalance,
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
     ): CashRegisterShift {
@@ -178,14 +181,15 @@ final class CashRegisterShiftService
             $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
             $this->validateTransition($lockedShift->status->value, CashRegisterShiftStatus::FORCED_CLOSE->value);
             $this->requireNoOpenPosDrafts($lockedShift);
-            $reconciliation = $this->reconciliation($lockedShift);
-            $difference = round($closingBalance - $reconciliation['expected_closing'], 2);
+            $expected = $this->reconciliation($lockedShift)['exact']['expected_closing'];
+            $counted = is_float($closingBalance) ? BigDecimal::fromFloatShortest($closingBalance) : BigDecimal::of($closingBalance);
+            $difference = $counted->minus($expected);
             $this->validateDiscrepancyReason($difference, $discrepancyReason);
 
             $lockedShift->update([
                 'status' => CashRegisterShiftStatus::FORCED_CLOSE,
-                'closing_balance' => $closingBalance,
-                'expected_closing' => $reconciliation['expected_closing'],
+                'closing_balance' => $counted,
+                'expected_closing' => $expected,
                 'difference' => $difference,
                 'closed_at' => now(),
                 'closing_notes' => $closingNotes,
@@ -195,7 +199,7 @@ final class CashRegisterShiftService
             activity('cash_register_shift')
                 ->performedOn($lockedShift)
                 ->causedBy(auth()->user())
-                ->withProperties(['manager' => $manager->full_name, 'difference' => $difference])
+                ->withProperties(['manager' => $manager->full_name, 'difference' => $difference->toString()])
                 ->log("Shift force-closed by {$manager->full_name}");
 
             return $lockedShift->load(['register', 'cashier', 'movements']);
@@ -207,7 +211,7 @@ final class CashRegisterShiftService
      *
      * @throws InvalidArgumentException if shift is not open
      */
-    public function addMovement(CashRegisterShift $shift, string $type, float $amount, string $reason, User $user): CashRegisterMovement
+    public function addMovement(CashRegisterShift $shift, string $type, float|string $amount, string $reason, User $user): CashRegisterMovement
     {
         return DB::transaction(function () use ($shift, $type, $amount, $reason, $user): CashRegisterMovement {
             $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
@@ -235,31 +239,57 @@ final class CashRegisterShiftService
     }
 
     /**
-     * @return array{opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float, expected_closing: float, open_drafts_count: int}
+     * @return array{
+     *     opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float,
+     *     expected_closing: float, open_drafts_count: int, has_missing_receipt_evidence: bool,
+     *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string}
+     * }
      */
     public function reconciliation(CashRegisterShift $shift): array
     {
-        $cashIn = (float) $shift->movements()
-            ->where('type', CashMovementType::CASH_IN->value)
-            ->sum('amount');
+        $cashIn = BigDecimal::of('0.00');
+        $cashOut = BigDecimal::of('0.00');
+        foreach ($shift->movements()->select('type', 'amount')->cursor() as $movement) {
+            $amount = $movement->amount ?? throw new LogicException('A cash movement must have an amount.');
+            if ($movement->type === CashMovementType::CASH_IN) {
+                $cashIn = $cashIn->plus($amount);
+            } elseif ($movement->type === CashMovementType::CASH_OUT) {
+                $cashOut = $cashOut->plus($amount);
+            }
+        }
 
-        $cashOut = (float) $shift->movements()
-            ->where('type', CashMovementType::CASH_OUT->value)
-            ->sum('amount');
+        $cashSales = BigDecimal::of('0.00');
+        $cashSalesCount = 0;
+        $hasMissingReceiptEvidence = false;
+        $cashPayments = $shift->salesOrderPayments()->where('payment_method', PaymentMethod::CASH->value)
+            ->select('received_amount', 'amount')->cursor();
+        foreach ($cashPayments as $payment) {
+            $receipt = $payment->received_amount;
+            $amount = $receipt ?? $payment->amount ?? throw new LogicException('A cash payment must have an applied amount.');
+            $cashSales = $cashSales->plus($amount);
+            $cashSalesCount++;
+            $hasMissingReceiptEvidence = $hasMissingReceiptEvidence || $receipt === null;
+        }
 
-        $cashSalesQuery = $shift->salesOrderPayments()
-            ->where('payment_method', PaymentMethod::CASH->value);
-        $cashSales = (float) $cashSalesQuery->sum('amount');
-        $openingBalance = (float) $shift->opening_balance;
+        $openingBalance = BigDecimal::of($shift->opening_balance ?? throw new LogicException('A cash shift must have an opening balance.'));
+        $expected = $openingBalance->plus($cashIn)->minus($cashOut)->plus($cashSales);
 
         return [
-            'opening_balance' => $openingBalance,
-            'cash_sales' => $cashSales,
-            'cash_sales_count' => $cashSalesQuery->count(),
-            'cash_in' => $cashIn,
-            'cash_out' => $cashOut,
-            'expected_closing' => round($openingBalance + $cashIn - $cashOut + $cashSales, 2),
+            'opening_balance' => $openingBalance->toFloat(),
+            'cash_sales' => $cashSales->toFloat(),
+            'cash_sales_count' => $cashSalesCount,
+            'cash_in' => $cashIn->toFloat(),
+            'cash_out' => $cashOut->toFloat(),
+            'expected_closing' => $expected->toFloat(),
             'open_drafts_count' => $this->openPosDraftCount($shift),
+            'has_missing_receipt_evidence' => $hasMissingReceiptEvidence,
+            'exact' => [
+                'opening_balance' => $openingBalance->toString(),
+                'cash_sales' => $cashSales->toString(),
+                'cash_in' => $cashIn->toString(),
+                'cash_out' => $cashOut->toString(),
+                'expected_closing' => $expected->toString(),
+            ],
         ];
     }
 
@@ -288,9 +318,9 @@ final class CashRegisterShiftService
         }
     }
 
-    private function validateDiscrepancyReason(float $difference, ?string $discrepancyReason): void
+    private function validateDiscrepancyReason(BigDecimal $difference, ?string $discrepancyReason): void
     {
-        if ($difference !== 0.0 && blank($discrepancyReason)) {
+        if (! $difference->isZero() && blank($discrepancyReason)) {
             throw new InvalidArgumentException('A discrepancy reason is required when the counted cash does not match the expected closing.');
         }
     }

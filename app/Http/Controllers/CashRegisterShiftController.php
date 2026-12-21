@@ -89,7 +89,7 @@ final class CashRegisterShiftController extends Controller
             $this->shiftService->openShift(
                 register: $register,
                 cashier: $request->user() ?? abort(401),
-                openingBalance: (float) $validated['opening_balance'],
+                openingBalance: $validated['opening_balance'],
                 openingNotes: $validated['opening_notes'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
@@ -113,7 +113,7 @@ final class CashRegisterShiftController extends Controller
         try {
             $this->shiftService->closeShift(
                 shift: $shift,
-                closingBalance: (float) $validated['closing_balance'],
+                closingBalance: $validated['closing_balance'],
                 closingNotes: $validated['closing_notes'] ?? null,
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
             );
@@ -132,7 +132,7 @@ final class CashRegisterShiftController extends Controller
             $this->shiftService->forceCloseShift(
                 shift: $shift,
                 manager: $request->user() ?? abort(401),
-                closingBalance: (float) $validated['closing_balance'],
+                closingBalance: $validated['closing_balance'],
                 closingNotes: $validated['closing_notes'] ?? null,
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
             );
@@ -164,7 +164,7 @@ final class CashRegisterShiftController extends Controller
             $this->shiftService->addMovement(
                 shift: $shift,
                 type: $validated['type'],
-                amount: (float) $validated['amount'],
+                amount: $validated['amount'],
                 reason: $validated['reason'],
                 user: $request->user() ?? abort(401),
             );

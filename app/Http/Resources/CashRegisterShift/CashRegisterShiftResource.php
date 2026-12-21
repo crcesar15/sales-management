@@ -29,6 +29,12 @@ final class CashRegisterShiftResource extends JsonResource
             'closing_balance' => $this->closing_balance ?? null,
             'expected_closing' => $this->expected_closing ?? null,
             'difference' => $this->difference ?? null,
+            'exact' => [
+                'opening_balance' => $this->opening_balance,
+                'closing_balance' => $this->closing_balance,
+                'expected_closing' => $this->expected_closing,
+                'difference' => $this->difference,
+            ],
             'opened_at' => ! empty($this->opened_at) ? $this->opened_at->toISOString() : null,
             'closed_at' => ! empty($this->closed_at) ? $this->closed_at->toISOString() : null,
             'opening_notes' => $this->opening_notes ?? null,
