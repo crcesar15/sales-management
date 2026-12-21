@@ -22,17 +22,17 @@ import {
 
 import { router, useForm } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
-import { ref, computed, watch, nextTick } from "vue";
+import { ref, computed, watch } from "vue";
 import { route } from "ziggy-js";
 import { toTypedSchema } from "@vee-validate/yup";
 import { useForm as useVeeForm } from "vee-validate";
 import { number, object, string } from "yup";
 import type { AutoCompleteOptionSelectEvent } from "primevue/autocomplete";
 import type { InventoryVariantDetail, InventoryProductDetail, VariantUnitResource } from "@/Types/inventory-variant-types";
-import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
-import { useAuth } from "@/Composables/useAuth";
+import { useInventoryAmount } from "@pages/Inventory/Components/useInventoryAmount";
 import { usePricingPreview } from "@composables/usePricingPreview";
 import type { MeasurementUnitResponse } from "@/Types/measurement-unit-types";
+import { retainVariantFieldErrors, useVariantValidationFeedback } from "./useVariantValidationFeedback";
 
 const props = defineProps<{
   product: InventoryProductDetail;
@@ -43,9 +43,8 @@ const props = defineProps<{
 const toast = useToast();
 const confirm = useConfirm();
 const { t } = useI18n();
-const { formatCurrency } = useCurrencyFormatter();
-const { getSetting } = useAuth();
-const currency = getSetting("finance", "currency") ?? "USD";
+const { report, translate } = useVariantValidationFeedback();
+const { money, currencyCode: currency } = useInventoryAmount();
 
 const activeTab = ref<"sale" | "purchase">("sale");
 const dialogVisible = ref(false);
@@ -146,7 +145,7 @@ const schema = toTypedSchema(
   }),
 );
 
-const { handleSubmit, errors, defineField, setErrors, resetForm, validateField, submitCount } = useVeeForm({
+const { handleSubmit, errors: clientErrors, defineField, setErrors, resetForm, validateField, submitCount, values } = useVeeForm({
   validationSchema: schema,
   validateOnMount: false,
   initialValues: {
@@ -158,6 +157,7 @@ const { handleSubmit, errors, defineField, setErrors, resetForm, validateField, 
     sort_order: 0,
   },
 });
+const { errors, rememberServerErrors, clearServerErrors } = retainVariantFieldErrors(clientErrors, () => ({ ...values }), setErrors);
 
 // Hidden type field is tracked separately (not user-editable inside the dialog).
 const formType = ref<"sale" | "purchase">("sale");
@@ -200,6 +200,7 @@ const openCreate = () => {
   editing.value = null;
   replicateToSiblings.value = false;
   setFormType(currentType.value);
+  clearServerErrors();
   resetForm({
     values: {
       type: currentType.value,
@@ -218,6 +219,7 @@ const openEdit = (unit: VariantUnitResource) => {
   editing.value = unit;
   replicateToSiblings.value = false;
   setFormType(unit.type);
+  clearServerErrors();
   resetForm({
     values: {
       type: unit.type,
@@ -240,7 +242,17 @@ const applySuggestedPrice = () => {
 
 const deleteForm = useForm({});
 
-const onSubmit = handleSubmit(async (values) => {
+const feedbackFields = {
+  name: "unit-name", conversion_factor: "unit-conversion", price: "unit-price",
+  status: "unit-status", sort_order: "unit-sort-order",
+} as const;
+function reportErrors(errors: Record<string, string | undefined>) {
+  const ids = Object.entries(feedbackFields).map(([field, id]) => errors[field] ? id : null);
+  const other = Object.entries(errors).find(([field, message]) => message && !(field in feedbackFields))?.[1];
+  report(ids, other);
+}
+
+const onSubmit = handleSubmit((values) => {
   const payload = {
     reference_id: props.variant.pricing.reference_id,
     type: formType.value,
@@ -259,14 +271,8 @@ const onSubmit = handleSubmit(async (values) => {
   };
 
   const onError = (errs: Record<string, string>) => {
-    setErrors(errs);
-    toast.add({
-      severity: "error",
-      summary: t("Error"),
-      detail: t(Object.values(errs)[0] ?? "An error occurred"),
-      life: 3000,
-    });
-    nextTick(() => document.querySelector<HTMLInputElement>(".p-invalid")?.focus());
+    rememberServerErrors(errs);
+    reportErrors(errs);
   };
 
   if (isEditing.value) {
@@ -285,7 +291,7 @@ const onSubmit = handleSubmit(async (values) => {
     onSuccess,
     onError,
   });
-});
+}, ({ errors: invalidErrors }) => reportErrors({ ...invalidErrors, ...errors.value }));
 
 const onDelete = (unit: VariantUnitResource) => {
   confirm.require({
@@ -302,7 +308,7 @@ const onDelete = (unit: VariantUnitResource) => {
           router.reload({ only: ["variant"] });
         },
         onError: (errs) => {
-          toast.add({ severity: "error", summary: t("Error"), detail: t(Object.values(errs)[0] ?? "An error occurred"), life: 3000 });
+          toast.add({ severity: "error", summary: t("Error"), detail: t(Object.values(errs)[0] ?? "An unexpected error occurred."), life: 3000 });
         },
       });
     },
@@ -322,15 +328,14 @@ watch(formType, () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="@container flex min-w-0 flex-col gap-4 wrap-anywhere">
     <ConfirmDialog />
 
     <Tabs v-model:value="activeTab">
       <TabList
         :pt="{
-          activeBar: {
-            class: 'border-2 border-primary',
-          },
+          tabList: { class: 'flex-wrap gap-1' },
+          activeBar: { class: 'hidden' },
         }"
       >
         <Tab value="sale">
@@ -355,11 +360,11 @@ watch(formType, () => {
       >
         <!-- Sale Units Tab -->
         <TabPanel value="sale">
-          <div class="hidden overflow-x-auto md:block">
+          <div class="hidden @3xl:block">
             <DataTable :value="saleUnitsWithBase">
               <Column :header="t('Name')">
                 <template #body="{ data: unit }">
-                  <span :class="{ 'italic text-surface-500 dark:text-surface-400': unit.isBase }">
+                  <span :class="{ 'italic text-surface-600 dark:text-surface-300': unit.isBase }">
                     {{ unit.name }}
                   </span>
                 </template>
@@ -369,9 +374,9 @@ watch(formType, () => {
                   {{ conversionDisplay(unit) }}
                 </template>
               </Column>
-              <Column :header="t('Price')">
+              <Column :header="t('Price')" :pt="{ columnHeaderContent: { class: 'justify-end' } }">
                 <template #body="{ data: unit }">
-                  {{ unit.price !== null && unit.price !== undefined ? formatCurrency(String(unit.price)) : "—" }}
+                  <span class="block text-right tabular-nums">{{ money(unit.price) }}</span>
                 </template>
               </Column>
               <Column :header="t('Status')">
@@ -389,7 +394,7 @@ watch(formType, () => {
                         icon="fa fa-pen"
                         text
                         rounded
-                        :aria-label="t('Edit unit')"
+                        :aria-label="t('Edit unit: {name}', { name: unit.name })"
                         v-tooltip.top="t('Edit')"
                         @click="openEdit(unit as VariantUnitResource)"
                       />
@@ -399,7 +404,8 @@ watch(formType, () => {
                         text
                         rounded
                         severity="danger"
-                        :aria-label="t('Delete unit')"
+                        class="unit-delete !min-h-11 !min-w-11"
+                        :aria-label="t('Delete unit: {name}', { name: unit.name })"
                         v-tooltip.top="t('Delete')"
                         @click="onDelete(unit as VariantUnitResource)"
                       />
@@ -411,28 +417,28 @@ watch(formType, () => {
               <template #empty>
                 <div class="text-center py-8">
                   <i class="fa fa-box-open text-3xl text-surface-300 dark:text-surface-600 mb-2 block" />
-                  <p class="text-surface-500">{{ t("No sale units defined") }}</p>
+                  <p class="text-surface-600 dark:text-surface-300">{{ t("No sale units defined") }}</p>
                 </div>
               </template>
             </DataTable>
           </div>
-          <div class="flex flex-col gap-3 md:hidden">
+          <div class="flex flex-col divide-y divide-surface-300 border-y border-surface-300 @3xl:hidden dark:divide-surface-700 dark:border-surface-700">
             <div
               v-for="unit in saleUnitsWithBase"
               :key="unit.isBase ? 'sale-base' : unit.id"
-              class="rounded-lg border border-surface-200 p-3 dark:border-surface-700"
+              class="py-3"
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="m-0 font-medium" :class="{ 'italic text-surface-500 dark:text-surface-400': unit.isBase }">{{ unit.name }}</p>
-                  <p class="m-0 text-sm text-surface-500 dark:text-surface-400">{{ conversionDisplay(unit) }}</p>
+                  <p class="m-0 font-medium" :class="{ 'italic text-surface-600 dark:text-surface-300': unit.isBase }">{{ unit.name }}</p>
+                  <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ conversionDisplay(unit) }}</p>
                 </div>
                 <Tag v-if="unit.isBase" :value="t('Base')" severity="info" />
                 <Tag v-else :value="statusLabel(unit.status)" :severity="unit.status === 'active' ? 'success' : 'warn'" />
               </div>
               <div class="mt-3 flex items-center justify-between gap-3">
                 <span class="font-medium">
-                  {{ unit.price !== null && unit.price !== undefined ? formatCurrency(String(unit.price)) : "—" }}
+                  {{ money(unit.price) }}
                 </span>
                 <div v-if="!unit.isBase" class="flex gap-1">
                   <Button
@@ -440,7 +446,7 @@ watch(formType, () => {
                     icon="fa fa-pen"
                     text
                     rounded
-                    :aria-label="t('Edit unit')"
+                    :aria-label="t('Edit unit: {name}', { name: unit.name })"
                     @click="openEdit(unit as VariantUnitResource)"
                   />
                   <Button
@@ -449,7 +455,8 @@ watch(formType, () => {
                     text
                     rounded
                     severity="danger"
-                    :aria-label="t('Delete unit')"
+                    class="unit-delete !min-h-11 !min-w-11"
+                    :aria-label="t('Delete unit: {name}', { name: unit.name })"
                     @click="onDelete(unit as VariantUnitResource)"
                   />
                 </div>
@@ -463,11 +470,11 @@ watch(formType, () => {
 
         <!-- Purchase Units Tab -->
         <TabPanel value="purchase">
-          <div class="hidden overflow-x-auto md:block">
+          <div class="hidden @3xl:block">
             <DataTable :value="purchaseUnitsWithBase">
               <Column :header="t('Name')">
                 <template #body="{ data: unit }">
-                  <span :class="{ 'italic text-surface-500 dark:text-surface-400': unit.isBase }">
+                  <span :class="{ 'italic text-surface-600 dark:text-surface-300': unit.isBase }">
                     {{ unit.name }}
                   </span>
                 </template>
@@ -492,7 +499,7 @@ watch(formType, () => {
                         icon="fa fa-pen"
                         text
                         rounded
-                        :aria-label="t('Edit unit')"
+                        :aria-label="t('Edit unit: {name}', { name: unit.name })"
                         v-tooltip.top="t('Edit')"
                         @click="openEdit(unit as VariantUnitResource)"
                       />
@@ -502,7 +509,8 @@ watch(formType, () => {
                         text
                         rounded
                         severity="danger"
-                        :aria-label="t('Delete unit')"
+                        class="unit-delete !min-h-11 !min-w-11"
+                        :aria-label="t('Delete unit: {name}', { name: unit.name })"
                         v-tooltip.top="t('Delete')"
                         @click="onDelete(unit as VariantUnitResource)"
                       />
@@ -514,21 +522,21 @@ watch(formType, () => {
               <template #empty>
                 <div class="text-center py-8">
                   <i class="fa fa-box-open text-3xl text-surface-300 dark:text-surface-600 mb-2 block" />
-                  <p class="text-surface-500">{{ t("No purchase units defined") }}</p>
+                  <p class="text-surface-600 dark:text-surface-300">{{ t("No purchase units defined") }}</p>
                 </div>
               </template>
             </DataTable>
           </div>
-          <div class="flex flex-col gap-3 md:hidden">
+          <div class="flex flex-col divide-y divide-surface-300 border-y border-surface-300 @3xl:hidden dark:divide-surface-700 dark:border-surface-700">
             <div
               v-for="unit in purchaseUnitsWithBase"
               :key="unit.isBase ? 'purchase-base' : unit.id"
-              class="rounded-lg border border-surface-200 p-3 dark:border-surface-700"
+              class="py-3"
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="m-0 font-medium" :class="{ 'italic text-surface-500 dark:text-surface-400': unit.isBase }">{{ unit.name }}</p>
-                  <p class="m-0 text-sm text-surface-500 dark:text-surface-400">{{ conversionDisplay(unit) }}</p>
+                  <p class="m-0 font-medium" :class="{ 'italic text-surface-600 dark:text-surface-300': unit.isBase }">{{ unit.name }}</p>
+                  <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ conversionDisplay(unit) }}</p>
                 </div>
                 <Tag v-if="unit.isBase" :value="t('Base')" severity="info" />
                 <Tag v-else :value="statusLabel(unit.status)" :severity="unit.status === 'active' ? 'success' : 'warn'" />
@@ -539,7 +547,7 @@ watch(formType, () => {
                   icon="fa fa-pen"
                   text
                   rounded
-                  :aria-label="t('Edit unit')"
+                  :aria-label="t('Edit unit: {name}', { name: unit.name })"
                   @click="openEdit(unit as VariantUnitResource)"
                 />
                 <Button
@@ -548,7 +556,8 @@ watch(formType, () => {
                   text
                   rounded
                   severity="danger"
-                  :aria-label="t('Delete unit')"
+                  class="unit-delete !min-h-11 !min-w-11"
+                  :aria-label="t('Delete unit: {name}', { name: unit.name })"
                   @click="onDelete(unit as VariantUnitResource)"
                 />
               </div>
@@ -566,13 +575,15 @@ watch(formType, () => {
       v-model:visible="dialogVisible"
       :header="isEditing ? t('Edit Unit') : t('Add Unit')"
       modal
+      :draggable="false"
       :style="{ width: 'min(450px, calc(100vw - 2rem))' }"
     >
-      <form class="flex flex-col gap-4" @submit.prevent="onSubmit">
+      <form id="variant-unit-form" class="flex min-w-0 flex-col gap-4" @submit.prevent="onSubmit">
+        <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("Fields marked * are required.") }}</p>
         <div class="flex flex-col gap-2">
           <label for="unit-name">
             {{ t("Name") }}
-            <span class="text-red-400">*</span>
+            <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
           </label>
           <AutoComplete
             input-id="unit-name"
@@ -586,7 +597,8 @@ watch(formType, () => {
             :min-length="1"
             :invalid="submitCount > 0 && !!errors.name"
             :empty-search-message="t('No results found')"
-            placeholder="e.g. Caja, Docena, Blister"
+            :placeholder="t('For example: Box, Dozen, Blister')"
+            :pt="{ pcInputText: { root: { autofocus: true, 'aria-required': 'true', 'aria-describedby': errors.name ? 'unit-name-help unit-name-error' : 'unit-name-help' } } }"
             fluid
           >
             <template #option="{ option }">
@@ -602,14 +614,14 @@ watch(formType, () => {
               </div>
             </template>
           </AutoComplete>
-          <small class="text-surface-500">{{ t("Suggestions are optional") }}</small>
-          <Message v-if="submitCount > 0 && errors.name" severity="error" size="small" :closable="false">{{ errors.name }}</Message>
+          <small id="unit-name-help" class="text-surface-600 dark:text-surface-300">{{ t("Suggestions are optional") }}</small>
+          <small id="unit-name-error" v-if="submitCount > 0 && errors.name" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.name) }}</small>
         </div>
 
         <div class="flex flex-col gap-2">
           <label for="unit-conversion">
             {{ t("Conversion Factor") }}
-            <span class="text-red-400">*</span>
+            <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
           </label>
           <InputNumber
             input-id="unit-conversion"
@@ -618,19 +630,19 @@ watch(formType, () => {
             :min="1"
             :use-grouping="false"
             :invalid="submitCount > 0 && !!errors.conversion_factor"
+            :pt="{ pcInputText: { root: { 'aria-required': 'true', 'aria-describedby': errors.conversion_factor ? 'unit-conversion-error' : undefined } } }"
+            fluid
           />
-          <small v-if="conversionField && nameField" class="text-surface-500">
+          <small v-if="conversionField && nameField" class="text-surface-600 dark:text-surface-300">
             {{ `1 ${nameField} ${t("is equal to")} ${conversionField} ${baseUnitName}` }}
           </small>
-          <Message v-if="submitCount > 0 && errors.conversion_factor" severity="error" size="small" :closable="false">
-            {{ errors.conversion_factor }}
-          </Message>
+          <small id="unit-conversion-error" v-if="submitCount > 0 && errors.conversion_factor" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.conversion_factor) }}</small>
         </div>
 
         <div v-if="formType === 'sale'" class="flex flex-col gap-2">
           <label for="unit-price">
             {{ t("Price") }}
-            <span class="text-red-400">*</span>
+            <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
           </label>
           <InputNumber
             input-id="unit-price"
@@ -641,9 +653,11 @@ watch(formType, () => {
             show-clear
             :min="0"
             :invalid="submitCount > 0 && !!errors.price"
+            :pt="{ pcInputText: { root: { 'aria-required': 'true', 'aria-describedby': errors.price ? 'unit-price-error' : undefined } } }"
+            fluid
           />
-          <div v-if="suggestedPrice !== null" class="flex items-center gap-1">
-            <small class="text-surface-500">{{ t("Suggested selling price") }}: {{ formatCurrency(String(suggestedPrice)) }}</small>
+          <div v-if="suggestedPrice !== null" class="flex flex-wrap items-center gap-2">
+            <small class="text-surface-600 dark:text-surface-300">{{ t("Suggested selling price") }}: {{ money(suggestedPrice) }}</small>
             <Button
               v-can="'inventory.edit'"
               :label="t('Apply suggested price')"
@@ -659,24 +673,28 @@ watch(formType, () => {
           </Message>
           <Message v-if="pricingResults[0]?.below_cost" severity="error" :closable="false">{{ t("Below replacement cost") }}</Message>
           <Message v-else-if="pricingResults[0]?.below_target" severity="warn" :closable="false">{{ t("Below target margin") }}</Message>
-          <Message v-if="submitCount > 0 && errors.price" severity="error" size="small" :closable="false">{{ errors.price }}</Message>
+          <small id="unit-price-error" v-if="submitCount > 0 && errors.price" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.price) }}</small>
         </div>
 
         <div class="flex flex-col gap-2">
-          <label for="unit-status">{{ t("Status") }}</label>
+          <label for="unit-status">{{ t("Status") }} <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
           <Select
             input-id="unit-status"
             v-model="statusField"
             v-bind="statusAttrs"
+            :invalid="submitCount > 0 && !!errors.status"
+            :pt="{ label: { 'aria-required': 'true', 'aria-describedby': errors.status ? 'unit-status-error' : undefined } }"
             :options="statusOptions"
             option-label="name"
             option-value="value"
           />
+          <small id="unit-status-error" v-if="submitCount > 0 && errors.status" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.status) }}</small>
         </div>
 
         <div class="flex flex-col gap-2">
           <label for="unit-sort-order">{{ t("Display Order") }}</label>
-          <InputNumber input-id="unit-sort-order" v-model="sortOrderField" v-bind="sortOrderAttrs" :min="0" :use-grouping="false" />
+          <InputNumber input-id="unit-sort-order" v-model="sortOrderField" v-bind="sortOrderAttrs" :invalid="submitCount > 0 && !!errors.sort_order" :pt="{ pcInputText: { root: { 'aria-describedby': errors.sort_order ? 'unit-sort-order-error' : undefined } } }" fluid :min="0" :use-grouping="false" />
+          <small id="unit-sort-order-error" v-if="submitCount > 0 && errors.sort_order" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ translate(errors.sort_order) }}</small>
         </div>
 
         <div v-if="siblingCount > 0" class="flex flex-col gap-2 rounded-lg border border-surface-200 p-3 dark:border-surface-700">
@@ -684,21 +702,21 @@ watch(formType, () => {
             <Checkbox input-id="replicate-unit" v-model="replicateToSiblings" binary />
             <label for="replicate-unit" class="font-medium">{{ t("Apply to all sibling variants") }}</label>
           </div>
-          <small class="text-surface-500 dark:text-surface-400">
+          <small class="text-surface-600 dark:text-surface-300">
             {{ t("Copies this unit to {count} sibling variants. Matching units will be updated.", { count: siblingCount }) }}
           </small>
         </div>
       </form>
 
       <template #footer>
-        <Button :label="t('Cancel')" severity="secondary" @click="dialogVisible = false" />
-        <Button :label="isEditing ? t('Save') : t('Add Unit')" @click="onSubmit" />
+        <Button :label="t('Cancel')" severity="secondary" outlined @click="dialogVisible = false" />
+        <Button type="submit" form="variant-unit-form" :label="isEditing ? t('Save') : t('Add Unit')" :icon="isEditing ? 'fa fa-save' : 'fa fa-plus'" class="!min-h-12" />
       </template>
     </Dialog>
   </div>
 </template>
 <style scoped>
-.p-tab-active {
-  @apply bg-primary-50 dark:bg-primary-900;
+.unit-delete:not(:hover, :focus-visible, :active) {
+  color: var(--p-button-text-secondary-color);
 }
 </style>

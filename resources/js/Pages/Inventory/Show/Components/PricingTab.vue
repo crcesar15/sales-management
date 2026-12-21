@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Button, Message, ToggleSwitch, useToast } from "primevue";
-import { computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, shallowRef, watch } from "vue";
 import { router } from "@inertiajs/vue3";
 import { toTypedSchema } from "@vee-validate/yup";
 import { useForm } from "vee-validate";
@@ -9,12 +9,22 @@ import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import type { InventoryVariantDetail, VariantPricingPayload, VariantPricingUpdatePayload } from "@app-types/inventory-variant-types";
 import ReplacementPricing from "./ReplacementPricing.vue";
+import { retainVariantFieldErrors, useVariantValidationFeedback } from "./useVariantValidationFeedback";
 
 const props = defineProps<{ variant: InventoryVariantDetail; canEdit: boolean; siblingCount: number }>();
 const emit = defineEmits<{ "update:dirty": [value: boolean] }>();
 const { t } = useI18n();
 const toast = useToast();
-const formElement = useTemplateRef<HTMLFormElement>("pricingForm");
+const { report } = useVariantValidationFeedback();
+const feedbackFields = {
+  get pricing_catalog_id() { return `pricing-supplier-${props.variant.id}`; },
+  margin_value: "pricing-target", margin_type: "pricing-margin-type", price: "pricing-selling",
+} as const;
+function reportErrors(errors: Record<string, string | undefined>) {
+  const ids = Object.entries(feedbackFields).map(([field, id]) => errors[field] ? id : null);
+  const other = Object.entries(errors).find(([field, message]) => message && !(field in feedbackFields))?.[1];
+  report(ids, other);
+}
 const replicatePricing = shallowRef(false);
 const isSaving = shallowRef(false);
 const schema = toTypedSchema(
@@ -42,11 +52,12 @@ function initialValues(): VariantPricingPayload {
   };
 }
 
-const { handleSubmit, errors, defineField, setErrors, resetForm, meta, submitCount, isSubmitting } = useForm<VariantPricingPayload>({
+const { handleSubmit, errors: clientErrors, defineField, setErrors, resetForm, meta, submitCount, isSubmitting, values } = useForm<VariantPricingPayload>({
   validationSchema: schema,
   validateOnMount: false,
   initialValues: initialValues(),
 });
+const { errors, rememberServerErrors, clearServerErrors } = retainVariantFieldErrors(clientErrors, () => ({ ...values }), setErrors);
 const [catalogId] = defineField("pricing_catalog_id");
 const [marginType] = defineField("margin_type");
 const [marginValue] = defineField("margin_value");
@@ -57,6 +68,7 @@ watch(
   () => props.variant,
   (variant, previous) => {
     if (variant.id === previous?.id && isDirty.value) return;
+    clearServerErrors();
     resetForm({ values: initialValues() });
     replicatePricing.value = false;
   },
@@ -65,6 +77,7 @@ watch(
 const onSubmit = handleSubmit((values) => {
   if (isSaving.value) return;
   isSaving.value = true;
+  let rejection: Record<string, string> | undefined;
   const replicated = replicatePricing.value;
   const payload: VariantPricingUpdatePayload = { ...values, section: "pricing", replicate_pricing: replicated };
   router.put(
@@ -73,6 +86,7 @@ const onSubmit = handleSubmit((values) => {
     {
       preserveScroll: true,
       onSuccess: () => {
+        clearServerErrors();
         resetForm({ values: initialValues() });
         replicatePricing.value = false;
         toast.add({
@@ -83,20 +97,20 @@ const onSubmit = handleSubmit((values) => {
         });
       },
       onError: (serverErrors) => {
-        setErrors(serverErrors);
-        toast.add({ severity: "error", summary: t("Error"), detail: t("Please review the errors in the form"), life: 3000 });
-        nextTick(() => formElement.value?.querySelector<HTMLInputElement>(".p-invalid")?.focus());
+        rejection = serverErrors;
+        rememberServerErrors(serverErrors);
       },
       onFinish: () => {
         isSaving.value = false;
+        if (rejection) reportErrors(rejection);
       },
     },
   );
-});
+}, ({ errors: invalidErrors }) => reportErrors({ ...invalidErrors, ...errors.value }));
 </script>
 
 <template>
-  <form ref="pricingForm" class="flex flex-col gap-5" @submit.prevent="onSubmit">
+  <form class="@container flex flex-col gap-4" @submit.prevent="onSubmit">
     <h2 class="m-0 text-lg font-semibold">{{ t("Pricing") }}</h2>
     <ReplacementPricing
       v-model:catalog-id="catalogId"
@@ -104,9 +118,10 @@ const onSubmit = handleSubmit((values) => {
       v-model:margin-value="marginValue"
       v-model:price="price"
       :variant="variant"
-      :invalid-target="submitCount > 0 && !!errors.margin_value"
-      :invalid-price="submitCount > 0 && !!errors.price"
-      :invalid-supplier="submitCount > 0 && !!errors.pricing_catalog_id"
+      :target-error="submitCount > 0 ? errors.margin_value : undefined"
+      :type-error="submitCount > 0 ? errors.margin_type : undefined"
+      :price-error="submitCount > 0 ? errors.price : undefined"
+      :supplier-error="submitCount > 0 ? errors.pricing_catalog_id : undefined"
       :form-dirty="isDirty"
       :can-edit="canEdit && !isSaving"
     >
@@ -116,28 +131,17 @@ const onSubmit = handleSubmit((values) => {
             <ToggleSwitch input-id="replicate-pricing" v-model="replicatePricing" :disabled="isSaving" />
             <label for="replicate-pricing" class="font-medium">{{ t("Apply to all variants") }}</label>
           </div>
-          <Message v-if="replicatePricing" severity="warn" icon="fa fa-triangle-exclamation" :closable="false" class="m-0 flex-1">
+          <Message v-if="replicatePricing" severity="warn" icon="fa fa-triangle-exclamation" :closable="false" class="m-0 min-w-0 basis-full">
             {{ t("Copies pricing to {count} variants.", { count: siblingCount }) }}
           </Message>
         </div>
       </template>
     </ReplacementPricing>
-    <small
-      v-if="submitCount > 0 && (errors.pricing_catalog_id || errors.margin_type || errors.margin_value || errors.price)"
-      class="text-red-500 dark:text-red-300"
-    >
-      {{ errors.pricing_catalog_id ?? errors.margin_type ?? errors.margin_value ?? errors.price }}
-    </small>
-    <div v-if="canEdit" class="flex justify-end border-t border-surface-200 pt-4 dark:border-surface-700">
-      <Button
-        type="submit"
-        :label="t('Save changes')"
-        icon="fa fa-save"
-        raised
-        class="uppercase"
-        :loading="isSaving || isSubmitting"
-        :disabled="!isDirty || isSaving"
-      />
+    <div v-if="canEdit">
+      <hr class="mt-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
+      <div class="flex justify-end">
+        <Button type="submit" :label="t(isSaving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="isSaving || isSubmitting" :disabled="!isDirty || isSaving || isSubmitting" />
+      </div>
     </div>
   </form>
 </template>

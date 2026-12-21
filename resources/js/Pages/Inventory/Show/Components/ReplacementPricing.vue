@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Button, InputNumber, Message, Select, SelectButton, Tag, useToast } from "primevue";
+import type { ToggleButtonPassThroughMethodOptions } from "primevue/togglebutton";
 import { computed, shallowRef } from "vue";
 import { router, Link } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
-import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import { useInventoryAmount } from "@pages/Inventory/Components/useInventoryAmount";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { usePricingPreview } from "@composables/usePricingPreview";
 import type { InventoryVariantDetail } from "@app-types/inventory-variant-types";
@@ -14,17 +15,18 @@ const props = defineProps<{
   variant: InventoryVariantDetail;
   canEdit: boolean;
   formDirty: boolean;
-  invalidTarget?: boolean;
-  invalidPrice?: boolean;
-  invalidSupplier?: boolean;
+  targetError?: string;
+  typeError?: string;
+  priceError?: string;
+  supplierError?: string;
 }>();
 const catalogId = defineModel<number | null>("catalogId", { required: true });
 const marginType = defineModel<"percent" | "amount">("marginType", { required: true });
 const marginValue = defineModel<number | null>("marginValue", { required: true });
 const price = defineModel<number>("price", { required: true });
-const { t } = useI18n();
+const { t, te } = useI18n();
 const toast = useToast();
-const { formatCurrency, currencyCode } = useCurrencyFormatter();
+const { money, currencyCode } = useInventoryAmount();
 const { formatDatetime } = useDatetimeFormatter();
 const busy = shallowRef(false);
 const pricing = computed(() => props.variant.pricing);
@@ -33,7 +35,7 @@ const offers = computed(() =>
     .filter((offer) => offer.eligible || offer.id === catalogId.value)
     .map((offer) => ({
       ...offer,
-      label: `${offer.supplier_name} · ${offer.unit_name} · ${formatCurrency(String(offer.id === pricing.value.catalog_id ? (pricing.value.replacement_cost ?? offer.cost) : offer.cost))} / ${pricing.value.base_unit}`,
+      label: `${offer.supplier_name} · ${offer.unit_name} · ${money(offer.id === pricing.value.catalog_id ? (pricing.value.replacement_cost ?? offer.cost) : offer.cost)} / ${pricing.value.base_unit}`,
     })),
 );
 const selectedCost = computed(() =>
@@ -45,6 +47,10 @@ const marginTypes = computed(() => [
   { label: "%", value: "percent" },
   { label: currencyCode, value: "amount" },
 ]);
+const marginButtonRoot = ({ props }: ToggleButtonPassThroughMethodOptions) => ({
+  id: props.onLabel === "%" ? "pricing-margin-type" : undefined,
+  class: "!min-h-11 !min-w-11 [html:not(.app-dark)_&]:!text-surface-700",
+});
 const { results, loading, failed } = usePricingPreview(() =>
   selectedCost.value === null || (marginType.value === "percent" && marginValue.value !== null && marginValue.value >= 100)
     ? []
@@ -59,7 +65,6 @@ const { results, loading, failed } = usePricingPreview(() =>
       ],
 );
 const evaluation = computed(() => results.value[0] ?? null);
-const money = (value: number | null | undefined) => (value == null ? "—" : formatCurrency(String(value)));
 
 function applySuggestedPrice() {
   const suggestion = evaluation.value?.suggested_price;
@@ -84,7 +89,7 @@ function manage(action: "outdated" | "current" | "review") {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
+  <div class="flex min-w-0 flex-col gap-5 wrap-anywhere">
     <PricingCostSummary v-if="variant.actual_costs" :costs="variant.actual_costs" :base-unit="pricing.base_unit" />
     <div class="flex flex-col gap-2">
       <label :for="`pricing-supplier-${variant.id}`">{{ t("Pricing supplier and purchase unit") }}</label>
@@ -95,24 +100,26 @@ function manage(action: "outdated" | "current" | "review") {
         option-label="label"
         option-value="id"
         :disabled="!canEdit"
-        :invalid="invalidSupplier"
+        :invalid="!!supplierError"
+        :pt="{ label: { 'aria-describedby': supplierError ? 'pricing-supplier-error' : undefined }, option: { class: 'whitespace-normal wrap-anywhere' } }"
         :placeholder="t('Select a pricing supplier')"
         fluid
       />
-      <p v-if="!offers.length" class="m-0 text-sm text-surface-500 dark:text-surface-400">
+      <small v-if="supplierError" id="pricing-supplier-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ te(supplierError) ? t(supplierError) : supplierError }}</small>
+      <p v-if="!offers.length" class="m-0 text-sm text-surface-600 dark:text-surface-300">
         {{ t("Add a current supplier offer in the catalog to configure replacement pricing.") }}
       </p>
-      <p class="m-0 text-sm text-surface-500 dark:text-surface-400">
+      <p class="m-0 text-sm text-surface-600 dark:text-surface-300">
         {{ t("Approving a purchase order selects that supplier. Separate PO discounts do not lower this reference.") }}
       </p>
     </div>
-    <dl class="m-0 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <dl class="m-0 grid grid-cols-1 gap-4 @xl:grid-cols-2">
       <div>
-        <dt class="text-sm text-surface-500 dark:text-surface-400">{{ t("Replacement cost") }} / {{ pricing.base_unit }}</dt>
+        <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Replacement cost") }} / {{ pricing.base_unit }}</dt>
         <dd class="m-0 mt-1 text-lg font-semibold tabular-nums">{{ money(selectedCost) }}</dd>
       </div>
       <div>
-        <dt class="text-sm text-surface-500 dark:text-surface-400">{{ t("Reference updated") }}</dt>
+        <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Reference updated") }}</dt>
         <dd class="m-0 mt-1">{{ pricing.effective_at ? formatDatetime(pricing.effective_at) : "—" }}</dd>
       </div>
     </dl>
@@ -123,13 +130,13 @@ function manage(action: "outdated" | "current" | "review") {
     <Message v-if="pricing.outdated" severity="warn" :closable="false">
       {{ t("Reference outdated. Verify the supplier cost before using the suggestion.") }}
     </Message>
-    <p v-if="pricing.legacy_cost !== null && pricing.replacement_cost === null" class="m-0 text-sm text-surface-500 dark:text-surface-400">
+    <p v-if="pricing.legacy_cost !== null && pricing.replacement_cost === null" class="m-0 text-sm text-surface-600 dark:text-surface-300">
       {{ t("Unverified legacy reference") }}: {{ money(pricing.legacy_cost) }}
     </p>
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2">
       <div class="flex flex-col gap-2">
         <label for="pricing-target">{{ t("Target margin") }}</label>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <InputNumber
             input-id="pricing-target"
             v-model="marginValue"
@@ -137,8 +144,9 @@ function manage(action: "outdated" | "current" | "review") {
             :max="marginType === 'percent' ? 99.99 : undefined"
             :max-fraction-digits="2"
             :disabled="!canEdit"
-            :invalid="invalidTarget"
-            class="min-w-0 flex-1"
+            :invalid="!!targetError"
+            :pt="{ pcInputText: { root: { 'aria-describedby': targetError ? 'pricing-target-help pricing-target-error' : 'pricing-target-help' } } }"
+            class="min-w-24 flex-1"
             fluid
           />
           <SelectButton
@@ -149,9 +157,14 @@ function manage(action: "outdated" | "current" | "review") {
             :allow-empty="false"
             :disabled="!canEdit"
             :aria-label="t('Margin type')"
+            :invalid="!!typeError"
+            :aria-describedby="typeError ? 'pricing-type-error' : undefined"
+            :pt="{ pcToggleButton: { root: marginButtonRoot } }"
           />
         </div>
-        <small>{{ t("Fixed profit amounts are per base unit. Percentage targets are gross margins.") }}</small>
+        <small v-if="targetError" id="pricing-target-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ te(targetError) ? t(targetError) : targetError }}</small>
+        <small v-if="typeError" id="pricing-type-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ te(typeError) ? t(typeError) : typeError }}</small>
+        <small id="pricing-target-help" class="text-surface-600 dark:text-surface-300">{{ t("Fixed profit amounts are per base unit. Percentage targets are gross margins.") }}</small>
       </div>
       <div class="flex flex-col gap-2">
         <label for="pricing-selling">{{ t("Selling Price") }}</label>
@@ -162,9 +175,11 @@ function manage(action: "outdated" | "current" | "review") {
           :currency="currencyCode"
           :min="0"
           :disabled="!canEdit"
-          :invalid="invalidPrice"
+          :invalid="!!priceError"
+          :pt="{ pcInputText: { root: { 'aria-describedby': priceError ? 'pricing-selling-error' : undefined } } }"
           fluid
         />
+        <small v-if="priceError" id="pricing-selling-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ te(priceError) ? t(priceError) : priceError }}</small>
       </div>
     </div>
     <div aria-live="polite" class="flex flex-col gap-3 border-y border-surface-200 py-4 dark:border-surface-700">
@@ -173,7 +188,7 @@ function manage(action: "outdated" | "current" | "review") {
         {{ t("Price impact could not be calculated. Change a value to retry.") }}
       </Message>
       <template v-else-if="evaluation">
-        <dl class="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <dl class="m-0 grid grid-cols-1 gap-3 @xl:grid-cols-2">
           <div>
             <dt>{{ t("Current gross margin") }}</dt>
             <dd class="m-0 font-semibold tabular-nums">{{ evaluation.current_margin === null ? "—" : `${evaluation.current_margin}%` }}</dd>
@@ -194,7 +209,7 @@ function manage(action: "outdated" | "current" | "review") {
           class="w-fit"
           @click="applySuggestedPrice"
         />
-        <p class="m-0 text-sm text-surface-500 dark:text-surface-400">
+        <p class="m-0 text-sm text-surface-600 dark:text-surface-300">
           {{ t("Applying a suggestion updates this form. Save changes to publish the selling price.") }}
         </p>
       </template>
@@ -235,7 +250,7 @@ function manage(action: "outdated" | "current" | "review") {
           :value="t(unit.below_cost ? 'Below replacement cost' : 'Below target margin')"
         />
       </div>
-      <p class="m-0 text-sm text-surface-500 dark:text-surface-400">{{ t("Review independently priced packages in the Units tab.") }}</p>
+      <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("Review independently priced packages in the Units tab.") }}</p>
     </section>
     <details>
       <summary class="cursor-pointer font-medium">{{ t("Replacement cost history") }}</summary>
@@ -249,7 +264,7 @@ function manage(action: "outdated" | "current" | "review") {
           <Link
             v-if="entry.purchase_order_id"
             :href="route('purchase-orders.show', entry.purchase_order_id)"
-            class="text-primary hover:underline"
+            class="inline-flex min-h-11 items-center text-primary-700 underline dark:text-primary-200"
           >
             {{ t("Purchase Order") }} #{{ entry.purchase_order_id }}
           </Link>
