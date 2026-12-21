@@ -559,7 +559,7 @@ const onSubmit = handleSubmit((values) => {
             </section>
           </template>
         </Card>
-        <Card v-if="hasVariants" class="border border-surface-200 dark:border-surface-700" :inert="saving || recovering || authorityLost || recoveryRequired">
+        <Card v-if="hasVariants" class="border border-surface-200 dark:border-surface-700" :inert="isSubmitting || saving || recovering || authorityLost || recoveryRequired">
           <template #title>{{ t("Options") }}</template>
           <template #content>
             <OptionsEditor
@@ -611,7 +611,7 @@ const onSubmit = handleSubmit((values) => {
     <ProductFormActions
       :saving="saving"
       :loading="saving || isSubmitting"
-      :disabled="mediaProcessing || saving || removingOptionValue || variantActionBusy || recoveryRequired || authorityLost || recovering"
+      :disabled="mediaProcessing || isSubmitting || saving || removingOptionValue || variantActionBusy || recoveryRequired || authorityLost || recovering"
       @save="onSubmit"
     />
     <CreateBrandDialog v-model:show-modal="showBrandEditor" @created="onBrandCreated" />

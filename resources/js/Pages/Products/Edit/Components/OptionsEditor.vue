@@ -59,7 +59,6 @@ const displayOptions = computed(() => [
 ]);
 type DisplayOption = (typeof displayOptions.value)[number];
 const busy = ref(false);
-watch(busy, (value) => emit("update:removing-value", value), { flush: "sync" });
 const removalErrors = ref<Record<string, string>>({});
 const removalStatus = ref("");
 const usedValueIds = computed(() => new Set(props.variants.flatMap((variant) => (variant.values ?? []).map((item) => item.id))));
@@ -138,12 +137,13 @@ const deletingIndex = ref<number | null>(null);
 const actionErrors = ref<Record<string, string>>({});
 const drafts = ref<Record<string, string>>({});
 const activeKey = ref<string | null>(null);
-const { defineField, errors, handleSubmit, setErrors, setFieldValue } = useForm({
+const { defineField, errors, handleSubmit, isSubmitting, setErrors, setFieldValue } = useForm({
   validationSchema: toTypedSchema(object({
     value: string().required(t("The value field is required.")).test("nonblank", t("The value field is required."), (value) => !!value?.trim()).max(50),
   })),
   initialValues: { value: "" },
 });
+watch(() => busy.value || isSubmitting.value, (pending) => emit("update:removing-value", pending), { flush: "sync" });
 const [value, valueAttrs] = defineField("value");
 watch(options, (current) => emit("update:modelValue", current), { deep: true });
 const canLock = computed(() => displayOptions.value.length > 0 &&
@@ -287,8 +287,8 @@ const deleteOption = (option: DisplayOption, index: number) => {
           <Button v-if="activeKey !== option.key && !locked" v-can="'product.edit'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
           <div v-if="activeKey === option.key && !locked" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
             <label :for="`value-${option.key}`" class="sr-only">{{ t("Option Values") }}</label>
-            <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!actionErrors[option.key]" :aria-describedby="errors.value || actionErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
-            <Button icon="fa fa-check" outlined class="!border-primary-700 !text-primary-700 dark:!border-primary-300 dark:!text-primary-300" :aria-label="option.saved ? t('Save value') : t('Add value')" :disabled="busy" @click="submitValue(option)" />
+            <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!actionErrors[option.key]" :aria-describedby="errors.value || actionErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="!isSubmitting && submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
+            <Button icon="fa fa-check" outlined class="!border-primary-700 !text-primary-700 dark:!border-primary-300 dark:!text-primary-300" :aria-label="option.saved ? t('Save value') : t('Add value')" :disabled="busy || isSubmitting" @click="submitValue(option)" />
             <Button icon="fa fa-xmark" outlined severity="secondary" class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :aria-label="t('Cancel')" :disabled="busy" @click="cancelValue(option)" />
             <span class="basis-full text-sm text-surface-600 dark:text-surface-300">{{ option.saved ? t("Save value") : t("Add value to draft") }}</span>
             <small v-if="errors.value || actionErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-700 dark:text-red-300" role="alert">{{ errors.value || actionErrors[option.key] }}</small>
