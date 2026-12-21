@@ -30,13 +30,13 @@ final class StoreShiftCorrectionRequest extends FormRequest
         return [
             'request_id' => ['required', 'uuid'],
             'mode' => ['required', 'string', Rule::in(['open', 'historical'])],
-            'movement_id' => ['nullable', 'integer', 'min:1'],
-            'previous_id' => ['nullable', 'integer', 'min:1'],
+            'movement_id' => ['nullable', is_string($this->input('movement_id')) ? 'integer' : 'integer:strict', 'min:1'],
+            'previous_id' => ['nullable', is_string($this->input('previous_id')) ? 'integer' : 'integer:strict', 'min:1'],
             'action' => ['required', 'string', Rule::in($movement ? ['replace', 'annul'] : ['replace'])],
             'amount' => [Rule::requiredIf($replace), Rule::prohibitedIf(! $replace), 'nullable', 'string', 'regex:/\A[0-9]+(?:\.[0-9]+)?\z/'],
             'type' => [Rule::requiredIf($replace && $movement), Rule::prohibitedIf(! $replace || ! $movement), 'nullable', Rule::enum(CashMovementType::class)],
             'reason' => ['required', 'string', 'max:16000'],
-            'original_precision' => ['nullable', 'integer', 'between:0,6'],
+            'original_precision' => ['nullable', is_string($this->input('original_precision')) ? 'integer' : 'integer:strict', 'between:0,6'],
             'precision_evidence' => ['nullable', 'string', 'max:16000'],
         ];
     }

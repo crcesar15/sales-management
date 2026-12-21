@@ -21,11 +21,12 @@ final class CashRegisterPrecision
             return null;
         }
 
-        if (preg_match('/\A[0-6]\z/', (string) $setting->value) !== 1) {
+        $precision = filter_var($setting->value, FILTER_VALIDATE_INT);
+        if ($precision === false || $precision < MonetaryPrecisionService::MIN_PRECISION || $precision > MonetaryPrecisionService::MAX_PRECISION) {
             throw new InvalidArgumentException('The configured monetary precision must be between zero and six.');
         }
 
-        return (int) $setting->value;
+        return $precision;
     }
 
     public static function validate(string|float $value, ?int $precision, bool $movement, bool $correction = false): BigDecimal
