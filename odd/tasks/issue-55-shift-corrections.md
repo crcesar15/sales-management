@@ -83,11 +83,11 @@ Amounts in Bs. Unless stated otherwise, no other operations occur. Verify throug
 
 ## Tasks
 
-T1 is a static comparison. T3 in progress. Owner lifted the hold for T2–T6; discovery and cross-module review confirmed in `docs/ai-setup.md:300,349`. Use isolated synthetic data only after authorization. Preserve deployed migrations and require independent review of financial, access, persistence and concurrency changes.
+T1 is a static comparison. T4 in progress. Owner lifted the hold for T2–T6; discovery and cross-module review confirmed in `docs/ai-setup.md:300,349`. Use isolated synthetic data only after authorization. Preserve deployed migrations and require independent review of financial, access, persistence and concurrency changes.
 
 - [x] T1 · S1–S5 · Coordinator: confirm the approved interfaces against integrated revisions before the affected checks; record unresolved dependencies. Static comparison refreshed at `d47fe1b7` (L14 onward); no runtime guarantees. Commit: 078b32c6.
 - [x] T2 · S1–S5 · Test owner: establish the authorized regression contract for A1–A10, including rejected-state invariants and HTTP authorization. Commit: ad9ff168, 3c5c2061, a4d41cd3.
-- [ ] T3 · S1, S2, S4 · Backend/data: capture configured precision per operation and preserve linked evidence and exact valid amounts within one shift; verify A1–A4, A6–A7, A9–A10. Commit: none.
+- [x] T3 · S1, S2, S4 · Backend/data: capture configured precision per operation and preserve linked evidence and exact valid amounts within one shift; verify A1–A4, A6–A7, A9–A10. Commit: 12f0b730, ec9d77ab.
 - [ ] T4 · S1, S3–S5 · Backend with #54/#56: distinguish open correction, explicit historical confirmation and replay; verify A5–A8, A10. Commit: none.
 - [ ] T5 · S1–S5 · Web/POS/reporting: align precision, stale confirmation, affected totals and authorized history without a wider redesign; verify A1–A10 across consumers. Commit: none.
 - [ ] T6 · S1–S5 · Independent verifier: review A1–A10, affected repository checks and remaining integration gaps before acceptance. Commit: none.
@@ -131,3 +131,5 @@ L17. S2/S4/A1–A6, A9–A10 — supersedes the L11 type mismatch: `resources/js
 L18. Owner: “Levantar la pausa y avanzar de T2 a T6”, “Autorizar seguimiento directo de #55 (recomendado)”, “Desde el detalle administrativo del turno (recomendado)”, “Sí, solo evidencia y revisión vigente (recomendado)”, “Pedir precisión y respaldo documental (recomendado)”. GitHub confirmed Ready for implementation / In progress, hold removed. Supersedes earlier closure handoff only for cash evidence and freshness. No integration, push, operational data or closure. Local branch `issue-55-shift-corrections` at `d47fe1b7`. Pest isolated testing SQLite memory verified. Risk items 1–4: schema, authorization, shared reconciliation and concurrency.
 
 L19. Owner: “Sí, autorizar MySQL temporal (recomendado)” for temporary local isolated MySQL without networking; dispose after verification. T2 test tree 7e5998dfb36ed347944392aeeaf67df04a0c1ffb. Baseline d47fe1b7: global PHPStan 3 errors; ESLint 25 errors and 4 warnings unrelated. SQLite in memory RED 19/21 (missing route, precision checks, review token); scoped Pint and PHPStan pass after adding Pest fixture types. Chromium RED at PW_TEST_PORT=31855: 6 missing correction/precision behaviors, 4 existing checks passed. UI verification level 4. No implementation success inferred.
+
+L20. T3: MySQL 8.4 isolated socket, REPEATABLE READ, preexisting 300.123456/20.123456 retained with null evidence. Two roots supported; duplicate intent/predecessor rejected, rollback clean. Migration independent review passed (25 SQLite checks). Scoped PHPStan and Pint passed on 13 backend files after movement resource mixin; 40 SQLite cases with deprecations, 631 assertions, exit 0. Full ShiftCorrection intermediate run: seven T4 failures only (comparison and review token). T2 tree unchanged. No concurrency verdict yet.

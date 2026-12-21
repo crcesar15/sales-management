@@ -91,12 +91,14 @@ final class PosSessionController extends Controller
                 $validated['closing_balance'],
                 $validated['closing_notes'] ?? null,
                 $validated['discrepancy_reason'] ?? null,
+                $validated['review_token'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         $summary = $this->posSessionService->reconciliation($shift);
+        unset($summary['review_token']);
 
         return response()->json([
             'shift' => (new CashRegisterShiftResource($shift))->resolve(),

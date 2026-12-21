@@ -23,6 +23,7 @@ final class ClosePosShiftRequest extends FormRequest
             'closing_balance' => ['required', 'numeric', 'min:0'],
             'closing_notes' => ['nullable', 'string'],
             'discrepancy_reason' => ['nullable', 'string', 'max:1000'],
+            'review_token' => ['nullable', 'string', 'max:64'],
         ];
     }
 }

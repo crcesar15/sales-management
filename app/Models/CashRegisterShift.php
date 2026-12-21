@@ -13,6 +13,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
+/**
+ * @phpstan-type ClosingSnapshot array{
+ *     cash_sales_count: int, has_missing_receipt_evidence: bool,
+ *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string}
+ * }
+ *
+ * @property ClosingSnapshot|null $closing_snapshot
+ */
 final class CashRegisterShift extends Model
 {
     /** @use HasFactory<\Database\Factories\CashRegisterShiftFactory> */
@@ -34,7 +42,10 @@ final class CashRegisterShift extends Model
         'opening_notes',
         'closing_notes',
         'discrepancy_reason',
+        'closing_snapshot',
     ];
+
+    protected $hidden = ['closing_snapshot'];
 
     /** @return BelongsTo<CashRegister, $this> */
     public function register(): BelongsTo
@@ -76,6 +87,7 @@ final class CashRegisterShift extends Model
     {
         return LogOptions::defaults()
             ->logFillable()
+            ->logExcept(['closing_snapshot'])
             ->logOnlyDirty()
             ->useLogName('cash_register_shift')
             ->dontSubmitEmptyLogs();
@@ -90,6 +102,7 @@ final class CashRegisterShift extends Model
             'status' => CashRegisterShiftStatus::class,
             'opening_balance' => MonetaryAmount::class,
             'opening_precision' => 'integer',
+            'closing_snapshot' => 'array',
             'closing_balance' => MonetaryAmount::class,
             'expected_closing' => MonetaryAmount::class,
             'difference' => MonetaryAmount::class,

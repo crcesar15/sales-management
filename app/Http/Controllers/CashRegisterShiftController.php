@@ -112,6 +112,7 @@ final class CashRegisterShiftController extends Controller
                 closingNotes: $validated['closing_notes'] ?? null,
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
                 actor: $request->user() ?? abort(401),
+                reviewToken: $validated['review_token'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['shift' => $e->getMessage()]);
@@ -131,6 +132,7 @@ final class CashRegisterShiftController extends Controller
                 closingBalance: $validated['closing_balance'],
                 closingNotes: $validated['closing_notes'] ?? null,
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
+                reviewToken: $validated['review_token'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['shift' => $e->getMessage()]);
@@ -155,9 +157,12 @@ final class CashRegisterShiftController extends Controller
 
         return Inertia::render('CashRegisterShifts/Show/Index', [
             'shift' => (new CashRegisterShiftResource($shift))->resolve(),
-            'reconciliation' => $this->shiftService->reconciliation($shift),
+            'reconciliation' => [
+                ...$this->shiftService->reconciliation($shift, includeReview: true),
+                'has_frozen_breakdown' => $shift->closing_snapshot !== null,
+            ],
             'corrections' => CashRegisterCorrectionResource::collection($shift->corrections)->resolve(),
-            'comparison' => null,
+            'comparison' => $this->shiftService->historicalComparison($shift),
             'canCorrectOpening' => $rights['opening'],
             'canCorrectMovements' => $rights['movements'],
         ]);

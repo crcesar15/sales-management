@@ -12,11 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
 
 /**
- * @phpstan-type ShiftReconciliation array{
- *     opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float,
- *     expected_closing: float, open_drafts_count: int, has_missing_receipt_evidence: bool,
- *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string}
- * }
+ * @phpstan-import-type ShiftReconciliation from CashRegisterShiftService
  */
 final class PosSessionService
 {
@@ -58,7 +54,7 @@ final class PosSessionService
         $shift = $this->requiredCurrentShift($user);
         abort_unless($this->shiftAccess->canReviewOwnPosClose($user, $shift), 403);
 
-        return $this->shiftService->reconciliation($shift);
+        return $this->shiftService->reconciliation($shift, includeReview: true);
     }
 
     public function closeShift(
@@ -66,11 +62,12 @@ final class PosSessionService
         float|string $closingBalance,
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
+        ?string $reviewToken = null,
     ): CashRegisterShift {
         $shift = $this->requiredCurrentShift($user);
         abort_unless($this->shiftAccess->canClose($user, $shift, pos: true), 403);
 
-        return $this->shiftService->closeShift($shift, $closingBalance, $closingNotes, $discrepancyReason, actor: $user);
+        return $this->shiftService->closeShift($shift, $closingBalance, $closingNotes, $discrepancyReason, actor: $user, reviewToken: $reviewToken);
     }
 
     public function addMovement(User $user, string $type, float|string $amount, string $reason): CashRegisterShift
