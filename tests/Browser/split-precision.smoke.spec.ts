@@ -7,7 +7,7 @@ for (const { precision, balance, first, remainder, quickFill } of [
   { precision: 6, balance: 10.123456, first: '9.990001', remainder: 0.133455, quickFill: true },
   { precision: 0, balance: 10, first: '9', remainder: 1, quickFill: false },
 ]) {
-  test(`payment split at ${precision} decimals submits the exact ${quickFill ? 'quick-fill' : 'manual cap'} remainder`, async ({ page }) => {
+  test(`payment split at ${precision} decimals submits the exact ${quickFill ? 'quick-fill' : 'corrected excess'} remainder`, async ({ page }) => {
     await login(page);
     const orderPath = '/sales-orders/61001/edit';
     const paymentPath = '/sales-orders/61001/pay';
@@ -46,27 +46,28 @@ for (const { precision, balance, first, remainder, quickFill } of [
       });
       await route.fulfill({ response, body });
     });
-    await page.route(`**${paymentPath}`, route => route.abort());
+    const writes: unknown[] = [];
+    await page.route(`**${paymentPath}`, route => {
+      writes.push(route.request().postDataJSON());
+      return route.abort();
+    });
 
     await page.goto(orderPath);
     await page.getByRole('button', { name: 'Pagos', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Pagos' });
-    const amounts = dialog.getByRole('spinbutton');
-    await amounts.first().click();
-    await amounts.first().selectText();
-    await page.keyboard.type(first);
-    await page.keyboard.press('Tab');
-    await expect(amounts.first()).toHaveAttribute('aria-valuenow', String(Number(first)));
+    const amounts = dialog.getByRole('textbox', { name: 'Monto', exact: true });
+    await amounts.first().fill(first);
+    await expect(amounts.first()).toHaveValue(first);
     await dialog.getByRole('button', { name: 'Agregar Pago' }).click();
-    if (quickFill) {
-      // The current quick-fill buttons are icon-only; use the second row's icon.
-      await dialog.locator('button:has(.fa-fill-drip)').nth(1).click();
-    } else {
-      await amounts.nth(1).click();
-      await amounts.nth(1).selectText();
-      await page.keyboard.type('2');
-      await amounts.nth(1).press('Tab');
+    if (!quickFill) {
+      await amounts.nth(1).fill('2');
+      await dialog.getByRole('button', { name: 'Registrar pago' }).click();
+      await expect(amounts.nth(1)).toHaveValue('2');
+      await expect(amounts.nth(1)).toHaveAttribute('aria-invalid', 'true');
+      expect(writes).toEqual([]);
     }
+    await dialog.getByRole('button', { name: 'Aplicar restante' }).last().click();
+    await expect(amounts.nth(1)).toHaveValue(String(remainder));
 
     const [request] = await Promise.all([
       page.waitForRequest(request => new URL(request.url()).pathname === paymentPath && request.method() === 'POST'),
@@ -74,8 +75,8 @@ for (const { precision, balance, first, remainder, quickFill } of [
     ]);
     expect(request.postDataJSON()).toEqual({
       payments: [
-        { payment_method: 'cash', amount: Number(first), reference: null },
-        { payment_method: 'cash', amount: remainder, reference: null },
+        { payment_method: 'cash', amount: first, reference: null },
+        { payment_method: 'cash', amount: String(remainder), reference: null },
       ],
     });
   });
