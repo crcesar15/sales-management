@@ -305,11 +305,7 @@ final class SalesOrderService
                     throw new InvalidArgumentException('The handover list is no longer available. Generate a new list.');
                 }
 
-                $total = BigDecimal::of($lockedOrder->total ?? 0);
-                if (! $total->isPositive()) {
-                    throw new InvalidArgumentException('The sale total must be greater than zero.');
-                }
-
+                $total = $this->requirePositiveTotal($lockedOrder);
                 $payments = $this->posPayments($data, $total, $precision);
                 $validatedOrder = $this->validate($lockedOrder, $actor);
                 $paidOrder = $this->pay($validatedOrder, $payments, $actor, $precision);
@@ -404,6 +400,7 @@ final class SalesOrderService
             if ($lockedOrder->status !== SalesOrderStatus::DRAFT) {
                 throw new InvalidArgumentException('Only draft orders can be validated.');
             }
+            $this->requirePositiveTotal($lockedOrder);
             $this->planFulfillmentAllocations($lockedOrder);
 
             $lockedOrder->update(['status' => SalesOrderStatus::VALIDATED, 'validated_at' => now()]);
@@ -441,6 +438,7 @@ final class SalesOrderService
         }
         $this->requirePaidOrNamedCustomer($order);
         $this->requireAssignedCashier($order, $actor);
+        $this->requirePositiveTotal($order);
 
         return $this->storeHandoverPreview($order, $actor, $this->planFulfillmentAllocations($order), 5);
     }
@@ -838,6 +836,7 @@ final class SalesOrderService
             }
             $this->requirePaidOrNamedCustomer($lockedOrder);
             $this->requireAssignedCashier($lockedOrder, $actor);
+            $this->requirePositiveTotal($lockedOrder);
             $lockedOrder->load('items');
 
             $items = $lockedOrder->items->keyBy('id');
@@ -1083,10 +1082,21 @@ final class SalesOrderService
         return hash('sha256', json_encode([
             'order_id' => $order->id,
             'actor_id' => $order->user_id,
+            'customer_id' => $order->customer_id,
             'store_id' => $order->store_id,
             'shift_id' => $order->cash_register_shift_id,
             'items' => $items,
         ], JSON_THROW_ON_ERROR));
+    }
+
+    private function requirePositiveTotal(SalesOrder $order): BigDecimal
+    {
+        $total = BigDecimal::of($order->total ?? 0);
+        if (! $total->isPositive()) {
+            throw new InvalidArgumentException(__('Total must be greater than zero'));
+        }
+
+        return $total;
     }
 
     private function requireAssignedCashier(SalesOrder $order, User $actor): void
