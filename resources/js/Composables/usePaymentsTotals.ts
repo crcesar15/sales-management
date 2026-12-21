@@ -1,23 +1,28 @@
-import Decimal from "decimal.js";
-import { computed, type ComputedRef, type Ref } from "vue";
+import type Decimal from "decimal.js";
+import { computed, type Ref } from "vue";
 import type { SalesOrderPaymentForm } from "@/Types/sales-order-types";
+import { saleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
+import { collectionQuote } from "@/Utils/collectionQuote";
 
-export function usePaymentsTotals(
-  payments: Ref<SalesOrderPaymentForm[]>,
-  totalAmount: Ref<number> | ComputedRef<number>,
-) {
-  const total = computed(() => payments.value.reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0)));
-  const paymentsTotal = computed(() => total.value.toNumber());
-  const shortfall = computed(() => new Decimal(totalAmount.value).minus(total.value));
-  const paymentsShortfall = computed(() => shortfall.value.toNumber());
-  const paymentsDifference = computed(() => shortfall.value.abs().toNumber());
-  const isShortfall = computed(() => paymentsShortfall.value > 0);
-  const isBalanced = computed(() => shortfall.value.isZero());
-
-  function maximumPaymentAmount(index: number): number {
-    // Add this row back to the difference to cap it against all other payments.
-    return Decimal.max(0, shortfall.value.plus(payments.value[index].amount)).toNumber();
-  }
-
-  return { paymentsTotal, paymentsDifference, paymentsShortfall, isShortfall, isBalanced, maximumPaymentAmount };
+export function usePaymentsTotals(payments: Ref<SalesOrderPaymentForm[]>, balance: Ref<string>, precision: Ref<number>) {
+  return computed(() => {
+    const debt = saleDecimal(balance.value);
+    const quote = saleDecimal(collectionQuote(balance.value, precision.value));
+    const amounts = payments.value.map(({ amount }) => saleAmount(amount.trim().replace(",", ".")));
+    const total = amounts.reduce<Decimal>((sum, amount) => sum.plus(amount ?? 0), saleDecimal("0"));
+    const difference = quote.minus(total);
+    const rows = amounts.map(amount => ({
+      invalid: !amount || !amount.gt(0) || amount.decimalPlaces() > precision.value || difference.lt(0),
+      remaining: difference.plus(amount ?? 0),
+    }));
+    const valid = rows.length > 0 && rows.every(row => !row.invalid);
+    return {
+      rows,
+      total,
+      valid,
+      excess: difference.lt(0),
+      outstanding: total.lt(debt) ? debt.minus(total) : saleDecimal("0"),
+      rounding: valid && total.gt(debt) ? total.minus(debt) : saleDecimal("0"),
+    };
+  });
 }

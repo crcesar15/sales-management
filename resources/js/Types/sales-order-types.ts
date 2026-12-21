@@ -264,7 +264,7 @@ export interface SalesOrderLineItemForm {
 export interface SalesOrderPaymentForm {
   id?: number;
   payment_method: PaymentMethod;
-  amount: number;
+  amount: string;
   reference: string | null;
 }
 

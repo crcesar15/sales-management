@@ -12,6 +12,8 @@ import AppLayout from "@layouts/admin.vue";
 import { useAuth } from "@composables/useAuth";
 import { useSalesOrderClient } from "@composables/useSalesOrderClient";
 import { useStockLedger } from "@composables/useStockLedger";
+import { collectionQuote } from "@/Utils/collectionQuote";
+import { usePaymentsTotals } from "@/Composables/usePaymentsTotals";
 import { commercialErrors, previewSale, saleAmount, salePrecision, savedOrderLine, savedSale } from "@/Utils/salesOrderTotals";
 import SOLineItemsTable from "../Components/SOLineItemsTable.vue";
 import SODiscountField from "../Components/SODiscountField.vue";
@@ -110,10 +112,13 @@ const lineItems = ref<LineItem[]>(
   })),
 );
 
-// Pre-populate payments from order
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
+const balance = computed(() => props.order.exact?.outstanding_balance ?? String(props.order.outstanding_balance));
+const quote = computed(() => collectionQuote(balance.value, precision.value));
 const payments = ref<SalesOrderPaymentForm[]>([
-  { payment_method: "cash", amount: Math.max(0, props.order.outstanding_balance), reference: null },
+  { payment_method: "cash", amount: quote.value, reference: null },
 ]);
+const paymentTotals = usePaymentsTotals(payments, balance, precision);
 
 const itemsError = ref("");
 const paymentsError = ref("");
@@ -138,7 +143,6 @@ function failValidation(setter: () => void, reasonKey: string): false {
 // re-searches and adds a fresh row (which carries the snapshot).
 const { getRemainingBase, getRemainingBaseExcludingLine, hasOversell } = useStockLedger(lineItems);
 
-const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 const preview = computed(() => previewSale(
   { lines: lineItems.value, discountType: props.order.discount_type, discountValue: values.discount_value || "0" },
   precision.value,
@@ -304,12 +308,13 @@ function fulfillOrder(): void {
 }
 function payOrder(): void {
   paymentsError.value = "";
-  if (payments.value.length === 0 || payments.value.some((payment) => payment.amount <= 0)) {
+  if (!paymentTotals.value.valid) {
     paymentsError.value = t("Add a valid payment");
     return;
   }
   paymentsVisible.value = false;
-  runAction("post", "sales-orders.pay", { payments: payments.value }, "Payment recorded successfully");
+  const rows = payments.value.map(payment => ({ ...payment, amount: payment.amount.trim().replace(",", ".") }));
+  runAction("post", "sales-orders.pay", { payments: rows }, "Payment recorded successfully");
 }
 function cancelOrder(reason: string): void {
   cancellationVisible.value = false;
@@ -484,19 +489,19 @@ function cancelOrder(reason: string): void {
         <Card>
           <template #title>{{ t("Payments") }}</template>
           <template #content>
-            <OrderPaymentsTable :payments="order.payments ?? []" :outstanding-balance="order.outstanding_balance" />
+            <OrderPaymentsTable :payments="order.payments ?? []" :outstanding-balance="order.exact?.outstanding_balance ?? String(order.outstanding_balance)" />
           </template>
         </Card>
       </div>
       <aside class="col-span-12 lg:col-span-4">
         <div class="lg:sticky lg:top-4">
           <OrderTotalsCard
-            :sub-total="order.sub_total"
-            :discount="order.discount"
-            :tax-amount="order.tax_amount"
-            :total="order.total"
+            :sub-total="order.exact?.sub_total ?? String(order.sub_total ?? 0)"
+            :discount="order.exact?.discount ?? String(order.discount ?? 0)"
+            :tax-amount="order.exact?.tax_amount ?? String(order.tax_amount ?? 0)"
+            :total="order.exact?.total ?? String(order.total ?? 0)"
             :discount-type="order.discount_type"
-            :discount-value="order.discount_value"
+            :discount-value="order.exact?.discount_value ?? String(order.discount_value ?? 0)"
           />
           <Card class="mt-4">
             <template #title>{{ t("Next step") }}</template>
@@ -573,7 +578,7 @@ function cancelOrder(reason: string): void {
     </div>
 
     <Dialog v-model:visible="paymentsVisible" modal :header="t('Payments')" class="w-full max-w-3xl">
-      <SOPaymentsPanel v-model="payments" :total-amount="order.outstanding_balance" :error="paymentsError" />
+      <SOPaymentsPanel v-model="payments" :totals="paymentTotals" :error="paymentsError" @update:model-value="paymentsError = ''" />
       <template #footer>
         <Button :label="t('Close')" severity="secondary" @click="paymentsVisible = false" />
         <Button :label="t('Record Payment')" :loading="actionProcessing" @click="payOrder" />

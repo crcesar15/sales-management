@@ -4,7 +4,8 @@ import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { computed } from "vue";
 import type { DiscountType } from "@/Types/sales-order-types";
-import { formatSaleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
+import { useAuth } from "@/Composables/useAuth";
+import { formatSaleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
 
 const props = withDefaults(
   defineProps<{
@@ -25,10 +26,10 @@ defineSlots<{
 }>();
 
 const { t } = useI18n();
-const { currencyCode, formatCurrency } = useCurrencyFormatter();
-const formatAmount = (value: string | number | null) => props.precision === undefined && value !== null
-  ? formatCurrency(String(value))
-  : formatSaleAmount(value, currencyCode, props.precision ?? 2);
+const { currencyCode } = useCurrencyFormatter();
+const { getSetting } = useAuth();
+const formatAmount = (value: string | number | null) =>
+  formatSaleAmount(value, currencyCode, props.precision ?? salePrecision(getSetting("finance", "decimal_precision")));
 
 const discountPercentage = computed(() => {
   if (props.discountType === "percentage" && saleDecimal(props.discountValue).gt(0)) {
