@@ -1,6 +1,6 @@
 # CSH-02 — Scope shift access and preserve actual actors [#53](https://github.com/crcesar15/sales-management/issues/53)
 Target: `/var/www/html/sales-management.worktrees/issue-53-shift-access`, branch `issue-53-shift-access`, rebased onto local `development` at `711485472e26493220c8a7eed70241a203494817` (includes #61).
-**Owner-approved plan.** P1 · Backlog · `execution:on-hold`. Approval covers the local plan commit and the Preparation transition to Ready for implementation only. No implementation, tests or release authorized.
+**Owner-approved execution for #53 only.** Local implementation, isolated checks, checkpoint commits and #53 tracking authorized. No push, release, operational data or other issue changes.
 
 ## Specs
 
@@ -45,7 +45,7 @@ S6. “Titular y actor de cada acción (recomendado)” — preserve immutable o
 
 ## Tasks
 
-All tasks pending separate execution authorization. Route denotes proposed ownership, not a dispatch.
+T1 in progress. Tasks are checked only after verification.
 
 - [ ] T1 · S1–S5 · Test contract — isolate grants, store transitions, ownership and nested financial fields through public HTTP responses and persisted outcomes using synthetic data. Record baseline and seal before implementation. Commit: pending.
 - [ ] T2 · S2–S4 · Laravel authorization — register `shift.view_all` in enum/seeding, apply S3 role defaults, reuse account and store eligibility, distinguish history from operation, and share ownership/action checks across controllers, requests and services. Commit: pending.
@@ -75,3 +75,5 @@ L8. “Ok, actualicemos” — technical acceptance update only. Original base `
 L9. Static evidence at `933ed7e9`: `app/Http/Controllers/SalesOrderController.php:105–117` loads the shift serialized by `app/Http/Resources/SalesOrder/SalesOrderResource.php:75`. `app/Http/Resources/CashRegisterShift/CashRegisterShiftResource.php:28–44` includes both amount representations. See `app/Services/DashboardService.php:376–413` and `app/Services/CashRegisterShiftService.php:143–151,184–192,249–293` for scoped reads to protect and exact reconciliation to preserve.
 
 L10. `app/Http/Controllers/Api/PosSessionController.php:68–77` currently returns a summary with POS access before counting. `tests/Feature/CashRegisterShifts/CashReceiptPrecisionTest.php:199–254` checks that flow; coordinate its timing with #54. `tests/Feature/Dashboard/DashboardPrecisionTest.php:115–136` checks precision, not cashier isolation. Tests inspected, not executed.
+
+L11. “Sí, ejecutar el plan de #53” — “Levantar la pausa solo para #53, verificar los requisitos previos y comenzar por el contrato de pruebas. Sin push ni ejecución de otros issues.” Owner confirmed discovery and cross-module review. Clean baseline `4edf3596`; verified Laravel testing SQLite `:memory:` with empty database file before tests. No other execution hold lifted.
