@@ -75,6 +75,9 @@ const recovering = ref(false);
 const formErrors = ref<string[]>([]);
 const recoveryNotice = ref("");
 const recoveryNoticeElement = ref<HTMLElement | null>(null);
+const uncertainValue = ref<{ optionId: number; entered: string; resolve: (found: boolean) => void } | null>(null);
+const valueRefreshError = ref(false);
+const editLocked = computed(() => !!uncertainValue.value || authorityLost.value);
 configureYupLocale(t);
 
 const brands = ref<Array<Pick<Brand, "id" | "name">>>([...props.brands]);
@@ -164,8 +167,62 @@ const showUncertainError = () => {
   recoveryNotice.value = t("The save result is uncertain. Refresh the product data before deciding what to do. Your draft is preserved.");
   nextTick(() => recoveryNoticeElement.value?.focus());
 };
+const showUncertainValue = (optionId: number, entered: string, resolve: (found: boolean) => void) => {
+  uncertainValue.value = { optionId, entered, resolve };
+  valueRefreshError.value = false;
+  recoveryNotice.value = t("We couldn't confirm whether “{value}” was saved. Refresh the values to check.", { value: entered });
+  nextTick(() => recoveryNoticeElement.value?.focus());
+};
+
+const refreshValues = () => {
+  const pending = uncertainValue.value;
+  if (!pending || recovering.value || authorityLost.value) return;
+  recovering.value = true;
+  valueRefreshError.value = false;
+  let found: boolean | undefined;
+  // A full visit avoids treating retained partial props as a fresh list of values.
+  router.visit(route("products.edit", props.product.id), {
+    preserveState: true,
+    preserveScroll: true,
+    onBeforeUpdate: (page) => {
+      if (page.component !== "Products/Edit/Index") return;
+      const product = page.props.product as ProductData | undefined;
+      const option = product?.id === props.product.id && Array.isArray(product.options)
+        ? product.options.find(item => item.id === pending.optionId) : undefined;
+      if (product && product.id !== props.product.id) return;
+      if (!Array.isArray(option?.values) || !option.values.every(item => typeof item?.value === "string")) {
+        // Keep the draft's option mounted when the response cannot establish absence.
+        page.props.product = props.product;
+        return;
+      }
+      found = option.values.some(item => item.value === pending.entered);
+    },
+    onSuccess: () => {
+      if (found === undefined || uncertainValue.value !== pending || authorityLost.value) return;
+      uncertainValue.value = null;
+      recoveryNotice.value = found
+        ? t("The value is already present in this option.")
+        : t("The value was not found. You can save it again.");
+    },
+    onHttpException: (response) => {
+      if (response.status === 403 || response.status === 404) showAuthorityError();
+      return false;
+    },
+    onNetworkError: () => false,
+    onFinish: () => {
+      recovering.value = false;
+      if (authorityLost.value) return;
+      if (found !== undefined && !uncertainValue.value) pending.resolve(found);
+      else if (uncertainValue.value === pending) {
+        valueRefreshError.value = true;
+        nextTick(() => recoveryNoticeElement.value?.focus());
+      }
+    },
+  });
+};
+
 const refreshProduct = () => {
-  if (saving.value || recovering.value || authorityLost.value) return;
+  if (saving.value || recovering.value || editLocked.value || removingOptionValue.value) return;
   recovering.value = true;
   let completed = false;
   router.visit(route("products.edit", props.product.id), {
@@ -277,7 +334,7 @@ const onDescriptionInput = () => {};
 
 // Submit
 const onSubmit = handleSubmit((values) => {
-  if (saving.value || removingOptionValue.value || variantActionBusy.value || recoveryRequired.value || authorityLost.value || recovering.value) return;
+  if (saving.value || removingOptionValue.value || variantActionBusy.value || recoveryRequired.value || editLocked.value || recovering.value) return;
   if (mediaProcessing.value) {
     toast.add({
       severity: "warn",
@@ -370,11 +427,16 @@ const onSubmit = handleSubmit((values) => {
       <p v-for="(error, index) in formErrors" :key="index">{{ error }}</p>
     </div>
     <div v-if="recoveryNotice || (refreshAvailable && !authorityLost)" class="mb-4">
-      <p v-if="recoveryNotice" ref="recoveryNoticeElement" role="alert" tabindex="-1" class="mb-2">{{ recoveryNotice }}</p>
-      <Button v-if="refreshAvailable && !authorityLost" :label="t('Refresh product data')" severity="secondary" outlined :loading="recovering" @click="refreshProduct" />
+      <p v-if="recoveryNotice" ref="recoveryNoticeElement" role="alert" tabindex="-1" class="mb-2 wrap-anywhere">{{ recoveryNotice }}</p>
+      <template v-if="uncertainValue && !authorityLost">
+        <p v-if="valueRefreshError" role="alert" class="mb-2">{{ t("Could not refresh values. Try again.") }}</p>
+        <Button :label="t('Refresh values')" severity="secondary" outlined class="!text-surface-700 dark:!text-surface-200" :loading="recovering" :disabled="recovering" @click="refreshValues" />
+        <span v-if="recovering" role="status" class="ml-2">{{ t("Refreshing values…") }}</span>
+      </template>
+      <Button v-else-if="refreshAvailable && !authorityLost" :label="t('Refresh product data')" severity="secondary" outlined :loading="recovering" :disabled="removingOptionValue" @click="refreshProduct" />
     </div>
-    <div class="flex flex-col gap-4">
-        <Card class="border border-surface-200 dark:border-surface-700" :inert="saving">
+    <div class="flex flex-col gap-4" :inert="editLocked">
+        <Card class="border border-surface-200 dark:border-surface-700" :inert="saving || removingOptionValue">
           <template #title>{{ t("Identification") }}</template>
           <template #content>
             <div class="flex flex-col gap-4">
@@ -572,6 +634,9 @@ const onSubmit = handleSubmit((values) => {
               :can-add-option="canAddProductOption"
               @update:model-value="onOptionsUpdate"
               @options-unlocked="onOptionsUnlocked"
+              @value-saving="recoveryNotice = ''"
+              @value-uncertain="showUncertainValue"
+              @authority-lost="showAuthorityError"
             />
           </template>
         </Card>
@@ -583,7 +648,7 @@ const onSubmit = handleSubmit((values) => {
           :pending="pendingVariants"
           :pending-errors="pendingErrors"
           :disabled="!optionsLocked"
-          :mutation-disabled="saving || recovering || authorityLost || recoveryRequired"
+          :mutation-disabled="saving || recovering || editLocked || recoveryRequired || removingOptionValue"
            :configure-disabled="saving || recovering || authorityLost || recoveryRequired || variantActionBusy || removingOptionValue"
           class="border border-surface-200 dark:border-surface-700"
           @toggle="togglePending"
@@ -591,7 +656,7 @@ const onSubmit = handleSubmit((values) => {
           @busy="variantActionBusy = $event"
         />
         <p v-if="variantError" role="alert" class="text-red-700 dark:text-red-300">{{ variantError }}</p>
-        <Card class="border border-surface-200 dark:border-surface-700" :inert="saving || recovering || authorityLost || recoveryRequired">
+        <Card class="border border-surface-200 dark:border-surface-700" :inert="saving || recovering || authorityLost || recoveryRequired || removingOptionValue">
           <template #title><h2 id="images-heading" class="m-0 text-base font-semibold">{{ t("Images") }}</h2></template>
           <template #content>
             <section aria-labelledby="images-heading">
@@ -611,7 +676,7 @@ const onSubmit = handleSubmit((values) => {
     <ProductFormActions
       :saving="saving"
       :loading="saving || isSubmitting"
-      :disabled="mediaProcessing || isSubmitting || saving || removingOptionValue || variantActionBusy || recoveryRequired || authorityLost || recovering"
+      :disabled="mediaProcessing || isSubmitting || saving || removingOptionValue || variantActionBusy || recoveryRequired || editLocked || recovering"
       @save="onSubmit"
     />
     <CreateBrandDialog v-model:show-modal="showBrandEditor" @created="onBrandCreated" />

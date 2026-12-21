@@ -7,6 +7,7 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
 import { route } from "ziggy-js";
+import { useProductFormFeedback } from "@pages/Products/useProductFormFeedback";
 import type { ProductOption, ProductVariantInline } from "@app-types/product-types";
 
 interface LocalOption {
@@ -35,6 +36,9 @@ const emit = defineEmits<{
   (e: "update:locked", value: boolean): void;
   (e: "options-unlocked"): void;
   (e: "update:removing-value", value: boolean): void;
+  (e: "value-uncertain", optionId: number, entered: string, resolve: (found: boolean) => void): void;
+  (e: "authority-lost"): void;
+  (e: "value-saving"): void;
 }>();
 const { t, te } = useI18n();
 const message = (value: string) => te(value) ? t(value) : value;
@@ -137,9 +141,14 @@ const deletingIndex = ref<number | null>(null);
 const actionErrors = ref<Record<string, string>>({});
 const drafts = ref<Record<string, string>>({});
 const activeKey = ref<string | null>(null);
+const savingValue = ref(false);
+const valueFailure = ref("");
+const { clearValidationToast, reportInvalidFields } = useProductFormFeedback({}, () => ({
+  value: `value-${activeKey.value}`,
+}));
 const { defineField, errors, handleSubmit, isSubmitting, setErrors, setFieldValue } = useForm({
   validationSchema: toTypedSchema(object({
-    value: string().required(t("The value field is required.")).test("nonblank", t("The value field is required."), (value) => !!value?.trim()).max(50),
+    value: string().required(t("The value field is required.")).test("nonblank", t("The value field is required."), (value) => !!value?.trim()).max(50, t("The value field must not be greater than 50 characters.")),
   })),
   initialValues: { value: "" },
 });
@@ -162,6 +171,7 @@ const addOption = () => {
 };
 const openValue = (option: DisplayOption) => {
   if (busy.value) return;
+  valueFailure.value = "";
   activeKey.value = option.key;
   setFieldValue("value", drafts.value[option.key] ?? "");
   setErrors({ value: undefined });
@@ -176,6 +186,7 @@ const cancelValue = (option: DisplayOption) => {
   nextTick(() => document.getElementById(`add-value-${option.key}`)?.focus());
 };
 const onValueInput = (option: DisplayOption, event: Event) => {
+  valueFailure.value = "";
   drafts.value[option.key] = (event.target as HTMLInputElement).value;
   delete actionErrors.value[option.key];
 };
@@ -183,37 +194,85 @@ const finishOptionSave = (focusId: string | undefined) => {
   busy.value = false;
   if (focusId) nextTick(() => document.getElementById(focusId)?.focus());
 };
+// Match Laravel Str::trim at the edges; spelling and internal characters stay significant.
+const valueEdges = /[\s\u0085\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2060-\u2065\u206a-\u206f\u2800\u3164\uffa0\u{1d159}\u{1d173}-\u{1d17a}\u{e0020}]/u;
+function storedValue(text: string) {
+  const characters = Array.from(text);
+  while (characters.length && valueEdges.test(characters[0])) characters.shift();
+  while (characters.length && valueEdges.test(characters[characters.length - 1])) characters.pop();
+  return characters.join("");
+}
+
 const submitValue = (option: DisplayOption) => handleSubmit((values) => {
   if (busy.value || activeKey.value !== option.key) return;
-  const entered = values.value.trim();
+  clearValidationToast();
+  const entered = option.saved ? storedValue(values.value) : values.value.trim();
+  if (!entered) {
+    const required = t("The value field is required.");
+    setErrors({ value: required });
+    reportInvalidFields({ value: required });
+    return;
+  }
+  if (option.values.some(item => item.value === entered)) {
+    const duplicate = t("This value is already in the option.");
+    setErrors({ value: duplicate });
+    reportInvalidFields({ value: duplicate });
+    return;
+  }
   if (!option.saved && option.local) {
-    if (option.local.values.includes(entered)) {
-      setErrors({ value: t("This value is already in the option.") });
-      return;
-    }
     option.local.values.push(entered);
     cancelValue(option);
     return;
   }
-  if (option.id === undefined) return;
+  const optionId = option.id;
+  if (optionId === undefined) return;
+  let completed = false;
   let focusId: string | undefined;
   busy.value = true;
+  savingValue.value = true;
+  emit("value-saving");
+  valueFailure.value = "";
   delete actionErrors.value[option.key];
-  router.post(route("value.store", { product: props.productId, option: option.id }), { value: entered }, {
+  router.post(route("value.store", { product: props.productId, option: optionId }), { value: entered }, {
     preserveState: true,
-    onSuccess: () => {
+    onSuccess: (page) => {
+      completed = true;
+      if (page.component !== "Products/Edit/Index") return;
       delete drafts.value[option.key];
       activeKey.value = null;
       focusId = `add-value-${option.key}`;
       toast.add({ severity: "success", summary: t("Success"), detail: t("Value saved"), life: 3000, closable: false });
     },
     onError: (errs) => {
-      actionErrors.value[option.key] = message(Object.values(errs)[0] ?? "An unexpected error occurred.");
-      focusId = `value-${option.key}`;
+      completed = true;
+      if (errs.value) actionErrors.value[option.key] = message(errs.value);
+      else valueFailure.value = message(Object.values(errs)[0] ?? "An unexpected error occurred.");
     },
-    onFinish: () => finishOptionSave(focusId),
+    onHttpException: (response) => {
+      if (response.status === 403 || response.status === 404) {
+        completed = true;
+        emit("authority-lost");
+      }
+      return false;
+    },
+    onNetworkError: () => false,
+    onFinish: () => {
+      savingValue.value = false;
+      finishOptionSave(focusId);
+      if (!completed) {
+        // A cancellation or a lost response cannot tell us whether the insert committed.
+        emit("value-uncertain", optionId, entered, (found) => {
+          if (found) cancelValue(option);
+          else nextTick(() => document.getElementById(`value-${option.key}`)?.focus());
+        });
+      } else if (actionErrors.value[option.key]) {
+        reportInvalidFields({ value: actionErrors.value[option.key] });
+      }
+    },
   });
-}, () => nextTick(() => document.getElementById(`value-${option.key}`)?.focus()))();
+}, ({ errors: invalid }) => {
+  if (invalid.value) reportInvalidFields({ value: invalid.value });
+})();
 const saveOption = (option: DisplayOption) => {
   const local = option.local;
   if (busy.value || !props.canAddOption || activeKey.value === option.key || !local || !local.name.trim() || !local.values.length || duplicateName(option)) return;
@@ -287,11 +346,12 @@ const deleteOption = (option: DisplayOption, index: number) => {
           <Button v-if="activeKey !== option.key && !locked" v-can="'product.edit'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
           <div v-if="activeKey === option.key && !locked" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
             <label :for="`value-${option.key}`" class="sr-only">{{ t("Option Values") }}</label>
-            <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!actionErrors[option.key]" :aria-describedby="errors.value || actionErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="!isSubmitting && submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
+            <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!actionErrors[option.key]" :aria-invalid="!!errors.value || !!actionErrors[option.key]" :aria-describedby="errors.value || actionErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="!$event.repeat && !isSubmitting && submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
             <Button icon="fa fa-check" outlined class="!border-primary-700 !text-primary-700 dark:!border-primary-300 dark:!text-primary-300" :aria-label="option.saved ? t('Save value') : t('Add value')" :disabled="busy || isSubmitting" @click="submitValue(option)" />
             <Button icon="fa fa-xmark" outlined severity="secondary" class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :aria-label="t('Cancel')" :disabled="busy" @click="cancelValue(option)" />
-            <span class="basis-full text-sm text-surface-600 dark:text-surface-300">{{ option.saved ? t("Save value") : t("Add value to draft") }}</span>
-            <small v-if="errors.value || actionErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-700 dark:text-red-300" role="alert">{{ errors.value || actionErrors[option.key] }}</small>
+            <span class="basis-full text-sm text-surface-600 dark:text-surface-300" role="status">{{ savingValue ? t("Saving value…") : option.saved ? t("Save value") : t("Add value to draft") }}</span>
+            <small v-if="valueFailure" role="alert" class="basis-full text-red-700 dark:text-red-300">{{ valueFailure }}</small>
+            <small v-if="errors.value || actionErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-700 dark:text-red-300" role="alert"><i class="fa fa-circle-exclamation mr-1" aria-hidden="true" />{{ errors.value || actionErrors[option.key] }}</small>
           </div>
           <Button v-if="option.local && !locked" v-can="'product.edit'" :label="t('Save option')" outlined class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="busy || !canAddOption || activeKey === option.key || !option.name.trim() || !option.values.length || duplicateName(option)" @click="saveOption(option)" />
           <small v-if="removalErrors[option.key]" class="basis-full text-red-700 dark:text-red-300" role="alert">{{ removalErrors[option.key] }}</small>
