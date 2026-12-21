@@ -302,7 +302,7 @@ const removeFile = (file: MediaItem) => {
           ? (isDragOver ? 'border-primary-400 dark:border-primary-300' : 'border-surface-300 dark:border-surface-600')
           : (isDragOver
               ? 'border-primary-400 bg-primary-50 dark:border-primary-300 dark:bg-primary-500/10'
-              : 'border-slate-300 bg-slate-50 hover:border-primary-300 hover:bg-primary-50/50 dark:border-slate-600 dark:bg-slate-800/50 dark:hover:border-primary-400 dark:hover:bg-primary-500/5'),
+              : 'border-surface-300 bg-surface-50 hover:border-primary-300 hover:bg-primary-50/50 dark:border-surface-600 dark:bg-surface-800/50 dark:hover:border-primary-400 dark:hover:bg-primary-500/5'),
       ]"
       @dragenter.prevent="isDragOver = true"
       @dragover.prevent="isDragOver = true"
@@ -315,16 +315,16 @@ const removeFile = (file: MediaItem) => {
         :class="
           isDragOver
             ? 'bg-primary-100 text-primary-600 dark:bg-primary-500/20 dark:text-primary-300'
-            : 'bg-slate-100 text-slate-400 dark:bg-slate-700 dark:text-slate-500'
+            : 'bg-surface-100 text-surface-600 dark:bg-surface-700 dark:text-surface-300'
         "
       >
         <i class="fa-solid fa-cloud-arrow-up text-2xl" />
       </div>
       <div :class="compactEmpty ? 'text-center sm:text-left' : 'text-center'">
-        <p class="text-sm font-medium" :class="compactEmpty ? 'text-surface-700 dark:text-surface-200' : 'text-slate-700 dark:text-slate-300'">
+        <p class="text-sm font-medium text-surface-700 dark:text-surface-200">
           {{ t("Drop images here") }}
         </p>
-        <p class="mt-1 text-xs" :class="compactEmpty ? 'text-surface-600 dark:text-surface-300' : 'text-slate-400 dark:text-slate-500'">
+        <p class="mt-1 text-xs text-surface-600 dark:text-surface-300">
           {{ t("WebP, PNG, JPG up to 10MB") }}
         </p>
       </div>
@@ -348,7 +348,7 @@ const removeFile = (file: MediaItem) => {
         <div
           v-for="(file, index) in displayFiles"
           :key="file.id"
-          class="group relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+          class="group relative aspect-square overflow-hidden rounded-lg border border-surface-200 bg-surface-100 dark:border-surface-700 dark:bg-surface-800"
         >
           <!-- Image -->
           <img :src="file.thumb_url || file.full_url" :alt="t('Product image')" class="h-full w-full object-cover" />
@@ -364,7 +364,7 @@ const removeFile = (file: MediaItem) => {
               rounded
               severity="secondary"
               size="small"
-              class="!bg-white/90 !text-slate-700 hover:!bg-white dark:!bg-slate-800/90 dark:!text-slate-200 dark:hover:!bg-slate-800"
+              class="bg-surface-0! text-surface-700! hover:bg-surface-100! dark:bg-surface-900! dark:text-surface-200! dark:hover:bg-surface-800!"
               :disabled="isProcessing"
               @click="openLightbox(index)"
             />
@@ -375,7 +375,7 @@ const removeFile = (file: MediaItem) => {
               rounded
               severity="secondary"
               size="small"
-              class="!bg-white/90 !text-slate-700 hover:!bg-white dark:!bg-slate-800/90 dark:!text-slate-200 dark:hover:!bg-slate-800"
+              class="bg-surface-0! text-surface-700! hover:bg-surface-100! dark:bg-surface-900! dark:text-surface-200! dark:hover:bg-surface-800!"
               :disabled="isProcessing"
               @click="removeFile(file)"
             />
@@ -384,7 +384,7 @@ const removeFile = (file: MediaItem) => {
 
         <!-- Add Card -->
         <div
-          class="flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 p-3 transition-colors duration-150 hover:border-primary-400 hover:bg-primary-50/50 dark:border-slate-600 dark:bg-slate-800/50 dark:hover:border-primary-400 dark:hover:bg-primary-500/5"
+          class="flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-surface-300 bg-surface-50 p-3 transition-colors duration-150 hover:border-primary-400 hover:bg-primary-50/50 dark:border-surface-600 dark:bg-surface-800/50 dark:hover:border-primary-400 dark:hover:bg-primary-500/5"
           @dragenter.prevent="isDragOver = true"
           @dragover.prevent="isDragOver = true"
           @dragleave.prevent="isDragOver = false"
@@ -507,7 +507,7 @@ const removeFile = (file: MediaItem) => {
       container-style="max-width: 100%"
     >
       <template #item="slotProps">
-        <div class="flex h-[40vh] w-[100vh] md:h-[50vh] md:w-[35vw] items-center justify-center bg-slate-900">
+        <div class="flex h-[40vh] w-[100vh] md:h-[50vh] md:w-[35vw] items-center justify-center bg-surface-100 dark:bg-surface-900">
           <img
             v-if="slotProps.item"
             :src="slotProps.item.itemImageSrc"

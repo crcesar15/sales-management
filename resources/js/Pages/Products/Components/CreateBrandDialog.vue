@@ -3,11 +3,12 @@ import { Button, Dialog, InputText, useToast } from "primevue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
-import axios from "axios";
-import { nextTick, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useBrandClient } from "@composables/useBrandClient";
 import type { BrandResponse } from "@app-types/brand-types";
+import ProductFieldError from "@pages/Products/Components/ProductFieldError.vue";
+import { useProductFormFeedback } from "@pages/Products/useProductFormFeedback";
 
 const emit = defineEmits<{
   created: [brand: BrandResponse];
@@ -15,6 +16,10 @@ const emit = defineEmits<{
 const showModal = defineModel("show-modal", { type: Boolean, required: true });
 const toast = useToast();
 const { t } = useI18n();
+const { clearServerErrors, trackFieldChanges, visibleErrors, clearValidationToast, reportInvalidFields, reportDialogRejection } = useProductFormFeedback({
+  name: "product-brand-name",
+});
+const formErrors = ref<string[]>([]);
 const { storeBrandApi } = useBrandClient();
 
 const schema = toTypedSchema(
@@ -23,13 +28,15 @@ const schema = toTypedSchema(
   }),
 );
 
-const { handleSubmit, errors, defineField, isSubmitting, setErrors, resetForm, submitCount } = useForm({
+const { handleSubmit, errors: clientErrors, defineField, isSubmitting, values, setErrors, resetForm, submitCount } = useForm({
   validationSchema: schema,
   validateOnMount: false,
   initialValues: { name: "" },
 });
 
 const [name, nameAttrs] = defineField("name");
+trackFieldChanges(values, clientErrors, setErrors);
+const errors = computed(() => visibleErrors(clientErrors.value));
 
 watch(showModal, async (visible) => {
   if (visible) {
@@ -41,26 +48,31 @@ watch(showModal, async (visible) => {
 
 const onHide = () => {
   resetForm();
+  clearServerErrors();
+  formErrors.value = [];
+  clearValidationToast();
 };
 
-const submit = handleSubmit(async (values) => {
+const submitValidated = handleSubmit(async (values) => {
+  formErrors.value = [];
+  clearValidationToast();
   try {
     const { data: brand } = await storeBrandApi(values);
+    clearServerErrors();
     emit("created", brand);
     showModal.value = false;
     toast.add({ severity: "success", summary: t("Success"), detail: t("Brand created successfully"), life: 3000 });
   } catch (error) {
-    if (axios.isAxiosError<{ errors?: Record<string, string[]> }>(error)) {
-      const apiErrors = error.response?.data.errors ?? {};
-      setErrors(Object.fromEntries(Object.entries(apiErrors).map(([field, messages]) => [field, messages[0] ?? ""])));
-      await nextTick();
-      document.querySelector<HTMLInputElement>(".p-invalid")?.focus();
-      return;
-    }
-
-    toast.add({ severity: "error", summary: t("Error"), detail: t("An error occurred"), life: 3000 });
+    formErrors.value = reportDialogRejection(error);
   }
+}, ({ errors: invalidErrors }) => {
+  formErrors.value = [];
+  reportInvalidFields(visibleErrors(invalidErrors));
 });
+
+function submit() {
+  if (!isSubmitting.value) void submitValidated();
+}
 </script>
 
 <template>
@@ -74,25 +86,30 @@ const submit = handleSubmit(async (values) => {
     @hide="onHide"
     @keydown.ctrl.enter="submit"
   >
+    <p class="mb-3 mt-0 text-sm text-surface-600 dark:text-surface-300">{{ t("Fields marked * are required.") }}</p>
     <div class="flex flex-col gap-2 mb-3">
       <label for="product-brand-name">
         {{ t("Name") }}
-        <span class="text-red-500">*</span>
+        <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
       </label>
       <InputText
         id="product-brand-name"
         v-model="name"
         v-bind="nameAttrs"
         autocomplete="off"
-        :class="{ 'p-invalid': submitCount > 0 && !!errors.name }"
+        required
+        :invalid="submitCount > 0 && !!errors.name"
+        :aria-invalid="submitCount > 0 && errors.name ? 'true' : undefined"
+        :aria-describedby="submitCount > 0 && errors.name ? 'product-brand-name-error' : undefined"
       />
-      <small v-if="submitCount > 0 && errors.name" class="text-red-400 dark:text-red-300">
-        {{ errors.name }}
-      </small>
+      <ProductFieldError v-if="submitCount > 0 && errors.name" id="product-brand-name-error" :message="errors.name" />
+    </div>
+    <div v-if="formErrors.length" role="alert" class="text-sm text-red-700 dark:text-red-300">
+      <p v-for="(error, index) in formErrors" :key="index">{{ error }}</p>
     </div>
     <template #footer>
       <Button severity="secondary" :label="t('Cancel')" :disabled="isSubmitting" @click="showModal = false" />
-      <Button severity="primary" :label="t('Save')" :loading="isSubmitting" @click="submit" />
+      <Button severity="primary" :label="t('Save')" :loading="isSubmitting" :disabled="isSubmitting" @click="submit" />
     </template>
   </Dialog>
 </template>
