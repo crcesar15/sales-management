@@ -89,8 +89,8 @@ T1 is a static comparison. Scoped work verified. Owner lifted the hold for T2–
 - [x] T2 · S1–S5 · Test owner: establish the authorized regression contract for A1–A10, including rejected-state invariants and HTTP authorization. Commit: ad9ff168, 3c5c2061, a4d41cd3.
 - [x] T3 · S1, S2, S4 · Backend/data: capture configured precision per operation and preserve linked evidence and exact valid amounts within one shift; verify A1–A4, A6–A7, A9–A10. Validation findings resolved. Commit: 12f0b730, ec9d77ab, dc717f92.
 - [x] T4 · S1, S3–S5 · Backend with #54/#56: distinguish open correction, explicit historical confirmation and replay; verify A5–A8, A10. Commit: 49474899.
-- [x] T5 · S1–S5 · Web/POS/reporting: align precision, stale confirmation, affected totals and authorized history without a wider redesign; verify A1–A10 across consumers. Commit: cb07f551, b0256944, 1b7d3951.
-- [x] T6 · S1–S5 · Independent verifier: review A1–A10, affected repository checks and remaining integration gaps before acceptance. Commit: 1b7d3951 (verified implementation).
+- [x] T5 · S1–S5 · Web/POS/reporting: align precision, stale confirmation, affected totals and authorized history without a wider redesign; verify A1–A10 across consumers. Prior checkpoint: cb07f551, b0256944, 1b7d3951. Commit: 4ec108b8.
+- [x] T6 · S1–S5 · Independent verifier: review A1–A10, affected repository checks and remaining integration gaps before acceptance. Prior checkpoint: 1b7d3951 (verified implementation). Commit: 4ec108b8 (verified UI).
 
 ## Log
 
@@ -147,3 +147,9 @@ L25. T5 checkpoints: inputs/close, linked evidence, then integration and transla
 L26. T6. Independent S1–S5 review approved after fixes. npm run build && PW_TEST_PORT=31855 npm run test:e2e exit 0, 194/194 before final focus/history adjustments. Final affected checks L24–25; local npm run build at 1b7d3951 exit 0 (chunk size warnings). Original sealed tests unchanged including staged/untracked checks. Base development 18ab31838957690c28669f1245437fa5f3b81b74. No push, integration, issue closure, operational data or #56 implementation.
 
 L27. GitHub #55 confirmed OPEN / Review after T6. Awaiting owner acceptance.
+
+L28. Owner: “Necesito que hagas, si son necesarias, Corrección de aperturas y movimientos, confirmaciones, historial y comparación de importes originales y corregidos considerando los lineamientos de DESIGN.md y los otros md files”. Reopen T5–T6 for focused DESIGN.md conformance on 1752d2fa: neutral zero discrepancy, readable close labels and accessible field requirements/errors. Preserve sealed tests, arithmetic, correction history and original versus corrected evidence.
+
+L29. Baseline 1752d2fa, unstaged dialogs and en/es translations. Zero now neutral. Dark close labels 3.66 → 11.99:1; no money or history changes. Initial Chromium 8/10 (asterisks in exact labels); moved markers outside labels. Added explicit selector names and grouped scrolling after independent findings. npm run build && PW_TEST_PORT=31855 npm run test:e2e -- tests/Browser/shift-corrections.smoke.spec.ts tests/Browser/pos-cash-lists.smoke.spec.ts: 10/10. Scoped ESLint and npm run type-check pass. npm run lint exit 1, identical diagnostics to git archive 1752d2fa with same node_modules after normalizing root paths: 25 errors, 4 warnings.
+
+L30. Independent Chromium 161 and axe checks resolved both selector names and visible field errors, including a follow-up for the movement selector at 390×560 in both themes. Keyboard, return focus and single count toast verified, 14 clean axe scans followed by 2/2 clean final selector checks. Final scoped ESLint, type-check, build and 4/4 shift-correction smoke passed; global lint unchanged and tests sealed. No backend changes or full-suite rerun, physical device, screen reader or English render. Prior POS hidden reason after recount and keyboard focus between close steps remain outside this presentation fix.
