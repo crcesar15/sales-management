@@ -4,7 +4,7 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
 import Decimal from "decimal.js";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { getPosRequestError, usePosClient } from "@/Composables/usePosClient";
@@ -29,6 +29,7 @@ const closedShift = ref<PosCloseShiftResponse | null>(null);
 const discardingDrafts = ref(false);
 const closing = ref(false);
 const problem = ref("");
+const formStep = ref<HTMLElement | null>(null);
 const needsReconfirmation = ref(false);
 
 const decimalInput = /^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/;
@@ -39,11 +40,15 @@ const schema = toTypedSchema(
       excludeEmptyString: true,
     }),
     closing_notes: string().nullable().optional(),
-    discrepancy_reason: string().nullable().optional(),
+    discrepancy_reason: string().nullable().test(
+      "reason-for-discrepancy",
+      t("A discrepancy reason is required"),
+      (value): boolean => !hasDiscrepancy.value || !!value?.trim(),
+    ),
   }),
 );
 
-const { handleSubmit, defineField, errors, isSubmitting, resetForm, setErrors, values } = useForm({
+const { handleSubmit, defineField, errors, isSubmitting, resetForm, setErrors, validateField, values } = useForm({
   validationSchema: schema,
   initialValues: { closing_balance: "0", closing_notes: null, discrepancy_reason: null },
 });
@@ -57,13 +62,15 @@ const countedCash = computed(() => {
   return value && decimalInput.test(value) ? value.replace(",", ".") : null;
 });
 const difference = computed(() => {
-  if (!summary.value || countedCash.value === null) return null;
+  if (step.value !== "review" || !summary.value || countedCash.value === null) return null;
   return new Decimal(countedCash.value).minus(summary.value.exact.expected_closing);
 });
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
-const discrepancyLabel = computed(() => (difference.value?.gt(0) ? t("Overage") : t("Shortage")));
+const discrepancyLabel = computed(() =>
+  !hasDiscrepancy.value ? t("No discrepancy") : difference.value?.gt(0) ? t("Overage") : t("Shortage"),
+);
 const differenceSeverity = computed(() =>
-  difference.value?.isZero() ? "success" : difference.value?.gt(0) ? "warn" : "danger",
+  !hasDiscrepancy.value ? "secondary" : difference.value?.gt(0) ? "warn" : "danger",
 );
 const canConfirmClose = computed(() => canCloseShift.value && summary.value?.open_drafts_count === 0);
 
@@ -77,6 +84,17 @@ watch(visible, (isVisible) => {
   resetForm({ values: { closing_balance: "0", closing_notes: null, discrepancy_reason: null } });
 });
 
+async function reportFieldErrors() {
+  await nextTick();
+  const controls = formStep.value?.querySelectorAll<HTMLElement>("[aria-invalid='true']");
+  if (!controls?.length) return false;
+  const control = controls[0];
+  control?.parentElement?.scrollIntoView({ block: "nearest" });
+  control?.focus({ preventScroll: true });
+  toast.add({ severity: "error", summary: t("{count} fields need attention", controls.length), life: 3000, group: "pos" });
+  return true;
+}
+
 const review = handleSubmit(async () => {
   if (!visible.value || !canCloseShift.value) return;
 
@@ -89,14 +107,14 @@ const review = handleSubmit(async () => {
   } catch (error) {
     toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
   }
-});
+}, reportFieldErrors);
 
 async function confirmClose(): Promise<void> {
   const closingBalance = countedCash.value;
   if (!visible.value || !canConfirmClose.value || closing.value || closingBalance === null) return;
 
   if (hasDiscrepancy.value && !values.discrepancy_reason?.trim()) {
-    setErrors({ discrepancy_reason: t("A discrepancy reason is required") });
+    void validateField("discrepancy_reason").then(reportFieldErrors);
     return;
   }
 
@@ -129,7 +147,9 @@ async function confirmClose(): Promise<void> {
     } else {
       setErrors(Object.fromEntries(Object.entries(fields).map(([field, detail]) => [field, t(detail)])));
       if (fields.closing_balance || fields.closing_notes) step.value = "count";
-      toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
+      if (!(await reportFieldErrors())) {
+        toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
+      }
     }
   } finally {
     closing.value = false;
@@ -192,37 +212,52 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
     :breakpoints="{ '768px': '98vw' }"
   >
     <p v-if="problem" role="alert" class="mb-4 mt-0 text-sm text-red-700 dark:text-red-300">{{ problem }}</p>
-    <div v-if="step === 'count'" class="flex flex-col gap-5">
+    <div v-if="step === 'count'" ref="formStep" class="flex flex-col gap-5">
       <p class="m-0 text-surface-600 dark:text-surface-300">
         {{ t("Count the cash in the register before reviewing the expected total.") }}
       </p>
+      <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
       <div class="flex flex-col gap-2">
-        <label for="pos-closing-balance" class="font-medium">{{ t("Counted Cash") }} ({{ currencyCode }})</label>
+        <div class="flex items-baseline gap-1">
+          <label for="pos-closing-balance" class="font-medium">{{ t("Counted Cash") }} ({{ currencyCode }})</label>
+          <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+        </div>
         <InputText
           id="pos-closing-balance"
           v-model="closingBalance"
           v-bind="closingBalanceAttrs"
           inputmode="decimal"
           class="w-full"
+          aria-required="true"
           :invalid="!!errors.closing_balance"
+          :aria-describedby="errors.closing_balance ? 'pos-closing-balance-error' : undefined"
         />
-        <small v-if="errors.closing_balance" class="text-red-400 dark:text-red-300">{{ errors.closing_balance }}</small>
+        <small v-if="errors.closing_balance" id="pos-closing-balance-error" class="text-red-700 dark:text-red-300">
+          <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.closing_balance }}
+        </small>
       </div>
       <div class="flex flex-col gap-2">
         <label for="pos-closing-notes" class="font-medium">{{ t("Closing Notes") }} ({{ t("Optional") }})</label>
-        <Textarea id="pos-closing-notes" v-model="closingNotes" v-bind="closingNotesAttrs" rows="3" />
+        <Textarea
+          id="pos-closing-notes" v-model="closingNotes" v-bind="closingNotesAttrs" rows="3"
+          :invalid="!!errors.closing_notes"
+          :aria-describedby="errors.closing_notes ? 'pos-closing-notes-error' : undefined"
+        />
+        <small v-if="errors.closing_notes" id="pos-closing-notes-error" class="text-red-700 dark:text-red-300">
+          <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.closing_notes }}
+        </small>
       </div>
     </div>
 
-    <div v-else-if="step === 'review' && summary" class="flex flex-col gap-5">
+    <div v-else-if="step === 'review' && summary" ref="formStep" class="flex flex-col gap-5">
       <div class="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-surface-200 py-4 dark:border-surface-700">
-        <span class="text-surface-500">{{ t("Opening Balance") }}</span>
+        <span class="text-surface-600 dark:text-surface-300">{{ t("Opening Balance") }}</span>
         <strong><ShiftAmount :amount="summary.exact.opening_balance" /></strong>
-        <span class="text-surface-500">{{ t("Cash Receipts") }} ({{ summary.cash_sales_count }})</span>
+        <span class="text-surface-600 dark:text-surface-300">{{ t("Cash Receipts") }} ({{ summary.cash_sales_count }})</span>
         <strong><ShiftAmount :amount="summary.exact.cash_sales" /></strong>
-        <span class="text-surface-500">{{ t("Cash In") }}</span>
+        <span class="text-surface-600 dark:text-surface-300">{{ t("Cash In") }}</span>
         <strong><ShiftAmount :amount="summary.exact.cash_in" /></strong>
-        <span class="text-surface-500">{{ t("Cash Out") }}</span>
+        <span class="text-surface-600 dark:text-surface-300">{{ t("Cash Out") }}</span>
         <strong>-<ShiftAmount :amount="summary.exact.cash_out" /></strong>
         <span class="border-t border-surface-200 pt-3 font-medium dark:border-surface-700">{{ t("Expected Closing") }}</span>
         <strong class="border-t border-surface-200 pt-3 dark:border-surface-700">
@@ -263,18 +298,23 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
         />
       </div>
       <div v-if="hasDiscrepancy" class="flex flex-col gap-2">
-        <label for="pos-discrepancy-reason" class="font-medium">
-          {{ t("Discrepancy Reason") }}
-          <span class="text-red-500">*</span>
-        </label>
+        <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
+        <div class="flex items-baseline gap-1">
+          <label for="pos-discrepancy-reason" class="font-medium">{{ t("Discrepancy Reason") }}</label>
+          <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+        </div>
         <Textarea
           id="pos-discrepancy-reason"
           v-model="discrepancyReason"
           v-bind="discrepancyReasonAttrs"
           rows="3"
-          :class="{ 'p-invalid': errors.discrepancy_reason }"
+          aria-required="true"
+          :invalid="!!errors.discrepancy_reason"
+          :aria-describedby="errors.discrepancy_reason ? 'pos-discrepancy-reason-error' : undefined"
         />
-        <small v-if="errors.discrepancy_reason" class="text-red-400 dark:text-red-300">{{ errors.discrepancy_reason }}</small>
+        <small v-if="errors.discrepancy_reason" id="pos-discrepancy-reason-error" class="text-red-700 dark:text-red-300">
+          <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.discrepancy_reason }}
+        </small>
       </div>
     </div>
 
@@ -283,15 +323,15 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
         <i class="fa fa-circle-check text-2xl text-green-600 dark:text-green-400" aria-hidden="true" />
         <div>
           <h3 class="m-0 text-lg">{{ t("Shift closed successfully") }}</h3>
-          <p class="m-0 text-surface-500">{{ t("Final close summary") }}</p>
+          <p class="m-0 text-surface-600 dark:text-surface-300">{{ t("Final close summary") }}</p>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-y-3 border-y border-surface-200 py-4 dark:border-surface-700">
-        <span class="text-surface-500">{{ t("Expected Closing") }}</span>
+        <span class="text-surface-600 dark:text-surface-300">{{ t("Expected Closing") }}</span>
         <strong><ShiftAmount :amount="closedShift.shift.exact.expected_closing" /></strong>
-        <span class="text-surface-500">{{ t("Counted Cash") }}</span>
+        <span class="text-surface-600 dark:text-surface-300">{{ t("Counted Cash") }}</span>
         <strong><ShiftAmount :amount="closedShift.shift.exact.closing_balance" /></strong>
-        <span class="text-surface-500">{{ t("Difference") }}</span>
+        <span class="text-surface-600 dark:text-surface-300">{{ t("Difference") }}</span>
         <strong><ShiftAmount :amount="closedShift.shift.exact.difference" /></strong>
       </div>
     </div>

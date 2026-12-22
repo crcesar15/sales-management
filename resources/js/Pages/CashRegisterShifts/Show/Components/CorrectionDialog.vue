@@ -73,13 +73,11 @@ const schema = toTypedSchema(object({
   reason: string().trim().required(t("Reason is required")).max(16000, t("Use at most 16,000 characters.")),
   original_precision: string().defined().test("precision", (value, context) => {
     if (target.value.precision !== null) return true;
-    const places = context.parent.action === "replace" ? cashDecimalPlaces(context.parent.amount ?? "") : null;
-    if (!value && !context.parent.precision_evidence?.trim() && !places) return true;
+    if (!value && !precisionDetailRequired(context.parent.action, context.parent.amount, context.parent.precision_evidence?.trim())) return true;
     return isPrecision(value) || context.createError({ message: t("Enter the documented original precision from 0 to 6.") });
   }),
   precision_evidence: string().trim().defined().max(16000, t("Use at most 16,000 characters.")).test("evidence", (value, context) => {
-    const places = context.parent.action === "replace" ? cashDecimalPlaces(context.parent.amount ?? "") : null;
-    return target.value.precision !== null || (!context.parent.original_precision && !places) || !!value
+    return target.value.precision !== null || !precisionDetailRequired(context.parent.action, context.parent.amount, context.parent.original_precision) || !!value
       || context.createError({ message: t("Enter a documentary evidence reference.") });
   }),
 }));
@@ -95,6 +93,12 @@ const [type] = defineField("type");
 const [reason] = defineField("reason");
 const [originalPrecision] = defineField("original_precision");
 const [precisionEvidence] = defineField("precision_evidence");
+const originalPrecisionRequired = computed(() => precisionDetailRequired(action.value, amount.value, precisionEvidence.value?.trim()));
+const precisionEvidenceRequired = computed(() => precisionDetailRequired(action.value, amount.value, originalPrecision.value));
+
+function precisionDetailRequired(action?: string, amount?: string, pairedValue?: string): boolean {
+  return !!pairedValue || (action === "replace" && !!cashDecimalPlaces(amount ?? ""));
+}
 
 function isPrecision(value: string): boolean {
   return /^[0-6]$/.test(value);
@@ -143,7 +147,11 @@ async function reportFieldErrors() {
   const controls = document.querySelectorAll<HTMLElement>("#shift-correction-form [aria-invalid='true']");
   if (!controls.length) return;
   toast.add({ severity: "error", summary: t("{count} fields need attention", controls.length), life: 3000 });
-  controls[0]?.focus();
+  const control = controls[0];
+  const errorId = control?.getAttribute("aria-describedby")?.split(" ")[0];
+  const field = errorId ? document.getElementById(errorId)?.parentElement : null;
+  (field ?? control)?.scrollIntoView({ block: "nearest" });
+  control?.focus({ preventScroll: true });
 }
 
 const submit = handleSubmit((values) => {
@@ -227,55 +235,88 @@ function dismissFromCollapsedSelect(event: KeyboardEvent) {
       </dl>
       <div v-if="problem" role="alert" class="text-sm text-red-700 dark:text-red-300">{{ problem }}</div>
       <Button v-if="needsReview" id="correction-review-latest" type="button" outlined :label="t('Review latest evidence')" @click="reviewLatest" />
+      <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
       <div v-if="isMovement" class="grid gap-1">
-        <label for="correction-action">{{ t('Action') }}</label>
+        <div class="flex items-baseline gap-1">
+          <label id="correction-action-label" for="correction-action">{{ t('Action') }}</label>
+          <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+        </div>
         <Select
-          v-model="action" input-id="correction-action" :options="actions" option-label="label" option-value="value"
-          :invalid="!!errors.action" :pt="{ label: { autofocus: true, 'aria-describedby': errors.action ? 'correction-action-error' : undefined } }"
+          v-model="action" input-id="correction-action" aria-labelledby="correction-action-label" :options="actions" option-label="label" option-value="value"
+          :invalid="!!errors.action" :pt="{ label: { autofocus: true, 'aria-required': true, 'aria-describedby': errors.action ? 'correction-action-error' : undefined } }"
         />
-        <small v-if="errors.action" id="correction-action-error" class="text-red-700 dark:text-red-300">{{ errors.action }}</small>
+        <small v-if="errors.action" id="correction-action-error" class="text-red-700 dark:text-red-300">
+          <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.action }}
+        </small>
       </div>
       <template v-if="action === 'replace'">
         <div v-if="isMovement" class="grid gap-1">
-          <label for="correction-type">{{ t('Movement Type') }}</label>
+          <div class="flex items-baseline gap-1">
+            <label id="correction-type-label" for="correction-type">{{ t('Movement Type') }}</label>
+            <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+          </div>
           <Select
-            v-model="type" input-id="correction-type" :options="types" option-label="label" option-value="value"
-            :invalid="!!errors.type" :aria-describedby="errors.type ? 'correction-type-error' : undefined"
+            v-model="type" input-id="correction-type" aria-labelledby="correction-type-label" :options="types" option-label="label" option-value="value"
+            :invalid="!!errors.type" :pt="{ label: { 'aria-required': true, 'aria-describedby': errors.type ? 'correction-type-error' : undefined } }"
           />
-          <small v-if="errors.type" id="correction-type-error" class="text-red-700 dark:text-red-300">{{ errors.type }}</small>
+          <small v-if="errors.type" id="correction-type-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.type }}
+          </small>
         </div>
         <div class="grid gap-1">
-          <label for="correction-amount">{{ t(isMovement ? 'Replacement amount' : 'New opening balance') }}</label>
+          <div class="flex items-baseline gap-1">
+            <label for="correction-amount">{{ t(isMovement ? 'Replacement amount' : 'New opening balance') }}</label>
+            <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+          </div>
           <InputText
             id="correction-amount" v-model="amount" inputmode="decimal" :autofocus="!isMovement"
-            :invalid="!!errors.amount" :aria-describedby="errors.amount ? 'correction-amount-error' : undefined"
+            aria-required="true" :invalid="!!errors.amount" :aria-describedby="errors.amount ? 'correction-amount-error' : undefined"
           />
-          <small v-if="errors.amount" id="correction-amount-error" class="text-red-700 dark:text-red-300">{{ errors.amount }}</small>
+          <small v-if="errors.amount" id="correction-amount-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.amount }}
+          </small>
         </div>
       </template>
       <div v-if="target.precision === null" class="grid gap-2" aria-describedby="correction-precision-help">
         <p id="correction-precision-help" class="m-0 text-sm text-surface-700 dark:text-surface-300">{{ t('For a fractional amount, enter the original precision and a verifiable document reference. Do not use current settings as evidence.') }}</p>
         <div class="grid gap-1">
-          <label for="correction-precision">{{ t('Original precision') }}</label>
+          <div class="flex items-baseline gap-1">
+            <label for="correction-precision">{{ t('Original precision') }}</label>
+            <span v-if="originalPrecisionRequired" aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+          </div>
           <InputText
             id="correction-precision" v-model="originalPrecision" inputmode="numeric" :invalid="!!errors.original_precision"
-            :aria-describedby="errors.original_precision ? 'correction-precision-error' : 'correction-precision-help'"
+            :aria-required="originalPrecisionRequired"
+            :aria-describedby="errors.original_precision ? 'correction-precision-error correction-precision-help' : 'correction-precision-help'"
           />
-          <small v-if="errors.original_precision" id="correction-precision-error" class="text-red-700 dark:text-red-300">{{ errors.original_precision }}</small>
+          <small v-if="errors.original_precision" id="correction-precision-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.original_precision }}
+          </small>
         </div>
         <div class="grid gap-1">
-          <label for="correction-evidence">{{ t('Documentary evidence') }}</label>
+          <div class="flex items-baseline gap-1">
+            <label for="correction-evidence">{{ t('Documentary evidence') }}</label>
+            <span v-if="precisionEvidenceRequired" aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+          </div>
           <InputText
             id="correction-evidence" v-model="precisionEvidence" :invalid="!!errors.precision_evidence"
-            :aria-describedby="errors.precision_evidence ? 'correction-evidence-error' : 'correction-precision-help'"
+            :aria-required="precisionEvidenceRequired"
+            :aria-describedby="errors.precision_evidence ? 'correction-evidence-error correction-precision-help' : 'correction-precision-help'"
           />
-          <small v-if="errors.precision_evidence" id="correction-evidence-error" class="text-red-700 dark:text-red-300">{{ errors.precision_evidence }}</small>
+          <small v-if="errors.precision_evidence" id="correction-evidence-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.precision_evidence }}
+          </small>
         </div>
       </div>
       <div class="grid gap-1">
-        <label for="correction-reason">{{ t('Reason') }}</label>
-        <Textarea id="correction-reason" v-model="reason" rows="3" :invalid="!!errors.reason" :aria-describedby="errors.reason ? 'correction-reason-error' : undefined" />
-        <small v-if="errors.reason" id="correction-reason-error" class="text-red-700 dark:text-red-300">{{ errors.reason }}</small>
+        <div class="flex items-baseline gap-1">
+          <label for="correction-reason">{{ t('Reason') }}</label>
+          <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+        </div>
+        <Textarea id="correction-reason" v-model="reason" rows="3" aria-required="true" :invalid="!!errors.reason" :aria-describedby="errors.reason ? 'correction-reason-error' : undefined" />
+        <small v-if="errors.reason" id="correction-reason-error" class="text-red-700 dark:text-red-300">
+          <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.reason }}
+        </small>
       </div>
       <p v-if="expectedAfter !== null && !needsReview" class="m-0 font-medium tabular-nums">
         {{ t('Expected cash after correction') }}: <ShiftAmount :amount="expectedAfter" />

@@ -845,6 +845,7 @@
   "Finish": "Finalizar",
   "Overage": "Sobrante",
   "Shortage": "Faltante",
+  "No discrepancy": "Sin diferencia",
   "A discrepancy reason is required": "Debe indicar el motivo de la diferencia",
   "Unable to close shift": "No se pudo cerrar el turno",
   "Unable to save movement": "No se pudo guardar el movimiento",

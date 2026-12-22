@@ -27,15 +27,20 @@ const step = ref<"count" | "review">("count");
 const reviewed = ref<ShiftReconciliation | null>(null);
 const closing = ref(false);
 const problem = ref("");
+const formStep = ref<HTMLElement | null>(null);
 const schema = toTypedSchema(
   object({
     closing_balance: string().required(t("Closing balance is required"))
       .matches(/^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/, { message: t("Enter a non-negative amount with up to six decimal places."), excludeEmptyString: true }),
     closing_notes: string().nullable().optional(),
-    discrepancy_reason: string().nullable().optional(),
+    discrepancy_reason: string().nullable().test(
+      "reason-for-discrepancy",
+      t("A discrepancy reason is required"),
+      (value): boolean => !hasDiscrepancy.value || !!value?.trim(),
+    ),
   }),
 );
-const { handleSubmit, errors, defineField, isSubmitting, setErrors, resetForm, values } = useForm({
+const { handleSubmit, errors, defineField, isSubmitting, setErrors, resetForm, validateField, values } = useForm({
   validationSchema: schema,
   initialValues: { closing_balance: "", closing_notes: null, discrepancy_reason: null },
 });
@@ -49,9 +54,11 @@ const difference = computed(() =>
     : null,
 );
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
-const discrepancyLabel = computed(() => difference.value?.gt(0) ? t("Overage") : t("Shortage"));
+const discrepancyLabel = computed(() =>
+  !hasDiscrepancy.value ? t("No discrepancy") : difference.value?.gt(0) ? t("Overage") : t("Shortage"),
+);
 const differenceSeverity = computed(() =>
-  difference.value?.isZero() ? "success" : difference.value?.gt(0) ? "warn" : "danger",
+  !hasDiscrepancy.value ? "secondary" : difference.value?.gt(0) ? "warn" : "danger",
 );
 
 watch(
@@ -65,16 +72,26 @@ watch(
   },
 );
 
+async function reportFieldErrors() {
+  await nextTick();
+  const controls = formStep.value?.querySelectorAll<HTMLElement>("[aria-invalid='true']");
+  if (!controls?.length) return;
+  const control = controls[0];
+  control?.parentElement?.scrollIntoView({ block: "nearest" });
+  control?.focus({ preventScroll: true });
+  toast.add({ severity: "error", summary: t("{count} fields need attention", controls.length), life: 3000 });
+}
+
 const review = handleSubmit(() => {
   reviewed.value = props.reconciliation;
   problem.value = "";
   step.value = "review";
-});
+}, reportFieldErrors);
 
 function submit(): void {
   if (!reviewed.value || closing.value) return;
   if (hasDiscrepancy.value && !values.discrepancy_reason?.trim()) {
-    setErrors({ discrepancy_reason: t("A discrepancy reason is required") });
+    void validateField("discrepancy_reason").then(reportFieldErrors);
     return;
   }
 
@@ -121,11 +138,11 @@ function doClose(): void {
       if (shift || tokenError || props.reconciliation.review_token !== reviewToken) {
         problem.value = t(shift ?? tokenError ?? "The cash breakdown changed or has not been reviewed. Refresh it and confirm the close again.");
       }
-      if (shift || tokenError || fields.closing_balance || props.reconciliation.review_token !== reviewToken) {
+      if (shift || tokenError || fields.closing_balance || fields.closing_notes || props.reconciliation.review_token !== reviewToken) {
         reviewed.value = null;
         step.value = "count";
       }
-      void nextTick(() => document.querySelector<HTMLInputElement>(".p-invalid")?.focus());
+      void reportFieldErrors();
     },
     onFinish: () => { closing.value = false; },
   });
@@ -145,35 +162,50 @@ function doClose(): void {
       @update:visible="emit('update:visible', $event)"
     >
       <p v-if="problem" role="alert" class="mb-4 mt-0 text-sm text-red-700 dark:text-red-300">{{ problem }}</p>
-      <div v-if="step === 'count'" class="flex flex-col gap-4">
+      <div v-if="step === 'count'" ref="formStep" class="flex flex-col gap-4">
         <p class="m-0 text-surface-600 dark:text-surface-300">
           {{ t("Count the cash in the register before reviewing the expected total.") }}
         </p>
+        <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
         <div class="flex flex-col gap-2">
-          <label for="closing_balance">{{ t("Counted Cash") }} ({{ currencyCode }})</label>
+          <div class="flex items-baseline gap-1">
+            <label for="closing_balance">{{ t("Counted Cash") }} ({{ currencyCode }})</label>
+            <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+          </div>
           <InputText
             id="closing_balance"
             v-model="closingBalance"
             v-bind="closingBalanceAttrs"
             inputmode="decimal"
+            aria-required="true"
             :invalid="!!errors.closing_balance"
+            :aria-describedby="errors.closing_balance ? 'closing_balance-error' : undefined"
           />
-          <small v-if="errors.closing_balance" class="text-red-400 dark:text-red-300">{{ errors.closing_balance }}</small>
+          <small v-if="errors.closing_balance" id="closing_balance-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.closing_balance }}
+          </small>
         </div>
         <div class="flex flex-col gap-2">
           <label for="closing_notes">{{ t("Closing Notes") }} ({{ t("Optional") }})</label>
-          <Textarea id="closing_notes" v-model="closingNotes" v-bind="closingNotesAttrs" rows="3" />
+          <Textarea
+            id="closing_notes" v-model="closingNotes" v-bind="closingNotesAttrs" rows="3"
+            :invalid="!!errors.closing_notes"
+            :aria-describedby="errors.closing_notes ? 'closing_notes-error' : undefined"
+          />
+          <small v-if="errors.closing_notes" id="closing_notes-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.closing_notes }}
+          </small>
         </div>
       </div>
-      <div v-else-if="reviewed" class="flex flex-col gap-4">
+      <div v-else-if="reviewed" ref="formStep" class="flex flex-col gap-4">
         <div class="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-surface-200 py-4 dark:border-surface-700">
-          <span class="text-surface-500">{{ t("Opening Balance") }}</span>
+          <span class="text-surface-600 dark:text-surface-300">{{ t("Opening Balance") }}</span>
           <strong><ShiftAmount :amount="reviewed.exact.opening_balance" /></strong>
-          <span class="text-surface-500">{{ t("Cash Receipts") }} ({{ reviewed.cash_sales_count }})</span>
+          <span class="text-surface-600 dark:text-surface-300">{{ t("Cash Receipts") }} ({{ reviewed.cash_sales_count }})</span>
           <strong><ShiftAmount :amount="reviewed.exact.cash_sales" /></strong>
-          <span class="text-surface-500">{{ t("Cash In") }}</span>
+          <span class="text-surface-600 dark:text-surface-300">{{ t("Cash In") }}</span>
           <strong><ShiftAmount :amount="reviewed.exact.cash_in" /></strong>
-          <span class="text-surface-500">{{ t("Cash Out") }}</span>
+          <span class="text-surface-600 dark:text-surface-300">{{ t("Cash Out") }}</span>
           <strong>-<ShiftAmount :amount="reviewed.exact.cash_out" /></strong>
           <span class="border-t border-surface-200 pt-3 font-medium dark:border-surface-700">{{ t("Expected Closing") }}</span>
           <strong class="border-t border-surface-200 pt-3 dark:border-surface-700">
@@ -192,18 +224,23 @@ function doClose(): void {
           </Tag>
         </div>
         <div v-if="hasDiscrepancy" class="flex flex-col gap-2">
-          <label for="discrepancy_reason">
-            {{ t("Discrepancy Reason") }}
-            <span class="text-red-500">*</span>
-          </label>
+          <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
+          <div class="flex items-baseline gap-1">
+            <label for="discrepancy_reason">{{ t("Discrepancy Reason") }}</label>
+            <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
+          </div>
           <Textarea
             id="discrepancy_reason"
             v-model="discrepancyReason"
             v-bind="discrepancyReasonAttrs"
             rows="3"
-            :class="{ 'p-invalid': !!errors.discrepancy_reason }"
+            aria-required="true"
+            :invalid="!!errors.discrepancy_reason"
+            :aria-describedby="errors.discrepancy_reason ? 'discrepancy_reason-error' : undefined"
           />
-          <small v-if="errors.discrepancy_reason" class="text-red-400 dark:text-red-300">{{ errors.discrepancy_reason }}</small>
+          <small v-if="errors.discrepancy_reason" id="discrepancy_reason-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.discrepancy_reason }}
+          </small>
         </div>
       </div>
       <template #footer>
