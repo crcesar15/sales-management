@@ -273,6 +273,8 @@ it('shows missing receipt evidence without rewriting a saved historical close', 
     $shift = CashRegisterShift::factory()->create([
         'user_id' => $cashier->id,
         'status' => CashRegisterShiftStatus::CLOSED,
+        'business_date' => null,
+        'business_timezone' => null,
         'opening_balance' => '1.00',
         'closing_balance' => '11.13',
         'expected_closing' => '11.13',
@@ -289,6 +291,9 @@ it('shows missing receipt evidence without rewriting a saved historical close', 
     $this->actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('shift.status', 'closed')
         ->where('shift.closed_by', null)
+        ->where('shift.business_date', null)
+        ->where('shift.business_timezone', null)
+        ->where('shift.closure_timing', 'unknown')
         ->where('shift.exact.closing_balance', '11.13')
         ->where('shift.exact.expected_closing', '11.13')
         ->where('shift.exact.difference', '0.00')

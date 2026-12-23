@@ -26,6 +26,8 @@ final class ShiftClosureResultResource extends JsonResource
             'user' => $this->whenLoaded('cashier', self::identity(...), null),
             'closed_by' => $this->whenLoaded('closer', self::identity(...), null),
             'closed_at' => $this->closed_at?->toISOString(),
+            ...$this->openingBusinessContext(),
+            'closure_timing' => $this->committedClosureTiming(),
             'exact' => [
                 'closing_balance' => $this->closing_balance,
                 'expected_closing' => $this->expected_closing,

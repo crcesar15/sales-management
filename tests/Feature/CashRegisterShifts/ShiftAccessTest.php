@@ -134,7 +134,8 @@ it('keeps global register configuration visible without serializing shift detail
     $this->actingAs($actor)->getJson(route('shifts.show', $shift))->assertForbidden();
     $config = $this->get($url, shiftAccessInertia())->assertOk()->assertJsonPath("$prop.id", $register->id)->json($prop);
     $financialKeys = ['id', 'user', 'user_id', 'cashier', 'opening_balance', 'closing_balance', 'expected_closing',
-        'difference', 'exact', 'has_missing_receipt_evidence', 'opening_notes', 'closing_notes', 'discrepancy_reason', 'movements', 'collections'];
+        'difference', 'exact', 'has_missing_receipt_evidence', 'opening_notes', 'closing_notes', 'discrepancy_reason', 'movements', 'collections',
+        'business_date', 'business_timezone', 'closure_timing'];
     expect(array_intersect($financialKeys, array_keys((array) ($config['current_shift'] ?? $config['currentShift'] ?? []))))->toBeEmpty();
 })->with(['list' => ['cash-registers', 'props.registers.data.0'], 'edit' => ['cash-registers.edit', 'props.cashRegister']]);
 

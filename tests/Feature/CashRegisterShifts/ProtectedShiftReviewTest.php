@@ -17,6 +17,7 @@ use App\Models\SalesOrderPayment;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /** @return array<string, string> */
@@ -27,6 +28,7 @@ function protectedShiftReviewInertiaHeaders(): array
 
 beforeEach(function () {
     $this->withoutVite();
+    $this->travelTo(Carbon::parse('2026-06-08 12:00:00', 'UTC'));
     $register = CashRegister::factory()->for(Store::factory()->create(['status' => 'active']))->create();
     $this->cashier = User::factory()->create()->givePermissionTo(Grant::SHIFTS_VIEW, Grant::SHIFTS_CLOSE);
     $this->cashier->stores()->attach($register->store_id);
@@ -256,6 +258,9 @@ it('returns only the committed ordinary Web close result to an own closer withou
         'user' => $identity,
         'closed_by' => $identity,
         'closed_at' => now()->toISOString(),
+        'business_date' => '2026-06-08',
+        'business_timezone' => 'UTC',
+        'closure_timing' => 'on_time',
         'exact' => ['closing_balance' => '100.00', 'expected_closing' => '100.00', 'difference' => '0.00'],
         'can_view_history' => false,
     ]]);
@@ -294,14 +299,18 @@ it('returns and records the exact exceptional Web close with the original cashie
         'user' => ['id' => $cashier->id, 'full_name' => $cashier->full_name],
         'closed_by' => ['id' => $peer->id, 'full_name' => $peer->full_name],
         'closed_at' => now()->toISOString(),
+        'business_date' => '2026-06-08',
+        'business_timezone' => 'UTC',
+        'closure_timing' => 'on_time',
         'exact' => ['closing_balance' => '99.999999', 'expected_closing' => '100.00', 'difference' => '-0.000001'],
         'can_view_history' => true,
     ]])->json('data');
 
     $history = $this->get($show, protectedShiftReviewInertiaHeaders())->assertOk()
         ->assertJsonPath('props.shift.user_id', $cashier->id)->json('props.shift');
-    expect(Arr::only($history, ['id', 'status', 'user', 'closed_by', 'closed_at']))
-        ->toEqual(Arr::only($result, ['id', 'status', 'user', 'closed_by', 'closed_at']))
+    $historyKeys = ['id', 'status', 'user', 'closed_by', 'closed_at', 'business_date', 'business_timezone', 'closure_timing'];
+    expect(Arr::only($history, $historyKeys))
+        ->toEqual(Arr::only($result, $historyKeys))
         ->and(Arr::only($history['exact'], ['closing_balance', 'expected_closing', 'difference']))->toEqual($result['exact']);
 });
 

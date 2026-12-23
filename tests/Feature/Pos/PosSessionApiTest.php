@@ -18,6 +18,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\Store;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 use function Pest\Laravel\actingAs;
 
@@ -84,6 +85,8 @@ it('lists only available registers in the cashiers assigned stores', function ()
 });
 
 it('opens a shift on an available assigned register', function () {
+    config(['app.timezone' => 'America/La_Paz']);
+    $this->travelTo(Carbon::parse('2026-06-09 02:00:00', 'UTC'));
     $store = Store::factory()->create(['status' => 'active']);
     $register = CashRegister::factory()->create(['store_id' => $store->id]);
     $this->cashier->stores()->attach($store);
@@ -97,7 +100,10 @@ it('opens a shift on an available assigned register', function () {
         ->assertCreated()
         ->assertJsonPath('register.id', $register->id)
         ->assertJsonPath('shift.cash_register_id', $register->id)
-        ->assertJsonPath('shift.user_id', $this->cashier->id);
+        ->assertJsonPath('shift.user_id', $this->cashier->id)
+        ->assertJsonPath('shift.opened_at', '2026-06-09T02:00:00.000000Z')
+        ->assertJsonPath('shift.business_date', '2026-06-08')
+        ->assertJsonPath('shift.business_timezone', 'America/La_Paz');
 
     $this->assertDatabaseHas('cash_register_shifts', [
         'cash_register_id' => $register->id,

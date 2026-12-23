@@ -22,7 +22,9 @@ final class CashRegisterShiftResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $expectedClosing = $this->status === CashRegisterShiftStatus::OPEN ? null : $this->expected_closing;
+        $open = $this->status === CashRegisterShiftStatus::OPEN;
+        $expectedClosing = $open ? null : $this->expected_closing;
+        $showBusinessContext = $request->routeIs('shifts.show', 'api.v1.pos.session', 'api.v1.pos.session.shift.*');
 
         return [
             'id' => $this->id ?? null,
@@ -42,6 +44,8 @@ final class CashRegisterShiftResource extends JsonResource
             ],
             'opened_at' => ! empty($this->opened_at) ? $this->opened_at->toISOString() : null,
             'closed_at' => ! empty($this->closed_at) ? $this->closed_at->toISOString() : null,
+            ...($showBusinessContext ? $this->openingBusinessContext() : []),
+            'closure_timing' => $this->when($showBusinessContext && ! $open, fn () => $this->committedClosureTiming()),
             'opening_notes' => $this->opening_notes ?? null,
             'closing_notes' => $this->closing_notes ?? null,
             'discrepancy_reason' => $this->discrepancy_reason ?? null,

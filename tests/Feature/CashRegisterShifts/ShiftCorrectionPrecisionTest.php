@@ -188,6 +188,7 @@ it('requires documentary precision for a legacy edit but permits independent wor
     $old = CashRegisterShift::factory()->for($this->register, 'register')->create([
         'user_id' => $this->cashier->id, 'opening_balance' => '20.00', 'status' => 'closed',
         'opened_at' => now()->subMonths(8), 'closed_at' => now()->subMonths(8)->addHours(6),
+        'business_date' => null, 'business_timezone' => null,
         'expected_closing' => '100.00', 'closing_balance' => '105.00', 'difference' => '5.00',
     ]);
     $before = precisionCorrectionState($old);
