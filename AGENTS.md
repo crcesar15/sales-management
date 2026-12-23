@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This is a sales management application. Read the shared [product workflow](docs/workflow/product-workflow.md) and [agent communication rules](docs/workflow/agent-communication.md) directly; do not rely on automatic client loading. Before making changes, read the rules for the layers and actions in scope; do not reload shared instructions already in context.
+This is a sales management application. Read the [agent communication rules](docs/workflow/agent-communication.md) directly. In the [product workflow](docs/workflow/product-workflow.md), start with **Sources of Truth**, **Choosing a Workflow** and **Global Discovery and Implementation Gate**. Read each section up to the next heading, then load the subsections and layer rules that apply before each action. Always apply **Skill Selection** and **Context and tool budget**. If unsure which rules apply, read more before acting. Do not rely on automatic client loading or reload current instructions already in context.
 
 ## Stack
 

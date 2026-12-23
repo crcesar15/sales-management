@@ -17,7 +17,8 @@
 - Group related visual adjustments under a bounded outcome, not a permanent miscellaneous bucket.
 - Review affected approved specifications and relevant historical evidence before proposing a change.
 - A project item entering Review or an agent becoming idle does not prove implementation correctness. Close issues and mark work Done only after verification and user acceptance. Do not add automatic issue-closing PR keywords unless the owner has authorized that closure policy.
-- The local Kanban extension was removed with the owner's approval; GitHub Issues and Projects own the improvement backlog. Do not recreate a local Kanban backlog, duplicate the GitHub backlog in OpenChamber Todos, or install a replacement tracker without authorization. Other extension changes still require approval.
+- GitHub owns the product backlog and priorities. ODD manages operational task tracking and implementation continuity. Operational tracking does not constitute a duplicate product backlog.
+- The local Kanban extension was removed with the owner's approval. Do not recreate a local Kanban backlog, duplicate the GitHub backlog in OpenChamber Todos, or install a replacement tracker without authorization. Other extension changes still require approval.
 - Do not archive or rewrite historical plans as part of ODD work.
 
 ### GitHub issue and requirement entry points
@@ -122,9 +123,9 @@ When presenting an implemented issue for owner acceptance, include a five-minute
 
 ### Delegation across clients
 
-Use an agent registered in the current client only if it can meet the role's scope, permissions, and independence requirements. The main agent may handle authorized read-only investigation and planning directly where delegation is optional. If a required role cannot be filled, pause only the affected step and report what is missing.
+Use an agent registered in the current client only if it can meet the role's scope, permissions, and independence requirements. Follow the active ODD delegation rules. When delegation is optional, prefer direct investigation. Preserve mandatory project-specific independent reviews. If a required role cannot be filled, pause only the affected step and report what is missing.
 
-Define the role by its task and file boundaries. A delegated planner writes only the scoped `odd/tasks/<change>.md`. Explorers and reviewers work read-only, and anyone who implemented a change cannot count as its independent reviewer. For staged implementation, assign separate owners for test writing, `database/` writes, backend application code, and frontend code as applicable. Preserve one writer per checkout and the test seal.
+Define the role by its task and file boundaries. A delegated planner writes only the scoped `odd/tasks/<change>.md`. Explorers and reviewers work read-only, and anyone who implemented a change cannot count as its independent reviewer. Follow ODD work-unit ownership. Keep related implementation, tests and documentation together unless explicit project constraints require separate ownership. Preserve test-first development, the test seal, database safety and independent review requirements. Preserve one writer per checkout and the test seal.
 
 ### Authorization in Delegated Work
 
@@ -155,6 +156,8 @@ Define the role by its task and file boundaries. A delegated planner writes only
 
 Use the smallest source that answers the question. Reuse evidence that still applies to the current checkout and versions. These are choices, not a sequence of mandatory calls. Keep MCP catalogs in Code Mode and filter results there before bringing them into context. Preserve exact evidence for verification.
 
+Inspect enough output to verify the result. For commands, return the command, exit code, relevant totals and failures, any truncation, and the full log location when available. Never treat missing evidence as a pass.
+
 | Question | Where to start |
 | --- | --- |
 | What did we decide? | Use Engram for relevant history. Confirm current scope against the owner's authorization and approved specifications. At close, save durable decisions and non-obvious findings, not private data. |
@@ -165,8 +168,35 @@ Use the smallest source that answers the question. Reuse evidence that still app
 
 - Use only the Laravel Boost tools exposed for this project (currently `get-absolute-url`) for the specific question in the handoff; no general application-info, logs or database reads for issue triage and planning.
 - The Headroom tool-output bridge can omit lines or rows from large shell, grep, and MCP outputs without a recovery marker; it also sends context messages to the local service. Do not treat compressed output or another agent's report alone as complete audit, test, security, Git, or checkpoint evidence. Re-run critical exact checks without the plugin in an isolated, authorized session, or report the verification as unproven. Do not assume an omitted detail can be retrieved.
-- RTK is an optional pilot for human-readable, read-only GitHub lists (`rtk gh issue list --repo crcesar15/sales-management --limit 20`) if RTK is available and a list is actually needed. Prefer the narrow GitHub helper for issue intake. RTK may shorten titles and drop fields; use raw output for JSON, exact titles or body text, hashes, Git checkpoint diffs and verification evidence. Do not configure global rewriting or a proxy. Keep raw Git and lint where the filter provides no meaningful reduction.
+- For exploration, prefer scoped native commands (e.g. `git status --short --branch`, `rg` with explicit paths) and return only relevant sections from Code Mode. Expand the scope when evidence is incomplete. Prefer the narrow GitHub helper for issue intake. Use raw output for JSON, exact titles or body text, hashes, Git checkpoint diffs and verification evidence. Do not configure global rewriting or a proxy.
 - On the next real `Ready for proposal` issue, record model and variant, wall time, child sessions, repeated reads and retries. Compare independently reported token fields when available (input, output, reasoning and cache separately); they are not subscription percentages. Check that the proposal still preserves approved scope, exceptions and verifiable acceptance criteria.
+
+#### Automatic session handoff
+
+- Maintain one ODD document per requirement across sessions.
+- When context usage is observable, evaluate handoff at 70%
+  and prioritize it above 85% at the next safe checkpoint.
+  Do not poll context usage.
+- Never interrupt active implementation solely to save tokens.
+  Allow compaction when necessary to complete a work unit.
+- Transition only after verification, with synchronized ODD
+  and Engram, known Git state, no active writers or jobs,
+  and an authorized next task.
+- Start a new GPUI session in the same worktree, initially
+  read-only. Reconcile the ODD document, Engram, Git state,
+  authorization and existing verification evidence.
+- Require explicit readiness confirmation and exclusive
+  writer ownership before transferring execution.
+- The originating session must stop writing before transfer.
+  Never allow concurrent writers on the same worktree.
+- If transfer fails before ownership changes, continue in
+  the original session. If ownership is uncertain, suspend
+  writes until reconciled.
+- Never expand authorization or bypass pending owner decisions.
+- Notify the owner of successful transitions without requiring
+  manual intervention.
+- When safe automatic handoff is unavailable, preserve normal
+  ODD continuity and compaction.
 
 ### Automatic Feature-Branch Commit Checkpoints & Test Tampering Guard
 
