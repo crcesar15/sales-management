@@ -22,6 +22,7 @@ final class ReviewPosShiftClosingRequest extends FormRequest
         return [
             'closing_balance' => ['bail', 'required', 'string', 'regex:/\A(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)\z/'],
             'exceptional' => ['required', 'boolean:strict'],
+            'shift_id' => ['sometimes', 'integer:strict', 'min:1'],
         ];
     }
 }

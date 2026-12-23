@@ -73,7 +73,12 @@ final class PosSessionController extends Controller
         $validated = $request->validated();
 
         try {
-            $summary = $this->posSessionService->closingSummary($user, $validated['closing_balance'], $validated['exceptional']);
+            $summary = $this->posSessionService->closingSummary(
+                $user,
+                $validated['closing_balance'],
+                $validated['exceptional'],
+                $validated['shift_id'] ?? null,
+            );
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

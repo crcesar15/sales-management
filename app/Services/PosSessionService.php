@@ -48,9 +48,12 @@ final class PosSessionService
     }
 
     /** @return array<string, mixed> */
-    public function closingSummary(User $user, string $closingBalance, bool $exceptional): array
+    public function closingSummary(User $user, string $closingBalance, bool $exceptional, ?int $expectedShiftId = null): array
     {
         $shift = $this->requiredCurrentShift($user);
+        if ($expectedShiftId !== null && $shift->id !== $expectedShiftId) {
+            throw new InvalidArgumentException('The active shift has changed. Reopen the shift before reviewing the close.');
+        }
 
         return $this->shiftService->reviewClosing($shift, $user, $closingBalance, $exceptional, pos: true);
     }
