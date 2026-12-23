@@ -16,6 +16,8 @@ for (const theme of ['light', 'dark'] as const) {
     const list = await new AxeBuilder({ page }).analyze();
     await page.getByRole('button', { name: /^Agregar unidad de medida$/i }).click();
     await expect(page.getByRole('dialog').getByRole('textbox', { name: /Nombre/ })).toBeVisible();
+    // PrimeVue makes the editor visible before its opacity transition finishes.
+    await expect(page.getByRole('dialog')).toHaveCSS('opacity', '1');
     const dialog = await new AxeBuilder({ page }).analyze();
     const findings = { list: list.violations, dialog: dialog.violations };
     await testInfo.attach('axe-violations.json', { body: JSON.stringify(findings, null, 2), contentType: 'application/json' });
