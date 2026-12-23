@@ -22,6 +22,8 @@ For Xdebug coverage, use `XDEBUG_MODE=coverage` instead and add `--coverage` to 
 
 Run browser validation only in an isolated checkout with installed dependencies and a built frontend. Do not use an operational `.env`, database, or server. `public/hot` must be absent; the launcher refuses to run otherwise. The launcher creates a temporary application root and a new file-backed SQLite database, verifies the SQLite connection before migrations, seeds synthetic data, and starts Laravel on `127.0.0.1:31847` by default. It does not reuse a server. The browser blocks requests outside that origin, including remote fonts. The temporary application root is removed when the launcher stops normally.
 
+Reuse an existing frontend build only when you can verify that its inputs and build environment still match the current checkout. Otherwise, rebuild before browser validation.
+
 ```bash
 npx playwright install chromium --only-shell
 npm run build
@@ -29,6 +31,32 @@ npm run test:e2e
 ```
 
 The default Chromium smoke checks use a real synthetic login, desktop filtering and editor, and the mobile dark editor. The selected port must be free. If another worktree uses 31847, set `PW_TEST_PORT` for one run, e.g. `PW_TEST_PORT=31861 npm run test:e2e`. Use a decimal port from 1 to 65535 without leading zeros. Only the port changes; the test origin remains restricted to IPv4 loopback. Install the matching Playwright Chromium browser separately if it is missing; do not run the tests against a different application.
+
+### Agent runs and failure diagnosis
+
+From the isolated checkout root, agents use the wrapper for routine runs and narrow the selection while iterating:
+
+```bash
+bash scripts/ai/playwright.sh
+bash scripts/ai/playwright.sh tests/Browser/smoke.spec.ts:13
+bash scripts/ai/playwright.sh --grep 'desktop defaults to all'
+bash scripts/ai/playwright.sh --last-failed
+```
+
+The wrapper forwards arguments to Playwright and uses its `failures` reporter. It prints counts, failure locations, the runner's exit status, and paths to intact stdout and stderr in a private temp directory outside `test-results/browser/`. On failure, inspect the relevant section of stdout for test or runner errors and stderr for launcher or npm diagnostics. If startup needs more detail, explicitly set `DEBUG=pw:webserver` for a diagnostic run; keep the logs local.
+
+Use `--last-failed` only immediately after the relevant failed run in the same checkout: it uses the previous run's saved selection state, not failure history. An intervening full or focused run can replace that state; if it is missing, use an explicit selector. Focused runs do not replace any required check.
+
+Inspect only the relevant retained `trace.zip`, and close it before running Playwright again:
+
+```bash
+npx playwright trace open 'test-results/browser/<failed-test>/trace.zip'
+npx playwright trace actions --errors-only
+npx playwright trace console --errors-only
+npx playwright trace close
+```
+
+Replace `<failed-test>` with the directory reported for the failure. If you need the ZIP after the next run, save it in a private local temp directory first. Traces and logs can contain sensitive data: do not paste or upload them raw, and remove local diagnostic copies and the wrapper's log directory when finished.
 
 ### Visual comparison and accessibility audit
 
@@ -40,7 +68,7 @@ npm run test:e2e -- --project=visual
 npm run test:e2e -- --project=audit
 ```
 
-Run `npm run test:e2e -- --project=navigation-return` separately for Dashboard → variant → Dashboard. Only this standalone invocation seeds a fulfilled sale in the launcher's temporary database. The default smoke suite requires an empty product catalog.
+Run `npm run test:e2e -- --project=navigation-return` exactly as shown for Dashboard → variant → Dashboard. Do not use the wrapper or append Playwright flags: only a standalone project selection enables the fulfilled-sale seed. The default smoke suite requires an empty product catalog.
 
 Inspect differences before updating snapshots; remove temporary snapshots when finished. The axe audit prints and attaches all violations for the list and dialog; serious or critical findings fail the audit without waivers. Results and failure artifacts are written to `test-results/browser/` and replaced on the next run; inspect and remove them when finished. A forced termination may also leave a `sales-browser-*` application root in the system temp directory; remove it after confirming the server stopped.
 
