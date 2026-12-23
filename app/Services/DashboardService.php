@@ -408,7 +408,7 @@ final class DashboardService
                 $rows->where(function (Builder $proven) use ($user, $storeIds, $segments, $from, $to, $own): void {
                     $proven->whereBetween('p.effective_business_date', [$from, $to])->whereIn('p.receiving_store_id', $storeIds)
                         ->when($own, fn (Builder $query) => $query->where('p.user_id', $user->id));
-                    ReportSegments::constrain($proven, 'p.effective_at', $segments);
+                    ReportSegments::constrain($proven, 'p.effective_at', $segments, withMicroseconds: true);
                 })->orWhere(function (Builder $reference) use ($user, $storeIds, $segments, $own): void {
                     // With no receipt evidence, preserve the pre-change registration-based classification and scope.
                     $reference->whereNull('p.effective_at')->whereIn('o.store_id', $storeIds)

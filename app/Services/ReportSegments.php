@@ -57,21 +57,24 @@ final class ReportSegments
         return $instant->utc()->format('Y-m-d\TH:i:s.u\Z');
     }
 
-    public static function storageDate(CarbonImmutable $instant): string
+    public static function storageDate(CarbonImmutable $instant, bool $withMicroseconds = false): string
     {
-        // Event columns store whole seconds. Round both sides of each half-open predicate up.
-        if ($instant->microsecond !== 0) {
+        // Round both bounds up only for columns that store whole seconds.
+        if (! $withMicroseconds && $instant->microsecond !== 0) {
             $instant = $instant->addSecond()->startOfSecond();
         }
 
-        return $instant->setTimezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s');
+        // SQLite compares text and legacy receipts may omit the zero fractional part.
+        $format = $instant->microsecond === 0 ? 'Y-m-d H:i:s' : 'Y-m-d H:i:s.u';
+
+        return $instant->setTimezone((string) config('app.timezone', 'UTC'))->format($format);
     }
 
     /**
      * @param  EloquentBuilder<*>|Builder  $query
      * @param  list<SegmentBounds>  $bounds
      */
-    public static function constrain(EloquentBuilder|Builder $query, string $column, array $bounds): void
+    public static function constrain(EloquentBuilder|Builder $query, string $column, array $bounds, bool $withMicroseconds = false): void
     {
         if ($bounds === []) {
             $query->whereRaw('1 = 0');
@@ -79,11 +82,11 @@ final class ReportSegments
             return;
         }
 
-        $query->where(function (EloquentBuilder|Builder $ranges) use ($column, $bounds): void {
+        $query->where(function (EloquentBuilder|Builder $ranges) use ($column, $bounds, $withMicroseconds): void {
             foreach ($bounds as $segment) {
-                $ranges->orWhere(function (EloquentBuilder|Builder $range) use ($column, $segment): void {
-                    $range->where($column, '>=', self::storageDate(CarbonImmutable::parse($segment['start'])))
-                        ->where($column, '<', self::storageDate(CarbonImmutable::parse($segment['end'])));
+                $ranges->orWhere(function (EloquentBuilder|Builder $range) use ($column, $segment, $withMicroseconds): void {
+                    $range->where($column, '>=', self::storageDate(CarbonImmutable::parse($segment['start']), $withMicroseconds))
+                        ->where($column, '<', self::storageDate(CarbonImmutable::parse($segment['end']), $withMicroseconds));
                 });
             }
         });

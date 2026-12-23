@@ -6,6 +6,8 @@ namespace App\Models;
 
 use App\Casts\MonetaryAmount;
 use App\Enums\PaymentMethod;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -69,6 +71,14 @@ final class SalesOrderPayment extends Model
             ->logOnlyDirty()
             ->useLogName('sales_order_payment')
             ->dontSubmitEmptyLogs();
+    }
+
+    /** @return Attribute<CarbonImmutable|null, mixed> */
+    protected function effectiveAt(): Attribute
+    {
+        return Attribute::make(set: fn (mixed $value): ?string => $value === null
+            ? null
+            : $this->asDateTime($value)->setTimezone((string) config('app.timezone', 'UTC'))->format('Y-m-d H:i:s.u'));
     }
 
     /**
