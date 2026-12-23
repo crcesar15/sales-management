@@ -112,7 +112,12 @@ async function searchVariants(event: { query: string }) {
   searchLoading.value = true;
   try {
     const response = await fetchVendorCatalogApi(props.vendorId, event.query);
-    searchResults.value = response.data.data.map((entry) => ({ ...entry, search_label: productLabel(entry) }));
+    searchResults.value = response.data.data.map((entry) => ({
+      ...entry,
+      search_label: entry.validity_status === "current"
+        ? productLabel(entry)
+        : `${productLabel(entry)} · ${t(`Supplier price validity: ${entry.validity_status}`)}`,
+    }));
   } catch {
     searchResults.value = [];
     toast.add({ severity: "error", summary: t("Error"), detail: t("Failed to search products"), life: 3000 });
@@ -171,7 +176,8 @@ function selectEntry(event: { value: SearchOption }) {
             </div>
             <span class="truncate text-sm text-surface-500">{{ option.product_variant?.product?.brand?.name ?? "—" }}</span>
             <span class="truncate text-sm">{{ purchaseUnitLabel(option) }}</span>
-            <span class="text-sm font-medium tabular-nums">{{ formatCurrency(String(option.price)) }}</span>
+            <span v-if="option.validity_status === 'current'" class="text-sm font-medium tabular-nums">{{ formatCurrency(String(option.price)) }}</span>
+            <span v-else class="text-sm whitespace-normal">{{ t(`Supplier price validity: ${option.validity_status}`) }}</span>
             <Tag :value="stockLabel(option)" :severity="stockSeverity(option)" class="justify-self-start text-xs" rounded />
           </div>
           <div v-if="option.minimum_order_quantity || option.lead_time_days || option.payment_terms" class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-surface-500">
@@ -188,8 +194,9 @@ function selectEntry(event: { value: SearchOption }) {
               <span v-if="option.product_variant?.product?.brand?.name" class="text-xs text-surface-500 truncate">{{ option.product_variant.product.brand.name }}</span>
               <span class="text-xs text-surface-500">{{ purchaseUnitLabel(option) }}</span>
             </div>
-            <div class="flex flex-col items-end gap-2 shrink-0">
-              <span class="font-medium tabular-nums">{{ formatCurrency(String(option.price)) }}</span>
+            <div class="flex max-w-1/2 shrink-0 flex-col items-end gap-2 text-right">
+              <span v-if="option.validity_status === 'current'" class="font-medium tabular-nums">{{ formatCurrency(String(option.price)) }}</span>
+              <span v-else class="text-sm whitespace-normal">{{ t(`Supplier price validity: ${option.validity_status}`) }}</span>
               <Tag :value="stockLabel(option)" :severity="stockSeverity(option)" class="text-xs" />
             </div>
           </div>

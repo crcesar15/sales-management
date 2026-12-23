@@ -330,6 +330,8 @@
   "Supplier price validity: current": "Precio vigente",
   "Supplier price validity: unverified": "Precio sin verificar",
   "Supplier price validity: outdated": "Precio desactualizado",
+  "Negotiated unit price": "Precio unitario negociado",
+  "This price is for this purchase order only. It does not confirm or update the supplier offer.": "Este precio solo se aplica a esta orden de compra. No confirma ni actualiza la oferta del proveedor.",
   "Price confirmed on": "Fecha de confirmación del precio",
   "Price expiry": "Vencimiento del precio",
   "Confirm or update this price before using it as a current offer.": "Confirme o actualice este precio antes de usarlo como oferta vigente.",

@@ -330,6 +330,8 @@
   "Supplier price validity: current": "Current price",
   "Supplier price validity: unverified": "Unverified price",
   "Supplier price validity: outdated": "Outdated price",
+  "Negotiated unit price": "Negotiated unit price",
+  "This price is for this purchase order only. It does not confirm or update the supplier offer.": "This price is for this purchase order only. It does not confirm or update the supplier offer.",
   "Price confirmed on": "Price confirmed on",
   "Price expiry": "Price expiry",
   "Confirm or update this price before using it as a current offer.": "Confirm or update this price before using it as a current offer.",

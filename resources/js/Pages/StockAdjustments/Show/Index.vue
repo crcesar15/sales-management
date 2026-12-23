@@ -15,7 +15,7 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { formatDatetime, formatDate } = useDatetimeFormatter();
+const { formatDatetime, formatDateOnly } = useDatetimeFormatter();
 
 const quantityClass = computed(() => (props.adjustment.quantity_change < 0 ? "text-red-500 font-bold" : "text-green-600 font-bold"));
 
@@ -100,7 +100,7 @@ const formattedQuantity = computed(() => {
               </div>
               <div v-if="adjustment.batch.expiry_date" class="flex justify-between">
                 <span class="text-surface-500">{{ t("Expiry Date") }}</span>
-                <span class="font-bold">{{ formatDate(adjustment.batch.expiry_date) }}</span>
+                <span class="font-bold">{{ formatDateOnly(adjustment.batch.expiry_date) }}</span>
               </div>
               <div class="flex justify-between">
                 <span class="text-surface-500">{{ t("Initial Quantity") }}</span>

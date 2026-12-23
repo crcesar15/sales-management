@@ -170,7 +170,7 @@ final class CatalogService
             $variant = ProductVariant::query()->lockForUpdate()->whereKey($catalog->product_variant_id)->sole();
             if ($actor !== null && $variant->replacement_cost_event_id === null && $variant->catalogEntries()->where('status', 'active')->where('is_outdated', false)->count() === 1) {
                 $catalog->load(['vendor', 'unit']);
-                if ($catalog->vendor?->status === 'active' && ($catalog->unit_id === null || ($catalog->unit?->type === 'purchase' && $catalog->unit->status === 'active'))) {
+                if ($catalog->canSupplyCurrentPrice()) {
                     app(ReplacementCostService::class)->select($variant, $catalog->id, $actor);
                     $variant->pendingCostReviews()->update(['reviewed_at' => now(), 'reviewed_by' => $actor->id]);
                 }
@@ -209,7 +209,8 @@ final class CatalogService
             $catalog->fill($data);
             if ($catalog->isDirty('price') || $confirm) {
                 $catalog->renewPrice($this->clock->localNow(locked: true));
-            } elseif ($markedOutdated) {
+            }
+            if ($markedOutdated) {
                 $catalog->is_outdated = true;
             }
             $catalog->save();

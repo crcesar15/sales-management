@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Badge, Button, InputNumber, RadioButton, Tag, useToast, useConfirm } from "primevue";
+import { Badge, Button, Dialog, InputNumber, RadioButton, Tag, useToast, useConfirm } from "primevue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
-import { ref, computed, watch } from "vue";
+import { ref, computed, shallowRef, watch } from "vue";
 import type { VendorCatalogEntry } from "@/Types/catalog-types";
 import POVariantVendorsDialog from "./POVariantVendorsDialog.vue";
 import POProductSearch from "./POProductSearch.vue";
@@ -22,6 +22,7 @@ export interface LineItem {
   variant_label: string;
   quantity: number;
   price: number;
+  offerValidity?: VendorCatalogEntry["validity_status"];
   stock?: number | null;
   minimum_stock_level?: number | null;
   payment_terms?: string | null;
@@ -55,6 +56,8 @@ const vendorsDialogVariantId = ref<number | null>(null);
 const vendorsDialogProductName = ref("");
 const vendorsDialogVariantLabel = ref("");
 const expandedItemDetails = ref<string[]>([]);
+const pendingOffer = shallowRef<VendorCatalogEntry | null>(null);
+const negotiatedPrice = shallowRef<number | null>(null);
 
 function openVendorsDialog(item: LineItem) {
   vendorsDialogVariantId.value = item.product_variant_id;
@@ -129,7 +132,7 @@ function getRemoveLabel(item: LineItem): string {
   return `${t("Delete")}: ${item.product_name}, ${item.variant_label}`;
 }
 
-function onEntrySelect(entry: VendorCatalogEntry) {
+function onEntrySelect(entry: VendorCatalogEntry, orderPrice: number | null = null) {
   const variant = entry.product_variant;
   if (!variant) return;
   const variantId = variant.id;
@@ -141,11 +144,17 @@ function onEntrySelect(entry: VendorCatalogEntry) {
     return;
   }
 
+  const price = entry.validity_status === "current" ? Number(entry.price) : orderPrice;
+  if (price === null) {
+    pendingOffer.value = entry;
+    negotiatedPrice.value = null;
+    return;
+  }
+
   const productName = variant.product?.name ?? variant.name ?? "—";
   const variantLabel = variant.name || variant.identifier || productName;
   const purchaseUnit = entry.purchase_unit;
   const measurementUnit = variant.product?.measurement_unit;
-  const price = Number(entry.price);
   const quantity = minimumPurchaseUnits(entry.minimum_order_quantity);
 
   const newItem: LineItem = {
@@ -156,6 +165,7 @@ function onEntrySelect(entry: VendorCatalogEntry) {
     variant_label: variantLabel,
     quantity,
     price,
+    offerValidity: entry.validity_status,
     discount_type: "flat",
     discount_value: 0,
     stock: variant.stock ?? null,
@@ -170,6 +180,16 @@ function onEntrySelect(entry: VendorCatalogEntry) {
   };
 
   emit("update:modelValue", [...items.value, newItem]);
+}
+
+function updateNegotiatedPrice(value: string | number | null | undefined) {
+  negotiatedPrice.value = typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function addNegotiatedItem() {
+  if (pendingOffer.value === null || negotiatedPrice.value === null) return;
+  onEntrySelect(pendingOffer.value, negotiatedPrice.value);
+  pendingOffer.value = null;
 }
 
 function getPaymentTermsLabel(paymentTerms: string | null): string | null {
@@ -249,6 +269,7 @@ watch(
   () => props.vendorId,
   () => {
     expandedItemDetails.value = [];
+    pendingOffer.value = null;
     if (items.value.length > 0) {
       emit("update:modelValue", []);
     }
@@ -327,6 +348,9 @@ watch(
                 input-class="min-h-[44px] w-full tabular-nums 2xl:!text-sm"
                 @update:model-value="(val: number | null) => updatePrice(index, val ?? item.price)"
               />
+              <small v-if="item.offerValidity && item.offerValidity !== 'current'" class="mt-1 block text-surface-600 dark:text-surface-300">
+                {{ t(`Supplier price validity: ${item.offerValidity}`) }} · {{ t("Negotiated unit price") }}
+              </small>
             </div>
 
             <div class="col-span-2 min-w-0 min-[360px]:col-span-1 2xl:col-span-1">
@@ -422,11 +446,16 @@ watch(
             {{ errors[`items.${index}.quantity`] ?? errors[`items.${index}.price`] }}
           </small>
           <POPriceImpact
+            v-if="!item.offerValidity || item.offerValidity === 'current'"
             :impact="priceImpacts[index] ?? null"
             :actual-base-cost="financialPreview?.items[index]?.actual_base_unit_cost ?? null"
             :loading="pricingLoading"
             :failed="pricingFailed"
           />
+          <p v-else class="mt-3 text-sm">
+            {{ t("Actual base-unit cost after all discounts") }}:
+            <span class="font-semibold tabular-nums">{{ money(financialPreview?.items[index]?.actual_base_unit_cost) }}</span>
+          </p>
           <div
             v-if="items.filter((line) => line.product_variant_id === item.product_variant_id).length > 1"
             class="mt-3 flex items-center gap-2"
@@ -474,6 +503,43 @@ watch(
         </li>
       </ul>
     </div>
+
+    <Dialog
+      :visible="pendingOffer !== null"
+      :header="t('Negotiated unit price')"
+      modal
+      class="w-full max-w-md"
+      @update:visible="pendingOffer = null"
+    >
+      <div v-if="pendingOffer" class="flex flex-col gap-2">
+        <p class="m-0 font-medium">
+          {{ pendingOffer.product_variant?.product?.name ?? pendingOffer.product_variant?.name }}
+          · {{ pendingOffer.purchase_unit?.name ?? pendingOffer.product_variant?.product?.measurement_unit?.name ?? "—" }}
+          · {{ t(`Supplier price validity: ${pendingOffer.validity_status}`) }}
+        </p>
+        <p id="purchase-order-negotiated-price-help" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+          {{ t("This price is for this purchase order only. It does not confirm or update the supplier offer.") }}
+        </p>
+        <label for="purchase-order-negotiated-price">{{ t("Unit Price") }}</label>
+        <InputNumber
+          input-id="purchase-order-negotiated-price"
+          mode="currency"
+          :currency="currencyCode"
+          :min="0"
+          :min-fraction-digits="2"
+          :max-fraction-digits="2"
+          :pt="{ pcInputText: { root: { autofocus: true, 'aria-required': 'true', 'aria-describedby': 'purchase-order-negotiated-price-help' } } }"
+          fluid
+          @input="updateNegotiatedPrice($event.value)"
+          @update:model-value="updateNegotiatedPrice"
+          @keydown.enter.stop.prevent="addNegotiatedItem"
+        />
+      </div>
+      <template #footer>
+        <Button type="button" :label="t('Cancel')" severity="secondary" outlined @click="pendingOffer = null" />
+        <Button type="button" :label="t('Add')" :disabled="negotiatedPrice === null" @click="addNegotiatedItem" />
+      </template>
+    </Dialog>
 
     <POVariantVendorsDialog
       v-model:visible="vendorsDialogVisible"

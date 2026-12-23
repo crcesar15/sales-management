@@ -94,9 +94,10 @@ function manage(action: "outdated" | "current" | "review") {
   <div class="flex min-w-0 flex-col gap-5 wrap-anywhere">
     <PricingCostSummary v-if="variant.actual_costs" :costs="variant.actual_costs" :base-unit="pricing.base_unit" />
     <div class="flex flex-col gap-2">
-      <label :for="`pricing-supplier-${variant.id}`">{{ t("Pricing supplier and purchase unit") }}</label>
+      <label :id="`pricing-supplier-label-${variant.id}`" :for="`pricing-supplier-${variant.id}`">{{ t("Pricing supplier and purchase unit") }}</label>
       <Select
         :input-id="`pricing-supplier-${variant.id}`"
+        :aria-labelledby="`pricing-supplier-label-${variant.id}`"
         v-model="catalogId"
         :options="offers"
         option-label="label"
