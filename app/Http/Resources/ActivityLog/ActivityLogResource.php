@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\ActivityLog;
 
 use App\Models\User;
+use DateTimeZone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -42,7 +43,10 @@ final class ActivityLogResource extends JsonResource
             'event' => $event,
             'subject_type' => $subjectType,
             'subject_id' => $this->subject_id ?? null,
-            'properties' => ActivityLogProjection::projectProperties($this->properties ?? null),
+            'properties' => [
+                ...ActivityLogProjection::projectProperties($this->properties ?? null),
+                ...$this->timezoneProperties($activity),
+            ],
             'text_change_fields' => ActivityLogProjection::projectTextChangeFields($rawSubjectType, $event, $this->properties ?? null),
             'causer' => $this->whenLoaded('causer', fn (Model $causer): array => [
                 'id' => $causer->getAttribute('id'),
@@ -52,6 +56,30 @@ final class ActivityLogResource extends JsonResource
             ]),
             'created_at' => $createdAt,
         ];
+    }
+
+    /** @return array<string, string> */
+    private function timezoneProperties(Activity $activity): array
+    {
+        if ($activity->log_name !== 'business_timezone' || $activity->event !== 'updated') {
+            return [];
+        }
+
+        $properties = [];
+        $zones = DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC);
+        foreach (['old_timezone', 'new_timezone'] as $field) {
+            $value = data_get($activity->properties, $field);
+            if (is_string($value) && in_array($value, $zones, true)) {
+                $properties[$field] = $value;
+            }
+        }
+
+        $instant = data_get($activity->properties, 'effective_at');
+        if (is_string($instant) && preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\z/', $instant) === 1) {
+            $properties['effective_at'] = $instant;
+        }
+
+        return $properties;
     }
 
     private function hidesSelfRename(Activity $activity, ?string $subjectType, ?string $event, ?string $description): bool

@@ -41,9 +41,13 @@ final class Setting extends Model
      *
      * @phpstan-return ($default is null ? (string|float|null) : (string|float|null))
      */
-    public static function get(string $key, mixed $default = null): mixed
+    public static function get(string $key, mixed $default = null, bool $locked = false): mixed
     {
-        $value = self::where('key', $key)->value('value');
+        $query = self::where('key', $key);
+        if ($locked) {
+            $query->lockForUpdate();
+        }
+        $value = $query->value('value');
 
         if ($value === null) {
             return $default;

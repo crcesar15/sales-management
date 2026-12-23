@@ -14,7 +14,6 @@ use App\Models\CashRegister;
 use App\Models\CashRegisterMovement;
 use App\Models\CashRegisterShift;
 use App\Models\SalesOrder;
-use App\Models\Setting;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
@@ -42,7 +41,10 @@ final class CashRegisterShiftService
         'forced_close' => [],
     ];
 
-    public function __construct(private readonly ShiftAccessService $shiftAccess) {}
+    public function __construct(
+        private readonly ShiftAccessService $shiftAccess,
+        private readonly BusinessClock $clock,
+    ) {}
 
     /**
      * Paginated, filtered list of shifts.
@@ -53,7 +55,7 @@ final class CashRegisterShiftService
     public function list(array $filters, int $perPage = 20, ?User $actor = null): LengthAwarePaginator
     {
         $dateColumn = ($filters['date_basis'] ?? 'opened') === 'closed' ? 'closed_at' : 'opened_at';
-        $timezone = (string) Setting::get('timezone', config('app.timezone'));
+        $timezone = $this->clock->currentZone();
         $query = $actor === null
             ? CashRegisterShift::query()->with('cashier')
             : $this->shiftAccess->visibleShifts($actor, isset($filters['store_id']) ? (int) $filters['store_id'] : null)
@@ -98,6 +100,7 @@ final class CashRegisterShiftService
         ?string $openingNotes = null,
     ): CashRegisterShift {
         return DB::transaction(function () use ($register, $cashier, $openingBalance, $openingNotes): CashRegisterShift {
+            $this->clock->lock();
             $lockedRegister = CashRegister::query()
                 ->lockForUpdate()
                 ->findOrFail($register->id);
@@ -122,7 +125,7 @@ final class CashRegisterShiftService
             }
 
             $amount = CashRegisterPrecision::validate($openingBalance, $precision, movement: false);
-            $timezone = (string) Setting::get('timezone', config('app.timezone'));
+            $timezone = $this->clock->currentZone(locked: true);
             $openedAt = now()->toImmutable();
 
             $shift = CashRegisterShift::create([

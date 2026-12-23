@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\Setting;
+use App\Services\BusinessClock;
 use Illuminate\Database\Seeder;
 
 final class SettingsSeeder extends Seeder
@@ -33,7 +34,7 @@ final class SettingsSeeder extends Seeder
                 ],
                 [
                     'key' => 'timezone',
-                    'value' => 'UTC',
+                    'value' => BusinessClock::DEFAULT_TIMEZONE,
                     'name' => 'Timezone',
                 ],
                 [
