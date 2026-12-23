@@ -18,6 +18,7 @@ use App\Models\Setting;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
+use HashContext;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -25,11 +26,12 @@ use LogicException;
 
 /**
  * @phpstan-import-type ClosingSnapshot from CashRegisterShift
+ * @phpstan-import-type ClosureTiming from CashRegisterShift
  *
  * @phpstan-type ShiftReconciliation array{
  *     opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float,
  *     expected_closing: float, open_drafts_count: int, has_missing_receipt_evidence: bool,
- *     exact: ClosingSnapshot['exact'], review_token: string|null
+ *     exact: ClosingSnapshot['exact']
  * }
  */
 final class CashRegisterShiftService
@@ -39,6 +41,8 @@ final class CashRegisterShiftService
         'closed' => [],
         'forced_close' => [],
     ];
+
+    public function __construct(private readonly ShiftAccessService $shiftAccess) {}
 
     /**
      * Paginated, filtered list of shifts.
@@ -52,7 +56,7 @@ final class CashRegisterShiftService
         $timezone = (string) Setting::get('timezone', config('app.timezone'));
         $query = $actor === null
             ? CashRegisterShift::query()->with('cashier')
-            : app(ShiftAccessService::class)->visibleShifts($actor, isset($filters['store_id']) ? (int) $filters['store_id'] : null)
+            : $this->shiftAccess->visibleShifts($actor, isset($filters['store_id']) ? (int) $filters['store_id'] : null)
                 ->with(['cashier' => fn ($cashier) => $cashier->withTrashed()->select('id', 'first_name', 'last_name')]);
 
         return $query->with(['register', 'movements'])
@@ -118,6 +122,8 @@ final class CashRegisterShiftService
             }
 
             $amount = CashRegisterPrecision::validate($openingBalance, $precision, movement: false);
+            $timezone = (string) Setting::get('timezone', config('app.timezone'));
+            $openedAt = now()->toImmutable();
 
             $shift = CashRegisterShift::create([
                 'cash_register_id' => $lockedRegister->id,
@@ -125,7 +131,9 @@ final class CashRegisterShiftService
                 'status' => CashRegisterShiftStatus::OPEN,
                 'opening_balance' => $amount,
                 'opening_precision' => $precision,
-                'opened_at' => now(),
+                'opened_at' => $openedAt,
+                'business_date' => $openedAt->setTimezone($timezone)->toDateString(),
+                'business_timezone' => $timezone,
                 'opening_notes' => $openingNotes,
             ]);
 
@@ -139,54 +147,43 @@ final class CashRegisterShiftService
         });
     }
 
-    /**
-     * Close a shift normally.
-     *
-     * @throws InvalidArgumentException if shift is not open
-     */
-    public function closeShift(
-        CashRegisterShift $shift,
-        float|string $closingBalance,
-        ?string $closingNotes = null,
-        ?string $discrepancyReason = null,
-        ?User $actor = null,
-        ?string $reviewToken = null,
-    ): CashRegisterShift {
-        return DB::transaction(function () use ($shift, $closingBalance, $closingNotes, $discrepancyReason, $actor, $reviewToken): CashRegisterShift {
+    /** @return array<string, mixed> */
+    public function reviewClosing(CashRegisterShift $shift, User $actor, string $closingBalance, bool $exceptional, bool $pos = false): array
+    {
+        return DB::transaction(function () use ($shift, $actor, $closingBalance, $exceptional, $pos): array {
             $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
-            $this->validateTransition($lockedShift->status->value, CashRegisterShiftStatus::CLOSED->value);
-            $snapshot = $this->reviewedClosingSnapshot($lockedShift, $reviewToken);
-            $expected = $snapshot['exact']['expected_closing'];
-            $counted = is_float($closingBalance) ? BigDecimal::fromFloatShortest($closingBalance) : BigDecimal::of($closingBalance);
-            $difference = $counted->minus($expected);
-            $this->validateDiscrepancyReason($difference, $discrepancyReason);
+            $currentActor = $this->authorizeLockedClose($actor, $lockedShift, $exceptional, $pos);
+            $this->validateTransition($lockedShift->status->value, $this->closingStatus($exceptional)->value);
 
-            $lockedShift->update([
-                'status' => CashRegisterShiftStatus::CLOSED,
-                'closing_snapshot' => $snapshot,
-                'closing_balance' => $counted,
-                'expected_closing' => $expected,
-                'difference' => $difference,
-                'closed_at' => now(),
-                'closing_notes' => $closingNotes,
-                'discrepancy_reason' => $discrepancyReason,
-            ]);
+            $counted = CashRegisterPrecision::validate($closingBalance, null, movement: false);
+            [$summary, $reviewToken, $timing] = $this->closingReview($lockedShift, $currentActor, $counted, $exceptional);
 
-            activity('cash_register_shift')
-                ->performedOn($lockedShift)
-                ->causedBy($actor)
-                ->withProperties(['difference' => $difference->toString()])
-                ->log("Shift closed. Difference: {$difference}");
-
-            return $lockedShift->load(['register', 'cashier', 'movements']);
+            return [
+                ...$summary,
+                ...$lockedShift->openingBusinessContext(),
+                'closure_timing' => $timing,
+                'exact' => [
+                    ...$summary['exact'],
+                    'closing_balance' => $counted->toScale(max(2, $counted->getScale()))->toString(),
+                    'difference' => $counted->minus($summary['exact']['expected_closing'])->toString(),
+                ],
+                'review_token' => $reviewToken,
+            ];
         });
     }
 
-    /**
-     * Force-close a shift with manager permission.
-     *
-     * @throws InvalidArgumentException if shift is not open
-     */
+    public function closeShift(
+        CashRegisterShift $shift,
+        float|string $closingBalance,
+        User $actor,
+        ?string $closingNotes = null,
+        ?string $discrepancyReason = null,
+        ?string $reviewToken = null,
+        bool $pos = false,
+    ): CashRegisterShift {
+        return $this->confirmClosing($shift, $actor, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, false, $pos);
+    }
+
     public function forceCloseShift(
         CashRegisterShift $shift,
         User $manager,
@@ -194,35 +191,9 @@ final class CashRegisterShiftService
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
         ?string $reviewToken = null,
+        bool $pos = false,
     ): CashRegisterShift {
-        return DB::transaction(function () use ($shift, $manager, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken): CashRegisterShift {
-            $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
-            $this->validateTransition($lockedShift->status->value, CashRegisterShiftStatus::FORCED_CLOSE->value);
-            $snapshot = $this->reviewedClosingSnapshot($lockedShift, $reviewToken);
-            $expected = $snapshot['exact']['expected_closing'];
-            $counted = is_float($closingBalance) ? BigDecimal::fromFloatShortest($closingBalance) : BigDecimal::of($closingBalance);
-            $difference = $counted->minus($expected);
-            $this->validateDiscrepancyReason($difference, $discrepancyReason);
-
-            $lockedShift->update([
-                'status' => CashRegisterShiftStatus::FORCED_CLOSE,
-                'closing_snapshot' => $snapshot,
-                'closing_balance' => $counted,
-                'expected_closing' => $expected,
-                'difference' => $difference,
-                'closed_at' => now(),
-                'closing_notes' => $closingNotes,
-                'discrepancy_reason' => $discrepancyReason,
-            ]);
-
-            activity('cash_register_shift')
-                ->performedOn($lockedShift)
-                ->causedBy($manager)
-                ->withProperties(['manager' => $manager->full_name, 'difference' => $difference->toString()])
-                ->log("Shift force-closed by {$manager->full_name}");
-
-            return $lockedShift->load(['register', 'cashier', 'movements']);
-        });
+        return $this->confirmClosing($shift, $manager, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, true, $pos);
     }
 
     /**
@@ -262,49 +233,9 @@ final class CashRegisterShiftService
     }
 
     /** @return ShiftReconciliation */
-    public function reconciliation(CashRegisterShift $shift, bool $includeReview = false): array
+    public function reconciliation(CashRegisterShift $shift): array
     {
-        $open = $shift->status === CashRegisterShiftStatus::OPEN;
-        $snapshot = $open ? null : $shift->closing_snapshot;
-        $review = $open && $includeReview ? hash_init('sha256') : null;
-
-        if ($snapshot !== null) {
-            return $this->reconciliationPayload($snapshot, 0, null);
-        }
-
-        if ($review !== null) {
-            $shift->loadMissing(['movements', 'corrections']);
-            hash_update($review, json_encode([
-                $shift->id,
-                $shift->opening_balance,
-                $shift->movements->sortBy('id')->values()->map(fn (CashRegisterMovement $movement): array => [
-                    $movement->id, $movement->type->value, $movement->amount,
-                ])->all(),
-                $shift->corrections->sortBy('id')->values()->modelKeys(),
-            ], JSON_THROW_ON_ERROR));
-        }
-
-        $cashSales = BigDecimal::of('0.00');
-        $cashSalesCount = 0;
-        $hasMissingReceiptEvidence = false;
-        $cashPayments = $shift->salesOrderPayments()->where('payment_method', PaymentMethod::CASH->value)
-            ->select('id', 'received_amount', 'amount')->when($review !== null, fn ($query) => $query->orderBy('id'))->cursor();
-        foreach ($cashPayments as $payment) {
-            $receipt = $payment->received_amount;
-            $amount = $receipt ?? $payment->amount ?? throw new LogicException('A cash payment must have an applied amount.');
-            $cashSales = $cashSales->plus($amount);
-            $cashSalesCount++;
-            $hasMissingReceiptEvidence = $hasMissingReceiptEvidence || $receipt === null;
-            if ($review !== null) {
-                hash_update($review, json_encode([$payment->id, $receipt, $payment->amount], JSON_THROW_ON_ERROR));
-            }
-        }
-
-        return $this->reconciliationPayload([
-            'cash_sales_count' => $cashSalesCount,
-            'has_missing_receipt_evidence' => $hasMissingReceiptEvidence,
-            'exact' => $open ? $this->correctedCash($shift, $cashSales) : $this->cashBreakdown($shift, $cashSales, applyCorrections: false),
-        ], $this->openPosDraftCount($shift), $review !== null ? hash_final($review) : null);
+        return $this->buildReconciliation($shift);
     }
 
     /** @return array{expected_closing: string, difference: string}|null */
@@ -340,11 +271,134 @@ final class CashRegisterShiftService
         return $this->cashBreakdown($shift, BigDecimal::of($cashSales), applyCorrections: true);
     }
 
+    private function confirmClosing(
+        CashRegisterShift $shift,
+        User $actor,
+        float|string $closingBalance,
+        ?string $closingNotes,
+        ?string $discrepancyReason,
+        ?string $reviewToken,
+        bool $exceptional,
+        bool $pos,
+    ): CashRegisterShift {
+        return DB::transaction(function () use ($shift, $actor, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, $exceptional, $pos): CashRegisterShift {
+            $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
+            $currentActor = $this->authorizeLockedClose($actor, $lockedShift, $exceptional, $pos);
+            $status = $this->closingStatus($exceptional);
+            $this->validateTransition($lockedShift->status->value, $status->value);
+
+            $counted = CashRegisterPrecision::validate($closingBalance, null, movement: false);
+            [$snapshot, $closedAt] = $this->reviewedClosingSnapshot($lockedShift, $currentActor, $counted, $exceptional, $reviewToken);
+            $expected = $snapshot['exact']['expected_closing'];
+            $difference = $counted->minus($expected);
+
+            if (! $exceptional && ! $difference->isZero()) {
+                throw new InvalidArgumentException('Ordinary closure requires the counted cash to match the expected closing.');
+            }
+
+            $timing = $snapshot['closure_timing'] ?? 'unknown';
+            if (! $exceptional && $timing !== 'on_time') {
+                throw new InvalidArgumentException($timing === 'late'
+                    ? 'A shift closed after its business day requires exceptional closure.'
+                    : 'Ordinary closure requires a known opening business day.');
+            }
+
+            if ($exceptional && blank($discrepancyReason)) {
+                throw new InvalidArgumentException('A reason is required for exceptional closure.');
+            }
+
+            $lockedShift->update([
+                'status' => $status,
+                'closing_snapshot' => $snapshot,
+                'closing_balance' => $counted,
+                'expected_closing' => $expected,
+                'difference' => $difference,
+                'closed_at' => $closedAt,
+                'closed_by' => $currentActor->id,
+                'closing_notes' => $closingNotes,
+                'discrepancy_reason' => $discrepancyReason,
+            ]);
+
+            activity('cash_register_shift')
+                ->performedOn($lockedShift)
+                ->causedBy($currentActor)
+                ->withProperties($exceptional
+                    ? ['manager' => $currentActor->full_name, 'difference' => $difference->toString()]
+                    : ['difference' => $difference->toString()])
+                ->log($exceptional ? "Shift force-closed by {$currentActor->full_name}" : "Shift closed. Difference: {$difference}");
+
+            return $lockedShift->load([
+                'register',
+                'cashier' => fn ($cashier) => $cashier->withTrashed(),
+                'closer',
+                'movements',
+            ]);
+        });
+    }
+
+    private function closingStatus(bool $exceptional): CashRegisterShiftStatus
+    {
+        return $exceptional ? CashRegisterShiftStatus::FORCED_CLOSE : CashRegisterShiftStatus::CLOSED;
+    }
+
+    private function authorizeLockedClose(User $actor, CashRegisterShift $shift, bool $exceptional, bool $pos): User
+    {
+        $currentActor = User::query()->find($actor->id);
+        abort_if($currentActor === null || $currentActor->status !== 'active', 401);
+        abort_unless($this->shiftAccess->canClose($currentActor, $shift, $exceptional, $pos), 403);
+
+        return $currentActor;
+    }
+
+    /** @return ShiftReconciliation */
+    private function buildReconciliation(CashRegisterShift $shift, ?HashContext $review = null): array
+    {
+        $open = $shift->status === CashRegisterShiftStatus::OPEN;
+        $snapshot = $open ? null : $shift->closing_snapshot;
+
+        if ($snapshot !== null) {
+            return $this->reconciliationPayload($snapshot, 0);
+        }
+
+        if ($review !== null) {
+            $shift->loadMissing(['movements', 'corrections']);
+            hash_update($review, json_encode([
+                $shift->opening_balance,
+                $shift->movements->sortBy('id')->values()->map(fn (CashRegisterMovement $movement): array => [
+                    $movement->id, $movement->type->value, $movement->amount,
+                ])->all(),
+                $shift->corrections->sortBy('id')->values()->modelKeys(),
+            ], JSON_THROW_ON_ERROR));
+        }
+
+        $cashSales = BigDecimal::of('0.00');
+        $cashSalesCount = 0;
+        $hasMissingReceiptEvidence = false;
+        $cashPayments = $shift->salesOrderPayments()->where('payment_method', PaymentMethod::CASH->value)
+            ->select('id', 'received_amount', 'amount')->when($review !== null, fn ($query) => $query->orderBy('id'))->cursor();
+        foreach ($cashPayments as $payment) {
+            $receipt = $payment->received_amount;
+            $amount = $receipt ?? $payment->amount ?? throw new LogicException('A cash payment must have an applied amount.');
+            $cashSales = $cashSales->plus($amount);
+            $cashSalesCount++;
+            $hasMissingReceiptEvidence = $hasMissingReceiptEvidence || $receipt === null;
+            if ($review !== null) {
+                hash_update($review, json_encode([$payment->id, $receipt, $payment->amount], JSON_THROW_ON_ERROR));
+            }
+        }
+
+        return $this->reconciliationPayload([
+            'cash_sales_count' => $cashSalesCount,
+            'has_missing_receipt_evidence' => $hasMissingReceiptEvidence,
+            'exact' => $open ? $this->correctedCash($shift, $cashSales) : $this->cashBreakdown($shift, $cashSales, applyCorrections: false),
+        ], $this->openPosDraftCount($shift));
+    }
+
     /**
      * @param  ClosingSnapshot  $snapshot
      * @return ShiftReconciliation
      */
-    private function reconciliationPayload(array $snapshot, int $draftCount, ?string $reviewToken): array
+    private function reconciliationPayload(array $snapshot, int $draftCount): array
     {
         $exact = $snapshot['exact'];
 
@@ -364,7 +418,6 @@ final class CashRegisterShiftService
                 'cash_out' => $exact['cash_out'],
                 'expected_closing' => $exact['expected_closing'],
             ],
-            'review_token' => $reviewToken,
         ];
     }
 
@@ -411,23 +464,59 @@ final class CashRegisterShiftService
         ];
     }
 
-    /** @return ClosingSnapshot */
-    private function reviewedClosingSnapshot(CashRegisterShift $shift, ?string $reviewToken): array
+    /** @return array{ShiftReconciliation, string, ClosureTiming, CarbonImmutable} */
+    private function closingReview(CashRegisterShift $shift, User $actor, BigDecimal $counted, bool $exceptional): array
     {
-        $summary = $this->reconciliation($shift, includeReview: true);
+        $key = config()->string('app.key');
+        if ($key === '') {
+            throw new LogicException('An application key is required to sign shift reviews.');
+        }
+
+        $review = hash_init('sha256', HASH_HMAC, $key);
+        hash_update($review, json_encode([
+            'cash-register-shift-close',
+            $shift->id,
+            $actor->id,
+            $exceptional,
+            $counted->toString(),
+        ], JSON_THROW_ON_ERROR));
+
+        $summary = $this->buildReconciliation($shift, $review);
+        $instant = now()->toImmutable();
+        $context = $shift->openingBusinessContext();
+        $localDate = $context['business_timezone'] !== null
+            ? $instant->setTimezone($context['business_timezone'])->toDateString()
+            : null;
+        $openingDate = $context['business_date'];
+        $timing = match (true) {
+            $localDate === null || $openingDate === null => 'unknown',
+            $localDate === $openingDate => 'on_time',
+            $localDate > $openingDate => 'late',
+            default => 'unknown',
+        };
+        hash_update($review, json_encode([$context, $localDate, $timing], JSON_THROW_ON_ERROR));
+
+        return [$summary, hash_final($review), $timing, $instant];
+    }
+
+    /** @return array{ClosingSnapshot, CarbonImmutable} */
+    private function reviewedClosingSnapshot(CashRegisterShift $shift, User $actor, BigDecimal $counted, bool $exceptional, ?string $reviewToken): array
+    {
+        [$summary, $expectedToken, $timing, $instant] = $this->closingReview($shift, $actor, $counted, $exceptional);
         if ($summary['open_drafts_count'] > 0) {
             throw new InvalidArgumentException('Complete or discard the active POS sale before closing this shift.');
         }
 
-        if ($reviewToken === null ? $shift->corrections->isNotEmpty() : $reviewToken !== $summary['review_token']) {
+        if ($reviewToken === null || ! hash_equals($expectedToken, $reviewToken)) {
             throw new InvalidArgumentException('The cash breakdown changed or has not been reviewed. Refresh it and confirm the close again.');
         }
 
-        return [
+        return [[
             'cash_sales_count' => $summary['cash_sales_count'],
             'has_missing_receipt_evidence' => $summary['has_missing_receipt_evidence'],
+            'closure_timing' => $timing,
             'exact' => $summary['exact'],
-        ];
+        ], $instant];
     }
 
     private function openPosDraftCount(CashRegisterShift $shift): int
@@ -445,13 +534,6 @@ final class CashRegisterShiftService
 
         if (! in_array($to, $allowed, true)) {
             throw new InvalidArgumentException("Cannot transition shift from {$from} to {$to}.");
-        }
-    }
-
-    private function validateDiscrepancyReason(BigDecimal $difference, ?string $discrepancyReason): void
-    {
-        if (! $difference->isZero() && blank($discrepancyReason)) {
-            throw new InvalidArgumentException('A discrepancy reason is required when the counted cash does not match the expected closing.');
         }
     }
 }

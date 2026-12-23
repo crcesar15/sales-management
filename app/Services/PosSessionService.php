@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Enums\CashRegisterShiftStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\User;
@@ -24,7 +23,7 @@ final class PosSessionService
 
     public function currentShift(User $user): ?CashRegisterShift
     {
-        $shift = $this->findCurrentShift($user);
+        $shift = $this->shiftAccess->findOwnOpenShift($user);
 
         return $shift !== null && $this->shiftAccess->canAccessPosShift($user, $shift)
             ? $shift->load(['register.store', 'cashier'])
@@ -48,13 +47,15 @@ final class PosSessionService
         return $this->shiftService->openShift($register, $user, $openingBalance, $openingNotes);
     }
 
-    /** @return ShiftReconciliation */
-    public function closingSummary(User $user): array
+    /** @return array<string, mixed> */
+    public function closingSummary(User $user, string $closingBalance, bool $exceptional, ?int $expectedShiftId = null): array
     {
         $shift = $this->requiredCurrentShift($user);
-        abort_unless($this->shiftAccess->canReviewOwnPosClose($user, $shift), 403);
+        if ($expectedShiftId !== null && $shift->id !== $expectedShiftId) {
+            throw new InvalidArgumentException('The active shift has changed. Reopen the shift before reviewing the close.');
+        }
 
-        return $this->shiftService->reconciliation($shift, includeReview: true);
+        return $this->shiftService->reviewClosing($shift, $user, $closingBalance, $exceptional, pos: true);
     }
 
     public function closeShift(
@@ -63,11 +64,13 @@ final class PosSessionService
         ?string $closingNotes = null,
         ?string $discrepancyReason = null,
         ?string $reviewToken = null,
+        bool $exceptional = false,
     ): CashRegisterShift {
         $shift = $this->requiredCurrentShift($user);
-        abort_unless($this->shiftAccess->canClose($user, $shift, pos: true), 403);
 
-        return $this->shiftService->closeShift($shift, $closingBalance, $closingNotes, $discrepancyReason, actor: $user, reviewToken: $reviewToken);
+        return $exceptional
+            ? $this->shiftService->forceCloseShift($shift, $user, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, pos: true)
+            : $this->shiftService->closeShift($shift, $closingBalance, $user, $closingNotes, $discrepancyReason, $reviewToken, pos: true);
     }
 
     public function addMovement(User $user, string $type, float|string $amount, string $reason): CashRegisterShift
@@ -94,18 +97,9 @@ final class PosSessionService
 
     private function requiredCurrentShift(User $user): CashRegisterShift
     {
-        $shift = $this->findCurrentShift($user) ?? throw new InvalidArgumentException('No open shift was found for this cashier.');
+        $shift = $this->shiftAccess->findOwnOpenShift($user) ?? throw new InvalidArgumentException('No open shift was found for this cashier.');
         abort_unless($this->shiftAccess->canAccessPosShift($user, $shift), 403);
 
         return $shift;
-    }
-
-    private function findCurrentShift(User $user): ?CashRegisterShift
-    {
-        return CashRegisterShift::query()
-            ->where('user_id', $user->id)
-            ->where('status', CashRegisterShiftStatus::OPEN)
-            ->latest('opened_at')
-            ->first();
     }
 }

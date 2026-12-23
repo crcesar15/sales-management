@@ -1,0 +1,28 @@
+{
+  "title": "Cierre ordinario · UX1",
+  "brief": "Turno 1048 · Ingresá 245,00 USD, revisá los dos cobros QR y confirmá. Probá otro importe para recontar. Datos simulados.",
+  "feature": "odd/tasks/issue-54-shift-closure.md",
+  "artboards": [
+    {
+      "file": "01-admin.html",
+      "title": "Administración · Vista comparativa",
+      "tradeoff": "Datos del turno y revisión en paralelo. Aprovecha el escritorio, requiere más espacio.",
+      "width": 1280,
+      "height": 850
+    },
+    {
+      "file": "02-pos.html",
+      "title": "POS · Conteo con teclado nativo",
+      "tradeoff": "Campo amplio y notas junto al conteo. Usa el teclado del dispositivo o Enter para revisar, sin teclado propio.",
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "file": "03-mobile.html",
+      "title": "Móvil · Lectura secuencial",
+      "tradeoff": "Una columna y teclado del dispositivo. La revisión requiere desplazamiento.",
+      "width": 390,
+      "height": 844
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { Button, Badge, Popover } from "primevue";
 import { router } from "@inertiajs/vue3";
 import { storeToRefs } from "pinia";
 import { route } from "ziggy-js";
+import { useAuth } from "@composables/useAuth";
 import { usePosStore } from "@/Composables/usePosStore";
 import { usePosLayout } from "@composables/usePosLayout";
 import CloseShiftDialog from "@pages/Pos/Components/CloseShiftDialog.vue";
@@ -15,6 +16,10 @@ const { t } = useI18n();
 const posStore = usePosStore();
 const { isSidebarCollapsed, isCompactViewport, isMobileNavigationOpen, toggleNavigation, canCloseShift } = usePosLayout();
 const { shift: shiftStatus, isShiftOpen } = storeToRefs(posStore);
+const { canAll, userFullName } = useAuth();
+const canForceCloseShift = computed(() => isShiftOpen.value && posStore.isCashier && canAll(["pos.access", "shift.manage"]));
+const exceptional = shallowRef(false);
+const canCloseSelectedPath = computed(() => exceptional.value ? canForceCloseShift.value : canCloseShift.value);
 const shiftDetailsPopover = useTemplateRef<{ toggle: (event: Event) => void }>("shiftDetailsPopover");
 
 const storeName = computed(() => posStore.store?.name ?? t("Store"));
@@ -26,6 +31,7 @@ const shiftDetailsLabel = computed(() => {
   return `${t("Shift Details")}: ${t("Shift")} #${shiftStatus.value.id}, ${isShiftOpen.value ? t("Open") : t("Closed")}`;
 });
 const showCloseDialog = shallowRef(false);
+let closeOpener: HTMLElement | null = null;
 const isShiftDetailsVisible = shallowRef(false);
 const navigationLabel = computed(() => {
   if (isCompactViewport.value) return isMobileNavigationOpen.value ? t("Close menu") : t("Open menu");
@@ -34,12 +40,21 @@ const navigationLabel = computed(() => {
 });
 const isNavigationExpanded = computed(() => (isCompactViewport.value ? isMobileNavigationOpen.value : !isSidebarCollapsed.value));
 
-watch(canCloseShift, (allowed) => {
-  if (!allowed) showCloseDialog.value = false;
+watch([canCloseSelectedPath, () => shiftStatus.value?.id], ([allowed], [, previousShiftId]) => {
+  if (!allowed || shiftStatus.value?.id !== previousShiftId) showCloseDialog.value = false;
 });
 
-function closeShift(): void {
-  if (canCloseShift.value) showCloseDialog.value = true;
+function closeShift(force: boolean, event: MouseEvent): void {
+  if (!(force ? canForceCloseShift.value : canCloseShift.value)) return;
+  closeOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  exceptional.value = force;
+  showCloseDialog.value = true;
+}
+
+function restoreCloseFocus(): void {
+  if (showCloseDialog.value) return;
+  if (closeOpener?.isConnected) closeOpener.focus();
+  closeOpener = null;
 }
 
 function toggleShiftDetails(event: Event): void {
@@ -123,7 +138,19 @@ function completeClose(): void {
         severity="primary"
         class="min-h-11 shrink-0"
         :pt="{ label: { class: 'hidden sm:inline' } }"
-        @click="closeShift"
+        :aria-label="t('Close shift')"
+        @click="closeShift(false, $event)"
+      />
+      <Button
+        v-if="canForceCloseShift"
+        icon="fa fa-exclamation-triangle"
+        :label="t('Force Close Shift')"
+        :aria-label="t('Force Close Shift')"
+        severity="danger"
+        outlined
+        class="min-h-11 shrink-0"
+        :pt="{ label: { class: 'hidden sm:inline' } }"
+        @click="closeShift(true, $event)"
       />
     </div>
   </header>
@@ -143,7 +170,13 @@ function completeClose(): void {
       </dl>
     </div>
   </Popover>
-  <CloseShiftDialog v-model:visible="showCloseDialog" @completed="completeClose" />
+  <CloseShiftDialog
+    v-if="shiftStatus" v-model:visible="showCloseDialog" :shift-id="shiftStatus.id"
+    :register-name="registerName" :store-name="storeName"
+    :cashier-name="shiftStatus.user?.full_name || userFullName" :opened-at="shiftStatus.opened_at"
+    :exceptional="exceptional" :allowed="canCloseSelectedPath" :can-review-exceptional="canForceCloseShift"
+    @completed="completeClose" @after-hide="restoreCloseFocus"
+  />
 </template>
 
 <style scoped>

@@ -20,8 +20,8 @@ async function openShiftDetail(page: Page, returnTo?: string) {
     },
     reconciliation: {
       opening_balance: 0, cash_sales: 0, cash_sales_count: 0, cash_in: 0, cash_out: 0,
-      expected_closing: 0, open_drafts_count: 0, has_missing_receipt_evidence: false,
-      exact: { opening_balance: '0.00', cash_sales: '0', cash_in: '0', cash_out: '0', expected_closing: '0' },
+      open_drafts_count: 0, has_missing_receipt_evidence: false,
+      exact: { opening_balance: '0.00', cash_sales: '0', cash_in: '0', cash_out: '0' },
     },
   }, 2);
   await page.goto(path);

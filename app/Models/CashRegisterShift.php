@@ -14,8 +14,9 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 /**
+ * @phpstan-type ClosureTiming 'on_time'|'late'|'unknown'
  * @phpstan-type ClosingSnapshot array{
- *     cash_sales_count: int, has_missing_receipt_evidence: bool,
+ *     cash_sales_count: int, has_missing_receipt_evidence: bool, closure_timing?: ClosureTiming,
  *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string}
  * }
  *
@@ -38,7 +39,10 @@ final class CashRegisterShift extends Model
         'expected_closing',
         'difference',
         'opened_at',
+        'business_date',
+        'business_timezone',
         'closed_at',
+        'closed_by',
         'opening_notes',
         'closing_notes',
         'discrepancy_reason',
@@ -57,6 +61,12 @@ final class CashRegisterShift extends Model
     public function cashier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function closer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by')->withTrashed();
     }
 
     /** @return HasMany<CashRegisterMovement, $this> */
@@ -83,6 +93,21 @@ final class CashRegisterShift extends Model
         return $this->hasMany(SalesOrderPayment::class);
     }
 
+    /** @return array{business_date: string|null, business_timezone: string|null} */
+    public function openingBusinessContext(): array
+    {
+        return [
+            'business_date' => $this->business_date,
+            'business_timezone' => $this->business_timezone,
+        ];
+    }
+
+    /** @return ClosureTiming */
+    public function committedClosureTiming(): string
+    {
+        return $this->closing_snapshot['closure_timing'] ?? 'unknown';
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
@@ -107,6 +132,7 @@ final class CashRegisterShift extends Model
             'expected_closing' => MonetaryAmount::class,
             'difference' => MonetaryAmount::class,
             'opened_at' => 'datetime',
+            'business_date' => 'string',
             'closed_at' => 'datetime',
             'created_at' => 'datetime:Y-m-d H:i',
             'updated_at' => 'datetime:Y-m-d H:i',

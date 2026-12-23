@@ -7,7 +7,9 @@ namespace Database\Factories;
 use App\Enums\CashRegisterShiftStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
+use App\Models\Setting;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -29,6 +31,13 @@ final class CashRegisterShiftFactory extends Factory
             'expected_closing' => null,
             'difference' => null,
             'opened_at' => now(),
+            'business_timezone' => fn (array $attributes): ?string => isset($attributes['opened_at'])
+                ? (string) Setting::get('timezone', config('app.timezone'))
+                : null,
+            'business_date' => fn (array $attributes): ?string => isset($attributes['opened_at'], $attributes['business_timezone'])
+                ? CarbonImmutable::parse($attributes['opened_at'], config('app.timezone'))
+                    ->setTimezone($attributes['business_timezone'])->toDateString()
+                : null,
             'closed_at' => null,
             'opening_notes' => null,
             'closing_notes' => null,

@@ -10,6 +10,7 @@ use App\Http\Requests\Api\Pos\ClosePosShiftRequest;
 use App\Http\Requests\Api\Pos\DiscardAllPosDraftsRequest;
 use App\Http\Requests\Api\Pos\ListPosRegistersRequest;
 use App\Http\Requests\Api\Pos\OpenPosShiftRequest;
+use App\Http\Requests\Api\Pos\ReviewPosShiftClosingRequest;
 use App\Http\Requests\Api\Pos\StorePosMovementRequest;
 use App\Http\Resources\CashRegister\CashRegisterResource;
 use App\Http\Resources\CashRegisterShift\CashRegisterShiftResource;
@@ -65,18 +66,24 @@ final class PosSessionController extends Controller
         return response()->json($this->sessionPayload($shift), 201);
     }
 
-    public function closingSummary(Request $request): JsonResponse
+    public function closingSummary(ReviewPosShiftClosingRequest $request): JsonResponse
     {
-        $this->authorize(PermissionsEnum::POS_ACCESS->value, $request->user());
-
         /** @var User $user */
         $user = $request->user();
+        $validated = $request->validated();
 
         try {
-            return response()->json(['data' => $this->posSessionService->closingSummary($user)]);
+            $summary = $this->posSessionService->closingSummary(
+                $user,
+                $validated['closing_balance'],
+                $validated['exceptional'],
+                $validated['shift_id'] ?? null,
+            );
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
+
+        return response()->json(['data' => $summary]);
     }
 
     public function closeShift(ClosePosShiftRequest $request): JsonResponse
@@ -92,13 +99,13 @@ final class PosSessionController extends Controller
                 $validated['closing_notes'] ?? null,
                 $validated['discrepancy_reason'] ?? null,
                 $validated['review_token'] ?? null,
+                $validated['exceptional'] ?? false,
             );
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         $summary = $this->posSessionService->reconciliation($shift);
-        unset($summary['review_token']);
 
         return response()->json([
             'shift' => (new CashRegisterShiftResource($shift))->resolve(),
@@ -106,6 +113,11 @@ final class PosSessionController extends Controller
                 ...$summary,
                 'counted_cash' => (float) $shift->closing_balance,
                 'difference' => (float) $shift->difference,
+                'exact' => [
+                    ...$summary['exact'],
+                    'closing_balance' => $shift->closing_balance,
+                    'difference' => $shift->difference,
+                ],
             ],
         ]);
     }

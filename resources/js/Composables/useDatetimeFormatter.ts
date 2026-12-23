@@ -29,6 +29,11 @@ export function useDatetimeFormatter() {
     return moment(date).tz(timezone).format(datetimeFormat);
   }
 
+  function formatZonedDatetime(date: string, recordedZone: string | null | undefined): string {
+    const zone = recordedZone ?? "UTC";
+    return `${moment(date).tz(zone).format(datetimeFormat)} ${zone}`;
+  }
+
   function formatDate(date: string | null): string {
     if (!date) return "---";
     return moment(date).tz(timezone).format(dateFormat);
@@ -60,5 +65,5 @@ export function useDatetimeFormatter() {
     return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }
 
-  return { formatDatetime, formatDate, formatDateOnly, parseDateOnly, toDateOnly, datePickerFormat };
+  return { formatDatetime, formatZonedDatetime, formatDate, formatDateOnly, parseDateOnly, toDateOnly, datePickerFormat };
 }

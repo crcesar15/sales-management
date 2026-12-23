@@ -134,7 +134,8 @@ it('keeps global register configuration visible without serializing shift detail
     $this->actingAs($actor)->getJson(route('shifts.show', $shift))->assertForbidden();
     $config = $this->get($url, shiftAccessInertia())->assertOk()->assertJsonPath("$prop.id", $register->id)->json($prop);
     $financialKeys = ['id', 'user', 'user_id', 'cashier', 'opening_balance', 'closing_balance', 'expected_closing',
-        'difference', 'exact', 'has_missing_receipt_evidence', 'opening_notes', 'closing_notes', 'discrepancy_reason', 'movements', 'collections'];
+        'difference', 'exact', 'has_missing_receipt_evidence', 'opening_notes', 'closing_notes', 'discrepancy_reason', 'movements', 'collections',
+        'business_date', 'business_timezone', 'closure_timing'];
     expect(array_intersect($financialKeys, array_keys((array) ($config['current_shift'] ?? $config['currentShift'] ?? []))))->toBeEmpty();
 })->with(['list' => ['cash-registers', 'props.registers.data.0'], 'edit' => ['cash-registers.edit', 'props.cashRegister']]);
 
@@ -259,13 +260,16 @@ it('keeps Web colleague movement and exceptional closing grants independent', fu
     $actor->givePermissionTo([...$required, Grant::CASH_MOVEMENTS_CREATE->value]);
     $move = route('shifts.movements.store', $shift);
     $force = route('shifts.force-close', $shift);
+    $summary = route('shifts.closing-summary', $shift);
     $movement = ['type' => 'cash_in', 'amount' => '1.25', 'reason' => 'Documented top-up'];
     $close = ['closing_balance' => '11.25', 'discrepancy_reason' => 'Cashier unavailable; physical recount'];
+    $count = ['closing_balance' => $close['closing_balance'], 'exceptional' => true];
     $this->actingAs($actor);
     $before = $shift->refresh()->getRawOriginal();
     foreach ($required as $grant) {
         $actor->revokePermissionTo($grant);
         $this->postJson($move, $movement)->assertForbidden();
+        $this->postJson($summary, $count)->assertForbidden();
         $this->patchJson($force, $close)->assertForbidden();
         $actor->givePermissionTo($grant);
     }
@@ -274,23 +278,31 @@ it('keeps Web colleague movement and exceptional closing grants independent', fu
     $actor->givePermissionTo(Grant::CASH_MOVEMENTS_CREATE);
     $actor->stores()->detach($register->store_id);
     $this->postJson($move, $movement)->assertForbidden();
+    $this->postJson($summary, $count)->assertForbidden();
     $this->patchJson($force, $close)->assertForbidden();
     $actor->stores()->attach($register->store_id);
     $actor->givePermissionTo(Grant::SHIFTS_CLOSE);
+    $this->postJson($summary, ['exceptional' => false] + $count)->assertForbidden();
     $this->patchJson(route('shifts.close', $shift), $close)->assertForbidden();
     expect($shift->refresh()->getRawOriginal())->toBe($before)->and(CashRegisterMovement::count())->toBe(0);
 
     $actor->revokePermissionTo(Grant::SHIFTS_CLOSE);
     $this->post($move, $movement)->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
     $actor->revokePermissionTo(Grant::CASH_MOVEMENTS_CREATE);
-    $this->patch($force, $close)->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
-    expect($shift->refresh()->user_id)->toBe($cashier->id)->and($cashier->refresh()->status)->toBe('inactive');
+    $review = reviewShiftCount($shift, $close['closing_balance'], exceptional: true);
+    $this->patch($force, $close + ['review_token' => $review->json('data.review_token')])
+        ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    expect($shift->refresh()->user_id)->toBe($cashier->id)
+        ->and($shift->getRawOriginal('closed_by'))->toBe($actor->id)
+        ->and($cashier->refresh()->status)->toBe('inactive');
     $cashier->delete();
     $viewer = User::factory()->create()->givePermissionTo(Grant::SHIFTS_VIEW, shiftAccessPeerGrant());
     $viewer->stores()->attach($register->store_id);
+    $actor->update(['first_name' => 'Nombre actualizado']);
     $actor->delete();
     $this->actingAs($viewer)->get(route('shifts.show', $shift), shiftAccessInertia())->assertOk()
         ->assertJsonPath('props.shift.status', 'forced_close')->assertJsonPath('props.shift.user.full_name', $cashier->full_name)
+        ->assertJsonPath('props.shift.closed_by', ['id' => $actor->id, 'full_name' => $actor->full_name])
         ->assertJsonPath('props.shift.movements.0.user_id', $actor->id)->assertJsonPath('props.shift.movements.0.user.full_name', $actor->full_name)
         ->assertJsonPath('props.shift.movements.0.reason', $movement['reason']);
 });
@@ -301,36 +313,64 @@ it('preserves draft and terminal guards for authorized closers without giving th
     $cashier->stores()->attach($register->store_id);
     $shift = shiftAccessShift($register, $cashier);
     $draft = SalesOrder::factory()->create(['cash_register_shift_id' => $shift->id, 'user_id' => $cashier->id, 'store_id' => $register->store_id]);
-    $pos = $channel === 'POS';
+    $pos = str_starts_with($channel, 'POS');
+    $exceptional = in_array($channel, ['shifts.force-close', 'POS exceptional'], true);
     if ($pos) {
         $cashier->givePermissionTo(Grant::POS_ACCESS);
     }
     $this->actingAs($cashier)->getJson(route('shifts.show', $shift))->assertForbidden();
+    $this->getJson(route('shifts'))->assertForbidden();
+    if (! $pos) {
+        $this->get(route('shifts.current-close'), shiftAccessInertia())->assertOk()
+            ->assertJsonPath('props.shift.id', $shift->id)
+            ->assertJsonMissingPath('props.reconciliation.review_token')
+            ->assertJsonMissingPath('props.reconciliation.expected_closing')
+            ->assertJsonMissingPath('props.reconciliation.exact.expected_closing');
+    }
     $this->actingAs($cashier, $pos ? 'sanctum' : 'web');
     $url = $pos ? route('api.v1.pos.session.shift.close') : route($channel, $shift);
     $data = ['closing_balance' => '10.00', 'discrepancy_reason' => 'Recorded sub-cent difference'];
+    if ($pos && $exceptional) {
+        $data['exceptional'] = true;
+    }
     $message = 'Complete or discard the active POS sale before closing this shift.';
     $before = $shift->refresh()->getRawOriginal();
     $draftBefore = $draft->refresh()->getRawOriginal();
-    if (! $pos) {
-        $otherPath = $channel === 'shifts.close' ? 'shifts.force-close' : 'shifts.close';
-        $this->patchJson(route($otherPath, $shift), $data)->assertForbidden();
+    $summary = $pos ? route('api.v1.pos.session.shift.closing-summary') : route('shifts.closing-summary', $shift);
+    $this->postJson($summary, ['closing_balance' => $data['closing_balance'], 'exceptional' => ! $exceptional])->assertForbidden();
+    $review = reviewShiftCount($shift, $data['closing_balance'], $exceptional, $pos)->assertJsonPath('data.open_drafts_count', 1);
+    $confirmation = $data + ['review_token' => $review->json('data.review_token')];
+    if ($pos) {
+        $this->patchJson($url, ['exceptional' => ! $exceptional] + $confirmation)->assertForbidden();
+    } else {
+        $otherPath = $exceptional ? 'shifts.close' : 'shifts.force-close';
+        $this->patchJson(route($otherPath, $shift), $confirmation)->assertForbidden();
     }
-    $response = $this->patchJson($url, $data);
+    $response = $this->patchJson($url, $confirmation);
     $pos ? $response->assertUnprocessable()->assertExactJson(['message' => $message]) : $response->assertRedirect()->assertSessionHasErrors(['shift' => $message]);
     expect($shift->refresh()->getRawOriginal())->toBe($before)->and($draft->refresh()->getRawOriginal())->toBe($draftBefore);
 
     $draft->update(['status' => 'cancelled', 'payment_status' => 'voided']);
-    $response = $this->patchJson($url, $data);
-    $pos ? $response->assertOk() : $response->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    if (! $exceptional) {
+        $data['closing_balance'] = '10.000001';
+    }
+    $review = reviewShiftCount($shift, $data['closing_balance'], $exceptional, $pos)->assertJsonPath('data.open_drafts_count', 0);
+    $confirmation = $data + ['review_token' => $review->json('data.review_token')];
+    $response = $this->patchJson($url, $confirmation);
+    $status = $exceptional ? 'forced_close' : 'closed';
+    $pos ? $response->assertOk()->assertJsonPath('shift.status', $status) : $response->assertRedirect(route('home'))->assertSessionHasNoErrors();
     $closed = $shift->refresh()->getRawOriginal();
-    expect($shift->user_id)->toBe($cashier->id)->and($shift->closed_at)->not->toBeNull();
-    $response = $this->patchJson($url, $data);
-    $status = $channel === 'shifts.force-close' ? 'forced_close' : 'closed';
+    expect($shift->user_id)->toBe($cashier->id)
+        ->and($shift->getRawOriginal('closed_by'))->toBe($cashier->id)
+        ->and($shift->status->value)->toBe($status)->and($shift->closed_at)->not->toBeNull();
+    $response = $this->patchJson($url, $confirmation);
     $pos ? $response->assertUnprocessable()->assertExactJson(['message' => 'No open shift was found for this cashier.'])
         : $response->assertRedirect()->assertSessionHasErrors(['shift' => "Cannot transition shift from $status to $status."]);
     expect($shift->refresh()->getRawOriginal())->toBe($closed);
-})->with(['ordinary Web' => ['shifts.close', 'shift.close'], 'exceptional Web' => ['shifts.force-close', 'shift.manage'], 'ordinary POS' => ['POS', 'shift.close']]);
+})->with([
+    'ordinary Web' => ['shifts.close', 'shift.close'], 'exceptional Web' => ['shifts.force-close', 'shift.manage'],
+    'ordinary POS' => ['POS', 'shift.close'], 'exceptional POS' => ['POS exceptional', 'shift.manage'],
+]);
 
 it('rechecks current POS operation, summary and account access without changing protected state', function (bool $authorized) {
     $register = shiftAccessRegister();
@@ -347,33 +387,38 @@ it('rechecks current POS operation, summary and account access without changing 
     $move = route('api.v1.pos.session.shift.movements.store');
     $movement = ['type' => 'cash_in', 'amount' => '1.25', 'reason' => 'Documented top-up'];
     $count = ['closing_balance' => '10.00', 'discrepancy_reason' => 'Recorded sub-cent difference'];
+    $reviewInput = ['closing_balance' => $count['closing_balance'], 'exceptional' => false];
     $this->getJson($session)->assertOk()->assertJsonPath('shift.id', $shift->id);
     if (! $authorized) {
         $this->patchJson($close, $count)->assertForbidden();
         $this->postJson($move, $movement)->assertForbidden();
-        $this->getJson($summary)->assertForbidden();
+        $this->postJson($summary, $reviewInput)->assertForbidden();
         expect($shift->refresh()->getRawOriginal())->toBe($before)->and($draft->refresh()->getRawOriginal())->toBe($draftBefore)
             ->and(CashRegisterMovement::count())->toBe(0);
 
         return;
     }
     $cashier->givePermissionTo(Grant::SHIFTS_CLOSE, Grant::CASH_MOVEMENTS_CREATE);
-    $this->getJson($summary)->assertOk()->assertJsonPath('data.exact.expected_closing', '10.000001');
+    $this->getJson($summary)->assertMethodNotAllowed();
+    $review = reviewShiftCount($shift, $count['closing_balance'], pos: true)->assertJsonPath('data.exact.expected_closing', '10.000001');
+    $count['review_token'] = $review->json('data.review_token');
     $cashier->revokePermissionTo(Grant::SHIFTS_CLOSE);
+    $this->postJson($summary, $reviewInput)->assertForbidden();
     $this->patchJson($close, $count)->assertForbidden();
     $cashier->givePermissionTo(Grant::SHIFTS_CLOSE)->revokePermissionTo(Grant::POS_ACCESS);
     $this->postJson($move, $movement)->assertForbidden();
     $this->patchJson($close, $count)->assertForbidden();
-    $this->getJson($summary)->assertForbidden();
+    $this->postJson($summary, $reviewInput)->assertForbidden();
     $cashier->givePermissionTo(Grant::POS_ACCESS);
     $cashier->stores()->detach($register->store_id);
     $this->getJson($session)->assertOk()->assertExactJson(['store' => null, 'register' => null, 'shift' => null]);
-    $this->getJson($summary)->assertForbidden();
+    $this->postJson($summary, $reviewInput)->assertForbidden();
     $this->patchJson($close, $count)->assertForbidden();
     $this->postJson($move, $movement)->assertForbidden();
     $this->deleteJson(route('api.v1.pos.session.shift.drafts.discard'))->assertForbidden();
     $cashier->stores()->attach($register->store_id);
     $cashier->update(['status' => 'inactive']);
+    $this->postJson($summary, $reviewInput)->assertUnauthorized();
     $this->patchJson($close, $count)->assertUnauthorized();
     expect($shift->refresh()->getRawOriginal())->toBe($before)->and($draft->refresh()->getRawOriginal())->toBe($draftBefore)
         ->and(CashRegisterMovement::count())->toBe(0);

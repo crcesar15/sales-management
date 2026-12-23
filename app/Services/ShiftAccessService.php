@@ -16,6 +16,12 @@ use InvalidArgumentException;
 /** Decisions for actors already checked by the account access middleware. */
 final class ShiftAccessService
 {
+    private const PEER_MANAGEMENT_GRANTS = [
+        PermissionsEnum::SHIFTS_VIEW->value,
+        PermissionsEnum::SHIFTS_VIEW_ALL->value,
+        PermissionsEnum::SHIFTS_MANAGE->value,
+    ];
+
     public function __construct(private readonly ReportingScopeService $scope) {}
 
     public function canViewHistory(User $actor): bool
@@ -101,26 +107,31 @@ final class ShiftAccessService
     /** Authorizes the path, leaving terminal-state and draft guards to the transition. */
     public function canClose(User $actor, CashRegisterShift $shift, bool $exceptional = false, bool $pos = false): bool
     {
-        if ($pos && ! $actor->can(PermissionsEnum::POS_ACCESS->value)) {
+        $own = $shift->user_id === $actor->id;
+        if (! $own && (! $exceptional || $pos)) {
             return false;
         }
 
-        $own = $shift->user_id === $actor->id;
-        if ($exceptional) {
-            $allowed = $own ? $actor->can(PermissionsEnum::SHIFTS_MANAGE->value) : $this->canManagePeer($actor);
-        } else {
-            $allowed = $own && $actor->can(PermissionsEnum::SHIFTS_CLOSE->value);
+        // At confirmation the actor is freshly loaded; read role grants without the request cache.
+        $grants = $actor->loadMissing('permissions')->getAllPermissions()->where('guard_name', 'web')->pluck('name');
+        $required = $own
+            ? [$exceptional ? PermissionsEnum::SHIFTS_MANAGE->value : PermissionsEnum::SHIFTS_CLOSE->value]
+            : self::PEER_MANAGEMENT_GRANTS;
+
+        if ($pos) {
+            $required[] = PermissionsEnum::POS_ACCESS->value;
         }
 
-        return $allowed && $this->inShiftStore($actor, $shift);
+        return collect($required)->diff($grants)->isEmpty() && $this->inShiftStore($actor, $shift);
     }
 
-    public function canReviewOwnPosClose(User $actor, CashRegisterShift $shift): bool
+    public function findOwnOpenShift(User $actor): ?CashRegisterShift
     {
-        return $shift->user_id === $actor->id
-            && $shift->status === CashRegisterShiftStatus::OPEN
-            && ($this->canClose($actor, $shift, pos: true)
-                || $this->canClose($actor, $shift, exceptional: true, pos: true));
+        return CashRegisterShift::query()
+            ->where('user_id', $actor->id)
+            ->where('status', CashRegisterShiftStatus::OPEN)
+            ->latest('opened_at')
+            ->first();
     }
 
     /** @return Builder<CashRegisterShift> */
@@ -135,9 +146,7 @@ final class ShiftAccessService
 
     private function canManagePeer(User $actor): bool
     {
-        return $this->canViewHistory($actor)
-            && $actor->can(PermissionsEnum::SHIFTS_VIEW_ALL->value)
-            && $actor->can(PermissionsEnum::SHIFTS_MANAGE->value);
+        return $actor->can(self::PEER_MANAGEMENT_GRANTS);
     }
 
     private function inShiftStore(User $actor, CashRegisterShift $shift): bool

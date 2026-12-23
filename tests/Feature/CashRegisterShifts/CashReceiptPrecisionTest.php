@@ -43,10 +43,10 @@ it('reconciles recorded cash receipts and identifies missing legacy evidence', f
         'tendered_amount' => '20.00',
         'change_amount' => '9.87',
     ]);
-    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('reconciliation.has_missing_receipt_evidence', false)
-        ->where('reconciliation.exact.cash_sales', '10.13')
-        ->where('reconciliation.exact.expected_closing', '11.130002'));
+    reviewShiftCount($shift, '11.130002')
+        ->assertJsonPath('data.has_missing_receipt_evidence', false)
+        ->assertJsonPath('data.exact.cash_sales', '10.13')
+        ->assertJsonPath('data.exact.expected_closing', '11.130002');
 
     $legacy = SalesOrderPayment::factory()->create([
         'cash_register_shift_id' => $shift->id,
@@ -65,42 +65,52 @@ it('reconciles recorded cash receipts and identifies missing legacy evidence', f
         ->component('CashRegisterShifts/Show/Index')
         ->where('shift.exact.opening_balance', '1.000001')
         ->where('shift.exact.closing_balance', null)
-        ->where('shift.exact.difference', null)
-        ->where('reconciliation.cash_sales_count', 2)
-        ->where('reconciliation.cash_sales', 12.255)
-        ->where('reconciliation.has_missing_receipt_evidence', true)
-        ->where('reconciliation.exact.cash_sales', '12.255')
-        ->where('reconciliation.exact.cash_in', '0.100002')
-        ->where('reconciliation.exact.cash_out', '0.100001')
-        ->where('reconciliation.exact.expected_closing', '13.255002'));
+        ->where('shift.exact.difference', null));
+    $review = reviewShiftCount($shift, '13.255002')
+        ->assertJsonPath('data.cash_sales_count', 2)
+        ->assertJsonPath('data.cash_sales', 12.255)
+        ->assertJsonPath('data.has_missing_receipt_evidence', true)
+        ->assertJsonPath('data.exact.cash_sales', '12.255')
+        ->assertJsonPath('data.exact.cash_in', '0.100002')
+        ->assertJsonPath('data.exact.cash_out', '0.100001')
+        ->assertJsonPath('data.exact.expected_closing', '13.255002');
 
     expect($modern->refresh()->amount)->toBe('10.125')
         ->and($modern->received_amount)->toBe('10.13')
         ->and($legacy->refresh()->amount)->toBe('2.125')
         ->and($legacy->received_amount)->toBeNull();
 
-    $this->patch(route('shifts.close', $shift), ['closing_balance' => '13.255002'])
-        ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    $this->patch(route('shifts.close', $shift), [
+        'closing_balance' => '13.255002', 'review_token' => $review->json('data.review_token'),
+    ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('shift.status', 'closed')
+        ->where('shift.closed_by', ['id' => $cashier->id, 'full_name' => $cashier->full_name])
         ->where('shift.exact.expected_closing', '13.255002')
         ->where('shift.exact.closing_balance', '13.255002')
         ->where('shift.exact.difference', '0.00')
         ->where('shift.discrepancy_reason', null));
 });
 
-it('requires a reason for a sub-cent difference and stores it exactly', function (string $routeName, CashRegisterShiftStatus $status) {
+it('requires a reason for an exceptional Web shortage and records the exact amount', function () {
     $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
     $shift = CashRegisterShift::factory()->create([
         'user_id' => $cashier->id,
         'status' => CashRegisterShiftStatus::OPEN,
         'opening_balance' => '1.000001',
     ]);
-    $url = route($routeName, $shift);
+    $url = route('shifts.force-close', $shift);
     $show = route('shifts.show', $shift);
-    $this->actingAs($cashier)->from($show)->patch($url, ['closing_balance' => '1.00'])
+    $this->actingAs($cashier);
+    $review = reviewShiftCount($shift, '1.00', exceptional: true);
+    $confirmation = [
+        'closing_balance' => '1.00',
+        'review_token' => $review->json('data.review_token'),
+        'closing_notes' => 'Drawer counted twice.',
+    ];
+    $this->from($show)->patch($url, $confirmation)
         ->assertRedirect($show)
-        ->assertSessionHasErrors(['shift' => 'A discrepancy reason is required when the counted cash does not match the expected closing.']);
+        ->assertSessionHasErrors(['shift' => 'A reason is required for exceptional closure.']);
 
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('shift.status', 'open')
@@ -109,18 +119,16 @@ it('requires a reason for a sub-cent difference and stores it exactly', function
         ->where('shift.difference', null)
         ->where('shift.closed_at', null));
 
-    $this->patch($url, ['closing_balance' => '1.00', 'discrepancy_reason' => 'Counted amount recorded'])
+    $this->patch($url, $confirmation + ['discrepancy_reason' => 'Counted amount recorded'])
         ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('shift.status', $status->value)
+        ->where('shift.status', CashRegisterShiftStatus::FORCED_CLOSE->value)
         ->where('shift.exact.closing_balance', '1.00')
         ->where('shift.exact.expected_closing', '1.000001')
         ->where('shift.exact.difference', '-0.000001')
+        ->where('shift.closing_notes', 'Drawer counted twice.')
         ->where('shift.discrepancy_reason', 'Counted amount recorded'));
-})->with([
-    ['shifts.close', CashRegisterShiftStatus::CLOSED],
-    ['shifts.force-close', CashRegisterShiftStatus::FORCED_CLOSE],
-]);
+});
 
 it('rejects unrepresentable JSON counted cash instead of silently rounding it', function (string $routeName, CashRegisterShiftStatus $status) {
     $cashier = User::factory()->create()->assignRole(RolesEnum::ADMIN);
@@ -132,8 +140,11 @@ it('rejects unrepresentable JSON counted cash instead of silently rounding it', 
     $url = route($routeName, $shift);
     $show = route('shifts.show', $shift);
 
-    $this->actingAs($cashier)->from($show)->patchJson($url, [
+    $this->actingAs($cashier);
+    $review = reviewShiftCount($shift, '0.30', exceptional: $routeName === 'shifts.force-close');
+    $this->from($show)->patchJson($url, [
         'closing_balance' => 0.1 + 0.2,
+        'review_token' => $review->json('data.review_token'),
         'discrepancy_reason' => 'Physical recount',
     ])->assertRedirect($show)
         ->assertSessionHasErrors(['shift' => 'A monetary amount cannot have more than six decimal places.']);
@@ -146,8 +157,11 @@ it('rejects unrepresentable JSON counted cash instead of silently rounding it', 
         ->where('shift.discrepancy_reason', null)
         ->where('shift.closed_at', null));
 
-    $this->patchJson($url, ['closing_balance' => 0.3])
-        ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
+    $confirmation = ['closing_balance' => 0.3, 'review_token' => $review->json('data.review_token')];
+    if ($status === CashRegisterShiftStatus::FORCED_CLOSE) {
+        $confirmation['discrepancy_reason'] = 'Cashier unavailable; physical recount.';
+    }
+    $this->patchJson($url, $confirmation)->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('shift.status', $status->value)
         ->where('shift.exact.expected_closing', '0.30')
@@ -186,15 +200,16 @@ it('preserves JSON monetary input for opening a shift and adding a movement', fu
         ->assertSessionHasErrors(['movement' => 'A monetary amount cannot have more than six decimal places.']);
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('shift.exact.opening_balance', '0.30')
-        ->has('shift.movements', 0)
-        ->where('reconciliation.exact.expected_closing', '0.30'));
+        ->has('shift.movements', 0));
+    reviewShiftCount($shift, '0.30')->assertJsonPath('data.exact.expected_closing', '0.30');
 
     $this->postJson($move, ['type' => 'cash_in', 'amount' => 0.3, 'reason' => 'Float top-up'])
         ->assertRedirect($show)->assertSessionHasNoErrors();
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->has('shift.movements', 1)
-        ->where('reconciliation.exact.cash_in', '0.30')
-        ->where('reconciliation.exact.expected_closing', '0.60'));
+        ->has('shift.movements', 1));
+    reviewShiftCount($shift, '0.60')
+        ->assertJsonPath('data.exact.cash_in', '0.30')
+        ->assertJsonPath('data.exact.expected_closing', '0.60');
 });
 
 it('preserves decimal strings and the exact discrepancy when closing through POS', function () {
@@ -220,19 +235,20 @@ it('preserves decimal strings and the exact discrepancy when closing through POS
     ]);
 
     $url = route('api.v1.pos.session.shift.close');
-    $this->actingAs($cashier, 'sanctum')->getJson(route('api.v1.pos.session.shift.closing-summary'))
-        ->assertOk()
+    $this->actingAs($cashier, 'sanctum');
+    $review = reviewShiftCount($shift, '13.255002', exceptional: true, pos: true)
         ->assertJsonPath('data.exact.cash_sales', '12.255')
         ->assertJsonPath('data.exact.expected_closing', '13.255001')
         ->assertJsonPath('data.has_missing_receipt_evidence', true);
 
-    $this->patchJson($url, ['closing_balance' => '13.255002'])
+    $confirmation = ['exceptional' => true, 'closing_balance' => '13.255002', 'review_token' => $review->json('data.review_token')];
+    $this->patchJson($url, $confirmation)
         ->assertUnprocessable()
-        ->assertExactJson(['message' => 'A discrepancy reason is required when the counted cash does not match the expected closing.']);
+        ->assertExactJson(['message' => 'A reason is required for exceptional closure.']);
     $this->patchJson($url, [
         'closing_balance' => '13.25500200000000001',
         'discrepancy_reason' => 'Counted amount recorded',
-    ])->assertUnprocessable()
+    ] + $confirmation)->assertUnprocessable()
         ->assertExactJson(['message' => 'A monetary amount cannot have more than six decimal places.']);
     $this->getJson(route('api.v1.pos.session'))->assertOk()
         ->assertJsonPath('shift.id', $shift->id)
@@ -242,11 +258,8 @@ it('preserves decimal strings and the exact discrepancy when closing through POS
         ->assertJsonPath('shift.exact.difference', null)
         ->assertJsonPath('shift.closed_at', null);
 
-    $this->patchJson($url, [
-        'closing_balance' => '13.255002',
-        'discrepancy_reason' => 'Counted amount recorded',
-    ])->assertOk()
-        ->assertJsonPath('shift.status', 'closed')
+    $this->patchJson($url, $confirmation + ['discrepancy_reason' => 'Counted amount recorded'])->assertOk()
+        ->assertJsonPath('shift.status', 'forced_close')
         ->assertJsonPath('shift.exact.closing_balance', '13.255002')
         ->assertJsonPath('shift.exact.expected_closing', '13.255001')
         ->assertJsonPath('shift.exact.difference', '0.000001')
@@ -260,6 +273,8 @@ it('shows missing receipt evidence without rewriting a saved historical close', 
     $shift = CashRegisterShift::factory()->create([
         'user_id' => $cashier->id,
         'status' => CashRegisterShiftStatus::CLOSED,
+        'business_date' => null,
+        'business_timezone' => null,
         'opening_balance' => '1.00',
         'closing_balance' => '11.13',
         'expected_closing' => '11.13',
@@ -275,6 +290,10 @@ it('shows missing receipt evidence without rewriting a saved historical close', 
 
     $this->actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('shift.status', 'closed')
+        ->where('shift.closed_by', null)
+        ->where('shift.business_date', null)
+        ->where('shift.business_timezone', null)
+        ->where('shift.closure_timing', 'unknown')
         ->where('shift.exact.closing_balance', '11.13')
         ->where('shift.exact.expected_closing', '11.13')
         ->where('shift.exact.difference', '0.00')

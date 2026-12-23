@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PermissionsEnum;
 use App\Http\Requests\CashRegisterMovements\StoreMovementRequest;
 use App\Http\Requests\CashRegisterShifts\CloseShiftRequest;
 use App\Http\Requests\CashRegisterShifts\ForceCloseShiftRequest;
 use App\Http\Requests\CashRegisterShifts\IndexShiftRequest;
 use App\Http\Requests\CashRegisterShifts\OpenShiftRequest;
+use App\Http\Requests\CashRegisterShifts\ReviewShiftClosingRequest;
 use App\Http\Requests\CashRegisterShifts\StoreShiftCorrectionRequest;
 use App\Http\Resources\CashRegisterShift\CashRegisterCorrectionResource;
 use App\Http\Resources\CashRegisterShift\CashRegisterShiftCollection;
 use App\Http\Resources\CashRegisterShift\CashRegisterShiftResource;
+use App\Http\Resources\CashRegisterShift\ShiftClosureResultResource;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\Store;
@@ -22,9 +25,12 @@ use App\Services\CashRegisterCorrectionService;
 use App\Services\CashRegisterShiftService;
 use App\Services\ReportingScopeService;
 use App\Services\ShiftAccessService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Inertia\Support\Header;
 use InvalidArgumentException;
 
 final class CashRegisterShiftController extends Controller
@@ -101,44 +107,81 @@ final class CashRegisterShiftController extends Controller
         return redirect()->route('shifts');
     }
 
-    public function closeShift(CloseShiftRequest $request, CashRegisterShift $shift): RedirectResponse
+    public function currentClose(): InertiaResponse
     {
-        $validated = $request->validated();
+        $actor = auth()->user() ?? abort(401);
+        $shift = $this->shiftAccess->findOwnOpenShift($actor) ?? abort(404);
+        abort_unless($this->shiftAccess->canClose($actor, $shift) || $this->shiftAccess->canClose($actor, $shift, exceptional: true), 403);
 
-        try {
-            $this->shiftService->closeShift(
-                shift: $shift,
-                closingBalance: $validated['closing_balance'],
-                closingNotes: $validated['closing_notes'] ?? null,
-                discrepancyReason: $validated['discrepancy_reason'] ?? null,
-                actor: $request->user() ?? abort(401),
-                reviewToken: $validated['review_token'] ?? null,
-            );
-        } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors(['shift' => $e->getMessage()]);
-        }
-
-        return redirect()->route('shifts');
+        return Inertia::render('CashRegisterShifts/CurrentClose', [
+            'shift' => ['id' => $shift->id],
+        ]);
     }
 
-    public function forceCloseShift(ForceCloseShiftRequest $request, CashRegisterShift $shift): RedirectResponse
+    public function closingSummary(ReviewShiftClosingRequest $request, CashRegisterShift $shift): JsonResponse
     {
         $validated = $request->validated();
 
         try {
-            $this->shiftService->forceCloseShift(
+            $summary = $this->shiftService->reviewClosing(
+                $shift,
+                $request->user() ?? abort(401),
+                $validated['closing_balance'],
+                $validated['exceptional'],
+            );
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['data' => $summary]);
+    }
+
+    public function closeShift(CloseShiftRequest $request, CashRegisterShift $shift): RedirectResponse|JsonResponse
+    {
+        $actor = $request->user() ?? abort(401);
+        $validated = $request->validated();
+        $returnRepresentation = $this->wantsClosureResult($request);
+
+        try {
+            $closedShift = $this->shiftService->closeShift(
                 shift: $shift,
-                manager: $request->user() ?? abort(401),
+                closingBalance: $validated['closing_balance'],
+                closingNotes: $validated['closing_notes'] ?? null,
+                discrepancyReason: $validated['discrepancy_reason'] ?? null,
+                actor: $actor,
+                reviewToken: $validated['review_token'] ?? null,
+            );
+        } catch (InvalidArgumentException $e) {
+            return $returnRepresentation
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : redirect()->back()->withErrors(['shift' => $e->getMessage()]);
+        }
+
+        return $this->closureResponse($closedShift, $actor, $returnRepresentation);
+    }
+
+    public function forceCloseShift(ForceCloseShiftRequest $request, CashRegisterShift $shift): RedirectResponse|JsonResponse
+    {
+        $actor = $request->user() ?? abort(401);
+        $validated = $request->validated();
+        $returnRepresentation = $this->wantsClosureResult($request);
+
+        try {
+            $closedShift = $this->shiftService->forceCloseShift(
+                shift: $shift,
+                manager: $actor,
                 closingBalance: $validated['closing_balance'],
                 closingNotes: $validated['closing_notes'] ?? null,
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
                 reviewToken: $validated['review_token'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors(['shift' => $e->getMessage()]);
+            return $returnRepresentation
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : redirect()->back()->withErrors(['shift' => $e->getMessage()]);
         }
 
-        return redirect()->route('shifts');
+        return $this->closureResponse($closedShift, $actor, $returnRepresentation);
     }
 
     public function show(CashRegisterShift $shift): InertiaResponse
@@ -150,15 +193,20 @@ final class CashRegisterShiftController extends Controller
         $shift->load([
             'register.store' => fn ($store) => $store->withTrashed(),
             'cashier' => fn ($cashier) => $cashier->withTrashed()->select('id', 'first_name', 'last_name'),
+            'closer:id,first_name,last_name',
             'movements.user' => fn ($user) => $user->withTrashed()->select('id', 'first_name', 'last_name'),
             'corrections' => fn ($corrections) => $corrections->orderBy('id')->with('actor:id,first_name,last_name'),
         ]);
         $rights = $this->shiftAccess->correctionRights($actor, $shift);
+        $reconciliation = $this->shiftService->reconciliation($shift);
+        if ($shift->status === CashRegisterShiftStatus::OPEN) {
+            unset($reconciliation['expected_closing'], $reconciliation['exact']['expected_closing']);
+        }
 
         return Inertia::render('CashRegisterShifts/Show/Index', [
             'shift' => (new CashRegisterShiftResource($shift))->resolve(),
             'reconciliation' => [
-                ...$this->shiftService->reconciliation($shift, includeReview: true),
+                ...$reconciliation,
                 'has_frozen_breakdown' => $shift->closing_snapshot !== null,
             ],
             'corrections' => CashRegisterCorrectionResource::collection($shift->corrections)->resolve(),
@@ -224,5 +272,21 @@ final class CashRegisterShiftController extends Controller
             'code' => $register->code,
             'store' => ['id' => $store->id, 'name' => $store->name],
         ];
+    }
+
+    private function wantsClosureResult(Request $request): bool
+    {
+        return ! $request->hasHeader(Header::INERTIA)
+            && $request->header('Prefer') === 'return=representation'
+            && ($request->getAcceptableContentTypes()[0] ?? null) === 'application/json';
+    }
+
+    private function closureResponse(CashRegisterShift $shift, User $actor, bool $returnRepresentation): RedirectResponse|JsonResponse
+    {
+        $canViewHistory = $this->shiftAccess->canViewHistory($actor);
+
+        return $returnRepresentation
+            ? (new ShiftClosureResultResource($shift, $canViewHistory))->response()
+            : redirect()->route($canViewHistory ? 'shifts' : 'home');
     }
 }

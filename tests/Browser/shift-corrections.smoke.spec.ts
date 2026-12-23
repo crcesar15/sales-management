@@ -8,6 +8,7 @@ const correctionPath = `${path}/corrections`;
 const component = 'CashRegisterShifts/Show/Index';
 const cashier = { id: 61011, full_name: 'Browser Cashier' };
 const manager = { id: 61012, full_name: 'Browser Manager' };
+const closer = { id: 61014, full_name: 'Browser Archived Closer' };
 const openedAt = '2026-01-15T12:00:00Z';
 const closedAt = '2026-01-15T18:00:00Z';
 const reason = 'Acta de arqueo firmada';
@@ -28,18 +29,20 @@ function shiftDetail(closed: boolean) {
     shift: {
       ...balances, exact: balances, id: shiftId, user_id: cashier.id, user: cashier,
       cash_register_id: 61013, cash_register: { id: 61013, name: 'Browser Register', code: 'BROWSER' },
-      status: closed ? 'closed' : 'open', opening_precision: 2,
+      status: closed ? 'forced_close' : 'open', opening_precision: 2,
+      closed_by: closed ? closer : null,
       opened_at: openedAt, closed_at: closed ? closedAt : null, movements: [],
       opening_notes: null, closing_notes: null, discrepancy_reason: closed ? 'Conteo original' : null,
       created_at: openedAt, updated_at: closed ? closedAt : openedAt,
     },
     reconciliation: {
       opening_balance: closed ? 30 : 300, cash_sales: closed ? 70 : 0, cash_sales_count: closed ? 2 : 0,
-      cash_in: 0, cash_out: 0, expected_closing: closed ? 100 : 300, open_drafts_count: 0,
-      has_missing_receipt_evidence: false, review_token: 'browser-shift-review',
+      cash_in: 0, cash_out: 0, open_drafts_count: 0,
+      has_missing_receipt_evidence: false,
+      ...(closed ? { expected_closing: 100 } : {}),
       exact: {
         opening_balance: opening, cash_sales: closed ? '70.00' : '0.00', cash_in: '0.00', cash_out: '0.00',
-        expected_closing: closed ? '100.00' : '300.00',
+        ...(closed ? { expected_closing: '100.00' } : {}),
       },
     },
     canCorrectOpening: true,
@@ -76,8 +79,8 @@ for (const mobile of [false, true]) {
           props: {
             ...initialPage.props,
             reconciliation: {
-              ...detail.reconciliation, opening_balance: 30, expected_closing: 30,
-              exact: { ...detail.reconciliation.exact, opening_balance: '30.00', expected_closing: '30.00' },
+              ...detail.reconciliation, opening_balance: 30,
+              exact: { ...detail.reconciliation.exact, opening_balance: '30.00' },
             },
             corrections: [{ ...correction, mode: 'open', amount: '30.00', created_at: openedAt }],
           },
@@ -122,7 +125,10 @@ for (const mobile of [false, true]) {
       await expect(summary.getByText('Cierre Esperado', { exact: true }).locator('+ dd')).toHaveText(/\b100[.,]00$/);
       await expect(summary.getByText('Saldo de Cierre', { exact: true }).locator('+ dd')).toHaveText(/\b105[.,]00$/);
       await expect(summary.getByText('Diferencia', { exact: true }).locator('+ dd')).toHaveText(/^\+?\s*(?:USD\s*|\$\s*)?5[.,]00$/);
-      await expect(page.getByText('Conteo original', { exact: true })).toBeVisible();
+      const shiftInfo = page.getByRole('region', { name: 'Información del Turno', exact: true });
+      await expect(shiftInfo.getByText('Conteo original', { exact: true })).toBeVisible();
+      await expect(shiftInfo.getByText('Cajero', { exact: true }).locator('+ dd')).toHaveText(cashier.full_name);
+      await expect(shiftInfo.getByText(closer.full_name, { exact: true })).toBeVisible();
 
       const comparison = page.getByRole('region', { name: 'Comparación explicativa', exact: true });
       await expect(comparison.getByText(/^(?:USD\s*|\$\s*)?105[.,]00$/)).toBeVisible();

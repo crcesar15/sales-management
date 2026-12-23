@@ -1,3 +1,6 @@
+import type { ReviewedShiftClosing, ReviewShiftClosingPayload, ShiftClosureContext } from "@/Types/cash-register-types";
+import type { CustomerOption, SalesOrderLineItemForm, VariantSearchResult } from "@/Types/sales-order-types";
+
 // Error classes
 export class PosError extends Error {
   code: string;
@@ -37,7 +40,7 @@ export interface CashRegister {
   updated_at: string;
 }
 
-export interface CashRegisterShift {
+export interface CashRegisterShift extends Partial<ShiftClosureContext> {
   exact: {
     opening_balance: string;
     closing_balance: string | null;
@@ -58,39 +61,20 @@ export interface CashRegisterShift {
   closing_notes: string | null;
   discrepancy_reason: string | null;
   cash_register?: CashRegister;
+  closed_by?: CashRegisterShift["user"];
   user?: {
     id: number;
     full_name: string;
   } | null;
 }
 
-export interface ShiftReconciliation {
-  review_token?: string | null;
-  has_missing_receipt_evidence: boolean;
-  exact: {
-    opening_balance: string;
-    cash_sales: string;
-    cash_in: string;
-    cash_out: string;
-    expected_closing: string;
-  };
-  opening_balance: number;
-  cash_sales: number;
-  cash_sales_count: number;
-  cash_in: number;
-  cash_out: number;
-  expected_closing: number;
-  open_drafts_count: number;
-}
-
-export interface ClosedShiftReconciliation extends ShiftReconciliation {
+export interface ClosedShiftReconciliation extends Omit<ReviewedShiftClosing, "review_token" | keyof ShiftClosureContext> {
   counted_cash: number;
   difference: number;
 }
 
-export interface PosCloseShiftPayload {
-  review_token?: string | null;
-  closing_balance: number | string;
+export interface PosCloseShiftPayload extends ReviewShiftClosingPayload {
+  review_token: string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;
 }
@@ -166,4 +150,3 @@ export interface PosPaymentPayload {
   qr_reference: string | null;
   qr_confirmed: boolean;
 }
-import type { CustomerOption, SalesOrderLineItemForm, VariantSearchResult } from "@/Types/sales-order-types";

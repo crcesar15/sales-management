@@ -101,8 +101,6 @@ it('corrects the opening without recording a cash out and shows the result to ad
         ->assertJsonPath('props.shift.cash_register_id', $this->register->id)
         ->assertJsonPath('props.shift.user_id', $this->cashier->id)
         ->assertJsonCount(0, 'props.shift.movements')
-        ->assertJsonPath('props.reconciliation.exact.opening_balance', '30.00')
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '30.00')
         ->assertJsonCount(1, 'props.corrections')
         ->assertJsonPath('props.corrections.0.movement_id', null)
         ->assertJsonPath('props.corrections.0.previous_id', null)
@@ -114,23 +112,27 @@ it('corrects the opening without recording a cash out and shows the result to ad
     $this->get(route('home'), correctionInertia())->assertOk()
         ->assertJsonPath('props.dashboard.shifts.open.0.id', $shift->id)
         ->assertJsonPath('props.dashboard.shifts.open.0.exact.expected_cash', '30');
-    $this->actingAs($this->cashier, 'sanctum')->getJson(route('api.v1.pos.session.shift.closing-summary'))->assertOk()
+    reviewShiftCount($shift, '30.00')->assertJsonPath('data.exact.opening_balance', '30.00')
         ->assertJsonPath('data.exact.expected_closing', '30.00');
+    $this->actingAs($this->cashier, 'sanctum');
+    reviewShiftCount($shift, '30.00', pos: true)->assertJsonPath('data.exact.expected_closing', '30.00');
 });
 
 it('keeps the original exit and its ordered correction chain across authorized actors', function () {
     $shift = $this->shift;
     $movement = recordCorrectionMovement($shift, 'cash_out', '200.00');
-    correctionDetail($shift)->assertJsonPath('props.reconciliation.exact.expected_closing', '100.00');
+    reviewShiftCount($shift, '100.00')->assertJsonPath('data.exact.expected_closing', '100.00');
     $first = correctionIntent(['movement_id' => $movement, 'type' => 'cash_out', 'amount' => '20.00', 'reason' => 'Counted again']);
     submitCorrection($shift, $first)->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
-    $review = correctionDetail($shift)->assertJsonPath('props.reconciliation.exact.expected_closing', '280.00');
-    $firstId = $review->json('props.corrections.0.id');
+    reviewShiftCount($shift, '280.00')->assertJsonPath('data.exact.expected_closing', '280.00');
+    $firstId = correctionDetail($shift)->json('props.corrections.0.id');
 
     $peer = correctionViewer($this->register->store, Grant::SHIFTS_VIEW, Grant::SHIFTS_VIEW_ALL, Grant::SHIFTS_MANAGE, Grant::CASH_MOVEMENTS_CREATE);
     $this->actingAs($peer);
     $second = correctionIntent(['movement_id' => $movement, 'previous_id' => $firstId, 'type' => 'cash_out', 'amount' => '25.00', 'reason' => 'Receipt located']);
     submitCorrection($shift, $second)->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
+    reviewShiftCount($shift, '275.00', exceptional: true)->assertJsonPath('data.exact.cash_out', '25.00')
+        ->assertJsonPath('data.exact.expected_closing', '275.00');
     $this->cashier->delete();
     $peer->delete();
     $reader = correctionViewer($this->register->store, Grant::SHIFTS_VIEW, Grant::SHIFTS_VIEW_ALL);
@@ -140,8 +142,6 @@ it('keeps the original exit and its ordered correction chain across authorized a
         ->assertJsonPath('props.shift.movements.0.id', $movement)
         ->assertJsonPath('props.shift.movements.0.amount', '200.00')
         ->assertJsonPath('props.shift.movements.0.user.full_name', $this->cashier->full_name)
-        ->assertJsonPath('props.reconciliation.exact.cash_out', '25.00')
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '275.00')
         ->assertJsonCount(2, 'props.corrections')
         ->assertJsonPath('props.corrections.0.id', $firstId)
         ->assertJsonPath('props.corrections.0.movement_id', $movement)
@@ -163,9 +163,9 @@ it('annuls a nonexistent exit and links a rectification without restoring the or
     submitCorrection($shift, correctionIntent(['movement_id' => $movement, 'action' => 'annul', 'amount' => null]))
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
     $annulled = correctionDetail($shift)->assertJsonPath('props.corrections.0.action', 'annul')
-        ->assertJsonPath('props.corrections.0.amount', null)
-        ->assertJsonPath('props.reconciliation.exact.cash_out', '0.00')
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '300.00');
+        ->assertJsonPath('props.corrections.0.amount', null);
+    reviewShiftCount($shift, '300.00')->assertJsonPath('data.exact.cash_out', '0.00')
+        ->assertJsonPath('data.exact.expected_closing', '300.00');
     $prior = $annulled->json('props.corrections.0.id');
 
     submitCorrection($shift, correctionIntent(['movement_id' => $movement, 'previous_id' => $prior, 'amount' => '20.00', 'type' => 'cash_out']))
@@ -173,29 +173,30 @@ it('annuls a nonexistent exit and links a rectification without restoring the or
     correctionDetail($shift)->assertJsonCount(1, 'props.shift.movements')
         ->assertJsonPath('props.shift.movements.0.amount', '200.00')
         ->assertJsonCount(2, 'props.corrections')->assertJsonPath('props.corrections.0.action', 'annul')
-        ->assertJsonPath('props.corrections.1.previous_id', $prior)
-        ->assertJsonPath('props.reconciliation.exact.cash_out', '20.00')
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '280.00');
+        ->assertJsonPath('props.corrections.1.previous_id', $prior);
+    reviewShiftCount($shift, '280.00')->assertJsonPath('data.exact.cash_out', '20.00')
+        ->assertJsonPath('data.exact.expected_closing', '280.00');
 });
 
 it('replaces an entry with an exit atomically and retains expected cash when replacement is rejected', function () {
     $shift = $this->shift;
     $movement = recordCorrectionMovement($shift, 'cash_in', '20.00');
-    correctionDetail($shift)->assertJsonPath('props.reconciliation.exact.expected_closing', '320.00');
+    reviewShiftCount($shift, '320.00')->assertJsonPath('data.exact.expected_closing', '320.00');
     $before = correctionProtectedState($shift);
     $intent = correctionIntent(['movement_id' => $movement, 'type' => 'cash_out', 'amount' => '20.125']);
     submitCorrection($shift, $intent)->assertRedirect(route('shifts.show', $shift))->assertSessionHasErrors();
     expect(correctionProtectedState($shift))->toBe($before);
+    reviewShiftCount($shift, '320.00')->assertJsonPath('data.exact.expected_closing', '320.00');
 
     submitCorrection($shift, correctionIntent(['movement_id' => $movement, 'type' => 'cash_out', 'amount' => '20.00']))
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
     correctionDetail($shift)->assertJsonCount(1, 'props.shift.movements')
         ->assertJsonPath('props.shift.movements.0.type', 'cash_in')
         ->assertJsonPath('props.shift.movements.0.amount', '20.00')
-        ->assertJsonCount(1, 'props.corrections')->assertJsonPath('props.corrections.0.type', 'cash_out')
-        ->assertJsonPath('props.reconciliation.exact.cash_in', '0.00')
-        ->assertJsonPath('props.reconciliation.exact.cash_out', '20.00')
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '280.00');
+        ->assertJsonCount(1, 'props.corrections')->assertJsonPath('props.corrections.0.type', 'cash_out');
+    reviewShiftCount($shift, '280.00')->assertJsonPath('data.exact.cash_in', '0.00')
+        ->assertJsonPath('data.exact.cash_out', '20.00')
+        ->assertJsonPath('data.exact.expected_closing', '280.00');
 });
 
 it('clarifies an old opening next to the original close without affecting today or double counting receipts', function () {
@@ -206,10 +207,10 @@ it('clarifies an old opening next to the original close without affecting today 
         'amount' => '10.125', 'received_amount' => '10.13', 'change_amount' => '9.87', 'settlement_rounding' => '0.005',
     ]);
     SalesOrderPayment::factory()->create($payment + ['amount' => '59.87', 'received_amount' => '59.87']);
-    $review = correctionDetail($shift)->assertJsonPath('props.reconciliation.exact.cash_sales', '70.00')
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '100.00');
-    $this->patch(route('shifts.close', $shift), [
-        'review_token' => $review->json('props.reconciliation.review_token'),
+    $review = reviewShiftCount($shift, '105.00', exceptional: true)->assertJsonPath('data.exact.cash_sales', '70.00')
+        ->assertJsonPath('data.exact.expected_closing', '100.00');
+    $this->patch(route('shifts.force-close', $shift), [
+        'review_token' => $review->json('data.review_token'),
         'closing_balance' => '105.00', 'discrepancy_reason' => 'Original cash count',
     ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $closed = correctionProtectedState($shift);
@@ -221,7 +222,7 @@ it('clarifies an old opening next to the original close without affecting today 
     submitCorrection($shift, correctionIntent(['mode' => 'historical', 'amount' => '35.00', 'previous_id' => $closed['corrections'][0]['id']]))
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
 
-    correctionDetail($shift)->assertJsonPath('props.shift.status', 'closed')
+    correctionDetail($shift)->assertJsonPath('props.shift.status', 'forced_close')
         ->assertJsonPath('props.shift.exact.expected_closing', '100.00')
         ->assertJsonPath('props.shift.exact.closing_balance', '105.00')
         ->assertJsonPath('props.shift.exact.difference', '5.00')
@@ -287,26 +288,34 @@ it('does not expose corrected cash or correction history through unrelated autho
 it('rejects a stale or missing review after a net-zero correction and freezes the refreshed close', function (string $channel, string $status) {
     $shift = $this->shift;
     $movement = recordCorrectionMovement($shift, 'cash_out', '20.00');
-    $review = correctionDetail($shift)->assertJsonPath('props.reconciliation.exact.expected_closing', '280.00');
-    $token = $review->json('props.reconciliation.review_token');
+    $pos = $channel === 'POS';
+    $exceptional = $channel === 'shifts.force-close';
+    $count = ['closing_balance' => '280.00'];
+    if ($exceptional) {
+        $count['discrepancy_reason'] = 'Cashier unavailable; drawer recounted.';
+    }
+    if ($pos) {
+        $this->actingAs($this->cashier, 'sanctum');
+    }
+    $review = reviewShiftCount($shift, $count['closing_balance'], $exceptional, $pos)
+        ->assertJsonPath('data.exact.expected_closing', '280.00');
+    $token = $review->json('data.review_token');
     expect($token)->toBeString()->not->toBeEmpty();
+    $this->actingAs($this->cashier, 'web');
     submitCorrection($shift, correctionIntent(['movement_id' => $movement, 'amount' => '19.00', 'type' => 'cash_out']))
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
     submitCorrection($shift, correctionIntent(['amount' => '299.00']))
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
     $before = correctionProtectedState($shift);
-    expect($before['reconciliation']['exact']['expected_closing'])->toBe('280.00')
-        ->and($before['reconciliation']['exact']['opening_balance'])->toBe('299.00')
-        ->and($before['reconciliation']['exact']['cash_out'])->toBe('19.00')
-        ->and($before['reconciliation']['review_token'])->not->toBe($token);
-    $pos = $channel === 'POS';
     $url = $pos ? route('api.v1.pos.session.shift.close') : route($channel, $shift);
-    $count = ['closing_balance' => '280.00'];
     if ($pos) {
-        $this->actingAs($this->cashier, 'sanctum')->getJson(route('api.v1.pos.session.shift.closing-summary'))->assertOk()
-            ->assertJsonPath('data.review_token', $before['reconciliation']['review_token'])
-            ->assertJsonPath('data.exact.expected_closing', '280.00');
+        $this->actingAs($this->cashier, 'sanctum');
     }
+    $refreshed = reviewShiftCount($shift, $count['closing_balance'], $exceptional, $pos)
+        ->assertJsonPath('data.exact.expected_closing', '280.00')
+        ->assertJsonPath('data.exact.opening_balance', '299.00')
+        ->assertJsonPath('data.exact.cash_out', '19.00');
+    expect($refreshed->json('data.review_token'))->toBeString()->not->toBeEmpty()->not->toBe($token);
     foreach ([$count + ['review_token' => $token], $count] as $rejected) {
         if ($pos) {
             $this->actingAs($this->cashier, 'sanctum')->patchJson($url, $rejected)->assertUnprocessable();
@@ -317,7 +326,7 @@ it('rejects a stale or missing review after a net-zero correction and freezes th
         }
         expect(correctionProtectedState($shift))->toBe($before);
     }
-    $fresh = $count + ['review_token' => $before['reconciliation']['review_token']];
+    $fresh = $count + ['review_token' => $refreshed->json('data.review_token')];
     if ($pos) {
         $this->actingAs($this->cashier, 'sanctum')->patchJson($url, $fresh)->assertOk();
         $this->actingAs($this->cashier, 'web');
@@ -326,12 +335,12 @@ it('rejects a stale or missing review after a net-zero correction and freezes th
     }
     $closed = correctionDetail($shift)->assertJsonPath('props.shift.status', $status)
         ->assertJsonPath('props.shift.exact.closing_balance', '280.00')
-        ->assertJsonPath('props.reconciliation.exact', $before['reconciliation']['exact']);
+        ->assertJsonPath('props.reconciliation.exact', Arr::except($refreshed->json('data.exact'), ['closing_balance', 'difference']));
     submitCorrection($shift, correctionIntent([
         'mode' => 'historical', 'movement_id' => $movement, 'previous_id' => $closed->json('props.corrections.0.id'),
         'amount' => '18.00', 'type' => 'cash_out',
     ]))->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
-    correctionDetail($shift)->assertJsonPath('props.reconciliation.exact', $before['reconciliation']['exact'])
+    correctionDetail($shift)->assertJsonPath('props.reconciliation.exact', $closed->json('props.reconciliation.exact'))
         ->assertJsonPath('props.comparison.expected_closing', '281.00');
 })->with(['normal Web' => ['shifts.close', 'closed'], 'forced Web' => ['shifts.force-close', 'forced_close'], 'normal POS' => ['POS', 'closed']]);
 
@@ -349,8 +358,9 @@ it('replays a committed intent before and after close but rejects competing or s
     expect(correctionProtectedState($shift))->toBe($committed);
 
     $pending = correctionIntent(['previous_id' => $committed['corrections'][0]['id'], 'amount' => '35.00']);
+    $review = reviewShiftCount($shift, '30.00');
     $this->patch(route('shifts.close', $shift), [
-        'closing_balance' => '30.00', 'review_token' => $committed['reconciliation']['review_token'],
+        'closing_balance' => '30.00', 'review_token' => $review->json('data.review_token'),
     ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $closed = correctionProtectedState($shift);
     $this->cashier->revokePermissionTo(Grant::SHIFTS_VIEW);
