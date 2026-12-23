@@ -4,6 +4,7 @@ import { Head, router, usePage } from "@inertiajs/vue3";
 import { Button, Message } from "primevue";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
+import moment from "moment-timezone";
 import AppLayout from "@/Layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useDatetimeFormatter } from "@/Composables/useDatetimeFormatter";
@@ -21,23 +22,25 @@ defineOptions({ layout: AppLayout });
 const props = defineProps<{ dashboard: DashboardData; stores: DashboardStore[] }>();
 const { t } = useI18n();
 const page = usePage();
-const { formatDatetime } = useDatetimeFormatter();
+const { formatDatetime, formatZonedDatetime } = useDatetimeFormatter();
 const { loading, stale, accessLost, errors, refresh, apply, hasWidgets } = useDashboard(() => props.dashboard);
-const periodLabel = computed(() => `${formatDatetime(props.dashboard.period.start)} — ${formatDatetime(props.dashboard.period.end)}`);
+const reportingPeriods = computed(() => [
+  { label: "Selected period", segments: props.dashboard.period.segments },
+  ...(props.dashboard.period.comparison_segments.length
+    ? [{ label: "Comparison period", segments: props.dashboard.period.comparison_segments }]
+    : []),
+]);
+const hasReferenceCutoff = computed(() => props.dashboard.period.reference_before !== props.dashboard.generated_at);
+
+function formatBoundary(instant: string, timezone: string) {
+  return `${formatZonedDatetime(instant, timezone)} (UTC${moment(instant).tz(timezone).format("Z")})`;
+}
 const scopeName = computed(
   () => props.stores.find((store) => store.id === props.dashboard.filters.store_id)?.name ?? t("All permitted stores"),
 );
 
 function salesDetails() {
-  router.visit(
-    route("sales-orders", {
-      store_id: props.dashboard.filters.store_id,
-      date_basis: "fulfilled",
-      from: props.dashboard.filters.from,
-      to: props.dashboard.filters.to,
-      report_to: props.dashboard.period.end,
-    }),
-  );
+  if (props.dashboard.links.sales) router.visit(props.dashboard.links.sales);
 }
 function alerts(storeId: number | null, tab: "low-stock" | "expiry") {
   router.visit(route("inventory.alerts", { store_id: storeId ?? props.dashboard.filters.store_id, per_store: 1, tab }));
@@ -49,15 +52,7 @@ function shiftDetails(id: number) {
   router.visit(route("shifts.show", { shift: id, _query: { return: page.url } }));
 }
 function closedShifts() {
-  router.visit(
-    route("shifts", {
-      store_id: props.dashboard.filters.store_id,
-      date_basis: "closed",
-      date_from: props.dashboard.filters.from,
-      date_to: props.dashboard.filters.to,
-      report_to: props.dashboard.period.end,
-    }),
-  );
+  if (props.dashboard.links.shifts) router.visit(props.dashboard.links.shifts);
 }
 </script>
 
@@ -88,7 +83,7 @@ function closedShifts() {
     </Message>
     <template v-if="!accessLost">
       <div
-        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-surface-200 pb-3 text-sm dark:border-surface-700"
+        class="grid gap-2 border-b border-surface-200 pb-3 text-sm dark:border-surface-700"
       >
         <p class="m-0 font-semibold">
           {{ scopeName }}
@@ -99,18 +94,37 @@ function closedShifts() {
             · {{ t("Your sales only") }}
           </span>
         </p>
-        <p class="m-0 text-surface-600 dark:text-surface-300">{{ periodLabel }} · {{ dashboard.period.timezone }}</p>
-        <p
-          v-if="dashboard.period.comparison_start && dashboard.period.comparison_end"
-          class="m-0 w-full text-surface-600 dark:text-surface-300"
-        >
-          {{
-            t("Compared with {from} to {to}", {
-              from: formatDatetime(dashboard.period.comparison_start),
-              to: formatDatetime(dashboard.period.comparison_end),
-            })
-          }}
-        </p>
+        <dl class="m-0 grid gap-x-6 gap-y-2 lg:grid-cols-2">
+          <div v-for="period in reportingPeriods" :key="period.label" class="min-w-0">
+            <dt class="font-medium">{{ t(period.label) }}</dt>
+            <dd class="m-0 text-surface-600 dark:text-surface-300">
+              <ul v-if="period.segments.length" class="m-0 grid list-none gap-1 p-0">
+                <li v-for="segment in period.segments" :key="segment.start" class="flex flex-wrap gap-x-2">
+                  <time :datetime="segment.start">{{ formatBoundary(segment.start, segment.timezone) }}</time>
+                  <span aria-hidden="true">—</span>
+                  <time :datetime="segment.end">{{ formatBoundary(segment.end, segment.timezone) }}</time>
+                </li>
+              </ul>
+              <span v-else>{{ t("No elapsed time in this period") }}</span>
+            </dd>
+          </div>
+        </dl>
+        <div class="grid gap-1 text-surface-600 dark:text-surface-300">
+          <p v-if="dashboard.period.segments.length || dashboard.period.comparison_segments.length" class="m-0">
+            {{ t("Each interval includes its start and excludes its end.") }}
+          </p>
+          <p v-if="dashboard.period.timezone_changed" class="m-0">
+            {{ t("The business timezone changed. Each interval is shown in the timezone in effect at the time.") }}
+          </p>
+          <p v-if="dashboard.period.elapsed_only" class="m-0">
+            {{ t("Only elapsed time before the timezone change is included.") }}
+          </p>
+          <p v-if="hasReferenceCutoff" class="m-0">
+            {{ t("Before {time}, unverified business dates use the previous reporting date as a reference.", {
+              time: formatBoundary(dashboard.period.reference_before, dashboard.period.timezone),
+            }) }}
+          </p>
+        </div>
       </div>
       <div
         v-if="!dashboard.store_count || !hasWidgets"
@@ -130,7 +144,7 @@ function closedShifts() {
           class="grid grid-cols-1 gap-5"
           :class="{ 'xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]': dashboard.trend && dashboard.inventory }"
         >
-          <SalesTrendChart v-if="dashboard.trend" :trend="dashboard.trend" :timezone="dashboard.period.timezone" />
+          <SalesTrendChart v-if="dashboard.trend" :trend="dashboard.trend" />
           <InventoryAttentionPanel v-if="dashboard.inventory" :inventory="dashboard.inventory" @alerts="alerts" />
         </div>
         <div

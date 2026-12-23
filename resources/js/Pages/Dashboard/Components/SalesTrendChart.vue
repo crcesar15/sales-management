@@ -5,39 +5,55 @@ import type { ChartOptions } from "chart.js";
 import { useI18n } from "vue-i18n";
 import moment from "moment-timezone";
 import { useDashboardMoney } from "@/Composables/useDashboard";
+import { useAuth } from "@/Composables/useAuth";
 import { useLayout } from "@/Layouts/Components/Composables/useLayout";
 import type { SalesTrend } from "@/Types/dashboard-types";
 
-const props = defineProps<{ trend: SalesTrend; timezone: string }>();
+const props = defineProps<{ trend: SalesTrend }>();
 const { t } = useI18n();
+const { getSetting } = useAuth();
 const { formatAmount } = useDashboardMoney();
 const { isDarkMode } = useLayout();
-const label = (at: string) =>
-  moment(at)
-    .tz(props.timezone)
-    .format(props.trend.granularity === "hour" ? "HH:mm" : "DD/MM");
-const hasSales = computed(() => props.trend.points.some(({ exact }) => exact.sales !== "0" || (exact.comparison ?? "0") !== "0"));
+const hasComparison = computed(() => props.trend.comparison_points.length > 0);
+const intervals = computed(() => {
+  const { points, comparison_points } = props.trend;
+  return Array.from({ length: Math.max(points.length, comparison_points.length) }, (_, index) => ({
+    current: points[index],
+    previous: comparison_points[index],
+  }));
+});
+const hasSales = computed(() => intervals.value.some(({ current, previous }) =>
+  (current?.exact.sales ?? "0") !== "0" || (previous?.exact ?? "0") !== "0",
+));
+
+function intervalTime(at: string) {
+  const format = getSetting("general", "datetime_format") ?? "YYYY-MM-DD HH:mm";
+  return moment.parseZone(at).format(`${format} [UTC]Z`);
+}
+
 const chartData = computed(() => ({
-  labels: props.trend.points.map((point) => label(point.at)),
+  labels: hasComparison.value
+    ? intervals.value.map((_, index) => String(index + 1))
+    : props.trend.points.map(({ at }) => moment.parseZone(at).format(props.trend.granularity === "hour" ? "HH:mm Z" : "DD/MM")),
   datasets: [
     {
       label: t("Selected period"),
-      data: props.trend.points.map((point) => Number(point.exact.sales)),
+      data: intervals.value.map(({ current }) => current ? Number(current.exact.sales) : null),
       borderColor: isDarkMode.value ? "#92b8da" : "#00539b",
       backgroundColor: "transparent",
       borderWidth: 2.5,
       pointRadius: 2,
       tension: 0.15,
     },
-    ...(props.trend.points.some((point) => point.comparison !== null)
+    ...(hasComparison.value
       ? [
           {
             label: t("Comparison period"),
-            data: props.trend.points.map(({ exact }) => (exact.comparison === null ? null : Number(exact.comparison))),
+            data: intervals.value.map(({ previous }) => previous ? Number(previous.exact) : null),
             borderColor: isDarkMode.value ? "#94a3b8" : "#64748b",
             borderDash: [6, 5],
             borderWidth: 2,
-            pointRadius: 0,
+            pointRadius: 2,
           },
         ]
       : []),
@@ -53,14 +69,20 @@ const options = computed<ChartOptions<"line">>(() => ({
     tooltip: {
       callbacks: {
         label: (context) => {
-          const { exact } = props.trend.points[context.dataIndex];
-          return `${context.dataset.label}: ${formatAmount(context.datasetIndex === 0 ? exact.sales : exact.comparison)}`;
+          const { current, previous } = intervals.value[context.dataIndex];
+          const at = context.datasetIndex === 0 ? current?.at : previous?.at;
+          const amount = context.datasetIndex === 0 ? current?.exact.sales : previous?.exact;
+          return at ? `${context.dataset.label} · ${intervalTime(at)}: ${formatAmount(amount ?? null)}` : "";
         },
       },
     },
   },
   scales: {
-    x: { grid: { display: false }, ticks: { color: isDarkMode.value ? "#94a3b8" : "#64748b", maxTicksLimit: 7 } },
+    x: {
+      grid: { display: false },
+      title: { display: hasComparison.value, text: t("Interval number"), color: isDarkMode.value ? "#f8fafc" : "#1e293b" },
+      ticks: { color: isDarkMode.value ? "#94a3b8" : "#64748b", maxTicksLimit: 7 },
+    },
     y: {
       beginAtZero: true,
       grid: { color: isDarkMode.value ? "#334155" : "#e2e8f0" },
@@ -97,16 +119,26 @@ const options = computed<ChartOptions<"line">>(() => ({
           <caption class="sr-only">{{ t("Net sales by reporting interval") }}</caption>
           <thead>
             <tr>
-              <th scope="col" class="py-2">{{ t("Time") }}</th>
-              <th scope="col">{{ t("Net sales") }}</th>
-              <th scope="col">{{ t("Comparison period") }}</th>
+              <th v-if="hasComparison" scope="col" class="py-2">{{ t("Interval number") }}</th>
+              <th scope="col" class="py-2">{{ t(hasComparison ? "Selected period" : "Time") }}</th>
+              <th scope="col" class="text-right">{{ t("Net sales") }}</th>
+              <th v-if="hasComparison" scope="col">{{ t("Comparison period") }}</th>
+              <th v-if="hasComparison" scope="col" class="text-right">{{ t("Net sales") }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="point in trend.points" :key="point.at">
-              <th scope="row" class="py-1 font-normal">{{ label(point.at) }}</th>
-              <td>{{ formatAmount(point.exact.sales) }}</td>
-              <td>{{ formatAmount(point.exact.comparison) }}</td>
+            <tr v-for="({ current, previous }, index) in intervals" :key="current?.at ?? previous?.at">
+              <th v-if="hasComparison" scope="row" class="py-1 font-normal">{{ index + 1 }}</th>
+              <td class="py-1">
+                <time v-if="current" :datetime="current.at">{{ intervalTime(current.at) }}</time>
+                <span v-else>—</span>
+              </td>
+              <td class="text-right">{{ formatAmount(current?.exact.sales ?? null) }}</td>
+              <td v-if="hasComparison">
+                <time v-if="previous" :datetime="previous.at">{{ intervalTime(previous.at) }}</time>
+                <span v-else>—</span>
+              </td>
+              <td v-if="hasComparison" class="text-right">{{ formatAmount(previous?.exact ?? null) }}</td>
             </tr>
           </tbody>
         </table>

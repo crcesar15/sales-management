@@ -46,7 +46,7 @@ const props = defineProps<{
   stores: Array<{ id: number; name: string }>;
 }>();
 
-const { formatDatetime, parseDateOnly, toDateOnly, datePickerFormat } = useDatetimeFormatter();
+const { formatDatetime, formatDateOnly, parseDateOnly, toDateOnly, datePickerFormat } = useDatetimeFormatter();
 const { t } = useI18n();
 const { getSetting } = useAuth();
 const { currencyCode } = useCurrencyFormatter();
@@ -98,16 +98,22 @@ const activeFilterCount = computed(() => {
 });
 
 function applyFilters(overrides: Record<string, unknown> = {}) {
+  const from = toDateOnly(dateFrom.value);
+  const to = toDateOnly(dateTo.value);
+  const samePeriod = from === props.filters.from && to === props.filters.to && dateBasis.value === props.filters.date_basis;
+  const reportPeriod = samePeriod && storeId.value === props.filters.store_id ? props.filters.report_period : undefined;
   router.visit(route("sales-orders"), {
     data: {
       search: search.value || "",
-      store_id: storeId.value,
-      date_basis: dateBasis.value,
-      report_to: toDateOnly(dateFrom.value) === props.filters.from && toDateOnly(dateTo.value) === props.filters.to && dateBasis.value === props.filters.date_basis ? props.filters.report_to : undefined,
+      ...(reportPeriod ? { report_period: reportPeriod } : {
+        store_id: storeId.value,
+        date_basis: dateBasis.value,
+        from: from ?? "",
+        to: to ?? "",
+        report_to: samePeriod && !props.filters.report_period ? props.filters.report_to : undefined,
+      }),
       status: status.value === "all" ? "" : status.value,
       payment_status: paymentStatus.value === "all" ? "" : paymentStatus.value,
-      from: toDateOnly(dateFrom.value) ?? "",
-      to: toDateOnly(dateTo.value) ?? "",
       order_by: sortField.value,
       order_direction: sortOrder.value === -1 ? "desc" : "asc",
       ...overrides,
@@ -173,7 +179,15 @@ function customerName(order: SalesOrderResponse): string {
         @click="router.visit(route('sales-orders.create'))"
       />
     </div>
-    <p v-if="filters.date_basis === 'fulfilled'" class="text-sm text-surface-600 dark:text-surface-300">{{ t("Fulfilled sales, excluding draft and cancelled orders") }}<span v-if="filters.report_to"> · {{ t("Before {time}", { time: formatDatetime(filters.report_to) }) }}</span></p>
+    <p v-if="filters.date_basis === 'fulfilled'" class="text-sm text-surface-600 dark:text-surface-300">
+      {{ t("Fulfilled sales, excluding draft and cancelled orders") }}
+      <span v-if="filters.report_period">
+        · {{ t("Dashboard reporting period: {from} to {to}", {
+          from: formatDateOnly(filters.from ?? null), to: formatDateOnly(filters.to ?? null),
+        }) }}
+      </span>
+      <span v-else-if="filters.report_to"> · {{ t("Before {time}", { time: formatDatetime(filters.report_to) }) }}</span>
+    </p>
     <Card>
       <template #content>
         <DataTable
@@ -215,6 +229,9 @@ function customerName(order: SalesOrderResponse): string {
 
             <Popover ref="filterPopover">
               <div class="flex flex-col gap-4 p-4 min-w-72">
+                <p v-if="filters.report_period" class="m-0 max-w-xs text-sm text-surface-600 dark:text-surface-300">
+                  {{ t("Changing the store, dates or date basis leaves the Dashboard reporting period.") }}
+                </p>
                 <div>
                   <label for="sales-store-filter" class="mb-1 block text-sm font-medium">{{ t("Store") }}</label>
                   <Select v-model="storeId" input-id="sales-store-filter" :options="storeOptions" option-label="label" option-value="value" class="w-full" />

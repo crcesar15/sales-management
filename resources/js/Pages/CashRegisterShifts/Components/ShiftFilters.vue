@@ -240,6 +240,7 @@ function apply() {
   const { from, to } = dates.value;
   const { basis, store, register, cashier, status, reportTo, perPage } = draft.value;
   const samePeriod = from === (props.applied.date_from ?? null) && to === (props.applied.date_to ?? null) && basis === props.applied.date_basis;
+  const reportPeriod = samePeriod && !storeChanged.value ? props.applied.report_period : undefined;
   emit("apply", {
     store_id: store || undefined,
     cash_register_id: register || undefined,
@@ -248,7 +249,8 @@ function apply() {
     date_basis: basis,
     date_from: from ?? undefined,
     date_to: to ?? undefined,
-    report_to: samePeriod && reportTo ? props.applied.report_to : undefined,
+    report_to: samePeriod && !props.applied.report_period ? reportTo : undefined,
+    report_period: reportPeriod,
     per_page: perPage,
   });
   if (props.compact) close();
@@ -273,6 +275,9 @@ function apply() {
       :pt="{ root: { onKeydownCapture: dismissOnEscape } }" @show="open = true" @update:visible="open = $event"
     >
       <form v-restore-filter-focus class="@container grid gap-3" @submit.prevent="apply">
+        <p v-if="applied.report_period" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+          {{ t("Changing the store, dates or date basis leaves the Dashboard reporting period.") }}
+        </p>
         <div class="grid gap-3" :class="{ 'grid-cols-2': !compact }">
           <div v-for="field in scopes" :key="field.key" class="min-w-0">
             <label :id="`shift-${field.key}-label`" :for="`shift-${field.key}`" class="mb-1 block text-sm font-medium">{{ t(field.label) }}</label>

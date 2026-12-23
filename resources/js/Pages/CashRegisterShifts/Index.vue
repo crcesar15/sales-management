@@ -25,7 +25,7 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const { formatDatetime } = useDatetimeFormatter();
+const { formatDatetime, formatDateOnly } = useDatetimeFormatter();
 const page = usePage();
 const meta = computed(() => props.shifts.meta);
 const results = useTemplateRef<HTMLElement>("results");
@@ -70,8 +70,10 @@ function visit(query: ShiftFilters) {
     failedQuery.value = query;
     return false;
   };
+  const { store_id, date_basis, date_from, date_to, report_to, ...refinements } = query;
+  const data = query.report_period ? refinements : { ...refinements, store_id, date_basis, date_from, date_to, report_to };
   router.visit(route("shifts"), {
-    data: { ...query, page: query.page === 1 ? undefined : query.page },
+    data: { ...data, page: query.page === 1 ? undefined : query.page },
     preserveState: true,
     preserveScroll: true,
     replace: true,
@@ -123,7 +125,13 @@ const onShiftOpened = () => {
               <p v-if="loading" class="m-0">{{ t("Loading…") }}</p>
               <p v-else-if="!failedQuery" class="m-0">{{ t("Shifts found: {total}", { total: meta.total }) }}</p>
               <p v-if="applied.date_basis === 'closed'" class="m-0">
-                {{ t("Shifts closed in the selected period") }}<span v-if="applied.report_to"> · {{ t("Before {time}", { time: formatDatetime(applied.report_to) }) }}</span>
+                {{ t("Shifts closed in the selected period") }}
+                <span v-if="applied.report_period">
+                  · {{ t("Dashboard reporting period: {from} to {to}", {
+                    from: formatDateOnly(applied.date_from ?? null), to: formatDateOnly(applied.date_to ?? null),
+                  }) }}
+                </span>
+                <span v-else-if="applied.report_to"> · {{ t("Before {time}", { time: formatDatetime(applied.report_to) }) }}</span>
               </p>
               <p v-else-if="applied.report_to" class="m-0">{{ t("Before {time}", { time: formatDatetime(applied.report_to) }) }}</p>
             </div>

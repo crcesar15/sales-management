@@ -34,6 +34,12 @@ export interface SalesSummary {
   profitability: Profitability | null;
 }
 
+export interface ReportSegment {
+  start: string;
+  end: string;
+  timezone: string;
+}
+
 export interface SalesTrend {
   granularity: "hour" | "day" | "week";
   points: Array<{
@@ -43,6 +49,7 @@ export interface SalesTrend {
     comparison_at: string | null;
     exact: { sales: string; comparison: string | null };
   }>;
+  comparison_points: Array<{ at: string; sales: number; exact: string }>;
 }
 
 export interface ProductPerformance {
@@ -120,7 +127,19 @@ export interface StorePerformance {
 export interface DashboardData {
   generated_at: string;
   filters: DashboardFilters;
-  period: { start: string; end: string; comparison_start: string | null; comparison_end: string | null; timezone: string };
+  period: {
+    start: string;
+    end: string;
+    comparison_start: string | null;
+    comparison_end: string | null;
+    timezone: string;
+    segments: ReportSegment[];
+    comparison_segments: ReportSegment[];
+    timezone_changed: boolean;
+    elapsed_only: boolean;
+    reference_before: string;
+  };
+  links: { sales: string | null; shifts: string | null };
   capabilities: { sales: boolean; profit: boolean; inventory: boolean; shifts: boolean; inventory_details: boolean; all_sales: boolean };
   store_count: number;
   sales: SalesSummary | null;

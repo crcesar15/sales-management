@@ -108,6 +108,7 @@ interface ShiftFilters {
   store_id?: number | null;
   date_basis?: "opened" | "closed";
   report_to?: string | null;
+  report_period?: string;
   cash_register_id?: number | null;
   user_id?: number | null;
   status?: string;
