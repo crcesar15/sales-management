@@ -7,8 +7,8 @@ import type {
   PosDiscardDraftsResponse,
   PosMovementPayload,
   PosSession,
-  ShiftReconciliation,
 } from "@/Types/pos";
+import type { ReviewedShiftClosing, ReviewShiftClosingPayload } from "@app-types/cash-register-types";
 import { PosError, PosPermissionError, PosNetworkError } from "@/Types/pos";
 import type { SalesOrderHandoverPreview } from "@/Types/sales-order-types";
 import { router } from "@inertiajs/vue3";
@@ -53,9 +53,9 @@ export function usePosClient() {
     }
   }
 
-  async function getClosingSummary(): Promise<ShiftReconciliation> {
+  async function reviewClosing(payload: ReviewShiftClosingPayload): Promise<ReviewedShiftClosing> {
     try {
-      const { data } = await apiClient.get<{ data: ShiftReconciliation }>(route("api.v1.pos.session.shift.closing-summary"));
+      const { data } = await apiClient.post<{ data: ReviewedShiftClosing }>(route("api.v1.pos.session.shift.closing-summary"), payload);
       return data.data;
     } catch (error) {
       handleApiError(error);
@@ -108,7 +108,7 @@ export function usePosClient() {
     getSession,
     getRegisters,
     openShift,
-    getClosingSummary,
+    reviewClosing,
     closeShift,
     discardCurrentShiftDrafts,
     addMovement,

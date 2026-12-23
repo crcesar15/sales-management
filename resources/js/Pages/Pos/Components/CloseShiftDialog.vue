@@ -8,9 +8,11 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { getPosRequestError, usePosClient } from "@/Composables/usePosClient";
-import { usePosLayout } from "@composables/usePosLayout";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
-import type { PosCloseShiftResponse, ShiftReconciliation } from "@/Types/pos";
+import type { PosCloseShiftResponse } from "@/Types/pos";
+import type { ReviewedShiftClosing } from "@app-types/cash-register-types";
+
+const props = defineProps<{ shiftId: number; exceptional: boolean; allowed: boolean }>();
 
 const emit = defineEmits<{
   (e: "completed"): void;
@@ -22,17 +24,17 @@ const confirm = useConfirm();
 const toast = useToast();
 const { currencyCode } = useCurrencyFormatter();
 const posClient = usePosClient();
-const { canCloseShift } = usePosLayout();
 const step = ref<"count" | "review" | "complete">("count");
-const summary = ref<ShiftReconciliation | null>(null);
+const summary = ref<ReviewedShiftClosing | null>(null);
+let reviewRequest = 0;
 const closedShift = ref<PosCloseShiftResponse | null>(null);
 const discardingDrafts = ref(false);
 const closing = ref(false);
 const problem = ref("");
 const formStep = ref<HTMLElement | null>(null);
-const needsReconfirmation = ref(false);
+const finishedStep = ref<HTMLElement | null>(null);
 
-const decimalInput = /^(?:\d+(?:[.,]\d{0,6})?|[.,]\d{1,6})$/;
+const decimalInput = /^(?:\d+(?:[.,]\d{1,6})?|[.,]\d{1,6})$/;
 const schema = toTypedSchema(
   object({
     closing_balance: string().required(t("Closing balance is required")).matches(decimalInput, {
@@ -50,21 +52,14 @@ const schema = toTypedSchema(
 
 const { handleSubmit, defineField, errors, isSubmitting, resetForm, setErrors, validateField, values } = useForm({
   validationSchema: schema,
-  initialValues: { closing_balance: "0", closing_notes: null, discrepancy_reason: null },
+  initialValues: { closing_balance: "", closing_notes: null, discrepancy_reason: null },
 });
 
 const [closingBalance, closingBalanceAttrs] = defineField("closing_balance");
 const [closingNotes, closingNotesAttrs] = defineField("closing_notes");
 const [discrepancyReason, discrepancyReasonAttrs] = defineField("discrepancy_reason");
 
-const countedCash = computed(() => {
-  const value = values.closing_balance;
-  return value && decimalInput.test(value) ? value.replace(",", ".") : null;
-});
-const difference = computed(() => {
-  if (step.value !== "review" || !summary.value || countedCash.value === null) return null;
-  return new Decimal(countedCash.value).minus(summary.value.exact.expected_closing);
-});
+const difference = computed(() => summary.value ? new Decimal(summary.value.exact.difference) : null);
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
 const discrepancyLabel = computed(() =>
   !hasDiscrepancy.value ? t("No discrepancy") : difference.value?.gt(0) ? t("Overage") : t("Shortage"),
@@ -72,16 +67,16 @@ const discrepancyLabel = computed(() =>
 const differenceSeverity = computed(() =>
   !hasDiscrepancy.value ? "secondary" : difference.value?.gt(0) ? "warn" : "danger",
 );
-const canConfirmClose = computed(() => canCloseShift.value && summary.value?.open_drafts_count === 0);
+const canConfirmClose = computed(() => props.allowed && !discardingDrafts.value && summary.value?.open_drafts_count === 0);
 
-watch(visible, (isVisible) => {
+watch([visible, () => props.shiftId, () => props.exceptional], ([isVisible]) => {
+  reviewRequest++;
+  summary.value = null;
   if (!isVisible) return;
   step.value = "count";
-  summary.value = null;
   closedShift.value = null;
   problem.value = "";
-  needsReconfirmation.value = false;
-  resetForm({ values: { closing_balance: "0", closing_notes: null, discrepancy_reason: null } });
+  resetForm({ values: { closing_balance: "", closing_notes: null, discrepancy_reason: null } });
 });
 
 async function reportFieldErrors() {
@@ -95,23 +90,43 @@ async function reportFieldErrors() {
   return true;
 }
 
-const review = handleSubmit(async () => {
-  if (!visible.value || !canCloseShift.value) return;
+function recount(): void {
+  summary.value = null;
+  step.value = "count";
+  problem.value = "";
+  void nextTick(() => formStep.value?.querySelector<HTMLElement>("#pos-closing-balance")?.focus());
+}
+
+const review = handleSubmit(async ({ closing_balance }) => {
+  if (!visible.value || !props.allowed) return;
+  const request = ++reviewRequest;
+  problem.value = "";
 
   try {
-    const closingSummary = await posClient.getClosingSummary();
-    if (!visible.value || !canCloseShift.value) return;
+    const closingSummary = await posClient.reviewClosing({
+      closing_balance: closing_balance.replace(",", "."),
+      exceptional: props.exceptional,
+    });
+    if (request !== reviewRequest || !props.allowed) return;
     summary.value = closingSummary;
-    problem.value = "";
     step.value = "review";
+    await nextTick();
+    formStep.value?.focus({ preventScroll: true });
   } catch (error) {
-    toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
+    if (request !== reviewRequest) return;
+    const { fields } = getPosRequestError(error);
+    if (fields.closing_balance) {
+      setErrors({ closing_balance: t(fields.closing_balance) });
+      void reportFieldErrors();
+    } else {
+      problem.value = messageFor(error, t("Unable to review shift closure"));
+    }
   }
 }, reportFieldErrors);
 
 async function confirmClose(): Promise<void> {
-  const closingBalance = countedCash.value;
-  if (!visible.value || !canConfirmClose.value || closing.value || closingBalance === null) return;
+  const reviewed = summary.value;
+  if (!visible.value || !canConfirmClose.value || closing.value || !reviewed) return;
 
   if (hasDiscrepancy.value && !values.discrepancy_reason?.trim()) {
     void validateField("discrepancy_reason").then(reportFieldErrors);
@@ -119,60 +134,47 @@ async function confirmClose(): Promise<void> {
   }
 
   closing.value = true;
+  problem.value = "";
   try {
     closedShift.value = await posClient.closeShift({
-      closing_balance: closingBalance,
+      closing_balance: reviewed.exact.closing_balance,
+      exceptional: props.exceptional,
       closing_notes: values.closing_notes,
       discrepancy_reason: values.discrepancy_reason,
-      review_token: summary.value?.review_token,
+      review_token: reviewed.review_token,
     });
     problem.value = "";
     step.value = "complete";
+    await nextTick();
+    finishedStep.value?.focus({ preventScroll: true });
   } catch (error) {
     const { message, fields } = getPosRequestError(error);
-    if (message === "The cash breakdown changed or has not been reviewed. Refresh it and confirm the close again." || fields.review_token) {
-      needsReconfirmation.value = true;
-      summary.value = null;
-      step.value = "count";
-      problem.value = t(fields.review_token ?? message ?? "Unable to close shift");
-      try {
-        const refreshed = await posClient.getClosingSummary();
-        if (visible.value && canCloseShift.value) {
-          summary.value = refreshed;
-          step.value = "review";
-        }
-      } catch (refreshError) {
-        problem.value = `${problem.value} ${messageFor(refreshError)}`;
-      }
-    } else {
-      setErrors(Object.fromEntries(Object.entries(fields).map(([field, detail]) => [field, t(detail)])));
-      if (fields.closing_balance || fields.closing_notes) step.value = "count";
-      if (!(await reportFieldErrors())) {
-        toast.add({ severity: "error", summary: t("Error"), detail: messageFor(error), life: 3000, group: "pos" });
-      }
-    }
+    if (!fields.discrepancy_reason || fields.closing_balance || fields.closing_notes || fields.review_token) recount();
+    setErrors(Object.fromEntries(Object.entries(fields).map(([field, detail]) => [field, t(detail)])));
+    if (!(await reportFieldErrors())) problem.value = t(fields.review_token ?? message ?? "Unable to close shift");
   } finally {
     closing.value = false;
   }
 }
 
 function discardAllDrafts(): void {
-  if (!visible.value || !canCloseShift.value || !summary.value || summary.value.open_drafts_count === 0) return;
+  const reviewed = summary.value;
+  if (!visible.value || !props.allowed || !reviewed || reviewed.open_drafts_count === 0 || discardingDrafts.value) return;
 
   confirm.require({
     header: t("Discard all drafts"),
-    message: t("Discard all {count} saved drafts for this shift?", { count: summary.value.open_drafts_count }),
+    message: t("Discard all {count} saved drafts for this shift?", { count: reviewed.open_drafts_count }),
     icon: "fa fa-triangle-exclamation",
     rejectLabel: t("Cancel"),
     acceptLabel: t("Discard all drafts"),
     acceptProps: { severity: "danger" },
     accept: async () => {
-      if (!visible.value || !canCloseShift.value) return;
+      if (!visible.value || !props.allowed || summary.value !== reviewed || discardingDrafts.value) return;
       discardingDrafts.value = true;
 
       try {
         const { discarded_count: discardedCount } = await posClient.discardCurrentShiftDrafts();
-        if (visible.value && canCloseShift.value) summary.value = await posClient.getClosingSummary();
+        if (visible.value && summary.value === reviewed) recount();
         toast.add({
           severity: "success",
           summary: t("Drafts discarded"),
@@ -205,9 +207,9 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
   <Dialog
     v-model:visible="visible"
     modal
-    :closable="step !== 'complete' && !closing"
-    :close-on-escape="!closing"
-    :header="t('Close Shift')"
+    :closable="step !== 'complete' && !closing && !isSubmitting && !discardingDrafts"
+    :close-on-escape="step !== 'complete' && !closing && !isSubmitting && !discardingDrafts"
+    :header="t(exceptional ? 'Force Close Shift' : 'Close Shift')"
     :style="{ width: '560px', maxHeight: 'calc(100dvh - 1rem)' }"
     :breakpoints="{ '768px': '98vw' }"
   >
@@ -227,6 +229,8 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
           v-model="closingBalance"
           v-bind="closingBalanceAttrs"
           inputmode="decimal"
+          autofocus
+          :readonly="isSubmitting"
           class="w-full"
           aria-required="true"
           :invalid="!!errors.closing_balance"
@@ -249,7 +253,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
       </div>
     </div>
 
-    <div v-else-if="step === 'review' && summary" ref="formStep" class="flex flex-col gap-5">
+    <div v-else-if="step === 'review' && summary" ref="formStep" tabindex="-1" class="flex flex-col gap-5">
       <div class="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-surface-200 py-4 dark:border-surface-700">
         <span class="text-surface-600 dark:text-surface-300">{{ t("Opening Balance") }}</span>
         <strong><ShiftAmount :amount="summary.exact.opening_balance" /></strong>
@@ -264,7 +268,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
           <ShiftAmount :amount="summary.exact.expected_closing" />
         </strong>
         <span class="font-medium">{{ t("Counted Cash") }}</span>
-        <strong><ShiftAmount :amount="countedCash" /></strong>
+        <strong><ShiftAmount :amount="summary.exact.closing_balance" /></strong>
       </div>
       <p v-if="summary.has_missing_receipt_evidence" class="m-0 text-sm text-surface-600 dark:text-surface-300">
         {{ t("Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.") }}
@@ -318,11 +322,11 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
       </div>
     </div>
 
-    <div v-else-if="closedShift" class="flex flex-col gap-5">
+    <div v-else-if="closedShift" ref="finishedStep" tabindex="-1" class="flex flex-col gap-5">
       <div class="flex items-center gap-3">
         <i class="fa fa-circle-check text-2xl text-green-600 dark:text-green-400" aria-hidden="true" />
         <div>
-          <h3 class="m-0 text-lg">{{ t("Shift closed successfully") }}</h3>
+          <h3 class="m-0 text-lg">{{ t(exceptional ? "Shift force closed successfully" : "Shift closed successfully") }}</h3>
           <p class="m-0 text-surface-600 dark:text-surface-300">{{ t("Final close summary") }}</p>
         </div>
       </div>
@@ -337,11 +341,11 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
     </div>
 
     <template #footer>
-      <Button v-if="step === 'count'" severity="secondary" :label="t('Cancel')" :disabled="closing" @click="visible = false" />
-      <Button v-if="step === 'count' && canCloseShift" :label="t('Review Closing')" :loading="isSubmitting || closing" @click="review" />
-      <Button v-if="step === 'review'" severity="secondary" :label="t('Back')" :disabled="closing" @click="step = 'count'" />
+      <Button v-if="step === 'count'" severity="secondary" :label="t('Cancel')" :disabled="isSubmitting || closing" @click="visible = false" />
+      <Button v-if="step === 'count' && allowed" :label="t('Review Closing')" :loading="isSubmitting || closing" @click="review" />
+      <Button v-if="step === 'review'" severity="secondary" :label="t('Back')" :disabled="closing || discardingDrafts" @click="recount" />
       <Button
-        v-if="step === 'review'" severity="danger" :label="t(needsReconfirmation ? 'Confirm updated close' : 'Confirm Close')"
+        v-if="step === 'review'" severity="danger" :label="t(exceptional ? 'Confirm exceptional close' : 'Confirm Close')"
         :disabled="!canConfirmClose" :loading="closing" @click="confirmClose"
       />
       <Button v-if="step === 'complete'" :label="t('Finish')" @click="emit('completed')" />

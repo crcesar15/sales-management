@@ -28,10 +28,13 @@ const isMovement = props.movementId !== null;
 const currentTarget = computed(() => {
   const movement = props.shift.movements?.find(item => item.id === props.movementId);
   const latest = props.latest;
+  const { opening_balance, cash_sales, cash_in, cash_out } = props.reconciliation.exact;
   return {
     previousId: latest?.id ?? null,
     mode: props.shift.status === "open" ? "open" as const : "historical" as const,
-    expected: props.reconciliation.exact.expected_closing,
+    expected: props.shift.status === "open"
+      ? new Decimal(opening_balance).plus(cash_sales).plus(cash_in).minus(cash_out)
+      : null,
     amount: latest ? latest.amount : movement?.amount ?? props.shift.exact.opening_balance,
     type: latest ? latest.type : movement?.type ?? null,
     precision: movement ? movement.monetary_precision ?? latest?.original_precision ?? null : props.shift.opening_precision ?? latest?.original_precision ?? null,
@@ -110,13 +113,13 @@ function cashEffect(value: string | null, direction: CashMovementType | null | u
 }
 
 const expectedAfter = computed(() => {
-  if (target.value.mode !== "open" || !action.value || (isMovement && action.value === "replace" && !type.value)) return null;
+  if (target.value.expected === null || !action.value || (isMovement && action.value === "replace" && !type.value)) return null;
   const places = cashDecimalPlaces(amount.value ?? "");
   const precision = target.value.precision ?? (isPrecision(originalPrecision.value ?? "") ? Number(originalPrecision.value) : 0);
   if (action.value === "replace" && (places === null || places > precision)) return null;
   const replacement = action.value === "replace" ? cashEffect(cashAmountText(amount.value ?? ""), isMovement ? type.value : null) : new Decimal(0);
   if (action.value === "replace" && isMovement && replacement.abs().lt("0.01")) return null;
-  return new Decimal(target.value.expected).minus(cashEffect(target.value.amount, target.value.type)).plus(replacement).toFixed();
+  return target.value.expected.minus(cashEffect(target.value.amount, target.value.type)).plus(replacement).toFixed();
 });
 const title = computed(() => t(isMovement ? "Correct movement" : "Correct opening"));
 

@@ -119,6 +119,13 @@ export function useMenuItems() {
           can: "shift.view",
           routeUrl: route("shifts"),
         },
+        ...(!can("shift.view") && (can("shift.close") || can("shift.manage")) ? [{
+          key: "sales-current-shift-close",
+          label: t("Close current shift"),
+          icon: "fa fa-lock",
+          to: "shifts.current-close",
+          routeUrl: route("shifts.current-close"),
+        }] : []),
       ],
     },
     {

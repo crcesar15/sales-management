@@ -1,5 +1,7 @@
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
+import { useApi } from "@composables/useApi";
+import type { ReviewedShiftClosing, ReviewShiftClosingPayload } from "@app-types/cash-register-types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type InertiaData = any;
@@ -20,6 +22,13 @@ export function useCashRegisterClient() {
   };
 
   // ── Shift mutations ──
+
+  const { apiClient } = useApi();
+
+  async function reviewClosing(id: number, payload: ReviewShiftClosingPayload): Promise<ReviewedShiftClosing> {
+    const { data } = await apiClient.post<{ data: ReviewedShiftClosing }>(route("shifts.closing-summary", id), payload);
+    return data.data;
+  }
 
   const openShift = (values: InertiaData) => {
     return router.post(route("shifts.open"), values, { preserveScroll: true });
@@ -42,6 +51,7 @@ export function useCashRegisterClient() {
     updateRegister,
     deleteRegister,
     openShift,
+    reviewClosing,
     closeShift,
     forceCloseShift,
     addMovement,

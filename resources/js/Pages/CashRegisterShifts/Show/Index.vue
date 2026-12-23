@@ -116,6 +116,7 @@ const information = computed(() => [
   { label: "Cashier", value: props.shift.user?.full_name ?? "---" },
   { label: "Opening Time", value: formatDatetime(props.shift.opened_at) },
   { label: "Closing Time", value: props.shift.closed_at && formatDatetime(props.shift.closed_at) },
+  { label: "Closed by", value: !isOpen.value && (props.shift.closed_by?.full_name ?? t("Unknown")) },
   { label: "Opening Notes", value: props.shift.opening_notes },
   { label: "Closing Notes", value: props.shift.closing_notes },
   { label: "Discrepancy Reason", value: props.shift.discrepancy_reason },
@@ -136,7 +137,7 @@ const amounts = computed(() => {
       { label: "Cash Out", value: exact.cash_out, outgoing: true },
     ] : []),
     { label: "Closing Balance", value: original.closing_balance },
-    { label: "Expected Closing", value: isOpen.value ? exact.expected_closing : original.expected_closing },
+    { label: "Expected Closing", value: isOpen.value ? null : original.expected_closing },
   ];
   return rows.filter(amount => amount.value !== null);
 });
@@ -152,7 +153,7 @@ function refreshDetail() {
 
 const onShiftClosed = () => {
   showCloseDialog.value = false;
-  refreshDetail();
+  if (can("shift.view")) refreshDetail();
 };
 
 const onMovementAdded = () => {
@@ -285,7 +286,6 @@ const openCloseDialog = (force: boolean) => {
     <CloseShiftDialog
       v-model:visible="showCloseDialog"
       :shift="shift"
-      :reconciliation="reconciliation"
       :force-close="isForceClose"
       @shift-closed="onShiftClosed"
     />

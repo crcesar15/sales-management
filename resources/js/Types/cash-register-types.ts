@@ -82,6 +82,7 @@ interface CashRegisterShiftResponse extends CashRegisterShift {
   id: number;
   cash_register: { id: number; name: string; code: string };
   user?: ShiftUser | null;
+  closed_by?: ShiftUser | null;
   movements: CashRegisterMovementResponse[];
   created_at: string | null;
   updated_at: string | null;
@@ -156,29 +157,43 @@ interface OpenShiftPayload {
   opening_notes?: string | null;
 }
 
+export interface ReviewShiftClosingPayload {
+  closing_balance: string;
+  exceptional: boolean;
+}
+
 interface CloseShiftPayload {
-  review_token?: string | null;
+  review_token: string;
   closing_balance: string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;
 }
 
 interface ShiftReconciliation {
-  review_token?: string | null;
+  open_drafts_count: number;
   has_frozen_breakdown?: boolean;
   opening_balance: number;
   cash_sales: number;
   cash_sales_count: number;
   cash_in: number;
   cash_out: number;
-  expected_closing: number;
+  expected_closing?: number;
   has_missing_receipt_evidence: boolean;
   exact: {
     opening_balance: string;
     cash_sales: string;
     cash_in: string;
     cash_out: string;
+    expected_closing?: string;
+  };
+}
+
+export interface ReviewedShiftClosing extends ShiftReconciliation {
+  review_token: string;
+  exact: ShiftReconciliation["exact"] & {
     expected_closing: string;
+    closing_balance: string;
+    difference: string;
   };
 }
 
