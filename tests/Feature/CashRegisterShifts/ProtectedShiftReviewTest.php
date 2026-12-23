@@ -52,7 +52,7 @@ it('only discloses server reconciliation after a valid count and allows a recoun
     }
     $this->actingAs($this->cashier, $pos ? 'sanctum' : 'web');
     $url = $pos ? route('api.v1.pos.session.shift.closing-summary') : '/shifts/' . $this->shift->id . '/closing-summary';
-    $before = $this->shift->getRawOriginal();
+    $before = $this->shift->refresh()->getRawOriginal();
     $this->getJson($url)->assertMethodNotAllowed()->assertJsonMissingPath('data');
     foreach ([[], ['closing_balance' => 0], ['closing_balance' => '-0.000001'], ['closing_balance' => 'not a count']] as $invalid) {
         $this->postJson($url, $invalid + ['exceptional' => false])->assertUnprocessable()
