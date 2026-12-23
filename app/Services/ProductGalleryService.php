@@ -98,6 +98,6 @@ final class ProductGalleryService
         $batchQuery
             ->active()
             ->where('remaining_quantity', '>', 0)
-            ->where(fn (Builder $query) => $query->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', today()));
+            ->withinExpiry();
     }
 }

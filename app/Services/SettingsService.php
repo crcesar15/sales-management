@@ -68,6 +68,7 @@ final class SettingsService
 
             if ($version !== null) {
                 $this->clock->recordTransition($version, $from, $to, $actor ?? throw new LogicException('Timezone activation requires an actor.'));
+                app(ReplacementCostService::class)->clearUnavailableReferences();
             }
         });
     }

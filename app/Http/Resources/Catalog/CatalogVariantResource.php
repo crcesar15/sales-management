@@ -61,6 +61,7 @@ final class CatalogVariantResource extends JsonResource
                         'fullname' => $entry->vendor->fullname,
                     ] : null,
                     'price' => (float) $entry->price,
+                    ...$entry->priceValidityDetails(),
                     'unit' => $entry->unit ? [
                         'id' => $entry->unit->id,
                         'name' => $entry->unit->name,

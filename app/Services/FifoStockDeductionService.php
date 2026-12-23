@@ -98,6 +98,7 @@ final class FifoStockDeductionService
     public function deductForTransfer(int $variantId, int $storeId, int $quantity): array
     {
         return DB::transaction(function () use ($variantId, $storeId, $quantity): array {
+            app(BusinessClock::class)->lock();
             $remaining = $quantity;
             $allocations = [];
 

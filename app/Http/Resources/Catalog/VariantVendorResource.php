@@ -22,6 +22,7 @@ final class VariantVendorResource extends JsonResource
                 'fullname' => $this->vendor?->fullname,
             ]),
             'price' => (float) $this->price,
+            ...$this->priceValidityDetails(),
             'unit' => $this->whenLoaded('unit', fn () => $this->unit ? [
                 'id' => $this->unit->id,
                 'name' => $this->unit->name,

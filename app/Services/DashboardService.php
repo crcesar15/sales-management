@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\PermissionsEnum;
+use App\Models\Batch;
 use App\Models\CashRegisterShift;
 use App\Models\Setting;
 use App\Models\User;
@@ -67,7 +68,7 @@ final class DashboardService
                 'comparison' => $sales && $previousOrders !== null ? $this->summary($previousOrders, $profit) : null,
                 'trend' => $sales ? $this->trend($orders, $previousOrders, $period) : null,
                 'products' => $sales ? $this->products($orders, $profit) : null,
-                'inventory' => $inventory ? $this->inventory($storeIds, $period) : null,
+                'inventory' => $inventory ? $this->inventory($storeIds) : null,
                 'collections' => $sales ? $this->collections($user, $storeIds, $period) : null,
                 'shifts' => $shifts ? $this->shifts($user, $storeId, $period) : null,
                 'stores' => $sales && $storeId === null ? $this->storePerformance($user, $storeIds, $orders, $profit, (int) ($filters['store_page'] ?? 1)) : null,
@@ -310,27 +311,29 @@ final class DashboardService
     }
 
     /** @param list<int> $storeIds
-     * @param  ReportPeriod  $period
      * @return array<string, mixed>
      */
-    private function inventory(array $storeIds, array $period): array
+    private function inventory(array $storeIds): array
     {
-        $positions = $this->alerts->storePositions($storeIds, $period['now']->toDateString());
+        $now = app(BusinessClock::class)->localNow();
+        $today = $now->toDateString();
+        $positions = $this->alerts->storePositions($storeIds, $today);
         // Aggregate the derived positions, not quantities pooled across stores.
         $summary = DB::query()->fromSub($positions, 'positions')
             ->selectRaw('SUM(CASE WHEN stock <= 0 THEN 1 ELSE 0 END) as stockouts, SUM(CASE WHEN stock > 0 AND stock < minimum_stock_level THEN 1 ELSE 0 END) as low_stock')->first();
         $low = (clone $positions)->where(fn ($q) => $q->where('position.stock', '<=', 0)->orWhereColumn('position.stock', '<', 'variant.minimum_stock_level'))
             ->orderBy('position.stock')->orderBy('variant.id')->orderBy('position.store_id')->limit(5)->get();
-        $today = $period['now']->toDateString();
         $days = max(0, (int) Setting::get('expiry_alert_days', 30));
-        $batches = DB::table('batches as b')->join('product_variants as v', 'v.id', '=', 'b.product_variant_id')
+        $batches = Batch::query()->from('batches as b')->join('product_variants as v', 'v.id', '=', 'b.product_variant_id')
             ->join('products as p', 'p.id', '=', 'v.product_id')->join('stores as s', 's.id', '=', 'b.store_id')
             ->whereIn('b.store_id', $storeIds)->where('b.status', 'active')->where('b.remaining_quantity', '>', 0)
             ->whereNotNull('b.expiry_date')->whereNull('s.deleted_at')->where('s.status', 'active');
-        $expired = (clone $batches)->where('b.expiry_date', '<', $today)->count();
-        $expiring = $days > 0 ? (clone $batches)->whereBetween('b.expiry_date', [$today, $period['now']->addDays($days)->toDateString()])->count() : 0;
-        $expiry = (clone $batches)->where('b.expiry_date', '<=', $days > 0 ? $period['now']->addDays($days)->toDateString() : $period['now']->subDay()->toDateString())
-            ->orderBy('b.expiry_date')->orderBy('b.id')->limit(4)
+        $end = $now->addDays($days)->toDateString();
+        $expired = (clone $batches)->expiredOn($today)->count();
+        $expiring = $days > 0 ? (clone $batches)->withinExpiry($today)->where('b.expiry_date', '<=', $end)->count() : 0;
+        $expiry = $batches->where(fn ($query) => $query->expiredOn($today)
+            ->when($days > 0, fn ($query) => $query->orWhere('b.expiry_date', '<=', $end)))
+            ->orderBy('b.expiry_date')->orderBy('b.id')->limit(4)->toBase()
             ->get(['b.id as batch_id', 'b.product_variant_id as variant_id', 'p.name as product_name', 'b.store_id', 's.name as store_name', 'b.remaining_quantity as quantity', 'b.expiry_date']);
 
         return ['stockouts' => (int) ($summary->stockouts ?? 0), 'low_stock' => (int) ($summary->low_stock ?? 0),

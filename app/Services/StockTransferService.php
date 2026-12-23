@@ -132,6 +132,7 @@ final class StockTransferService
         }
 
         DB::transaction(function () use ($transfer, $actor): void {
+            app(BusinessClock::class)->lock();
             $transfer->load('items');
 
             foreach ($transfer->items as $item) {

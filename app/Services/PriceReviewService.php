@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Batch;
+use App\Models\Catalog;
 use App\Models\ProductVariant;
 use App\Models\ReplacementCostEvent;
-use App\Models\Setting;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,11 +27,13 @@ final class PriceReviewService
         if ($target !== null && ((float) $target < 0 || ($variant->margin_type->value === 'percent' && (float) $target >= 100))) {
             $target = null;
         }
-        $outdated = $variant->reference_outdated || ($event !== null && $event->source !== 'legacy' && ($offer === null || $offer->is_outdated || $offer->status !== 'active' || $offer->vendor?->status !== 'active' || ($offer->unit_id !== null && $offer->unit?->status !== 'active')));
-        $evaluation = $this->pricing->evaluate($variant->replacement_cost, (string) $variant->price, $variant->margin_type->value, $target);
+        $invalidOffer = $offer !== null && ! $offer->canSupplyCurrentPrice();
+        $outdated = $variant->reference_outdated || $invalidOffer || ($event !== null && $event->source !== 'legacy' && $offer === null);
+        $usableCost = $invalidOffer ? null : $variant->replacement_cost;
+        $evaluation = $this->pricing->evaluate($usableCost, (string) $variant->price, $variant->margin_type->value, $target);
         $units = $variant->activeSaleUnits->map(fn ($unit): array => [
             'id' => $unit->id, 'name' => $unit->name, 'conversion_factor' => $unit->conversion_factor,
-            ...$this->pricing->evaluate($variant->replacement_cost, (string) ($unit->price ?? 0), $variant->margin_type->value, $target, $unit->conversion_factor),
+            ...$this->pricing->evaluate($usableCost, (string) ($unit->price ?? 0), $variant->margin_type->value, $target, $unit->conversion_factor),
         ]);
         $pending = $variant->pendingCostReviews;
         $reasons = [];
@@ -50,7 +52,7 @@ final class PriceReviewService
         if ($outdated) {
             $reasons[] = 'Reference outdated';
         }
-        if ($variant->replacement_cost === null || $event?->source === 'legacy') {
+        if ($usableCost === null || $event?->source === 'legacy') {
             $reasons[] = 'Select a pricing supplier';
         }
         if ($target === null) {
@@ -58,9 +60,9 @@ final class PriceReviewService
         }
 
         return [
-            'reference_id' => $variant->replacement_cost_event_id, 'catalog_id' => $variant->pricing_catalog_id,
+            'reference_id' => $variant->replacement_cost_event_id, 'catalog_id' => $invalidOffer ? null : $variant->pricing_catalog_id,
             'target_type' => $variant->margin_type->value, 'target_value' => $target === null ? null : (float) $target,
-            'replacement_cost' => $variant->replacement_cost === null ? null : (float) $variant->replacement_cost,
+            'replacement_cost' => $usableCost === null ? null : (float) $usableCost,
             'legacy_cost' => $variant->purchase_price === null ? null : (float) $variant->purchase_price,
             'supplier_name' => $event?->supplier_name, 'source' => $event?->source,
             'effective_at' => $event?->created_at?->toISOString(), 'outdated' => $outdated,
@@ -74,8 +76,8 @@ final class PriceReviewService
                 'unit_name' => $entry->unit->name ?? $variant->product->measurementUnit->name ?? 'Unit',
                 'cost' => (float) $this->pricing->normalize((string) $entry->price, $entry->unit->conversion_factor ?? 1),
                 'price' => (float) $entry->price, 'conversion_factor' => $entry->unit->conversion_factor ?? 1,
-                'eligible' => $entry->status === 'active' && ! $entry->is_outdated && $entry->vendor?->status === 'active' && ($entry->unit_id === null || ($entry->unit?->type === 'purchase' && $entry->unit->status === 'active')),
-                'is_outdated' => $entry->is_outdated,
+                'eligible' => $entry->canSupplyCurrentPrice(),
+                ...$entry->priceValidityDetails(),
             ])->all(),
             'history' => $variant->recentCostEvents->map(fn (ReplacementCostEvent $entry): array => [
                 'id' => $entry->id, 'cost' => (float) $entry->cost, 'supplier_name' => $entry->supplier_name,
@@ -90,8 +92,7 @@ final class PriceReviewService
      */
     public function actualCosts(ProductVariant $variant, array $storeIds): array
     {
-        $today = now((string) Setting::get('timezone', config('app.timezone')))->toDateString();
-        $query = Batch::query()->where('product_variant_id', $variant->id)->whereIn('store_id', $storeIds)->where('status', 'active')->where('remaining_quantity', '>', 0)->where(fn ($q) => $q->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', $today));
+        $query = Batch::query()->where('product_variant_id', $variant->id)->whereIn('store_id', $storeIds)->active()->where('remaining_quantity', '>', 0)->withinExpiry();
         $totals = (clone $query)->selectRaw('SUM(remaining_quantity) as total_quantity, SUM(CASE WHEN unit_cost IS NOT NULL THEN remaining_quantity ELSE 0 END) as known_quantity, SUM(remaining_quantity * unit_cost) as total_cost')->first();
         $known = (int) ($totals?->getAttribute('known_quantity') ?? 0);
         $total = (int) ($totals?->getAttribute('total_quantity') ?? 0);
@@ -111,33 +112,37 @@ final class PriceReviewService
      */
     public function alerts(?array $storeIds, int $perPage = 20, ?string $reason = null, ?string $severity = null, string $reviewState = 'active'): LengthAwarePaginator
     {
-        $query = ProductVariant::query()->where('status', 'active')->whereHas('product', fn ($q) => $q->where('status', 'active'))
+        $unusableOffers = Catalog::query()->select('id as offer_id')->withoutCurrentPrice();
+        $variants = ProductVariant::query()->select('product_variants.*')
+            ->leftJoinSub($unusableOffers, 'unusable_price', 'unusable_price.offer_id', '=', 'product_variants.pricing_catalog_id')
+            ->selectRaw('CASE WHEN unusable_price.offer_id IS NULL THEN replacement_cost END AS current_replacement_cost');
+        $query = ProductVariant::query()->fromSub($variants, 'product_variants')->where('status', 'active')->whereHas('product', fn ($q) => $q->where('status', 'active'))
             ->when($storeIds !== null, fn ($q) => $q->whereHas('batches', fn ($b) => $b->whereIn('store_id', $storeIds)))
             ->with(['product.measurementUnit', 'values.option', 'activeSaleUnits', 'pricingCatalog.vendor', 'pricingCatalog.unit', 'replacementCostEvent', 'catalogEntries.vendor', 'catalogEntries.unit', 'pendingCostReviews', 'recentCostEvents']);
         if ($reviewState === 'reviewed') {
             $query->whereHas('replacementCostEvents', fn ($events) => $events->whereNull('invalidated_at')->whereNotNull('reviewed_at')->whereNotNull('previous_cost'));
         }
         if ($severity === 'critical') {
-            $query->where(fn ($risk) => $risk->whereRaw('price < replacement_cost')->orWhereHas('activeSaleUnits', fn ($units) => $units->whereRaw('COALESCE(price, 0) < product_variants.replacement_cost * conversion_factor')));
+            $query->where(fn ($risk) => $risk->whereRaw('price < current_replacement_cost')->orWhereHas('activeSaleUnits', fn ($units) => $units->whereRaw('COALESCE(price, 0) < product_variants.current_replacement_cost * conversion_factor')));
         } elseif ($severity === 'other') {
-            $query->where(fn ($risk) => $risk->whereNull('replacement_cost')->orWhereRaw('price >= replacement_cost'))->whereDoesntHave('activeSaleUnits', fn ($units) => $units->whereRaw('COALESCE(price, 0) < product_variants.replacement_cost * conversion_factor'));
+            $query->where(fn ($risk) => $risk->whereNull('current_replacement_cost')->orWhereRaw('price >= current_replacement_cost'))->whereDoesntHave('activeSaleUnits', fn ($units) => $units->whereRaw('COALESCE(price, 0) < product_variants.current_replacement_cost * conversion_factor'));
         }
         $query->where(function (Builder $q) use ($reason, $reviewState): void {
             if ($reason === null || $reason === 'pricing') {
-                $q->orWhereRaw('price < replacement_cost')->orWhereRaw('margin_value IS NOT NULL AND price < CASE WHEN margin_type = ? AND margin_value < 100 THEN CEIL(replacement_cost / (1 - margin_value / 100) * 100) / 100 WHEN margin_type = ? THEN CEIL((replacement_cost + margin_value) * 100) / 100 ELSE NULL END', ['percent', 'amount'])
-                    ->orWhereHas('activeSaleUnits', fn ($units) => $units->whereRaw('COALESCE(price, 0) < product_variants.replacement_cost * conversion_factor')->orWhereRaw('product_variants.margin_value IS NOT NULL AND COALESCE(price, 0) < CASE WHEN product_variants.margin_type = ? AND product_variants.margin_value < 100 THEN CEIL(product_variants.replacement_cost * conversion_factor / (1 - product_variants.margin_value / 100) * 100) / 100 WHEN product_variants.margin_type = ? THEN CEIL((product_variants.replacement_cost + product_variants.margin_value) * conversion_factor * 100) / 100 ELSE NULL END', ['percent', 'amount']));
+                $q->orWhereRaw('price < current_replacement_cost')->orWhereRaw('margin_value IS NOT NULL AND price < CASE WHEN margin_type = ? AND margin_value < 100 THEN CEIL(current_replacement_cost / (1 - margin_value / 100) * 100) / 100 WHEN margin_type = ? THEN CEIL((current_replacement_cost + margin_value) * 100) / 100 ELSE NULL END', ['percent', 'amount'])
+                    ->orWhereHas('activeSaleUnits', fn ($units) => $units->whereRaw('COALESCE(price, 0) < product_variants.current_replacement_cost * conversion_factor')->orWhereRaw('product_variants.margin_value IS NOT NULL AND COALESCE(price, 0) < CASE WHEN product_variants.margin_type = ? AND product_variants.margin_value < 100 THEN CEIL(product_variants.current_replacement_cost * conversion_factor / (1 - product_variants.margin_value / 100) * 100) / 100 WHEN product_variants.margin_type = ? THEN CEIL((product_variants.current_replacement_cost + product_variants.margin_value) * conversion_factor * 100) / 100 ELSE NULL END', ['percent', 'amount']));
             }
             if ($reason === null || $reason === 'changes') {
                 $q->orWhereHas('replacementCostEvents', fn ($events) => $events->whereNull('invalidated_at')->when($reviewState === 'reviewed', fn ($reviewed) => $reviewed->whereNotNull('reviewed_at'), fn ($pending) => $pending->whereNull('reviewed_at'))->whereNotNull('previous_cost'));
             }
             if ($reason === null || $reason === 'setup') {
-                $q->orWhereNull('replacement_cost')->orWhereNull('margin_value')->orWhere(fn ($invalid) => $invalid->where('margin_type', 'percent')->where('margin_value', '>=', 100))->orWhere('reference_outdated', true)
+                $q->orWhereNull('current_replacement_cost')->orWhereNull('margin_value')->orWhere(fn ($invalid) => $invalid->where('margin_type', 'percent')->where('margin_value', '>=', 100))->orWhere('reference_outdated', true)
                     ->orWhereHas('replacementCostEvent', fn ($events) => $events->where('source', 'legacy'))
                     ->orWhere(fn ($missing) => $missing->whereNotNull('replacement_cost_event_id')->whereDoesntHave('pricingCatalog'))
-                    ->orWhereHas('pricingCatalog', fn ($offers) => $offers->where('is_outdated', true)->orWhere('status', '!=', 'active')->orWhereHas('vendor', fn ($vendor) => $vendor->where('status', '!=', 'active'))->orWhereHas('unit', fn ($unit) => $unit->where('status', '!=', 'active')));
+                    ->orWhereHas('pricingCatalog', fn ($offers) => $offers->where('status', '!=', 'active')->orWhereHas('vendor', fn ($vendor) => $vendor->where('status', '!=', 'active'))->orWhereHas('unit', fn ($unit) => $unit->where('status', '!=', 'active')));
             }
         });
-        $page = $query->orderByRaw("CASE WHEN price < replacement_cost OR EXISTS (SELECT 1 FROM product_variant_units AS sale_unit WHERE sale_unit.product_variant_id = product_variants.id AND sale_unit.type = 'sale' AND sale_unit.status = 'active' AND COALESCE(sale_unit.price, 0) < product_variants.replacement_cost * sale_unit.conversion_factor) THEN 0 ELSE 1 END")->orderBy('id')->paginate($perPage, ['*'], 'price_review_page')->withQueryString();
+        $page = $query->orderByRaw("CASE WHEN price < current_replacement_cost OR EXISTS (SELECT 1 FROM product_variant_units AS sale_unit WHERE sale_unit.product_variant_id = product_variants.id AND sale_unit.type = 'sale' AND sale_unit.status = 'active' AND COALESCE(sale_unit.price, 0) < product_variants.current_replacement_cost * sale_unit.conversion_factor) THEN 0 ELSE 1 END")->orderBy('id')->paginate($perPage, ['*'], 'price_review_page')->withQueryString();
 
         return $page->through(fn (ProductVariant $variant): array => [
             'id' => $variant->id, 'product_name' => $variant->product?->name, 'name' => $variant->name, 'price' => (float) $variant->price,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\BusinessClock;
 use Database\Factories\BatchFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -94,9 +95,26 @@ final class Batch extends Model
         $query->where('store_id', $storeId)
             ->active()
             ->where('remaining_quantity', '>', 0)
-            ->where(fn (Builder $query) => $query
-                ->whereNull('expiry_date')
-                ->orWhereDate('expiry_date', '>=', now((string) Setting::get('timezone', config('app.timezone')))->toDateString()));
+            ->withinExpiry();
+    }
+
+    /** @param Builder<self> $query */
+    public function scopeWithinExpiry(Builder $query, ?string $date = null): void
+    {
+        $date ??= app(BusinessClock::class)->localNow()->toDateString();
+        $query->whereNull('expiry_transition_version')
+            ->where(fn (Builder $query) => $query->whereNull('expiry_date')->orWhere('expiry_date', '>=', $date));
+    }
+
+    /** @param Builder<self> $query */
+    public function scopeExpiredOn(Builder $query, string $date): void
+    {
+        $query->where(fn (Builder $query) => $query->whereNotNull('expiry_transition_version')->orWhere('expiry_date', '<', $date));
+    }
+
+    public function isExpiredOn(string $date): bool
+    {
+        return $this->expiry_transition_version !== null || ($this->expiry_date !== null && $this->expiry_date->toDateString() < $date);
     }
 
     /** @param  Builder<self>  $query */
@@ -128,9 +146,10 @@ final class Batch extends Model
      */
     public function scopeExpiringSoon(Builder $query, int $days): Builder
     {
-        return $query->whereNotNull('expiry_date')
-            ->whereDate('expiry_date', '<=', now((string) Setting::get('timezone', config('app.timezone')))->addDays($days)->toDateString())
-            ->active();
+        $today = app(BusinessClock::class)->localNow();
+
+        return $query->where(fn (Builder $query) => $query->expiredOn($today->toDateString())
+            ->orWhere('expiry_date', '<=', $today->addDays($days)->toDateString()))->active();
     }
 
     // ─── Activity Log ────────────────────────────────────────────────────────────
@@ -139,10 +158,21 @@ final class Batch extends Model
     {
         return LogOptions::defaults()
             ->logFillable()
+            ->logOnly(['expiry_transition_version'])
             ->logExcept(['unit_cost'])
             ->logOnlyDirty()
             ->useLogName('batch')
             ->dontSubmitEmptyLogs();
+    }
+
+    protected static function booted(): void
+    {
+        self::updating(function (self $batch): void {
+            if ($batch->isDirty('expiry_date')) {
+                // A recorded correction replaces the date on which the rollback evidence was based.
+                $batch->expiry_transition_version = null;
+            }
+        });
     }
 
     // ─── Accessors ───────────────────────────────────────────────────────────────
@@ -155,18 +185,18 @@ final class Batch extends Model
     protected function expiryStatus(): Attribute
     {
         return Attribute::get(function (): ?string {
-            $date = $this->getAttribute('expiry_date');
+            $today = app(BusinessClock::class)->localNow();
+            if ($this->isExpiredOn($today->toDateString())) {
+                return 'expired';
+            }
+
+            $date = $this->expiry_date;
 
             if ($date === null) {
                 return null;
             }
 
             $threshold = (int) Setting::get('expiry_alert_days', 30);
-
-            $today = now((string) Setting::get('timezone', config('app.timezone')));
-            if ($date->toDateString() < $today->toDateString()) {
-                return 'expired';
-            }
 
             if ($date->toDateString() <= $today->addDays($threshold)->toDateString()) {
                 return 'expiring_soon';
@@ -186,6 +216,7 @@ final class Batch extends Model
         return [
             'unit_cost' => 'decimal:12',
             'expiry_date' => 'date',
+            'expiry_transition_version' => 'integer',
             'created_at' => 'datetime:Y-m-d H:i',
             'updated_at' => 'datetime:Y-m-d H:i',
         ];

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Database\Factories\CatalogFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -67,21 +68,69 @@ final class Catalog extends Model
         return $query->where('status', 'active');
     }
 
+    public function renewPrice(CarbonImmutable $confirmed): void
+    {
+        $this->forceFill([
+            'is_outdated' => false,
+            'price_confirmed_at' => $confirmed->utc(),
+            'price_expires_at' => $confirmed->startOfDay()->addDays(60)->startOfDay()->utc(),
+        ]);
+    }
+
+    /** @return 'current'|'unverified'|'outdated' */
+    public function priceValidity(): string
+    {
+        if ($this->is_outdated || ($this->price_expires_at !== null && $this->price_expires_at->lte(now()))) {
+            return 'outdated';
+        }
+
+        return $this->price_confirmed_at === null || $this->price_expires_at === null ? 'unverified' : 'current';
+    }
+
+    public function canSupplyCurrentPrice(): bool
+    {
+        return $this->priceValidity() === 'current' && $this->status === 'active' && $this->vendor?->status === 'active'
+            && ($this->unit_id === null || ($this->unit?->type === 'purchase' && $this->unit->status === 'active'));
+    }
+
+    /** @param Builder<self> $query */
+    public function scopeWithoutCurrentPrice(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query->where('is_outdated', true)
+            ->orWhereNull('price_confirmed_at')->orWhereNull('price_expires_at')->orWhere('price_expires_at', '<=', now()->utc()));
+    }
+
+    /** @return array{validity_status: 'current'|'unverified'|'outdated', is_outdated: bool, price_confirmed_at: string|null, price_expires_at: string|null} */
+    public function priceValidityDetails(): array
+    {
+        $validity = $this->priceValidity();
+
+        return [
+            'validity_status' => $validity,
+            'is_outdated' => $validity === 'outdated',
+            'price_confirmed_at' => $this->price_confirmed_at?->toISOString(),
+            'price_expires_at' => $this->price_expires_at?->toISOString(),
+        ];
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
             ->logFillable()
+            ->logOnly(['price_confirmed_at', 'price_expires_at'])
             ->logOnlyDirty()
             ->useLogName('catalog')
             ->dontSubmitEmptyLogs();
     }
 
-    /** @return array{price: string, minimum_order_quantity: string, lead_time_days: string} */
+    /** @return array<string, string> */
     protected function casts(): array
     {
         return [
             'is_outdated' => 'boolean',
             'price' => 'decimal:2',
+            'price_confirmed_at' => 'immutable_datetime',
+            'price_expires_at' => 'immutable_datetime',
             'minimum_order_quantity' => 'integer',
             'lead_time_days' => 'integer',
         ];

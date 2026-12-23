@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Models\Catalog;
+use App\Services\BusinessClock;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -12,6 +13,17 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 final class CatalogFactory extends Factory
 {
+    public function configure(): static
+    {
+        return $this->afterMaking(function (Catalog $offer): void {
+            $attributes = $offer->getAttributes();
+            // An explicit legacy freshness flag is not confirmation evidence.
+            if (! array_key_exists('is_outdated', $attributes) && ! array_key_exists('price_confirmed_at', $attributes) && ! array_key_exists('price_expires_at', $attributes)) {
+                $offer->renewPrice(app(BusinessClock::class)->localNow());
+            }
+        });
+    }
+
     /**
      * Define the model's default state.
      *

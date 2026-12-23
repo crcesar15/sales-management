@@ -138,6 +138,7 @@ final class CatalogController extends Controller
 
     public function vendorUpdate(Vendor $vendor, Catalog $catalog, UpdateCatalogRequest $request): RedirectResponse
     {
+        abort_unless($catalog->vendor_id === $vendor->id, 404);
         $this->catalogService->update($catalog, $request->validated());
 
         return redirect()->route('vendors.catalog', $vendor);

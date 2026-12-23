@@ -21,10 +21,10 @@ final class StockAlertService
      */
     public function storePositions(array $storeIds, ?string $businessDate = null): Builder
     {
-        $today = $businessDate ?? now((string) Setting::get('timezone', config('app.timezone')))->toDateString();
+        $today = $businessDate ?? app(BusinessClock::class)->localNow()->toDateString();
         $stock = DB::table('batches')->whereIn('store_id', $storeIds)
             ->select('product_variant_id', 'store_id')
-            ->selectRaw("SUM(CASE WHEN status = 'active' AND (expiry_date IS NULL OR expiry_date >= ?) THEN remaining_quantity ELSE 0 END) as stock", [$today])
+            ->selectRaw("SUM(CASE WHEN status = 'active' AND expiry_transition_version IS NULL AND (expiry_date IS NULL OR expiry_date >= ?) THEN remaining_quantity ELSE 0 END) as stock", [$today])
             ->groupBy('product_variant_id', 'store_id');
 
         return DB::query()->fromSub($stock, 'position')
@@ -99,7 +99,7 @@ final class StockAlertService
             ->expiringSoon($days)
             ->where('remaining_quantity', '>', 0)
             ->when(($days === 0 && ! $includeExpiredWhenDisabled) || $storeIds === [], fn ($q) => $q->whereRaw('1 = 0'))
-            ->when($days === 0 && $includeExpiredWhenDisabled, fn ($q) => $q->whereDate('expiry_date', '<', now((string) Setting::get('timezone', config('app.timezone')))->toDateString()))
+            ->when($days === 0 && $includeExpiredWhenDisabled, fn ($q) => $q->expiredOn(app(BusinessClock::class)->localNow()->toDateString()))
             ->when($includeExpiredWhenDisabled, fn ($q) => $q->whereHas('store', fn ($stores) => $stores->where('status', 'active')))
             ->when($storeIds !== null, fn ($q) => $q->whereIn('store_id', $storeIds))
             ->with(['productVariant.product.brand', 'productVariant.values.option', 'store'])
@@ -124,6 +124,7 @@ final class StockAlertService
         $stockSubquery = Batch::query()
             ->select('product_variant_id', DB::raw('SUM(remaining_quantity) as store_stock'))
             ->active()
+            ->withinExpiry()
             ->whereIn('store_id', $storeIds)
             ->groupBy('product_variant_id');
 

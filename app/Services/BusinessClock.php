@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Batch;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -21,6 +22,11 @@ final class BusinessClock
     public function currentZone(bool $locked = false): string
     {
         return (string) Setting::get('timezone', self::DEFAULT_TIMEZONE, locked: $locked);
+    }
+
+    public function localNow(bool $locked = false): CarbonImmutable
+    {
+        return CarbonImmutable::now($this->currentZone($locked));
     }
 
     public function version(bool $locked = false): int
@@ -93,6 +99,14 @@ final class BusinessClock
             'effective_at' => $instant->format('Y-m-d H:i:s.u'),
             'actor_id' => $actor->id,
         ]);
+
+        $oldDate = $instant->setTimezone($from)->toDateString();
+        $newDate = $instant->setTimezone($to)->toDateString();
+        if ($newDate < $oldDate) {
+            Batch::query()->whereNull('expiry_transition_version')
+                ->where('expiry_date', '>=', $newDate)->where('expiry_date', '<', $oldDate)
+                ->toBase()->update(['expiry_transition_version' => $version]);
+        }
 
         activity('business_timezone')->causedBy($actor)->event('updated')
             ->withProperties([...$zones, 'effective_at' => $instant->toISOString()])->log('updated');

@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Catalog;
 use App\Models\ProductVariant;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 final class CatalogService
@@ -27,6 +28,8 @@ final class CatalogService
         'updated_at' => 'catalog.updated_at',
         'id' => 'catalog.id',
     ];
+
+    public function __construct(private readonly BusinessClock $clock) {}
 
     /** @param list<array<string, mixed>> $products */
     public function updateVendorOffers(int $vendorId, array $products): void
@@ -157,7 +160,12 @@ final class CatalogService
     public function create(array $data): Catalog
     {
         return DB::transaction(function () use ($data): Catalog {
-            $catalog = Catalog::create($data);
+            $this->clock->lock();
+            $catalog = new Catalog($data);
+            $markedOutdated = (bool) ($data['is_outdated'] ?? false);
+            $catalog->renewPrice($this->clock->localNow(locked: true));
+            $catalog->is_outdated = $markedOutdated;
+            $catalog->save();
             $actor = auth()->user();
             $variant = ProductVariant::query()->lockForUpdate()->whereKey($catalog->product_variant_id)->sole();
             if ($actor !== null && $variant->replacement_cost_event_id === null && $variant->catalogEntries()->where('status', 'active')->where('is_outdated', false)->count() === 1) {
@@ -190,10 +198,24 @@ final class CatalogService
     public function update(Catalog $catalog, array $data): Catalog
     {
         return DB::transaction(function () use ($catalog, $data): Catalog {
-            $catalog->update($data);
+            $this->clock->lock();
+            $catalog = Catalog::query()->lockForUpdate()->findOrFail($catalog->id);
+            $references = app(ReplacementCostService::class);
+            if ($catalog->priceValidity() !== 'current') {
+                $references->clearUnavailableReferences($catalog->id);
+            }
+            $confirm = Arr::pull($data, 'confirm_price', false);
+            $markedOutdated = Arr::pull($data, 'is_outdated', false);
+            $catalog->fill($data);
+            if ($catalog->isDirty('price') || $confirm) {
+                $catalog->renewPrice($this->clock->localNow(locked: true));
+            } elseif ($markedOutdated) {
+                $catalog->is_outdated = true;
+            }
+            $catalog->save();
 
             if (auth()->user() !== null && $catalog->wasChanged(['price', 'unit_id', 'vendor_id', 'product_variant_id', 'status', 'is_outdated'])) {
-                app(ReplacementCostService::class)->refreshCatalog($catalog, auth()->user());
+                $references->refreshCatalog($catalog, auth()->user());
             }
 
             return $catalog->load(['vendor', 'productVariant.product', 'productVariant.values.option', 'unit']);

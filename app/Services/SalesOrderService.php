@@ -55,6 +55,7 @@ final class SalesOrderService
         private readonly InventoryCostService $inventoryCostService,
         private readonly SalesOrderTotalsService $totalsService,
         private readonly MonetaryPrecisionService $money,
+        private readonly BusinessClock $clock,
     ) {}
 
     /**
@@ -287,6 +288,7 @@ final class SalesOrderService
 
         try {
             $completedOrder = DB::transaction(function () use ($order, $data, $actor, $handoverToken): SalesOrder {
+                $this->clock->lock();
                 $shift = $this->requiredPosShift($actor, true);
                 $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
                 $this->assertPosDraft($lockedOrder, $actor, $shift);
@@ -841,6 +843,8 @@ final class SalesOrderService
     private function fulfillUsingPreview(SalesOrder $order, array $allocations, User $actor): SalesOrder
     {
         return DB::transaction(function () use ($order, $allocations, $actor): SalesOrder {
+            $this->clock->lock();
+            $today = $this->clock->localNow(locked: true)->toDateString();
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
             if ($lockedOrder->status !== SalesOrderStatus::VALIDATED) {
                 throw new InvalidArgumentException('Only validated orders can be fulfilled.');
@@ -894,7 +898,7 @@ final class SalesOrderService
                     || $batch->product_variant_id !== $item->product_variant_id
                     || $batch->store_id !== $lockedOrder->store_id
                     || $batch->status !== 'active'
-                    || ($batch->expiry_date !== null && $batch->expiry_date->toDateString() < now((string) Setting::get('timezone', config('app.timezone')))->toDateString())) {
+                    || $batch->isExpiredOn($today)) {
                     throw new InvalidArgumentException('The handover list is no longer available. Generate a new list.');
                 }
             }
@@ -1158,10 +1162,7 @@ final class SalesOrderService
             'items.productVariant.activeSaleUnits',
             'items.productVariant.storeLocations' => fn (HasMany $query): HasMany => $query->where('store_id', $order->store_id),
             'items.productVariant.batches' => fn (HasMany $query): HasMany => $query
-                ->where('store_id', $order->store_id)
-                ->where('status', 'active')
-                ->where('remaining_quantity', '>', 0)
-                ->where(fn ($query) => $query->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', now((string) Setting::get('timezone', config('app.timezone')))->toDateString()))
+                ->whereIn('batches.id', Batch::query()->select('id')->fulfillableAt($order->store_id))
                 ->orderByRaw('expiry_date IS NULL')
                 ->orderBy('expiry_date')
                 ->orderBy('created_at'),
