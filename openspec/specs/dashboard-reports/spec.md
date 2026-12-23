@@ -265,6 +265,12 @@ delivered sales, customer debt or a stock reservation.
 Retain Today as default, Last 7 days, Last 30 days, Month to date, custom dates
 and permitted-store selection. Each query SHALL be limited to one year, with
 earlier years consultable separately and future reporting dates excluded.
+If a business timezone change moves the date backward, a reader MAY separately
+consult an already elapsed date now ahead of Today. Include only its elapsed
+segments before the actual change instant (exclusive), identify them as
+pre-change and exclude them from Today. Reject dates without an elapsed
+segment and never include future events.
+
 This cap SHALL NOT be treated as data deletion or historical retention.
 
 #### Scenario: Consulting a year long before the current year
