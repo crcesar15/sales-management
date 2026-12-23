@@ -1,36 +1,44 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { router } from "@inertiajs/vue3";
 import { Button } from "primevue";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
-import CloseShiftDialog from "@pages/CashRegisterShifts/Show/Components/CloseShiftDialog.vue";
+import CloseShiftPage from "@pages/CashRegisterShifts/Components/CloseShiftPage.vue";
 import { useAuth } from "@composables/useAuth";
 
 defineOptions({ layout: AppLayout });
-defineProps<{ shift: { id: number } }>();
+const props = defineProps<{ shift: { id: number } }>();
 
 const { t } = useI18n();
 const { can } = useAuth();
-const visible = ref(false);
+const showClosePage = ref(false);
 const forceClose = ref(false);
 const canCloseSelectedPath = computed(() => can(forceClose.value ? "shift.manage" : "shift.close"));
 
-watch(canCloseSelectedPath, (allowed) => {
-  if (!allowed) visible.value = false;
+watch([canCloseSelectedPath, () => props.shift.id], ([allowed, shiftId], [, previousShiftId]) => {
+  if (!allowed || shiftId !== previousShiftId) showClosePage.value = false;
 });
 
-function openCloseDialog(exceptional: boolean): void {
+function openClosePage(exceptional: boolean): void {
   if (!can(exceptional ? "shift.manage" : "shift.close")) return;
   forceClose.value = exceptional;
-  visible.value = true;
+  showClosePage.value = true;
+}
+
+function cancelClose(): void {
+  showClosePage.value = false;
+  void nextTick(() => document.getElementById(forceClose.value ? "shift-force-close-trigger" : "shift-close-trigger")?.focus());
 }
 </script>
 
 <template>
-  <main class="grid min-w-0 gap-4">
+  <main v-if="showClosePage" class="min-w-0">
+    <CloseShiftPage :key="shift.id" :shift="shift" :force-close="forceClose" :can-force-close="can('shift.manage')" @cancel="cancelClose" />
+  </main>
+  <main v-else class="grid min-w-0 gap-4">
     <AdminPageHeader :title="t('Close current shift')" :compact-title="t('Close current shift')">
       <template #actions>
         <Button
@@ -44,16 +52,14 @@ function openCloseDialog(exceptional: boolean): void {
       <p class="m-0 font-medium">{{ t("Shift") }} #{{ shift.id }}</p>
       <div class="flex flex-col gap-2 md:flex-row">
         <Button
-          v-if="can('shift.close')" :label="t('Close Shift')" icon="fa fa-lock"
-          class="min-h-11" @click="openCloseDialog(false)"
+          v-if="can('shift.close')" id="shift-close-trigger" :label="t('Close Shift')" icon="fa fa-lock"
+          class="min-h-11" @click="openClosePage(false)"
         />
         <Button
-          v-if="can('shift.manage')" :label="t('Force Close Shift')" icon="fa fa-triangle-exclamation"
-          severity="danger" outlined class="min-h-11" @click="openCloseDialog(true)"
+          v-if="can('shift.manage')" id="shift-force-close-trigger" :label="t('Force Close Shift')" icon="fa fa-triangle-exclamation"
+          severity="danger" outlined class="min-h-11" @click="openClosePage(true)"
         />
       </div>
     </section>
-
-    <CloseShiftDialog v-model:visible="visible" :shift="shift" :force-close="forceClose" />
   </main>
 </template>

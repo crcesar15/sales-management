@@ -188,6 +188,20 @@ interface ShiftReconciliation {
   };
 }
 
+export interface ShiftClosureResult {
+  id: number;
+  status: "closed" | "forced_close";
+  user: ShiftUser | null;
+  closed_by: ShiftUser | null;
+  closed_at: string;
+  exact: {
+    closing_balance: string;
+    expected_closing: string;
+    difference: string;
+  };
+  can_view_history: boolean;
+}
+
 export interface ReviewedShiftClosing extends ShiftReconciliation {
   review_token: string;
   exact: ShiftReconciliation["exact"] & {

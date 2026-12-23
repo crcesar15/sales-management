@@ -8,7 +8,7 @@ import Decimal from "decimal.js";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import MovementForm from "@pages/CashRegisterShifts/Show/Components/MovementForm.vue";
-import CloseShiftDialog from "@pages/CashRegisterShifts/Show/Components/CloseShiftDialog.vue";
+import CloseShiftPage from "@pages/CashRegisterShifts/Components/CloseShiftPage.vue";
 import MovementList from "@pages/CashRegisterShifts/Show/Components/MovementList.vue";
 import CorrectionDialog from "@pages/CashRegisterShifts/Show/Components/CorrectionDialog.vue";
 import CorrectionHistory from "@pages/CashRegisterShifts/Show/Components/CorrectionHistory.vue";
@@ -53,7 +53,7 @@ const returnUrl = shiftOrigin(page.url);
 const returnLabel = computed(() => t(returnUrl ? "Go back" : "View list"));
 
 const showMovementDialog = ref(false);
-const showCloseDialog = ref(false);
+const showClosePage = ref(false);
 const isForceClose = ref(false);
 const { user, can, canAll } = useAuth();
 const isOwnShift = computed(() => user.value?.id === props.shift.user_id);
@@ -101,8 +101,8 @@ const canAddMovement = computed(() => isOpen.value && can("cash_movement.create"
 watch(canAddMovement, (allowed) => {
   if (!allowed) showMovementDialog.value = false;
 });
-watch(() => (isForceClose.value ? canForceClose.value : canClose.value), (allowed) => {
-  if (!allowed) showCloseDialog.value = false;
+watch([() => isForceClose.value ? canForceClose.value : canClose.value, () => props.shift.id], ([allowed, shiftId], [, previousShiftId]) => {
+  if (!allowed || shiftId !== previousShiftId) showClosePage.value = false;
 });
 
 const statuses = {
@@ -151,25 +151,28 @@ function refreshDetail() {
   router.visit(route("shifts.show", { shift: props.shift.id, _query: { return: returnUrl } }), { preserveState: false });
 }
 
-const onShiftClosed = () => {
-  showCloseDialog.value = false;
-  if (can("shift.view")) refreshDetail();
-};
-
 const onMovementAdded = () => {
   showMovementDialog.value = false;
   refreshDetail();
 };
 
-const openCloseDialog = (force: boolean) => {
+const openClosePage = (force: boolean) => {
   if (!(force ? canForceClose.value : canClose.value)) return;
   isForceClose.value = force;
-  showCloseDialog.value = true;
+  showClosePage.value = true;
 };
+
+function cancelClose(): void {
+  showClosePage.value = false;
+  void nextTick(() => document.getElementById(isForceClose.value ? "shift-force-close-trigger" : "shift-close-trigger")?.focus());
+}
 </script>
 
 <template>
-  <main class="grid min-w-0 gap-4">
+  <main v-if="showClosePage" class="min-w-0">
+    <CloseShiftPage :key="shift.id" :shift="shift" :force-close="isForceClose" :can-force-close="canForceClose" @cancel="cancelClose" />
+  </main>
+  <main v-else class="grid min-w-0 gap-4">
     <AdminPageHeader :title="t('Shift Details')" :compact-title="`${t('Shift Details')} #${shift.id}`">
       <template #actions>
         <Button
@@ -267,12 +270,12 @@ const openCloseDialog = (force: boolean) => {
       <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
       <div class="flex flex-col gap-2 md:flex-row-reverse md:flex-wrap">
         <Button
-          v-if="canClose" :label="t('Close Shift')" icon="fa fa-lock"
-          class="[--admin-control-min:3rem] w-full md:w-auto" @click="openCloseDialog(false)"
+          v-if="canClose" id="shift-close-trigger" :label="t('Close Shift')" icon="fa fa-lock"
+          class="[--admin-control-min:3rem] w-full md:w-auto" @click="openClosePage(false)"
         />
         <Button
-          v-if="canForceClose" :label="t('Force Close Shift')" icon="fa fa-exclamation-triangle" severity="danger" outlined
-          class="[--admin-control-min:3rem] w-full md:w-auto" @click="openCloseDialog(true)"
+          v-if="canForceClose" id="shift-force-close-trigger" :label="t('Force Close Shift')" icon="fa fa-exclamation-triangle" severity="danger" outlined
+          class="[--admin-control-min:3rem] w-full md:w-auto" @click="openClosePage(true)"
         />
       </div>
     </div>
@@ -283,12 +286,6 @@ const openCloseDialog = (force: boolean) => {
       :latest="latest.get(correctionTarget.movementId)" @hide="closeCorrection"
     />
     <MovementForm v-model:visible="showMovementDialog" :shift-id="shift.id" @movement-added="onMovementAdded" />
-    <CloseShiftDialog
-      v-model:visible="showCloseDialog"
-      :shift="shift"
-      :force-close="isForceClose"
-      @shift-closed="onShiftClosed"
-    />
   </main>
 </template>
 
