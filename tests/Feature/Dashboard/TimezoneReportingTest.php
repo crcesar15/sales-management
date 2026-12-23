@@ -258,7 +258,8 @@ it('counts real QR receipts on their own side of a timezone change within the sa
         [$before, '2026-06-16T03:51:00.125000Z', '2026-06-15'],
         [$after, '2026-06-16T03:51:00.750000Z', '2026-06-16'],
     ] as [$order, $effectiveAt, $businessDate]) {
-        get(route('sales-orders.show', $order))->assertOk()->assertInertia(fn (Assert $page) => $page
+        get(route('sales-orders.show', $order))->assertRedirect(route('sales-orders.edit', $order));
+        get(route('sales-orders.edit', $order))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('order.status', 'validated')->where('order.payment_status', 'paid')
             ->has('order.payments', 1)->where('order.payments.0.payment_method', 'qr')
             ->where('order.payments.0.effective_at', $effectiveAt)->where('order.payments.0.effective_business_date', $businessDate)
