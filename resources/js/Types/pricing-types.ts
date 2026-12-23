@@ -1,3 +1,5 @@
+import type { CatalogPriceValidity } from "./catalog-types";
+
 export interface PricingEvaluation {
   cost: number | null;
   price: number;
@@ -13,7 +15,7 @@ export interface PricingSaleUnit extends PricingEvaluation {
   conversion_factor?: number;
 }
 
-export interface PricingOffer {
+export interface PricingOffer extends CatalogPriceValidity {
   id: number;
   vendor_id: number;
   supplier_name: string | null;
@@ -22,7 +24,6 @@ export interface PricingOffer {
   price: number;
   conversion_factor: number;
   eligible: boolean;
-  is_outdated: boolean;
 }
 
 export interface ReplacementPricing {

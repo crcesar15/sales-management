@@ -32,17 +32,19 @@ const busy = shallowRef(false);
 const pricing = computed(() => props.variant.pricing);
 const offers = computed(() =>
   pricing.value.offers
-    .filter((offer) => offer.eligible || offer.id === catalogId.value)
+    .filter((offer) => offer.eligible)
     .map((offer) => ({
       ...offer,
       label: `${offer.supplier_name} · ${offer.unit_name} · ${money(offer.id === pricing.value.catalog_id ? (pricing.value.replacement_cost ?? offer.cost) : offer.cost)} / ${pricing.value.base_unit}`,
     })),
 );
-const selectedCost = computed(() =>
-  catalogId.value === pricing.value.catalog_id
-    ? pricing.value.replacement_cost
-    : (pricing.value.offers.find((offer) => offer.id === catalogId.value)?.cost ?? null),
-);
+const selectedOffer = computed(() => offers.value.find((offer) => offer.id === catalogId.value));
+const hasUnverifiedOffer = computed(() => pricing.value.offers.some((offer) => offer.validity_status === "unverified"));
+const selectedCost = computed(() => {
+  if (catalogId.value === null) return pricing.value.catalog_id === null ? pricing.value.replacement_cost : null;
+  if (!selectedOffer.value) return null;
+  return catalogId.value === pricing.value.catalog_id ? pricing.value.replacement_cost : selectedOffer.value.cost;
+});
 const marginTypes = computed(() => [
   { label: "%", value: "percent" },
   { label: currencyCode, value: "amount" },
@@ -106,11 +108,18 @@ function manage(action: "outdated" | "current" | "review") {
         fluid
       />
       <small v-if="supplierError" id="pricing-supplier-error" class="flex gap-1 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-0.5" aria-hidden="true" /> {{ te(supplierError) ? t(supplierError) : supplierError }}</small>
-      <p v-if="!offers.length" class="m-0 text-sm text-surface-600 dark:text-surface-300">
-        {{ t("Add a current supplier offer in the catalog to configure replacement pricing.") }}
+      <p v-if="hasUnverifiedOffer" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+        {{ t("Unverified offers cannot be used for replacement pricing. Confirm or update their prices in the supplier catalog.") }}
+      </p>
+      <p v-else-if="!offers.length" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+        {{ t("Add a current offer or confirm an existing price in the supplier catalog to configure replacement pricing.") }}
+      </p>
+      <p v-if="selectedOffer?.price_expires_at" class="m-0 text-sm tabular-nums text-surface-600 dark:text-surface-300">
+        {{ t("Price expiry") }}:
+        <time :datetime="selectedOffer.price_expires_at">{{ formatDatetime(selectedOffer.price_expires_at) }}</time>
       </p>
       <p class="m-0 text-sm text-surface-600 dark:text-surface-300">
-        {{ t("Approving a purchase order selects that supplier. Separate PO discounts do not lower this reference.") }}
+        {{ t("You can still negotiate purchase prices. Approving a purchase order can select its supplier when the offer is current. Separate order discounts do not lower this reference.") }}
       </p>
     </div>
     <dl class="m-0 grid grid-cols-1 gap-4 @xl:grid-cols-2">
@@ -234,6 +243,9 @@ function manage(action: "outdated" | "current" | "review") {
         @click="manage('review')"
       />
       <small v-if="formDirty">{{ t("Save or discard changes before managing the reference.") }}</small>
+      <p v-if="pricing.outdated" class="m-0 basis-full text-sm text-surface-600 dark:text-surface-300">
+        {{ t("Use Mark reference current only after verifying the linked offer’s price with the supplier.") }}
+      </p>
     </div>
     <slot name="before-history" />
     <section v-if="evaluation?.sale_units.length" class="flex flex-col gap-3" :aria-label="t('Selling unit review')">

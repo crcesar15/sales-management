@@ -3,7 +3,7 @@ import { Button, useToast } from "primevue";
 import { router } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
-import { ref } from "vue";
+import { ref, shallowRef } from "vue";
 import AppLayout from "@layouts/admin.vue";
 import CatalogEntryForm from "../Components/CatalogEntryForm.vue";
 import type { VendorResponse } from "@/Types/vendor-types";
@@ -19,8 +19,11 @@ const props = defineProps<{
 const toast = useToast();
 const { t } = useI18n();
 const formRef = ref<InstanceType<typeof CatalogEntryForm> | null>(null);
+const saving = shallowRef(false);
 
 const handleSubmit = (payload: CatalogPayload) => {
+  if (saving.value) return;
+  saving.value = true;
   router.put(route("vendors.catalog.update", [props.vendor.id, props.catalog.id]), payload, {
     onSuccess: () => {
       toast.add({
@@ -33,6 +36,9 @@ const handleSubmit = (payload: CatalogPayload) => {
     },
     onError: (errs: Record<string, string>) => {
       formRef.value?.handleError(errs);
+    },
+    onFinish: () => {
+      saving.value = false;
     },
   });
 };
@@ -52,9 +58,23 @@ const goBack = () => {
           {{ t("Edit Catalog Entry") }}
         </h2>
       </div>
-      <Button icon="fa fa-save" :label="t('Save')" raised class="shrink-0 uppercase" @click="formRef?.submit" />
     </div>
 
     <CatalogEntryForm ref="formRef" :vendor="vendor" :initial-values="catalog" :is-editing="true" @submit="handleSubmit" />
+
+    <hr class="my-4 border-0 border-t border-surface-300 dark:border-surface-700" />
+    <div class="@container">
+      <div class="flex justify-end">
+        <Button
+          type="submit"
+          form="catalog-entry-form"
+          icon="fa fa-save"
+          :label="t(saving ? 'Saving…' : 'Save')"
+          :loading="saving"
+          :disabled="saving"
+          class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3"
+        />
+      </div>
+    </div>
   </div>
 </template>

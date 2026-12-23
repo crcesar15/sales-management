@@ -3,14 +3,20 @@ import type { ProductResponse } from "./product-types";
 export type CatalogPaymentTerms = "immediate" | "credit" | "both";
 export type CatalogPaymentTermsResponse = CatalogPaymentTerms | "debit";
 
-export interface Catalog {
+export interface CatalogPriceValidity {
+  validity_status: "current" | "unverified" | "outdated";
+  is_outdated: boolean;
+  price_confirmed_at: string | null;
+  price_expires_at: string | null;
+}
+
+export interface Catalog extends CatalogPriceValidity {
   // columns
   id: number;
   vendor_id: number;
   product_variant_id: number;
   unit_id: number | null;
   price: number;
-  is_outdated?: boolean;
   payment_terms: CatalogPaymentTermsResponse | null;
   details: string | null;
   status: "active" | "inactive";
@@ -56,11 +62,13 @@ export interface VendorCatalogEntry extends Omit<CatalogResponse, "purchase_unit
 }
 
 export interface CatalogPayload {
-  [key: string]: any;
+  [key: string]: string | number | boolean | null | undefined;
   vendor_id: number;
   product_variant_id: number;
   unit_id?: number | null;
   price: number;
+  is_outdated?: true;
+  confirm_price?: true;
   payment_terms?: CatalogPaymentTerms | null;
   details?: string | null;
   status: "active" | "inactive";
@@ -114,7 +122,7 @@ export interface CatalogGroupedEntry {
   catalog_entries: CatalogResponse[];
 }
 
-export interface CatalogVariantVendor {
+export interface CatalogVariantVendor extends CatalogPriceValidity {
   id: number;
   vendor: { id: number; fullname: string } | null;
   price: number;

@@ -22,6 +22,7 @@ import { computed, ref, watch } from "vue";
 import { router, useForm } from "@inertiajs/vue3";
 import { route } from "ziggy-js";
 import { useI18n } from "vue-i18n";
+import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import type { VendorResponse } from "@/Types/vendor-types";
 import type { CatalogResponse } from "@/Types/catalog-types";
 
@@ -50,6 +51,7 @@ const props = defineProps<{
 const toast = useToast();
 const confirm = useConfirm();
 const { t } = useI18n();
+const { formatDatetime } = useDatetimeFormatter();
 
 const filter = ref(props.filters.filter ?? "");
 const status = ref(props.filters.status ?? "active");
@@ -259,9 +261,19 @@ const goBack = () => {
             </template>
           </Column>
 
-          <Column field="price" :header="t('Price')" sortable>
+          <Column field="price" :header="t('Price')" sortable :pt="{ columnHeaderContent: 'justify-end' }">
             <template #body="{ data }">
-              <span>BOB {{ data.price.toFixed(2) }}</span>
+              <div class="flex flex-col items-end gap-1 text-right">
+                <span class="tabular-nums">BOB {{ data.price.toFixed(2) }}</span>
+                <Tag
+                  :value="t(`Supplier price validity: ${data.validity_status}`)"
+                  :severity="data.validity_status === 'current' ? 'success' : 'warn'"
+                />
+                <small v-if="data.price_expires_at" class="text-surface-600 tabular-nums dark:text-surface-300">
+                  {{ t("Price expiry") }}:
+                  <time :datetime="data.price_expires_at">{{ formatDatetime(data.price_expires_at) }}</time>
+                </small>
+              </div>
             </template>
           </Column>
 
@@ -297,6 +309,7 @@ const goBack = () => {
                 <Button
                   v-can="'catalog.edit'"
                   v-tooltip.top="t('Edit')"
+                  :aria-label="`${t('Edit Catalog Entry')} #${data.id}`"
                   icon="fa fa-edit"
                   text
                   rounded

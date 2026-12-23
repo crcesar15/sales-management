@@ -203,9 +203,19 @@ const formatPaymentTerms = (terms: string | null): string => {
                 </template>
               </Column>
 
-              <Column field="price" :header="t('Price')" sortable>
+              <Column field="price" :header="t('Price')" sortable :pt="{ columnHeaderContent: 'justify-end' }">
                 <template #body="{ data }">
-                  <span class="font-medium">{{ formatCurrency(String(data.price)) }}</span>
+                  <div class="flex flex-col items-end gap-1 text-right">
+                    <span class="font-medium tabular-nums">{{ formatCurrency(String(data.price)) }}</span>
+                    <Tag
+                      :value="t(`Supplier price validity: ${data.validity_status}`)"
+                      :severity="data.validity_status === 'current' ? 'success' : 'warn'"
+                    />
+                    <small v-if="data.price_expires_at" class="text-surface-600 tabular-nums dark:text-surface-300">
+                      {{ t("Price expiry") }}:
+                      <time :datetime="data.price_expires_at">{{ formatDatetime(data.price_expires_at) }}</time>
+                    </small>
+                  </div>
                 </template>
               </Column>
 
@@ -248,6 +258,7 @@ const formatPaymentTerms = (terms: string | null): string => {
                     <Button
                       v-can="'catalog.edit'"
                       v-tooltip.top="t('Edit')"
+                      :aria-label="`${t('Edit Catalog Entry')} #${data.id}`"
                       icon="fa fa-edit"
                       text
                       rounded
