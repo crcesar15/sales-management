@@ -48,6 +48,7 @@ MeasurementUnit::factory()->trashed()->create(['name' => 'Browser Archived', 'ab
 
 if (getenv('PW_TIMEZONE_FIXTURE') === '1') {
     (new SettingsSeeder)->run();
+    (require __DIR__ . '/timezone-fixtures.php')($admin);
 }
 
 if (getenv('PW_NAVIGATION_RETURN_FIXTURE') === '1') {
