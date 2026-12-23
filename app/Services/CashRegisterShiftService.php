@@ -284,7 +284,14 @@ final class CashRegisterShiftService
             $snapshot = $this->reviewedClosingSnapshot($lockedShift, $currentActor, $counted, $exceptional, $reviewToken);
             $expected = $snapshot['exact']['expected_closing'];
             $difference = $counted->minus($expected);
-            $this->validateDiscrepancyReason($difference, $discrepancyReason);
+
+            if (! $exceptional && ! $difference->isZero()) {
+                throw new InvalidArgumentException('Ordinary closure requires the counted cash to match the expected closing.');
+            }
+
+            if ($exceptional && blank($discrepancyReason)) {
+                throw new InvalidArgumentException('A reason is required for exceptional closure.');
+            }
 
             $lockedShift->update([
                 'status' => $status,
@@ -306,7 +313,12 @@ final class CashRegisterShiftService
                     : ['difference' => $difference->toString()])
                 ->log($exceptional ? "Shift force-closed by {$currentActor->full_name}" : "Shift closed. Difference: {$difference}");
 
-            return $lockedShift->load(['register', 'cashier', 'closer', 'movements']);
+            return $lockedShift->load([
+                'register',
+                'cashier' => fn ($cashier) => $cashier->withTrashed(),
+                'closer',
+                'movements',
+            ]);
         });
     }
 
@@ -492,13 +504,6 @@ final class CashRegisterShiftService
 
         if (! in_array($to, $allowed, true)) {
             throw new InvalidArgumentException("Cannot transition shift from {$from} to {$to}.");
-        }
-    }
-
-    private function validateDiscrepancyReason(BigDecimal $difference, ?string $discrepancyReason): void
-    {
-        if (! $difference->isZero() && blank($discrepancyReason)) {
-            throw new InvalidArgumentException('A discrepancy reason is required when the counted cash does not match the expected closing.');
         }
     }
 }
