@@ -207,9 +207,9 @@ it('clarifies an old opening next to the original close without affecting today 
         'amount' => '10.125', 'received_amount' => '10.13', 'change_amount' => '9.87', 'settlement_rounding' => '0.005',
     ]);
     SalesOrderPayment::factory()->create($payment + ['amount' => '59.87', 'received_amount' => '59.87']);
-    $review = reviewShiftCount($shift, '105.00')->assertJsonPath('data.exact.cash_sales', '70.00')
+    $review = reviewShiftCount($shift, '105.00', exceptional: true)->assertJsonPath('data.exact.cash_sales', '70.00')
         ->assertJsonPath('data.exact.expected_closing', '100.00');
-    $this->patch(route('shifts.close', $shift), [
+    $this->patch(route('shifts.force-close', $shift), [
         'review_token' => $review->json('data.review_token'),
         'closing_balance' => '105.00', 'discrepancy_reason' => 'Original cash count',
     ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
@@ -222,7 +222,7 @@ it('clarifies an old opening next to the original close without affecting today 
     submitCorrection($shift, correctionIntent(['mode' => 'historical', 'amount' => '35.00', 'previous_id' => $closed['corrections'][0]['id']]))
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
 
-    correctionDetail($shift)->assertJsonPath('props.shift.status', 'closed')
+    correctionDetail($shift)->assertJsonPath('props.shift.status', 'forced_close')
         ->assertJsonPath('props.shift.exact.expected_closing', '100.00')
         ->assertJsonPath('props.shift.exact.closing_balance', '105.00')
         ->assertJsonPath('props.shift.exact.difference', '5.00')
@@ -291,6 +291,9 @@ it('rejects a stale or missing review after a net-zero correction and freezes th
     $pos = $channel === 'POS';
     $exceptional = $channel === 'shifts.force-close';
     $count = ['closing_balance' => '280.00'];
+    if ($exceptional) {
+        $count['discrepancy_reason'] = 'Cashier unavailable; drawer recounted.';
+    }
     if ($pos) {
         $this->actingAs($this->cashier, 'sanctum');
     }

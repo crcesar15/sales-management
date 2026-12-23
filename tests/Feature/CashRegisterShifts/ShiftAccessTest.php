@@ -350,6 +350,9 @@ it('preserves draft and terminal guards for authorized closers without giving th
     expect($shift->refresh()->getRawOriginal())->toBe($before)->and($draft->refresh()->getRawOriginal())->toBe($draftBefore);
 
     $draft->update(['status' => 'cancelled', 'payment_status' => 'voided']);
+    if (! $exceptional) {
+        $data['closing_balance'] = '10.000001';
+    }
     $review = reviewShiftCount($shift, $data['closing_balance'], $exceptional, $pos)->assertJsonPath('data.open_drafts_count', 0);
     $confirmation = $data + ['review_token' => $review->json('data.review_token')];
     $response = $this->patchJson($url, $confirmation);

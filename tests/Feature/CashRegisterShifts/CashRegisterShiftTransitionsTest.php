@@ -83,7 +83,9 @@ it('allows force-closing an open shift (open -> forced_close)', function () {
 
     actingAs($this->manager);
     $review = reviewShiftCount($shift, '50.00', exceptional: true);
-    $closed = $this->service->forceCloseShift($shift, $this->manager, '50.00', reviewToken: $review->json('data.review_token'));
+    $closed = $this->service->forceCloseShift(
+        $shift, $this->manager, '50.00', discrepancyReason: 'Cashier unavailable; drawer counted.', reviewToken: $review->json('data.review_token'),
+    );
 
     expect($closed->status)->toBe(CashRegisterShiftStatus::FORCED_CLOSE)
         ->and($closed->closed_at)->not->toBeNull();
