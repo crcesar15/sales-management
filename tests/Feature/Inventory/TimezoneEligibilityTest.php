@@ -15,6 +15,7 @@ use App\Services\SalesOrderService;
 use App\Services\SettingsService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
+use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function activateLotTestTimezone(User $actor, string $zone, string $date): void
@@ -79,12 +80,13 @@ it('keeps inventory, Dashboard, gallery and alerts consistent when the local day
                 ->where('dashboard.inventory.expiring', $firstExpired ? 1 : 2)
                 ->where('dashboard.inventory.stockouts', $firstExpired ? 1 : 0)),
             'gallery' => $this->get(route('pos.product-gallery.index', ['available' => true]))->assertOk()->assertInertia(fn (Assert $page) => $page
-                ->where('variants.data', fn ($rows): bool => collect($rows)->pluck('id')->sort()->values()->all()
+                ->where('variants.data', fn (mixed $rows): bool => $rows instanceof Collection && $rows->pluck('id')->sort()->values()->all()
                     === ($firstExpired ? [$second->product_variant_id] : [$first->product_variant_id, $second->product_variant_id]))),
             'alerts' => $this->get(route('inventory.alerts', ['tab' => 'expiry', 'store_id' => $store->id, 'per_store' => 1]))->assertOk()->assertInertia(fn (Assert $page) => $page
                 ->where('summary.expiry_count', 2)
                 ->where('expiryAlerts.data.0.id', $first->id)->where('expiryAlerts.data.0.expiry_status', $firstStatus)
                 ->where('expiryAlerts.data.1.id', $second->id)->where('expiryAlerts.data.1.expiry_status', 'expiring_soon')),
+            default => throw new UnhandledMatchError('Unknown inventory surface: ' . $surface),
         };
     };
 

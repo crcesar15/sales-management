@@ -15,6 +15,18 @@ use App\Services\SettingsService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
 
+use function Pest\Laravel\get;
+
+function timezoneOfferActor(): User
+{
+    $actor = auth()->user();
+    if (! $actor instanceof User) {
+        throw new UnexpectedValueException('Expected an authenticated offer test actor.');
+    }
+
+    return $actor;
+}
+
 function activateOfferTestTimezone(User $actor, string $zone): void
 {
     $clock = app(BusinessClock::class);
@@ -59,15 +71,43 @@ function legacyTimezoneOffer(ProductVariant $variant, bool $outdated = false): C
     ]);
 }
 
+/** @return array<array-key, mixed> */
 function timezoneOfferPricing(ProductVariant $variant): array
 {
-    return test()->get(route('inventory.variants.show', ['variant' => $variant, 'tab' => 'pricing']))
+    $pricing = get(route('inventory.variants.show', ['variant' => $variant, 'tab' => 'pricing']))
         ->assertOk()->assertInertia()->inertiaProps('variant.pricing');
+    if (! is_array($pricing)) {
+        throw new UnexpectedValueException('Expected variant pricing data.');
+    }
+
+    return $pricing;
 }
 
+/** @return array<array-key, mixed> */
+function timezoneOfferPriceRows(ProductVariant $variant, string $key): array
+{
+    $rows = timezoneOfferPricing($variant)[$key] ?? null;
+    if (! is_array($rows)) {
+        throw new UnexpectedValueException('Expected pricing rows for ' . $key . '.');
+    }
+
+    return $rows;
+}
+
+/** @return array<array-key, mixed> */
 function timezoneOfferState(Catalog $offer): array
 {
-    return collect(timezoneOfferPricing($offer->productVariant)['offers'])->firstWhere('id', $offer->id);
+    $variant = $offer->productVariant;
+    if (! $variant instanceof ProductVariant) {
+        throw new UnexpectedValueException('Expected a product variant for the offer.');
+    }
+
+    $state = collect(timezoneOfferPriceRows($variant, 'offers'))->firstWhere('id', $offer->id);
+    if (! is_array($state)) {
+        throw new UnexpectedValueException('Expected a pricing row for the offer.');
+    }
+
+    return $state;
 }
 
 beforeEach(function (): void {
@@ -79,7 +119,7 @@ beforeEach(function (): void {
 });
 
 it('keeps the original DST-aware expiry instant despite activation, notes, a sibling price update and lot alert lead time', function (): void {
-    $actor = auth()->user();
+    $actor = timezoneOfferActor();
     $this->travelTo(CarbonImmutable::parse('2026-02-10 18:00:00Z'));
     activateOfferTestTimezone($actor, 'America/New_York');
     $variant = offerTimezoneVariant();
@@ -103,11 +143,11 @@ it('keeps the original DST-aware expiry instant despite activation, notes, a sib
     expect(timezoneOfferState($sibling))->toMatchArray(['eligible' => true, 'is_outdated' => false])
         ->and(timezoneOfferPricing($variant))->toMatchArray(['catalog_id' => null, 'replacement_cost' => null])
         ->and(timezoneOfferState($offer))->toMatchArray(['eligible' => false, 'is_outdated' => true])
-        ->and(collect(timezoneOfferPricing($variant)['history'])->pluck('id')->all())->toContain($original['reference_id']);
+        ->and(collect(timezoneOfferPriceRows($variant, 'history'))->pluck('id')->all())->toContain($original['reference_id']);
 });
 
 it('blocks selection of a legacy current price lacking evidence without treating it as already outdated', function (): void {
-    $actor = auth()->user();
+    $actor = timezoneOfferActor();
     $this->travelTo(CarbonImmutable::parse('2026-06-15 18:00:00Z'));
     $variant = offerTimezoneVariant();
     $unverified = legacyTimezoneOffer($variant);
@@ -132,7 +172,7 @@ it('restores only the updated legacy price and lets the consumer select it until
     $variant = offerTimezoneVariant();
     $offer = legacyTimezoneOffer($variant);
     $sibling = legacyTimezoneOffer($variant);
-    activateOfferTestTimezone(auth()->user(), 'America/Argentina/Buenos_Aires');
+    activateOfferTestTimezone(timezoneOfferActor(), 'America/Argentina/Buenos_Aires');
     app(CatalogService::class)->update($offer, ['price' => '13.00']);
     expect(timezoneOfferState($offer))->toMatchArray(['eligible' => true, 'is_outdated' => false]);
 
@@ -156,7 +196,7 @@ it('renews only the explicitly confirmed price using the active zone and its fal
     $sibling = writeTimezoneOfferPrice($variant);
     $reference = timezoneOfferPricing($variant)['reference_id'];
     $this->travelTo(CarbonImmutable::parse('2026-09-20 18:00:00Z'));
-    activateOfferTestTimezone(auth()->user(), 'America/New_York');
+    activateOfferTestTimezone(timezoneOfferActor(), 'America/New_York');
 
     $this->put(route('inventory.pricing-reference.update', $variant), ['action' => 'current', 'reference_id' => $reference])
         ->assertRedirect()->assertSessionHasNoErrors();
@@ -172,7 +212,7 @@ it('continues to accept a negotiated purchase draft for an outdated offer withou
     $this->travelTo(CarbonImmutable::parse('2026-06-16 03:10:00Z'));
     $variant = offerTimezoneVariant();
     $offer = legacyTimezoneOffer($variant, outdated: true);
-    activateOfferTestTimezone(auth()->user(), 'America/Argentina/Buenos_Aires');
+    activateOfferTestTimezone(timezoneOfferActor(), 'America/Argentina/Buenos_Aires');
 
     $this->postJson(route('api.v1.purchase-orders.store'), [
         'vendor_id' => $offer->vendor_id,

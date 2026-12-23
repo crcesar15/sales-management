@@ -10,12 +10,18 @@ use App\Models\User;
 use App\Services\BusinessClock;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
+
+use function Pest\Laravel\actingAs;
+use function Pest\Laravel\get;
+use function Pest\Laravel\patchJson;
+use function Pest\Laravel\postJson;
 
 beforeEach(function (): void {
     $this->withoutVite();
@@ -39,7 +45,11 @@ function businessTimezoneCashier(): array
     return [$cashier, $register];
 }
 
-/** @param array{from: string, to: string, version: int}|null $confirmation */
+/**
+ * @param  array{from: string, to: string, version: int}|null  $confirmation
+ * @param  array<string, string>  $changes
+ * @return TestResponse<Response>
+ */
 function businessTimezoneSave(User $actor, string $target, ?array $confirmation = null, array $changes = []): TestResponse
 {
     $payload = [
@@ -51,15 +61,18 @@ function businessTimezoneSave(User $actor, string $target, ?array $confirmation 
         $payload['timezone_confirmation'] = $confirmation;
     }
 
-    return test()->actingAs($actor)->from(route('settings'))->put(route('settings.general.update'), $payload);
+    return actingAs($actor)->from(route('settings'))->put(route('settings.general.update'), $payload);
 }
 
 function businessTimezoneVersion(User $manager, string $zone): int
 {
-    $version = test()->actingAs($manager)->get(route('settings'))->assertOk()->assertInertia(
+    $version = actingAs($manager)->get(route('settings'))->assertOk()->assertInertia(
         fn (Assert $page) => $page->component('Settings/Index')->where('settings.general.timezone', $zone)->has('timezoneVersion'),
     )->inertiaProps('timezoneVersion');
     expect($version)->toBeInt();
+    if (is_int($version) === false) {
+        throw new UnexpectedValueException('Expected an integer timezone version.');
+    }
 
     return $version;
 }
@@ -67,38 +80,61 @@ function businessTimezoneVersion(User $manager, string $zone): int
 /** @return list<array{from: string, to: string, actor: int, instant: string}> */
 function businessTimezoneAudit(User $manager): array
 {
-    $entries = test()->actingAs($manager)->get(route('activity-logs', ['order_direction' => 'asc', 'per_page' => 100]))->assertOk()
+    $entries = actingAs($manager)->get(route('activity-logs', ['order_direction' => 'asc', 'per_page' => 100]))->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('activityLogs.data'))->inertiaProps('activityLogs.data');
 
-    return collect($entries)->where('log_name', 'business_timezone')->map(fn (array $entry): array => [
-        'from' => data_get($entry, 'properties.old_timezone'),
-        'to' => data_get($entry, 'properties.new_timezone'),
-        'actor' => data_get($entry, 'causer.id'),
-        'instant' => data_get($entry, 'properties.effective_at'),
-    ])->values()->all();
+    if (is_array($entries) === false) {
+        throw new UnexpectedValueException('Expected activity log rows.');
+    }
+
+    $audit = [];
+    foreach (collect($entries)->where('log_name', 'business_timezone') as $entry) {
+        $from = data_get($entry, 'properties.old_timezone');
+        $to = data_get($entry, 'properties.new_timezone');
+        $actor = data_get($entry, 'causer.id');
+        $instant = data_get($entry, 'properties.effective_at');
+        if (is_string($from) === false || is_string($to) === false || is_int($actor) === false || is_string($instant) === false) {
+            throw new UnexpectedValueException('Expected old and new timezone, actor ID and effective instant in the audit row.');
+        }
+
+        $audit[] = ['from' => $from, 'to' => $to, 'actor' => $actor, 'instant' => $instant];
+    }
+
+    return $audit;
 }
 
 function businessTimezoneOpen(User $cashier, CashRegister $register): int
 {
-    test()->actingAs($cashier)->post(route('shifts.open'), ['cash_register_id' => $register->id, 'opening_balance' => '100.00'])
+    actingAs($cashier)->post(route('shifts.open'), ['cash_register_id' => $register->id, 'opening_balance' => '100.00'])
         ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
-    $shiftId = test()->get(route('shifts.current-close'))->assertOk()->assertInertia()->inertiaProps('shift.id');
+    $shiftId = get(route('shifts.current-close'))->assertOk()->assertInertia()->inertiaProps('shift.id');
     expect($shiftId)->toBeInt();
+    if (is_int($shiftId) === false) {
+        throw new UnexpectedValueException('Expected an integer shift ID.');
+    }
 
     return $shiftId;
 }
 
 function businessTimezoneClose(User $cashier, int $shift): void
 {
-    test()->actingAs($cashier);
-    $token = test()->postJson(route('shifts.closing-summary', $shift), ['closing_balance' => '100.00', 'exceptional' => false])
+    actingAs($cashier);
+    $token = postJson(route('shifts.closing-summary', $shift), ['closing_balance' => '100.00', 'exceptional' => false])
         ->assertOk()->json('data.review_token');
     expect($token)->toBeString()->not->toBeEmpty();
-    test()->patchJson(route('shifts.close', $shift), ['closing_balance' => '100.00', 'review_token' => $token], ['Prefer' => 'return=representation'])
+    patchJson(route('shifts.close', $shift), ['closing_balance' => '100.00', 'review_token' => $token], ['Prefer' => 'return=representation'])
         ->assertOk()->assertJsonPath('data.status', 'closed')->assertJsonPath('data.closed_at', now()->toISOString());
 }
 
 it('rejects a timezone change without explicit confirmation for the current origin and requested target', function (?array $confirmation, array $errors): void {
+    if ($confirmation !== null && (
+        is_string($confirmation['from'] ?? null) === false
+        || is_string($confirmation['to'] ?? null) === false
+        || is_int($confirmation['version'] ?? null) === false
+    )) {
+        throw new UnexpectedValueException('Expected origin, target and version in the confirmation dataset.');
+    }
+
     $manager = businessTimezoneManager();
     $before = Setting::group('general');
 
@@ -131,7 +167,7 @@ it('keeps the old day through a rejected cross-store change and preserves refere
     expect(Setting::group('general'))->toBe($before)
         ->and(businessTimezoneAudit($manager))->toBeEmpty()
         ->and(businessTimezoneVersion($manager, $firstZone))->toBe(0);
-    test()->actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(
+    actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(
         fn (Assert $page) => $page->where('shift.status', 'open')->where('shift.closed_at', null)
             ->where('shift.business_date', '2026-06-15')->where('shift.business_timezone', $firstZone),
     );
@@ -170,7 +206,7 @@ it('keeps the old day through a rejected cross-store change and preserves refere
 
     $this->travelTo(CarbonImmutable::parse('2026-06-16 03:46:00Z'));
     $nextShift = businessTimezoneOpen($cashier, $register);
-    test()->get(route('shifts.show', $nextShift))->assertOk()->assertInertia(
+    get(route('shifts.show', $nextShift))->assertOk()->assertInertia(
         fn (Assert $page) => $page->where('shift.business_date', '2026-06-16')->where('shift.business_timezone', $secondZone)
             ->where('shift.opened_at', '2026-06-16T03:46:00.000000Z'),
     );
@@ -186,7 +222,7 @@ it('keeps the old day through a rejected cross-store change and preserves refere
     expect($classifications())->toBe($expected)
         ->and(app(BusinessClock::class)->classifyDate($secondInstant))->toBe(['date' => '2026-06-15', 'source' => 'proven'])
         ->and(businessTimezoneAudit($manager))->toBe([$firstAudit, $secondAudit]);
-    test()->actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(
+    actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(
         fn (Assert $page) => $page->where('shift.status', 'closed')->where('shift.closure_timing', 'on_time')
             ->where('shift.business_date', '2026-06-15')->where('shift.business_timezone', $firstZone)
             ->where('shift.opened_at', '2026-06-16T03:10:00.000000Z')->where('shift.closed_at', '2026-06-16T03:20:00.000000Z'),
@@ -210,7 +246,7 @@ it('keeps format-only saves available with an open shift and without a timezone 
     businessTimezoneSave($manager, 'America/La_Paz', changes: $formats)->assertRedirect(route('settings'))->assertSessionHasNoErrors();
 
     expect(Setting::group('general'))->toBe(array_replace($before, $formats))->and(businessTimezoneAudit($manager))->toBeEmpty();
-    test()->actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(
+    actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertInertia(
         fn (Assert $page) => $page->where('shift.status', 'open')->where('shift.business_date', '2026-06-15')
             ->where('shift.business_timezone', 'America/La_Paz')->where('shift.opened_at', '2026-06-16T03:10:00.000000Z'),
     );
@@ -221,7 +257,7 @@ it('uses the La Paz fallback for opening and permits confirmed activation from i
     $manager = businessTimezoneManager();
     [$cashier, $register] = businessTimezoneCashier();
     $shift = businessTimezoneOpen($cashier, $register);
-    test()->get(route('shifts.show', $shift))->assertOk()->assertInertia(
+    get(route('shifts.show', $shift))->assertOk()->assertInertia(
         fn (Assert $page) => $page->where('shift.business_date', '2026-06-15')->where('shift.business_timezone', 'America/La_Paz')
             ->where('auth.settings.general.timezone', 'America/La_Paz'),
     );
@@ -244,16 +280,19 @@ it('rolls back activation and shift opening if their audit writes fail', functio
     [$cashier, $register] = businessTimezoneCashier();
     $before = Setting::group('general');
     $simulateFailure = true;
+    $shouldFail = function () use (&$simulateFailure): bool {
+        return $simulateFailure;
+    };
     Exceptions::fake();
-    Event::listen('eloquent.creating: ' . Activity::class, function (Activity $activity) use (&$simulateFailure): void {
-        if ($simulateFailure && in_array($activity->log_name, ['business_timezone', 'cash_register_shift'], true)) {
+    Event::listen('eloquent.creating: ' . Activity::class, function (Activity $activity) use ($shouldFail): void {
+        if ($shouldFail() && in_array($activity->log_name, ['business_timezone', 'cash_register_shift'], true)) {
             throw new RuntimeException('Synthetic audit write failed.');
         }
     });
 
-    test()->actingAs($cashier)->post(route('shifts.open'), ['cash_register_id' => $register->id, 'opening_balance' => '100.00'])
+    actingAs($cashier)->post(route('shifts.open'), ['cash_register_id' => $register->id, 'opening_balance' => '100.00'])
         ->assertInternalServerError();
-    test()->get(route('shifts.current-close'))->assertNotFound();
+    get(route('shifts.current-close'))->assertNotFound();
 
     $target = 'America/Argentina/Buenos_Aires';
     businessTimezoneSave($manager, $target, ['from' => 'America/La_Paz', 'to' => $target, 'version' => 0], ['business_name' => 'Rolled-back draft'])
@@ -266,7 +305,7 @@ it('rolls back activation and shift opening if their audit writes fail', functio
 
     $simulateFailure = false;
     $shift = businessTimezoneOpen($cashier, $register);
-    test()->get(route('shifts.show', $shift))->assertOk()->assertInertia(
+    get(route('shifts.show', $shift))->assertOk()->assertInertia(
         fn (Assert $page) => $page->where('shift.business_date', '2026-06-15')->where('shift.business_timezone', 'America/La_Paz'),
     );
 });
