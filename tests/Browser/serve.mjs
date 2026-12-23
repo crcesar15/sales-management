@@ -41,9 +41,10 @@ try {
     MAIL_MAILER: 'array',
     QUEUE_CONNECTION: 'sync',
   };
-  const setupEnv = process.env.PW_NAVIGATION_RETURN_FIXTURE === '1'
-    ? { ...env, PW_NAVIGATION_RETURN_FIXTURE: '1' }
-    : env;
+  const setupEnv = { ...env };
+  for (const flag of ['PW_NAVIGATION_RETURN_FIXTURE', 'PW_TIMEZONE_FIXTURE']) {
+    if (process.env[flag] === '1') setupEnv[flag] = '1';
+  }
   const setup = spawnSync('php', [path.join(root, 'tests/Browser/setup.php')], { cwd: sandbox, env: setupEnv, stdio: 'inherit' });
   if (setup.status !== 0) throw new Error(`Browser setup failed: ${setup.error ?? setup.status}`);
   // Own the server process directly so stopping the launcher cannot orphan an Artisan child.

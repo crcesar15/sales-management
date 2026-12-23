@@ -68,6 +68,8 @@ npm run test:e2e -- --project=visual
 npm run test:e2e -- --project=audit
 ```
 
+Run `bash scripts/ai/playwright.sh --project=timezone` by itself for the real Settings confirmation flow. The dedicated project seeds Settings in its temporary database and uses a Tokyo browser to check both business zones independently.
+
 Run `npm run test:e2e -- --project=navigation-return` exactly as shown for Dashboard → variant → Dashboard. Do not use the wrapper or append Playwright flags: only a standalone project selection enables the fulfilled-sale seed. The default smoke suite requires an empty product catalog.
 
 Inspect differences before updating snapshots; remove temporary snapshots when finished. The axe audit prints and attaches all violations for the list and dialog; serious or critical findings fail the audit without waivers. Results and failure artifacts are written to `test-results/browser/` and replaced on the next run; inspect and remove them when finished. A forced termination may also leave a `sales-browser-*` application root in the system temp directory; remove it after confirming the server stopped.

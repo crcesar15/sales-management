@@ -15,6 +15,7 @@ use App\Models\Store;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Database\Seeders\SettingsSeeder;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,10 @@ $admin->assignRole(RolesEnum::ADMIN->value);
 $dates = ['created_at' => '2025-01-01 00:00:00', 'updated_at' => '2025-01-01 00:00:00'];
 MeasurementUnit::factory()->create(['name' => 'Browser Metre', 'abbreviation' => 'BM'] + $dates);
 MeasurementUnit::factory()->trashed()->create(['name' => 'Browser Archived', 'abbreviation' => 'BA'] + $dates);
+
+if (getenv('PW_TIMEZONE_FIXTURE') === '1') {
+    (new SettingsSeeder)->run();
+}
 
 if (getenv('PW_NAVIGATION_RETURN_FIXTURE') === '1') {
     $store = Store::factory()->create(['name' => 'Browser Return Store', 'code' => 'VIS03', 'status' => 'active']);

@@ -9,6 +9,11 @@ const seedNavigationReturn = args[0] === 'test' && (
   || (args.length === 3 && args[1] === '--project' && args[2] === returnProject)
 );
 
+const timezoneProject = 'timezone';
+// The focused wrapper supplies only its reporter and this project selection.
+const seedTimezone = args.length === 3 && args[0] === 'test'
+  && args[1] === '--reporter=failures' && args[2] === `--project=${timezoneProject}`;
+
 export default defineConfig({
   testDir: './tests/Browser',
   workers: 1,
@@ -25,6 +30,12 @@ export default defineConfig({
     { name: 'visual', default: false, testMatch: /visual\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     { name: 'audit', default: false, testMatch: /audit\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     {
+      name: timezoneProject,
+      default: false,
+      testMatch: seedTimezone ? '**/timezone.spec.ts' : [],
+      use: { ...devices['Desktop Chrome'], timezoneId: 'Asia/Tokyo' },
+    },
+    {
       name: returnProject,
       default: false,
       // Keep the project ID stable when a worker reloads config and runs the file already selected by the runner.
@@ -34,7 +45,10 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node tests/Browser/serve.mjs',
-    env: { PW_NAVIGATION_RETURN_FIXTURE: seedNavigationReturn ? '1' : '0' },
+    env: {
+      PW_NAVIGATION_RETURN_FIXTURE: seedNavigationReturn ? '1' : '0',
+      PW_TIMEZONE_FIXTURE: seedTimezone ? '1' : '0',
+    },
     port: browserPort,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     reuseExistingServer: false,
