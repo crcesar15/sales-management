@@ -30,7 +30,7 @@ function readManifest(path) {
 
 const lockedSkills = Object.keys(readManifest("skills-lock.json").skills ?? {});
 const boostSkills = readManifest("boost.json").skills ?? [];
-const skills = new Set([...lockedSkills, ...boostSkills, "impeccable", "commit", "primevue-v4", "vue-visual-context"]);
+const skills = new Set([...lockedSkills, ...boostSkills, "impeccable", "commit", "mobile-preview", "primevue-v4", "vue-visual-context"]);
 for (const skill of skills) {
   requirePath(`.agents/skills/${skill}/SKILL.md`);
 }

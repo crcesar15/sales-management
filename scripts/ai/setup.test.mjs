@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
 
-const owned = ["commit", "primevue-v4", "vue-visual-context"];
+const owned = ["commit", "mobile-preview", "primevue-v4", "vue-visual-context"];
 const skills = ["laravel-best-practices", "vue-best-practices", "pest-testing", "impeccable", ...owned];
 
 test("CodeGraph MCP uses the checkout launcher and stays in Code Mode", () => {

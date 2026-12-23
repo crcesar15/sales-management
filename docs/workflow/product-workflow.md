@@ -264,6 +264,7 @@ Historical issues may name retired skills. Select skills from the current matrix
 | `ux-dashboard` | Specialist | Choosing KPIs, chart types or analytical hierarchy | A screen displays a number |
 | `ux-mobile-responsiveness-audit` | Specialist | Evaluating mobile usability, touch, orientation or reflow | Running an existing mobile test |
 | `playwright-skill` | Direct | Writing, configuring or troubleshooting browser tests | Inspecting a page interactively |
+| `mobile-preview` | Direct | Explicitly starting or stopping an isolated mobile preview over Tailscale | Responsive checks, mobile approval or a previous VPN grant |
 | `vue-visual-context` | Specialist | Tracing a visually selected element to its Vue owner | The source location is already known |
 | `spec-miner` | Specialist | Discovering existing behavior or undocumented rules in the discovery interview | Implementing an already understood change |
 | `commit` | Direct | Creating an authorized commit | Editing files or discovering the skill |

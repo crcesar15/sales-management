@@ -29,7 +29,7 @@ Open the worktree directory as a project in Gentle Shell and confirm `git status
 node scripts/ai/setup-worktree-skills.mjs /absolute/path/to/prepared/checkout
 ```
 
-The script checks the relevant manifests and versions, copies compatible skills from `.agents/skills/`, and preserves existing differing skills. If reuse fails, use a compatible prepared checkout or install dependencies and run `npm run ai:setup` in the worktree. Full `npm run ai:doctor` requires installed npm and Composer dependencies; it checks the locked and Boost skills, Impeccable, the three project-owned skills, stale project skill directories, the Tailwind version guidance and the [activation matrix](workflow/product-workflow.md#skill-selection). Skill reuse alone is not a full doctor check. Install dependencies only when needed, and do not share dependency directories or copy operational environment files.
+The script checks the relevant manifests and versions, copies compatible skills from `.agents/skills/`, and preserves existing differing skills. If reuse fails, use a compatible prepared checkout or install dependencies and run `npm run ai:setup` in the worktree. Full `npm run ai:doctor` requires installed npm and Composer dependencies; it checks the locked and Boost skills, Impeccable, the four project-owned skills, stale project skill directories, the Tailwind version guidance and the [activation matrix](workflow/product-workflow.md#skill-selection). Skill reuse alone is not a full doctor check. Install dependencies only when needed, and do not share dependency directories or copy operational environment files.
 
 Run `npm run ai:test` for the tooling regression tests. They use temporary directories and stand-ins for external installers and Bubblewrap to verify setup, skill reuse, and the CodeGraph sandbox invocation without changing another worktree.
 
@@ -68,7 +68,7 @@ PrimeVue MCP 4.5.5 fails during startup with SDK 1.28.0 or later because its com
 | Asset | Owner | Tracked |
 | --- | --- | --- |
 | `AGENTS.md`, `DESIGN.md`, `PRODUCT.md`, `docs/workflow/` | This project | Yes |
-| `SKILL.md` under `.agents/skills/{commit,primevue-v4,vue-visual-context}/` | This project | Yes |
+| `SKILL.md` under `.agents/skills/{commit,mobile-preview,primevue-v4,vue-visual-context}/` | This project | Yes |
 | `.pi/mcp.json` | This project, Gentle Shell MCP | Yes |
 | Laravel Boost | Composer | `composer.json` and `composer.lock` |
 | Third-party skills | Skills CLI | `skills-lock.json` only |
@@ -80,7 +80,7 @@ PrimeVue MCP 4.5.5 fails during startup with SDK 1.28.0 or later because its com
 
 Keep one top-level trigger per installed skill. Restore the lockfile with `npm run ai:setup` in a local development environment (not `APP_ENV=testing`, which disables Boost commands). Run `npm run ai:doctor` and restart the session to refresh discovery. Check any unregistered directory against its former lock entry before removing it; setup never authorizes deleting local edits. TestDino's nested guides belong to one root skill. Doctor validates installation and the matrix, not actual agent behavior.
 
-The repository owns `commit`, `primevue-v4` and `vue-visual-context`. Update the affected skills whenever their stack or workflow changes. For Tailwind 4 use the installed Boost variant, project CSS and versioned documentation. The project's restricted Boost does not expose `search-docs`; do not enable it implicitly.
+The repository owns `commit`, `mobile-preview`, `primevue-v4` and `vue-visual-context`. Update the affected skills whenever their stack or workflow changes. For Tailwind 4 use the installed Boost variant, project CSS and versioned documentation. The project's restricted Boost does not expose `search-docs`; do not enable it implicitly.
 
 Do not edit an installed third-party skill in place. Update a dependency deliberately, review the change, and commit the changed lockfile. `npm run ai:setup` always restores the committed lock state.
 
