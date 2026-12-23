@@ -222,7 +222,8 @@ it('uses the La Paz fallback for opening and permits confirmed activation from i
     [$cashier, $register] = businessTimezoneCashier();
     $shift = businessTimezoneOpen($cashier, $register);
     test()->get(route('shifts.show', $shift))->assertOk()->assertInertia(
-        fn (Assert $page) => $page->where('shift.business_date', '2026-06-15')->where('shift.business_timezone', 'America/La_Paz'),
+        fn (Assert $page) => $page->where('shift.business_date', '2026-06-15')->where('shift.business_timezone', 'America/La_Paz')
+            ->where('auth.settings.general.timezone', 'America/La_Paz'),
     );
     $target = 'America/Argentina/Buenos_Aires';
     $confirm = ['from' => 'America/La_Paz', 'to' => $target, 'version' => businessTimezoneVersion($manager, 'America/La_Paz')];

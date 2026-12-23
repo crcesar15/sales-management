@@ -41,11 +41,11 @@ it('seeds correct default for timezone', function () {
 });
 
 it('seeds correct default for date_format', function () {
-    expect(Setting::where('key', 'date_format')->value('value'))->toBe('YYYY-MM-DD');
+    expect(Setting::where('key', 'date_format')->value('value'))->toBe('DD/MM/YYYY');
 });
 
 it('seeds correct default for datetime_format', function () {
-    expect(Setting::where('key', 'datetime_format')->value('value'))->toBe('YYYY-MM-DD HH:mm');
+    expect(Setting::where('key', 'datetime_format')->value('value'))->toBe('DD/MM/YYYY HH:mm');
 });
 
 it('seeds correct default for tax_rate', function () {

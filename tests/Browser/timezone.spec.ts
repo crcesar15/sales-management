@@ -43,20 +43,20 @@ test('business timezone changes only after explicit confirmation', async ({ page
   };
 
   await expect(activeZone(initialZone)).toBeVisible();
-  await select(dateFormat, 'DD/MM/YYYY');
-  await select(datetimeFormat, 'DD/MM/YYYY HH:mm');
+  await select(dateFormat, 'DD-MM-YYYY');
+  await select(datetimeFormat, 'DD-MM-YYYY HH:mm');
   const formatOnly = await saved(() => save.click());
   expect(formatOnly).toMatchObject({
     timezone: initialZone,
-    date_format: 'DD/MM/YYYY',
-    datetime_format: 'DD/MM/YYYY HH:mm',
+    date_format: 'DD-MM-YYYY',
+    datetime_format: 'DD-MM-YYYY HH:mm',
   });
   expect(formatOnly).not.toHaveProperty('timezone_confirmation');
   await expect(dialog).toBeHidden();
   await page.reload();
   await expect(activeZone(initialZone)).toBeVisible();
-  await expect(dateFormat).toHaveText('DD/MM/YYYY');
-  await expect(datetimeFormat).toHaveText('DD/MM/YYYY HH:mm');
+  await expect(dateFormat).toHaveText('DD-MM-YYYY');
+  await expect(datetimeFormat).toHaveText('DD-MM-YYYY HH:mm');
 
   await select(timezone, newZone);
   const showComparison = async () => {
@@ -67,8 +67,8 @@ test('business timezone changes only after explicit confirmation', async ({ page
     await expect(dialog.getByText('Nueva zona horaria', { exact: true })).toBeVisible();
     const previews = dialog.locator('time');
     await expect(previews).toHaveText([
-      '15/01/2026 23:30 America/La_Paz',
-      '16/01/2026 04:30 Europe/Madrid',
+      '15-01-2026 23:30 America/La_Paz',
+      '16-01-2026 04:30 Europe/Madrid',
     ]);
     for (const preview of await previews.all()) await expect(preview).toHaveAttribute('datetime', instant);
   };
@@ -103,13 +103,13 @@ test('business timezone changes only after explicit confirmation', async ({ page
   await expect(timezone).toHaveText(newZone);
 
   await select(timezone, 'America/La Paz');
-  await select(dateFormat, 'YYYY-MM-DD');
-  await select(datetimeFormat, 'YYYY-MM-DD HH:mm');
+  await select(dateFormat, 'DD/MM/YYYY');
+  await select(datetimeFormat, 'DD/MM/YYYY HH:mm');
   await save.click();
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('time')).toHaveText([
-    '2026-01-16 04:30 Europe/Madrid',
-    '2026-01-15 23:30 America/La_Paz',
+    '16/01/2026 04:30 Europe/Madrid',
+    '15/01/2026 23:30 America/La_Paz',
   ]);
   expect(updates).toHaveLength(2);
   const restoration = await saved(() => confirm.click());
@@ -117,7 +117,7 @@ test('business timezone changes only after explicit confirmation', async ({ page
 
   await page.reload();
   await expect(activeZone(initialZone)).toBeVisible();
-  await expect(dateFormat).toHaveText('YYYY-MM-DD');
-  await expect(datetimeFormat).toHaveText('YYYY-MM-DD HH:mm');
+  await expect(dateFormat).toHaveText('DD/MM/YYYY');
+  await expect(datetimeFormat).toHaveText('DD/MM/YYYY HH:mm');
   expect(updates).toHaveLength(3);
 });
