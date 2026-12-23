@@ -11,6 +11,7 @@ use App\Models\SalesOrderPayment;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\BusinessClock;
+use App\Services\SalesOrderService;
 use App\Services\SettingsService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
@@ -204,3 +205,66 @@ it('preserves existing sales and shift list inputs without a Dashboard selection
     get(route('shifts', [...$scope, 'date_basis' => 'closed', 'date_from' => '2026-06-15', 'date_to' => '2026-06-15']))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->where('shifts.meta.total', 1)->where('shifts.data.0.id', $this->shiftIds[0]));
 });
+
+it('counts real QR receipts on their own side of a timezone change within the same second', function (bool $elapsed): void {
+    $sales = app(SalesOrderService::class);
+    $storeId = $this->register->store_id;
+    $validated = SalesOrder::factory()->state(['user_id' => $this->manager->id, 'status' => 'validated']);
+    $before = $validated->create(['store_id' => $storeId, 'sub_total' => '7', 'total' => '7']);
+    $after = $validated->create(['store_id' => $storeId, 'sub_total' => '10', 'total' => '10']);
+    $otherStore = Store::factory()->create(['status' => 'active']);
+    $outside = $validated->create(['store_id' => $otherStore->id, 'sub_total' => '100', 'total' => '100']);
+
+    $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.125000Z'));
+    $sales->pay($before, [['payment_method' => 'qr', 'amount' => '7']], $this->manager);
+    $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.250000Z'));
+    activateReportingTimezone($this->manager, 'America/Halifax');
+    $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.750000Z'));
+    $sales->pay($after, [['payment_method' => 'qr', 'amount' => '10']], $this->manager);
+    $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.875000Z'));
+    $sales->pay($outside, [['payment_method' => 'qr', 'amount' => '100']], $this->manager);
+
+    $this->travelTo(CarbonImmutable::parse('2026-06-16T03:52:00Z'));
+    $scope = ['store_id' => $storeId, 'comparison' => 'off'];
+    $fifteenth = ['preset' => 'custom', 'from' => '2026-06-15', 'to' => '2026-06-15'];
+    $sixteenth = ['preset' => 'today'];
+    if ($elapsed) {
+        activateReportingTimezone($this->manager, 'America/La_Paz');
+        $this->travelTo(CarbonImmutable::parse('2026-06-16T03:53:00Z'));
+        $fifteenth = ['preset' => 'today'];
+        $sixteenth = ['preset' => 'custom', 'from' => '2026-06-16', 'to' => '2026-06-16'];
+    }
+
+    get(route('home', [...$scope, ...$fifteenth]))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('dashboard.filters.store_id', $storeId)->where('dashboard.filters.from', '2026-06-15')->where('dashboard.filters.to', '2026-06-15')
+        ->where('dashboard.sales.order_count', 4)->where('dashboard.sales.exact.net_sales', '104')
+        ->where('dashboard.collections.exact.total', '111')
+        ->has('dashboard.collections.methods', 2)
+        ->where('dashboard.collections.methods.1.method', 'qr')->where('dashboard.collections.methods.1.exact.amount', '7'));
+
+    get(route('home', [...$scope, ...$sixteenth]))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('dashboard.filters.store_id', $storeId)->where('dashboard.filters.from', '2026-06-16')->where('dashboard.filters.to', '2026-06-16')
+        ->where('dashboard.period.elapsed_only', $elapsed)
+        ->where('dashboard.period.segments', [
+            ['start' => '2026-06-16T03:20:00.000000Z', 'end' => '2026-06-16T03:40:00.000000Z', 'timezone' => 'America/Halifax'],
+            ['start' => '2026-06-16T03:51:00.250000Z', 'end' => '2026-06-16T03:52:00.000000Z', 'timezone' => 'America/Halifax'],
+        ])
+        ->where('dashboard.sales.order_count', 2)->where('dashboard.sales.exact.net_sales', '52')
+        ->where('dashboard.collections.exact.total', '62')
+        ->has('dashboard.collections.methods', 2)
+        ->where('dashboard.collections.methods.1.method', 'qr')->where('dashboard.collections.methods.1.exact.amount', '10'));
+
+    foreach ([
+        [$before, '2026-06-16T03:51:00.125000Z', '2026-06-15'],
+        [$after, '2026-06-16T03:51:00.750000Z', '2026-06-16'],
+    ] as [$order, $effectiveAt, $businessDate]) {
+        get(route('sales-orders.show', $order))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('order.status', 'validated')->where('order.payment_status', 'paid')
+            ->has('order.payments', 1)->where('order.payments.0.payment_method', 'qr')
+            ->where('order.payments.0.effective_at', $effectiveAt)->where('order.payments.0.effective_business_date', $businessDate)
+            ->where('order.payments.0.business_date_source', 'proven'));
+    }
+})->with([
+    'current business day' => [false],
+    'elapsed business day after returning to La Paz' => [true],
+]);

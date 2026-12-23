@@ -223,3 +223,13 @@ it('continues to accept a negotiated purchase draft for an outdated offer withou
     expect(timezoneOfferPricing($variant))->toMatchArray(['catalog_id' => null, 'replacement_cost' => null])
         ->and(timezoneOfferState($offer))->toMatchArray(['eligible' => false, 'is_outdated' => true]);
 });
+
+it('keeps a supplier offer outdated when its price changes and the same write marks it outdated', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-06-16 03:10:00Z'));
+    $offer = writeTimezoneOfferPrice(offerTimezoneVariant());
+    expect(timezoneOfferState($offer))->toMatchArray(['eligible' => true, 'is_outdated' => false, 'price' => 10]);
+
+    app(CatalogService::class)->update($offer, ['price' => '12.00', 'is_outdated' => true]);
+
+    expect(timezoneOfferState($offer))->toMatchArray(['eligible' => false, 'is_outdated' => true, 'price' => 12]);
+});
