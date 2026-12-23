@@ -61,6 +61,7 @@ export interface CashRegisterShift {
   closing_notes: string | null;
   discrepancy_reason: string | null;
   cash_register?: CashRegister;
+  closed_by?: CashRegisterShift["user"];
   user?: {
     id: number;
     full_name: string;

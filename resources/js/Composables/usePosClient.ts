@@ -53,7 +53,7 @@ export function usePosClient() {
     }
   }
 
-  async function reviewClosing(payload: ReviewShiftClosingPayload): Promise<ReviewedShiftClosing> {
+  async function reviewClosing(payload: ReviewShiftClosingPayload & { shift_id: number }): Promise<ReviewedShiftClosing> {
     try {
       const { data } = await apiClient.post<{ data: ReviewedShiftClosing }>(route("api.v1.pos.session.shift.closing-summary"), payload);
       return data.data;

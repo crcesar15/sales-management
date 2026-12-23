@@ -16,7 +16,7 @@ const { t } = useI18n();
 const posStore = usePosStore();
 const { isSidebarCollapsed, isCompactViewport, isMobileNavigationOpen, toggleNavigation, canCloseShift } = usePosLayout();
 const { shift: shiftStatus, isShiftOpen } = storeToRefs(posStore);
-const { canAll } = useAuth();
+const { canAll, userFullName } = useAuth();
 const canForceCloseShift = computed(() => isShiftOpen.value && posStore.isCashier && canAll(["pos.access", "shift.manage"]));
 const exceptional = shallowRef(false);
 const canCloseSelectedPath = computed(() => exceptional.value ? canForceCloseShift.value : canCloseShift.value);
@@ -31,6 +31,7 @@ const shiftDetailsLabel = computed(() => {
   return `${t("Shift Details")}: ${t("Shift")} #${shiftStatus.value.id}, ${isShiftOpen.value ? t("Open") : t("Closed")}`;
 });
 const showCloseDialog = shallowRef(false);
+let closeOpener: HTMLElement | null = null;
 const isShiftDetailsVisible = shallowRef(false);
 const navigationLabel = computed(() => {
   if (isCompactViewport.value) return isMobileNavigationOpen.value ? t("Close menu") : t("Open menu");
@@ -43,10 +44,17 @@ watch([canCloseSelectedPath, () => shiftStatus.value?.id], ([allowed], [, previo
   if (!allowed || shiftStatus.value?.id !== previousShiftId) showCloseDialog.value = false;
 });
 
-function closeShift(force: boolean): void {
+function closeShift(force: boolean, event: MouseEvent): void {
   if (!(force ? canForceCloseShift.value : canCloseShift.value)) return;
+  closeOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   exceptional.value = force;
   showCloseDialog.value = true;
+}
+
+function restoreCloseFocus(): void {
+  if (showCloseDialog.value) return;
+  if (closeOpener?.isConnected) closeOpener.focus();
+  closeOpener = null;
 }
 
 function toggleShiftDetails(event: Event): void {
@@ -131,7 +139,7 @@ function completeClose(): void {
         class="min-h-11 shrink-0"
         :pt="{ label: { class: 'hidden sm:inline' } }"
         :aria-label="t('Close shift')"
-        @click="closeShift(false)"
+        @click="closeShift(false, $event)"
       />
       <Button
         v-if="canForceCloseShift"
@@ -142,7 +150,7 @@ function completeClose(): void {
         outlined
         class="min-h-11 shrink-0"
         :pt="{ label: { class: 'hidden sm:inline' } }"
-        @click="closeShift(true)"
+        @click="closeShift(true, $event)"
       />
     </div>
   </header>
@@ -164,7 +172,10 @@ function completeClose(): void {
   </Popover>
   <CloseShiftDialog
     v-if="shiftStatus" v-model:visible="showCloseDialog" :shift-id="shiftStatus.id"
-    :exceptional="exceptional" :allowed="canCloseSelectedPath" @completed="completeClose"
+    :register-name="registerName" :store-name="storeName"
+    :cashier-name="shiftStatus.user?.full_name || userFullName" :opened-at="shiftStatus.opened_at"
+    :exceptional="exceptional" :allowed="canCloseSelectedPath" :can-review-exceptional="canForceCloseShift"
+    @completed="completeClose" @after-hide="restoreCloseFocus"
   />
 </template>
 
