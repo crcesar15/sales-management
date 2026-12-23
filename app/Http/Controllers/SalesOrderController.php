@@ -39,10 +39,12 @@ final class SalesOrderController extends Controller
 
         $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
 
+        $selection = $request->reportSelection($actor);
         $orders = $this->salesOrderService->list(
             filters: $request->validated(),
             actor: $actor,
             perPage: $request->integer('per_page', 20),
+            selection: $selection,
         );
 
         return Inertia::render('SalesOrders/Index', [
@@ -56,6 +58,7 @@ final class SalesOrderController extends Controller
                 'store_id' => $request->integer('store_id') ?: null,
                 'date_basis' => $request->string('date_basis', 'created')->toString(),
                 'report_to' => $request->string('report_to')->toString(),
+                ...($selection === null ? [] : [...$selection->filters(), 'report_period' => $request->string('report_period')->toString()]),
             ],
             'stores' => app(ReportingScopeService::class)->stores($actor)->map->only(['id', 'name']),
             'canViewAll' => $actor->can(PermissionsEnum::SALES_VIEW_ALL->value),

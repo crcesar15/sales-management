@@ -45,6 +45,7 @@ final class CashRegisterShiftController extends Controller
         $this->authorize(PermissionsEnum::SHIFTS_VIEW);
 
         $actor = $request->user() ?? abort(401);
+        $selection = $request->reportSelection($actor);
         $filters = [
             'store_id' => $request->integer('store_id') ?: null,
             'date_basis' => $request->string('date_basis', 'opened')->toString(),
@@ -56,13 +57,20 @@ final class CashRegisterShiftController extends Controller
             'date_to' => request()->string('date_to')->value() ?: null,
         ];
 
+        if ($selection !== null) {
+            $period = $selection->filters();
+            $filters = [...$filters, 'store_id' => $period['store_id'], 'date_basis' => $period['date_basis'], 'report_to' => $period['report_to'],
+                'date_from' => $period['from'], 'date_to' => $period['to'], 'report_period' => $request->string('report_period')->toString()];
+        }
         $shifts = $this->shiftService->list(
             filters: $filters,
             perPage: request()->integer('per_page', 20),
             actor: $actor,
+            selection: $selection,
         );
 
         $visibleShifts = $this->shiftAccess->visibleShifts($actor, $filters['store_id']);
+        $selection?->restrictShifts($visibleShifts, $actor);
         $registers = CashRegister::query()
             ->whereIn('id', (clone $visibleShifts)->select('cash_register_id'))
             ->with(['store' => fn ($store) => $store->withTrashed()->select('id', 'name')])

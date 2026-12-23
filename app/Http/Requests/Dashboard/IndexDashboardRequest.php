@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Dashboard;
 
-use App\Models\Setting;
-use Carbon\CarbonImmutable;
+use App\Services\ReportingPeriodService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
+/** @phpstan-import-type ReportPeriod from ReportingPeriodService */
 final class IndexDashboardRequest extends FormRequest
 {
     /**
@@ -38,21 +37,9 @@ final class IndexDashboardRequest extends FormRequest
         ];
     }
 
-    public function withValidator(Validator $validator): void
+    /** @return ReportPeriod */
+    public function period(ReportingPeriodService $periods): array
     {
-        $validator->after(function (Validator $validator): void {
-            if ($validator->errors()->isNotEmpty() || $this->input('preset') !== 'custom') {
-                return;
-            }
-            $timezone = (string) Setting::get('timezone', 'UTC');
-            $from = CarbonImmutable::parse($this->string('from')->toString(), $timezone);
-            $to = CarbonImmutable::parse($this->string('to')->toString(), $timezone);
-            if ($to->greaterThan(CarbonImmutable::now($timezone)->startOfDay())) {
-                $validator->errors()->add('to', __('The end date cannot be in the future.'));
-            }
-            if ($from->diffInDays($to) > 365) {
-                $validator->errors()->add('to', __('Choose a reporting range of one year or less.'));
-            }
-        });
+        return $periods->resolve($this->validated());
     }
 }

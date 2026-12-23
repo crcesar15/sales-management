@@ -52,14 +52,28 @@ final class CashRegisterShiftService
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, CashRegisterShift>
      */
-    public function list(array $filters, int $perPage = 20, ?User $actor = null): LengthAwarePaginator
+    public function list(array $filters, int $perPage = 20, ?User $actor = null, ?ReportSelection $selection = null): LengthAwarePaginator
     {
-        $dateColumn = ($filters['date_basis'] ?? 'opened') === 'closed' ? 'closed_at' : 'opened_at';
-        $timezone = $this->clock->currentZone();
+        $dateColumn = $selection !== null || ($filters['date_basis'] ?? 'opened') === 'closed' ? 'closed_at' : 'opened_at';
+        $storeId = $selection === null ? (isset($filters['store_id']) ? (int) $filters['store_id'] : null) : $selection->storeId();
         $query = $actor === null
             ? CashRegisterShift::query()->with('cashier')
-            : $this->shiftAccess->visibleShifts($actor, isset($filters['store_id']) ? (int) $filters['store_id'] : null)
+            : $this->shiftAccess->visibleShifts($actor, $storeId)
                 ->with(['cashier' => fn ($cashier) => $cashier->withTrashed()->select('id', 'first_name', 'last_name')]);
+        if ($selection !== null) {
+            $selection->restrictShifts($query, $actor ?? abort(403));
+            $query->whereIn('status', [CashRegisterShiftStatus::CLOSED, CashRegisterShiftStatus::FORCED_CLOSE]);
+            ReportSegments::constrain($query, $dateColumn, $selection->segments());
+        } else {
+            $timezone = $this->clock->currentZone();
+            $query->when(
+                isset($filters['date_from']),
+                fn ($q) => $q->where($dateColumn, '>=', CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s')),
+            )->when(
+                isset($filters['date_to']),
+                fn ($q) => $q->where($dateColumn, '<', CarbonImmutable::parse($filters['date_to'], $timezone)->addDay()->startOfDay()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s')),
+            )->when(! empty($filters['report_to']), fn ($q) => $q->where($dateColumn, '<', CarbonImmutable::parse($filters['report_to'])->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s')));
+        }
 
         return $query->with(['register', 'movements'])
             ->when(
@@ -74,15 +88,6 @@ final class CashRegisterShiftService
                 isset($filters['status']),
                 fn ($q) => $q->where('status', $filters['status']),
             )
-            ->when(
-                isset($filters['date_from']),
-                fn ($q) => $q->where($dateColumn, '>=', CarbonImmutable::parse($filters['date_from'], $timezone)->startOfDay()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s')),
-            )
-            ->when(
-                isset($filters['date_to']),
-                fn ($q) => $q->where($dateColumn, '<', CarbonImmutable::parse($filters['date_to'], $timezone)->addDay()->startOfDay()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s')),
-            )
-            ->when(! empty($filters['report_to']), fn ($q) => $q->where($dateColumn, '<', CarbonImmutable::parse($filters['report_to'])->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s')))
             ->orderBy('opened_at', 'desc')
             ->paginate($perPage)
             ->withQueryString();

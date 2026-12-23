@@ -20,6 +20,8 @@ use stdClass;
 
 /**
  * @phpstan-import-type ReportPeriod from ReportingPeriodService
+ * @phpstan-import-type Segment from ReportSegments
+ * @phpstan-import-type SegmentBounds from ReportSegments
  *
  * @phpstan-type LineTotals array{revenue: BigDecimal, known_cost: BigDecimal, known_revenue: BigDecimal, missing: int, count: int, orders: int, last_order: int|null}
  */
@@ -33,14 +35,16 @@ final class DashboardService
         private readonly ShiftAccessService $shiftAccess,
     ) {}
 
-    /** @param array<string, mixed> $filters
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  ReportPeriod|null  $period
      * @return array<string, mixed>
      */
-    public function snapshot(User $user, array $filters): array
+    public function snapshot(User $user, array $filters, ?array $period = null): array
     {
         $storeId = isset($filters['store_id']) ? (int) $filters['store_id'] : null;
         $storeIds = $this->scope->storeIds($user, $storeId);
-        $period = $this->periods->resolve($filters);
+        $period ??= $this->periods->resolve($filters);
         $sales = $user->can(PermissionsEnum::SALES_VIEW->value);
         $profit = $sales && $user->can(PermissionsEnum::DASHBOARD_PROFIT_VIEW->value);
         $inventory = $user->can(PermissionsEnum::STOCK_ALERTS_VIEW->value);
@@ -48,42 +52,63 @@ final class DashboardService
 
         // A short read transaction keeps the widgets on one database snapshot.
         return DB::transaction(function () use ($user, $filters, $storeId, $storeIds, $period, $sales, $profit, $inventory, $shifts): array {
-            $orders = $this->orders($user, $storeIds, $period['start'], $period['end']);
+            $segments = ReportSegments::bounds($period['segments']);
+            $comparisonSegments = ReportSegments::bounds($period['comparison_segments']);
+            $orders = $this->orders($user, $storeIds, $segments);
             $current = $sales ? $this->summary($orders, $profit) : null;
-            $previousOrders = $period['comparison_start'] !== null && $period['comparison_end'] !== null
-                ? $this->orders($user, $storeIds, $period['comparison_start'], $period['comparison_end']) : null;
+            $previousOrders = $comparisonSegments === [] ? null : $this->orders($user, $storeIds, $comparisonSegments);
+            $allSales = $user->can(PermissionsEnum::SALES_VIEW_ALL->value);
+            $selection = [
+                'actor' => $user->id, 'store' => $storeId, 'stores' => $storeIds, 'from' => $period['from'], 'to' => $period['to'],
+                'cutoff' => ReportSegments::utcString($period['now']), 'end' => ReportSegments::utcString($period['end']),
+                'segments' => $segments, 'comparison' => $comparisonSegments,
+            ];
 
             return [
-                'generated_at' => $period['now']->toISOString(),
+                'generated_at' => $selection['cutoff'],
                 'filters' => ['store_id' => $storeId, 'preset' => $period['preset'], 'comparison' => $period['comparison'],
-                    'from' => $period['start']->toDateString(), 'to' => $period['end']->subMicrosecond()->max($period['start'])->toDateString()],
-                'period' => ['start' => $period['start']->toISOString(), 'end' => $period['end']->toISOString(),
+                    'from' => $period['from'], 'to' => $period['to']],
+                'period' => ['start' => $period['start']->toISOString(), 'end' => $selection['end'],
                     'comparison_start' => $period['comparison_start']?->toISOString(), 'comparison_end' => $period['comparison_end']?->toISOString(),
-                    'timezone' => $period['timezone']],
+                    'timezone' => $period['timezone'], 'segments' => $segments, 'comparison_segments' => $comparisonSegments,
+                    'timezone_changed' => $period['timezone_changed'], 'elapsed_only' => $period['elapsed_only'],
+                    'reference_before' => $period['reference_before']->toISOString()],
+                'links' => [
+                    'sales' => $sales ? route('sales-orders', ['report_period' => ReportSelection::seal([
+                        ...$selection, 'basis' => 'fulfilled', 'all' => $allSales,
+                    ])]) : null,
+                    'shifts' => $shifts ? route('shifts', ['report_period' => ReportSelection::seal([
+                        ...$selection, 'basis' => 'closed', 'all' => $user->can(PermissionsEnum::SHIFTS_VIEW_ALL->value),
+                    ])]) : null,
+                ],
                 'capabilities' => ['sales' => $sales, 'profit' => $profit, 'inventory' => $inventory, 'shifts' => $shifts,
                     'inventory_details' => $user->can(PermissionsEnum::INVENTORY_VIEW->value),
-                    'all_sales' => $user->can(PermissionsEnum::SALES_VIEW_ALL->value)],
+                    'all_sales' => $allSales],
                 'store_count' => count($storeIds),
                 'sales' => $current,
                 'comparison' => $sales && $previousOrders !== null ? $this->summary($previousOrders, $profit) : null,
                 'trend' => $sales ? $this->trend($orders, $previousOrders, $period) : null,
                 'products' => $sales ? $this->products($orders, $profit) : null,
                 'inventory' => $inventory ? $this->inventory($storeIds) : null,
-                'collections' => $sales ? $this->collections($user, $storeIds, $period) : null,
-                'shifts' => $shifts ? $this->shifts($user, $storeId, $period) : null,
+                'collections' => $sales ? $this->collections($user, $storeIds, $segments) : null,
+                'shifts' => $shifts ? $this->shifts($user, $storeId, $segments) : null,
                 'stores' => $sales && $storeId === null ? $this->storePerformance($user, $storeIds, $orders, $profit, (int) ($filters['store_page'] ?? 1)) : null,
             ];
         });
     }
 
-    /** @param list<int> $storeIds */
-    private function orders(User $user, array $storeIds, CarbonImmutable $start, CarbonImmutable $end): Builder
+    /**
+     * @param  list<int>  $storeIds
+     * @param  list<SegmentBounds>  $segments
+     */
+    private function orders(User $user, array $storeIds, array $segments): Builder
     {
-        return DB::table('sales_orders')->whereIn('store_id', $storeIds)
+        $orders = DB::table('sales_orders')->whereIn('store_id', $storeIds)
             ->when(! $user->can(PermissionsEnum::SALES_VIEW_ALL->value), fn ($q) => $q->where('user_id', $user->id))
-            ->whereIn('status', ['fulfilled', 'completed'])
-            ->where('fulfilled_at', '>=', $this->periods->storageDate($start))
-            ->where('fulfilled_at', '<', $this->periods->storageDate($end));
+            ->whereIn('status', ['fulfilled', 'completed']);
+        ReportSegments::constrain($orders, 'fulfilled_at', $segments);
+
+        return $orders;
     }
 
     /**
@@ -265,36 +290,61 @@ final class DashboardService
      */
     private function trend(Builder $orders, ?Builder $previous, array $period): array
     {
-        $hourly = $period['start']->toDateString() === $period['end']->subMicrosecond()->toDateString();
-        $step = $hourly ? 'hour' : ($period['start']->diffInDays($period['end']) > 90 ? 'week' : 'day');
-        $current = $this->buckets($orders, $period['start'], $period['end'], $step);
-        $comparison = $previous !== null && $period['comparison_start'] !== null && $period['comparison_end'] !== null
-            ? $this->buckets($previous, $period['comparison_start'], $period['comparison_end'], $step) : [];
+        $from = CarbonImmutable::parse($period['from'], 'UTC');
+        $days = $from->diffInDays(CarbonImmutable::parse($period['to'], 'UTC')) + 1;
+        $step = $days === 1.0 ? 'hour' : ($days > 90 ? 'week' : 'day');
+        $current = $this->buckets($orders, $period['segments'], $from, $step);
+        $comparison = $previous !== null && $period['comparison_from'] !== null
+            ? $this->buckets($previous, $period['comparison_segments'], CarbonImmutable::parse($period['comparison_from'], 'UTC'), $step) : [];
 
         return ['granularity' => $step, 'points' => array_map(fn (array $point, int $i): array => [
             'at' => $point['at'], 'sales' => $point['sales'], 'comparison' => $comparison[$i]['sales'] ?? null,
             'comparison_at' => $comparison[$i]['at'] ?? null,
             'exact' => ['sales' => $point['exact'], 'comparison' => $comparison[$i]['exact'] ?? null],
-        ], $current, array_keys($current))];
+        ], $current, array_keys($current)), 'comparison_points' => $comparison];
     }
 
-    /** Portable timezone-aware SQL buckets; bounded to 91 daily or 54 weekly groups.
+    /**
+     * @param  list<Segment>  $segments
      * @return list<array{at: string, sales: float, exact: string}>
      */
-    private function buckets(Builder $orders, CarbonImmutable $start, CarbonImmutable $end, string $step): array
+    private function buckets(Builder $orders, array $segments, CarbonImmutable $from, string $step): array
     {
         $cases = [];
         $bindings = [];
         $points = [];
-        for ($cursor = $start; $cursor->lessThan($end); $cursor = $next) {
-            $next = match ($step) {
-                'hour' => $cursor->addHour(), 'week' => $cursor->addWeek(), default => $cursor->addDay()
-            };
-            $cases[] = 'WHEN fulfilled_at >= ? AND fulfilled_at < ? THEN ?';
-            $bindings[] = $this->periods->storageDate($cursor);
-            $bindings[] = $this->periods->storageDate($next->min($end));
-            $bindings[] = count($points);
-            $points[] = ['at' => $cursor->toIso8601String(), 'sales' => 0.0, 'exact' => '0'];
+        $indices = [];
+        foreach ($segments as $segment) {
+            $cursor = $segment['start']->setTimezone($segment['timezone']);
+            $end = $segment['end'];
+            while ($cursor->lt($end)) {
+                $day = CarbonImmutable::parse($cursor->toDateString(), 'UTC');
+                $midnight = $day->shiftTimezone($segment['timezone']);
+                $nextMidnight = $day->addDay()->shiftTimezone($segment['timezone']);
+                if ($step === 'hour') {
+                    $bucket = $midnight->addHours(intdiv($cursor->getTimestamp() - $midnight->getTimestamp(), 3600));
+                    $next = $bucket->addHour()->min($nextMidnight);
+                } elseif ($step === 'week') {
+                    $offsetDays = (int) $from->diffInDays($day);
+                    $week = $day->subDays($offsetDays % 7);
+                    $bucket = $week->shiftTimezone($segment['timezone']);
+                    $next = $week->addWeek()->shiftTimezone($segment['timezone']);
+                } else {
+                    $bucket = $midnight;
+                    $next = $nextMidnight;
+                }
+                // Offset is part of an hourly key so the two fall-back hours stay distinct.
+                $key = $step === 'hour' ? $bucket->toIso8601String() : $bucket->toDateString();
+                if (! isset($indices[$key])) {
+                    $indices[$key] = count($points);
+                    $points[] = ['at' => $bucket->toIso8601String(), 'sales' => 0.0, 'exact' => '0'];
+                }
+                $cases[] = 'WHEN fulfilled_at >= ? AND fulfilled_at < ? THEN ?';
+                $bindings[] = ReportSegments::storageDate($cursor);
+                $bindings[] = ReportSegments::storageDate($next->min($end));
+                $bindings[] = $indices[$key];
+                $cursor = $next;
+            }
         }
         if ($points === []) {
             return [];
@@ -344,18 +394,19 @@ final class DashboardService
             'expiry_items' => $expiry->map(fn (stdClass $r): array => (array) $r)->all()];
     }
 
-    /** @param list<int> $storeIds
-     * @param  ReportPeriod  $period
+    /**
+     * @param  list<int>  $storeIds
+     * @param  list<SegmentBounds>  $segments
      * @return array<string, mixed>
      */
-    private function collections(User $user, array $storeIds, array $period): array
+    private function collections(User $user, array $storeIds, array $segments): array
     {
-        $rows = DB::table('sales_order_payments as p')->join('sales_orders as o', 'o.id', '=', 'p.sales_order_id')
+        $payments = DB::table('sales_order_payments as p')->join('sales_orders as o', 'o.id', '=', 'p.sales_order_id')
             ->whereIn('o.store_id', $storeIds)
-            ->when(! $user->can(PermissionsEnum::SALES_VIEW_ALL->value), fn ($q) => $q->where('o.user_id', $user->id))
-            ->where('p.created_at', '>=', $this->periods->storageDate($period['start']))
-            ->where('p.created_at', '<', $this->periods->storageDate($period['end']))
-            ->select('p.payment_method', 'p.amount')->cursor();
+            ->when(! $user->can(PermissionsEnum::SALES_VIEW_ALL->value), fn ($q) => $q->where('o.user_id', $user->id));
+        // Until effective receipt evidence is integrated, keep the legacy reporting event basis.
+        ReportSegments::constrain($payments, 'p.created_at', $segments);
+        $rows = $payments->select('p.payment_method', 'p.amount')->cursor();
 
         $methods = [];
         $total = BigDecimal::zero();
@@ -373,15 +424,16 @@ final class DashboardService
         )];
     }
 
-    /** @param ReportPeriod $period
+    /**
+     * @param  list<SegmentBounds>  $segments
      * @return array<string, mixed>
      */
-    private function shifts(User $user, ?int $storeId, array $period): array
+    private function shifts(User $user, ?int $storeId, array $segments): array
     {
         $base = $this->shiftAccess->visibleShifts($user, $storeId);
-        $closed = (clone $base)->whereIn('status', ['closed', 'forced_close'])
-            ->where('closed_at', '>=', $this->periods->storageDate($period['start']))->where('closed_at', '<', $this->periods->storageDate($period['end']))
-            ->select('difference')->toBase()->cursor();
+        $closing = (clone $base)->whereIn('status', ['closed', 'forced_close']);
+        ReportSegments::constrain($closing, 'closed_at', $segments);
+        $closed = $closing->select('difference')->toBase()->cursor();
         $closedCount = 0;
         $shortages = BigDecimal::zero();
         $overages = BigDecimal::zero();

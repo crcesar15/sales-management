@@ -62,9 +62,10 @@ final class SalesOrderService
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, SalesOrder>
      */
-    public function list(array $filters, User $actor, int $perPage = 20): LengthAwarePaginator
+    public function list(array $filters, User $actor, int $perPage = 20, ?ReportSelection $selection = null): LengthAwarePaginator
     {
-        $query = app(ReportingScopeService::class)->sales($actor, isset($filters['store_id']) ? (int) $filters['store_id'] : null)
+        $storeId = $selection === null ? (isset($filters['store_id']) ? (int) $filters['store_id'] : null) : $selection->storeId();
+        $query = app(ReportingScopeService::class)->sales($actor, $storeId)
             ->with([
                 'customer',
                 'user',
@@ -75,7 +76,7 @@ final class SalesOrderService
                 'payments',
             ]);
 
-        if (! $actor->can('sales.view_all')) {
+        if (! $actor->can('sales.view_all') || ($selection !== null && ! $selection->includesPeers())) {
             $query->where('user_id', $actor->id);
         }
 
@@ -103,20 +104,25 @@ final class SalesOrderService
             $query->where('payment_status', $paymentStatusEnum);
         }
 
-        $dateColumn = ($filters['date_basis'] ?? 'created') === 'fulfilled' ? 'fulfilled_at' : 'created_at';
+        $dateColumn = $selection !== null || ($filters['date_basis'] ?? 'created') === 'fulfilled' ? 'fulfilled_at' : 'created_at';
         if ($dateColumn === 'fulfilled_at') {
             $query->whereIn('status', [SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED]);
         }
-        $timezone = (string) Setting::get('timezone', config('app.timezone'));
-        $storageTimezone = (string) config('app.timezone');
-        if (! empty($filters['from'])) {
-            $query->where($dateColumn, '>=', CarbonImmutable::parse($filters['from'], $timezone)->startOfDay()->setTimezone($storageTimezone)->format('Y-m-d H:i:s'));
-        }
-        if (! empty($filters['to'])) {
-            $query->where($dateColumn, '<', CarbonImmutable::parse($filters['to'], $timezone)->addDay()->startOfDay()->setTimezone($storageTimezone)->format('Y-m-d H:i:s'));
-        }
-        if (! empty($filters['report_to'])) {
-            $query->where($dateColumn, '<', CarbonImmutable::parse($filters['report_to'])->setTimezone($storageTimezone)->format('Y-m-d H:i:s'));
+        if ($selection !== null) {
+            $query->whereIn('store_id', $selection->storeIds());
+            ReportSegments::constrain($query, $dateColumn, $selection->segments());
+        } else {
+            $timezone = (string) Setting::get('timezone', config('app.timezone'));
+            $storageTimezone = (string) config('app.timezone');
+            if (! empty($filters['from'])) {
+                $query->where($dateColumn, '>=', CarbonImmutable::parse($filters['from'], $timezone)->startOfDay()->setTimezone($storageTimezone)->format('Y-m-d H:i:s'));
+            }
+            if (! empty($filters['to'])) {
+                $query->where($dateColumn, '<', CarbonImmutable::parse($filters['to'], $timezone)->addDay()->startOfDay()->setTimezone($storageTimezone)->format('Y-m-d H:i:s'));
+            }
+            if (! empty($filters['report_to'])) {
+                $query->where($dateColumn, '<', CarbonImmutable::parse($filters['report_to'])->setTimezone($storageTimezone)->format('Y-m-d H:i:s'));
+            }
         }
 
         return $query->orderBy('created_at', 'desc')
