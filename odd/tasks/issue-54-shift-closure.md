@@ -1,6 +1,6 @@
 # CSH-03 — Daily ordinary and exceptional shift closure ([#54](https://github.com/crcesar15/sales-management/issues/54))
-Branch `issue-54-shift-closure` · local `development` base `b253919b` · P1 · Ready for implementation · Backlog · `execution:on-hold`.
-Owner-approved proposal, updated after cross-issue review. No implementation, test execution or release authorization. All tasks below are pending.
+Branch `issue-54-shift-closure` · local `development` base `b253919b` · P1 · Ready for implementation · In progress.
+Only B1–B5 authorized: protected count, close permissions and actual closer. Other work remains pending. No operational data, push or merge.
 
 ## Specs
 
@@ -106,7 +106,19 @@ Start T1 with the interfaces above, then T2 with count-first disclosure, isolate
 
 Keep one server-side decision path in `CashRegisterShiftService` for Administration and POS with distinct ordinary and exceptional actions. Controllers and Form Requests enforce entry authorization and input validity; resources expose only authorized evidence. Preserve the project conventions for transactions, Inertia and focused POS API calls. Review the minimum UI against `PRODUCT.md`, `DESIGN.md` and the admin/POS context: count → review cash, QR and blockers → explicit confirmation or escalation → recorded result. Choose dialog versus dedicated page during UI review, not by duplicating financial logic.
 
+### B1–B5 contract (first block only)
+
+- POST `shifts.closing-summary` at /shifts/{shift}/closing-summary and existing named POS closing-summary URI (POST instead of GET). Submit nonnegative decimal string `closing_balance` and explicit `exceptional` boolean. Return JSON `data` with existing reconciliation shape, `exact.closing_balance`, signed `exact.difference`, and mandatory review_token bound server-side to shift, actor, path, count and current cash composition. Reject unreviewed, mismatched or stale confirmations without mutation. Web PATCH routes determine path; POS PATCH accepts exceptional (default false). Keep existing business guards; no complete S5/S6 policy yet.
+- Open shift detail keeps independent consultation but no expected cash or token in initial reconciliation. Preserve authorized corrections and closed history. Provide a Web own-open-shift closing entry for actors without history (GET `shifts.current-close`, no general history), safe return home after close. No default zero count. Enforce canClose for the intended path and pos.access on POS. Recheck under lock. Persist authenticated closed_by; expose nullable `closed_by` with id/name in authorized shift detail including archived actors. Keep legacy unknown null. No automatic history permission.
+- Tests must cover public boundaries and adapt existing real callers to review first. Do not weaken denial, draft, correction or precision guards. Use synthetic SQLite only. UI level 4: verify Web and POS, browser smoke/audit, both themes and responsive layouts.
+
 ## Tasks
+
+- [x] B1 · T1/S1,S4,S8 · Reconcile current routes and evidence; define first-block boundaries. Commit: specification seal (this revision).
+- [ ] B2 · T2/S1,S4,S8 · Pest writer: public Web/POS RED, regression and test seal. Commit: pending.
+- [ ] B3 · T3–T5/S1,S4,S8 · Database/backend: single nullable closed_by, authenticated write, protected review, access and confirmation. Commit: pending.
+- [ ] B4 · T8–T9/S1,S4,S8 · Frontend: integrate both close dialogs and authorized closer history. Commit: pending.
+- [ ] B5 · T10/S1,S4,S8 · Independent verification and first-block checks only. Commit: pending.
 
 - [ ] T1 · S1–S9 · Coordinator: reconcile dependency interfaces, legacy evidence, amount transport, QR attribution, lock order and review freshness; record unresolved gates by affected check. Commit: none.
 - [ ] T2 · S1–S9 · Tests: establish baseline and focused failing public Web/API cases for the examples, boundaries, isolated grants and unchanged state on rejection; seal before implementation. Commit: none.
@@ -129,3 +141,5 @@ Keep one server-side decision path in `CashRegisterShiftService` for Administrat
 - L6 · Owner: “Ok, continua”. Cross-review completed against #53, #61 and #62 plans, #56 research and the issue/specification contracts for #44, #49, #50 and #55. Refined S2–S4 and S7–S9 without changing task scope. #61 implementation was in progress at review; integration into #54 remains unverified. No material functional conflict found. Next: retain the L5 execution gates; resolve remaining interface and verification dependencies at the affected phase.
 - L7 · Owner: “Ok, actualicemos”. After the initial plan commit `13db70ec`, align S4/S8/T3 with #53 and S9/T7 with #56. Documentation only; no scenarios executed and no change to the execution hold.
 - L8 · Owner: “Ok, actualiza odd y sincroniza engram”. Rebased from `39eba359` via `b00d095e` to `b253919b`; pre-update HEAD `f0bafb2b`. L3–L4 describe the original checkout. Refreshed integration gates from static review of #53, #55 and #61 and the #56 handoff. `npm ci`, `decimal.js` 10.6.0 check and `ai:doctor` passed. No application or concurrency tests run. Execution remains on hold.
+- L9 · Owner: “Levantar la pausa e iniciar el primer bloque” — “Confirmás el descubrimiento y la revisión transversal y autorizás actualizar GitHub, implementar conteo protegido, permisos y registro del responsable, con pruebas aisladas y commits locales. Sin push ni merge.” GitHub #54 verified In progress without hold. Start 1dd73994. Keep full T1–T10 open. No new QR, monetary, difference, late-day, draft cancellation or concurrency policy in this block.
+- L10 · B1: mapped existing summary, correction token, POS and history callers. Baseline 1dd73994: PHPStan 3 errors and ESLint 25 errors / 4 warnings outside scope, exit 1 each; compare before sealing. SQLite :memory: target confirmed. Risk: items 1–4 (migration, authorization, summary consumers, transactional recheck).
