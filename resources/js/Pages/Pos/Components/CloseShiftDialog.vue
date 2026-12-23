@@ -31,7 +31,7 @@ const { t } = useI18n();
 const confirm = useConfirm();
 const toast = useToast();
 const { currencyCode } = useCurrencyFormatter();
-const { formatDatetime } = useDatetimeFormatter();
+const { formatDatetime, formatZonedDatetime, formatDateOnly } = useDatetimeFormatter();
 const titleId = useId();
 const formId = useId();
 const exceptionalReview = ref(false);
@@ -83,6 +83,11 @@ const [discrepancyReason, discrepancyReasonAttrs] = defineField("discrepancy_rea
 
 const difference = computed(() => summary.value ? new Decimal(summary.value.exact.difference) : null);
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
+const timingBlocksOrdinary = computed(() => !!summary.value && summary.value.closure_timing !== "on_time");
+const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value);
+const timingGuidance = computed(() => t(summary.value?.closure_timing === "late"
+  ? "The business day ended at midnight. Explain the delay even if the cash matches."
+  : "Explain why you are closing without evidence of the original business day."));
 const discrepancyLabel = computed(() =>
   !hasDiscrepancy.value ? t("No discrepancy") : difference.value?.gt(0) ? t("Overage") : t("Shortage"),
 );
@@ -91,7 +96,7 @@ const differenceSeverity = computed(() =>
 );
 const busy = computed(() => isSubmitting.value || reviewing.value !== null || closing.value || discardingDrafts.value);
 const canConfirmClose = computed(() => props.allowed && !busy.value && summary.value?.open_drafts_count === 0
-  && (exceptionalReview.value ? props.canReviewExceptional : !hasDiscrepancy.value));
+  && (exceptionalReview.value ? props.canReviewExceptional : !requiresExceptionalReview.value));
 
 watch([visible, () => props.shiftId, () => props.exceptional, () => props.allowed], ([isVisible]) => {
   reviewRequest++;
@@ -215,7 +220,7 @@ const review = handleSubmit(({ closing_balance }) => {
 
 function reviewExceptional(): void {
   const reviewed = summary.value;
-  if (busy.value || !reviewed || reviewed.open_drafts_count > 0 || exceptionalReview.value || !hasDiscrepancy.value) return;
+  if (busy.value || !reviewed || reviewed.open_drafts_count > 0 || exceptionalReview.value || !requiresExceptionalReview.value) return;
   void requestReview(reviewed.exact.closing_balance, true);
 }
 
@@ -488,9 +493,21 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
             <h3 class="m-0 text-lg font-semibold">
               {{ t(summary.open_drafts_count > 0 ? "Drafts must be resolved before closing"
                 : exceptionalReview ? "Closure decision"
-                : !hasDiscrepancy ? "Closure confirmation"
+                : !requiresExceptionalReview ? "Closure confirmation"
                 : canReviewExceptional ? "Ordinary closure unavailable" : "You need help to close") }}
             </h3>
+            <template v-if="timingBlocksOrdinary">
+              <p class="m-0 font-semibold">
+                {{ t(summary.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
+              </p>
+              <dl v-if="summary.business_date" class="m-0 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 tabular-nums">
+                <dt>{{ t("Business day") }}</dt>
+                <dd class="m-0 font-semibold"><time :datetime="summary.business_date">{{ formatDateOnly(summary.business_date) }}</time></dd>
+              </dl>
+              <p v-if="summary.open_drafts_count === 0 && canReviewExceptional && !exceptionalReview" class="m-0 text-surface-700 dark:text-surface-300">
+                {{ timingGuidance }}
+              </p>
+            </template>
             <div
               v-if="summary.open_drafts_count > 0"
               class="flex flex-col gap-3 rounded-md border border-orange-200 bg-orange-50 p-4 dark:border-orange-700 dark:bg-orange-950"
@@ -514,11 +531,14 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
                 @click="discardAllDrafts"
               />
             </div>
-            <p v-else-if="!exceptionalReview && hasDiscrepancy" class="m-0 text-surface-700 dark:text-surface-300">
-              {{ t(canReviewExceptional
-                ? "Review the receipts and movements before deciding. Closing does not adjust the cash."
-                : "If the difference persists, ask an authorized person for help today. The shift remains open.") }}
-            </p>
+            <template v-else-if="!exceptionalReview && requiresExceptionalReview">
+              <p v-if="!canReviewExceptional || hasDiscrepancy" class="m-0 text-surface-700 dark:text-surface-300">
+                {{ t(canReviewExceptional
+                  ? "Review the receipts and movements before deciding. Closing does not adjust the cash."
+                  : timingBlocksOrdinary ? "Ask an authorized person for help today. The shift remains open."
+                  : "If the difference persists, ask an authorized person for help today. The shift remains open.") }}
+              </p>
+            </template>
             <template v-else>
               <div v-if="exceptionalReview" class="flex flex-col gap-2">
                 <p class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
@@ -526,7 +546,10 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
                   <label for="pos-discrepancy-reason" class="font-medium">{{ t("Exceptional closure reason") }}</label>
                   <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span>
                 </div>
-                <p id="pos-discrepancy-reason-hint" class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("Explain what you reviewed and why you are closing the shift.") }}</p>
+                <p id="pos-discrepancy-reason-hint" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+                  {{ t("Explain what you reviewed and why you are closing the shift.") }}
+                  <span v-if="timingBlocksOrdinary" class="block">{{ timingGuidance }}</span>
+                </p>
                 <Textarea
                   id="pos-discrepancy-reason"
                   v-model="discrepancyReason"
@@ -567,9 +590,16 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
               <dt>{{ t("Closed by") }}</dt>
               <dd class="break-words text-right font-medium">{{ closedShift.closed_by.full_name }}</dd>
             </template>
+            <template v-if="closedShift.business_date !== undefined || closedShift.closure_timing !== undefined">
+              <dt>{{ t("Business day") }}</dt>
+              <dd class="text-right font-medium">
+                <time v-if="closedShift.business_date" :datetime="closedShift.business_date">{{ formatDateOnly(closedShift.business_date) }}</time>
+                <template v-else>{{ t("Unknown") }}</template>
+              </dd>
+            </template>
             <template v-if="closedShift.closed_at">
               <dt>{{ t("Closing Time") }}</dt>
-              <dd class="text-right font-medium">{{ formatDatetime(closedShift.closed_at) }}</dd>
+              <dd class="text-right font-medium"><time :datetime="closedShift.closed_at">{{ formatZonedDatetime(closedShift.closed_at, closedShift.business_timezone) }}</time></dd>
             </template>
             <dt>{{ t("Expected Closing") }}</dt>
             <dd class="text-right font-semibold"><ShiftAmount :amount="closedShift.exact.expected_closing" /></dd>
@@ -578,6 +608,9 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
             <dt>{{ t("Difference") }}</dt>
             <dd class="text-right font-semibold"><ShiftAmount :amount="closedShift.exact.difference" /></dd>
           </dl>
+          <p v-if="closedShift.closure_timing === 'late' || (closedShift.closure_timing === 'unknown' && closedShift.business_date)" class="m-0 font-semibold">
+            {{ t(closedShift.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
+          </p>
           <p v-if="closedShift.closing_notes" class="m-0 whitespace-pre-wrap break-words">
             <strong>{{ t("Closing Notes") }}:</strong> {{ closedShift.closing_notes }}
           </p>
@@ -612,7 +645,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
           />
           <template v-if="summary?.open_drafts_count === 0">
             <Button
-              v-if="exceptionalReview || !hasDiscrepancy"
+              v-if="exceptionalReview || !requiresExceptionalReview"
               type="button" :severity="exceptionalReview ? 'danger' : undefined" :label="t(exceptionalReview ? 'Confirm exceptional close' : 'Confirm Close')"
               aria-describedby="pos-shift-close-consequence" :disabled="!canConfirmClose" :loading="closing" class="min-h-12 flex-1 sm:flex-none" @click="confirmClose"
             />

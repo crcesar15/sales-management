@@ -31,7 +31,7 @@ const props = defineProps<{
 const { t } = useI18n();
 // Vue removes line breaks between elements; keep adjacent text from running together.
 const textSeparator = " ";
-const { formatDatetime } = useDatetimeFormatter();
+const { formatZonedDatetime, formatDateOnly } = useDatetimeFormatter();
 const page = usePage();
 const listUrl = route("shifts");
 // Restore a query only on the two pages that link to a shift.
@@ -114,8 +114,9 @@ const status = computed(() => statuses[props.shift.status]);
 const information = computed(() => [
   { label: "Cash Register", value: props.shift.cash_register?.name ?? "---" },
   { label: "Cashier", value: props.shift.user?.full_name ?? "---" },
-  { label: "Opening Time", value: formatDatetime(props.shift.opened_at) },
-  { label: "Closing Time", value: props.shift.closed_at && formatDatetime(props.shift.closed_at) },
+  { label: "Opening Time", value: props.shift.opened_at && formatZonedDatetime(props.shift.opened_at, props.shift.business_timezone) },
+  { label: "Business day", value: props.shift.business_date ? formatDateOnly(props.shift.business_date) : t("Unknown") },
+  { label: "Closing Time", value: props.shift.closed_at && formatZonedDatetime(props.shift.closed_at, props.shift.business_timezone) },
   { label: "Closed by", value: !isOpen.value && (props.shift.closed_by?.full_name ?? t("Unknown")) },
   { label: "Opening Notes", value: props.shift.opening_notes },
   { label: "Closing Notes", value: props.shift.closing_notes },

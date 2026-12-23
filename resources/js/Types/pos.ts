@@ -1,4 +1,4 @@
-import type { ReviewedShiftClosing, ReviewShiftClosingPayload } from "@/Types/cash-register-types";
+import type { ReviewedShiftClosing, ReviewShiftClosingPayload, ShiftClosureContext } from "@/Types/cash-register-types";
 import type { CustomerOption, SalesOrderLineItemForm, VariantSearchResult } from "@/Types/sales-order-types";
 
 // Error classes
@@ -40,7 +40,7 @@ export interface CashRegister {
   updated_at: string;
 }
 
-export interface CashRegisterShift {
+export interface CashRegisterShift extends Partial<ShiftClosureContext> {
   exact: {
     opening_balance: string;
     closing_balance: string | null;
@@ -68,7 +68,7 @@ export interface CashRegisterShift {
   } | null;
 }
 
-export interface ClosedShiftReconciliation extends Omit<ReviewedShiftClosing, "review_token"> {
+export interface ClosedShiftReconciliation extends Omit<ReviewedShiftClosing, "review_token" | keyof ShiftClosureContext> {
   counted_cash: number;
   difference: number;
 }

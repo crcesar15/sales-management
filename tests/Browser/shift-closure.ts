@@ -18,20 +18,39 @@ export const closureFlows = {
   },
 } as const;
 
-export const cashBreakdown = {
+interface ClosureTimingEvidence {
+  business_date: string | null;
+  business_timezone: string | null;
+  closure_timing: 'on_time' | 'late' | 'unknown';
+}
+
+const onTimeClosure: ClosureTimingEvidence = {
+  business_date: '2026-01-15', business_timezone: 'America/La_Paz', closure_timing: 'on_time',
+};
+
+const cashReconciliation = {
   opening_balance: 0, cash_sales: 15.255, cash_sales_count: 2, cash_in: 0, cash_out: 0,
   open_drafts_count: 0, has_missing_receipt_evidence: true,
   exact: { opening_balance: '0.00', cash_sales: '15.255', cash_in: '0.00', cash_out: '0.00' },
 };
 
+export const cashBreakdown = { ...cashReconciliation, ...onTimeClosure };
+
 interface ClosingAmounts { closing_balance: string; expected_closing: string; difference: string }
 
-export function webClosureResult(exact: ClosingAmounts, canViewHistory: boolean, status: 'closed' | 'forced_close') {
+export function webClosureResult(
+  exact: ClosingAmounts,
+  canViewHistory: boolean,
+  status: 'closed' | 'forced_close',
+  timing = onTimeClosure,
+  closedAt = '2026-01-15T16:37:00.000000Z',
+) {
   // Same actor ID as the open shift, but use the current name returned at commit.
   const identity = { id: cashier.id, full_name: 'Browser Cashier Updated' };
   return { data: {
+    ...timing,
     id: shiftId, status, user: identity, closed_by: identity,
-    closed_at: '2026-01-15T16:37:00.000000Z', exact, can_view_history: canViewHistory,
+    closed_at: closedAt, exact, can_view_history: canViewHistory,
   } };
 }
 
@@ -56,6 +75,7 @@ export function balancedPosClosure(closingNotes: string) {
     review: { ...summary, review_token: 'balanced-cash-review' },
     result: {
       shift: {
+        ...onTimeClosure,
         id: shiftId,
         cash_register_id: 1,
         user_id: cashier.id,
@@ -76,7 +96,12 @@ export function balancedPosClosure(closingNotes: string) {
   };
 }
 
-export async function openShiftClosurePage(page: Page, surface: keyof typeof closureFlows | 'CurrentClose', mayManage = false) {
+export async function openShiftClosurePage(
+  page: Page,
+  surface: keyof typeof closureFlows | 'CurrentClose',
+  mayManage = false,
+  timing = onTimeClosure,
+) {
   const closeGrants = mayManage ? ['shift.close', 'shift.manage'] : ['shift.close'];
   if (surface === 'CurrentClose') {
     await hydrate(page, currentClosePath, 'CashRegisterShifts/CurrentClose', {
@@ -88,6 +113,7 @@ export async function openShiftClosurePage(page: Page, surface: keyof typeof clo
   }
 
   const shift = {
+    ...timing,
     id: shiftId, user_id: cashier.id, status: 'open', opening_balance: 0,
     opened_at: '2026-01-15T12:00:00Z', movements: [], closed_by: null,
     exact: { opening_balance: '0.00', closing_balance: null, expected_closing: null, difference: null },
@@ -98,7 +124,7 @@ export async function openShiftClosurePage(page: Page, surface: keyof typeof clo
     await hydrate(page, webPath, 'CashRegisterShifts/Show/Index', {
       auth: { user: { ...cashier, permissions: ['shift.view', ...closeGrants] } },
       shift: { ...shift, user: { id: cashier.id, full_name: cashier.name }, cash_register: register },
-      reconciliation: cashBreakdown,
+      reconciliation: cashReconciliation,
     }, 2);
     await page.goto(webPath);
   } else {

@@ -19,6 +19,10 @@ function isClosureResult(value: unknown, id: number, exceptional: boolean): valu
   return result.id === id && result.status === (exceptional ? "forced_close" : "closed")
     && isClosureActor(result.user) && isClosureActor(result.closed_by)
     && typeof result.closed_at === "string" && !Number.isNaN(Date.parse(result.closed_at))
+    && (result.business_date == null || (typeof result.business_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(result.business_date)))
+    && (result.business_timezone == null || typeof result.business_timezone === "string")
+    && (result.closure_timing === undefined || result.closure_timing === "on_time"
+      || result.closure_timing === "late" || result.closure_timing === "unknown")
     && isDecimalString(result.exact?.closing_balance) && isDecimalString(result.exact?.expected_closing)
     && isDecimalString(result.exact?.difference) && typeof result.can_view_history === "boolean";
 }

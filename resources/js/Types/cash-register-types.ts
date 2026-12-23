@@ -78,7 +78,13 @@ interface CashRegisterShift {
   };
 }
 
-interface CashRegisterShiftResponse extends CashRegisterShift {
+export interface ShiftClosureContext {
+  business_date: string | null;
+  business_timezone: string | null;
+  closure_timing: "on_time" | "late" | "unknown";
+}
+
+interface CashRegisterShiftResponse extends CashRegisterShift, Partial<ShiftClosureContext> {
   id: number;
   cash_register: { id: number; name: string; code: string };
   user?: ShiftUser | null;
@@ -188,7 +194,7 @@ interface ShiftReconciliation {
   };
 }
 
-export interface ShiftClosureResult {
+export interface ShiftClosureResult extends Partial<ShiftClosureContext> {
   id: number;
   status: "closed" | "forced_close";
   user: ShiftUser | null;
@@ -202,7 +208,7 @@ export interface ShiftClosureResult {
   can_view_history: boolean;
 }
 
-export interface ReviewedShiftClosing extends ShiftReconciliation {
+export interface ReviewedShiftClosing extends ShiftReconciliation, ShiftClosureContext {
   review_token: string;
   exact: ShiftReconciliation["exact"] & {
     expected_closing: string;
