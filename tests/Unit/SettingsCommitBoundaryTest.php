@@ -80,7 +80,7 @@ function commitCases(): array
         'general' => ['general', 'settings.general.update', [
             'business_name' => 'New name',
             'business_address' => 'New address',
-            'timezone' => 'UTC',
+            'timezone' => 'America/La_Paz',
             'date_format' => 'YYYY-MM-DD',
             'datetime_format' => 'YYYY-MM-DD HH:mm',
         ], ['business_name' => 'My Store', 'business_address' => ''], ['business_name' => 'New name', 'business_address' => 'New address']],

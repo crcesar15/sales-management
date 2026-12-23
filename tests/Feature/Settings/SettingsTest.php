@@ -37,7 +37,7 @@ it('seeds correct default for business_phone', function () {
 });
 
 it('seeds correct default for timezone', function () {
-    expect(Setting::where('key', 'timezone')->value('value'))->toBe('UTC');
+    expect(Setting::where('key', 'timezone')->value('value'))->toBe('America/La_Paz');
 });
 
 it('seeds correct default for date_format', function () {
@@ -103,6 +103,7 @@ it('admin can update general settings', function () {
             'business_address' => '456 Commerce Blvd',
             'business_phone' => '+1 555 000 1234',
             'timezone' => 'America/New_York',
+            'timezone_confirmation' => ['from' => 'America/La_Paz', 'to' => 'America/New_York', 'version' => 0],
             'date_format' => 'DD/MM/YYYY',
             'datetime_format' => 'DD/MM/YYYY HH:mm',
         ])
@@ -124,7 +125,7 @@ it('validates business_name is required', function () {
     actingAs($admin)
         ->put(route('settings.general.update'), [
             'business_name' => '',
-            'timezone' => 'UTC',
+            'timezone' => 'America/La_Paz',
         ])
         ->assertSessionHasErrors('business_name');
 });
@@ -137,7 +138,7 @@ it('validates business_name max length is 100', function () {
     actingAs($admin)
         ->put(route('settings.general.update'), [
             'business_name' => str_repeat('a', 101),
-            'timezone' => 'UTC',
+            'timezone' => 'America/La_Paz',
         ])
         ->assertSessionHasErrors('business_name');
 });
@@ -163,7 +164,7 @@ it('validates business_address max length is 500', function () {
     actingAs($admin)
         ->put(route('settings.general.update'), [
             'business_name' => 'Valid Name',
-            'timezone' => 'UTC',
+            'timezone' => 'America/La_Paz',
             'business_address' => str_repeat('a', 501),
         ])
         ->assertSessionHasErrors('business_address');
@@ -177,7 +178,7 @@ it('validates business_phone max length is 30', function () {
     actingAs($admin)
         ->put(route('settings.general.update'), [
             'business_name' => 'Valid Name',
-            'timezone' => 'UTC',
+            'timezone' => 'America/La_Paz',
             'business_phone' => str_repeat('1', 31),
         ])
         ->assertSessionHasErrors('business_phone');
@@ -191,7 +192,7 @@ it('validates date_format is a supported format', function () {
     actingAs($admin)
         ->put(route('settings.general.update'), [
             'business_name' => 'Valid Name',
-            'timezone' => 'UTC',
+            'timezone' => 'America/La_Paz',
             'date_format' => 'INVALID-FORMAT',
         ])
         ->assertSessionHasErrors('date_format');
@@ -205,7 +206,7 @@ it('validates datetime_format is a supported format', function () {
     actingAs($admin)
         ->put(route('settings.general.update'), [
             'business_name' => 'Valid Name',
-            'timezone' => 'UTC',
+            'timezone' => 'America/La_Paz',
             'datetime_format' => 'INVALID-FORMAT',
         ])
         ->assertSessionHasErrors('datetime_format');

@@ -22,7 +22,7 @@ function consistencyGeneral(): array
 {
     return [
         'business_name' => 'Changed business',
-        'timezone' => 'UTC',
+        'timezone' => 'America/La_Paz',
         'date_format' => 'YYYY-MM-DD',
         'datetime_format' => 'YYYY-MM-DD HH:mm',
     ];
