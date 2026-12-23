@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { login } from './helpers';
+import { signIn } from './helpers';
 
 const listPath = '/reception-orders';
 const purchasePath = '/purchase-orders/8101';
@@ -210,7 +210,9 @@ const listRow = (page: Page, status: string) => page.getByRole('row').or(page.ge
   .filter({ has: page.getByText(status, { exact: true }) });
 
 test.beforeEach(async ({ page }) => {
-  await login(page);
+  await signIn(page);
+  await expect(page).toHaveURL('/home');
+  await expect(page.getByRole('heading', { level: 1, name: 'Panel', exact: true })).toBeVisible();
 });
 
 for (const allowed of [true, false]) {
