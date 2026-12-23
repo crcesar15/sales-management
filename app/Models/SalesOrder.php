@@ -124,7 +124,7 @@ final class SalesOrder extends Model
         return $amount;
     }
 
-    public function exactOutstandingBalance(): BigDecimal
+    public function exactOutstandingBalance(?BigDecimal $appliedAmount = null): BigDecimal
     {
         $zero = BigDecimal::of('0.00');
         if ($this->status === SalesOrderStatus::CANCELLED) {
@@ -132,7 +132,7 @@ final class SalesOrder extends Model
         }
 
         $total = $this->total ?? throw new LogicException('An order total is required to calculate its balance.');
-        $balance = BigDecimal::of($total)->minus($this->exactAppliedAmount());
+        $balance = BigDecimal::of($total)->minus($appliedAmount ?? $this->exactAppliedAmount());
 
         return $balance->isPositive() ? $balance : $zero;
     }

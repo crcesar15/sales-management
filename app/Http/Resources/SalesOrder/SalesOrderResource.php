@@ -27,7 +27,8 @@ final class SalesOrderResource extends JsonResource
     public function toArray(Request $request): array
     {
         $showPayments = $this->relationLoaded('payments');
-        $outstandingBalance = $this->exactOutstandingBalance();
+        $appliedAmount = $this->exactAppliedAmount();
+        $outstandingBalance = $this->exactOutstandingBalance($appliedAmount);
 
         return [
             'id' => $this->id,
@@ -47,6 +48,7 @@ final class SalesOrderResource extends JsonResource
                 'tax_amount' => $this->tax_amount,
                 'total' => $this->total,
                 'outstanding_balance' => $outstandingBalance->toString(),
+                'applied_amount' => $appliedAmount->toString(),
                 'monetary_precision' => $this->monetary_precision,
                 'tax_rate_snapshot' => $this->tax_rate_snapshot,
             ],

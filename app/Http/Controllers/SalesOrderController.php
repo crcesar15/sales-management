@@ -125,7 +125,7 @@ final class SalesOrderController extends Controller
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
             ],
-            'reassignable_receipt_ids' => $this->receiptReassignments->reassignableReceiptIds($actor, $salesOrder),
+            ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
         ]);
     }
 
@@ -160,7 +160,7 @@ final class SalesOrderController extends Controller
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
             ],
-            'reassignable_receipt_ids' => $this->receiptReassignments->reassignableReceiptIds($actor, $salesOrder),
+            ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
         ]);
     }
 

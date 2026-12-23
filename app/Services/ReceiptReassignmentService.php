@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
+/** @phpstan-type ReceiptAmountEvidence array{applied: BigDecimal, received: BigDecimal, precision: int} */
 final class ReceiptReassignmentService
 {
     private const ELIGIBLE_SALES = [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED];
@@ -72,7 +73,10 @@ final class ReceiptReassignmentService
             if (! in_array($original->status, self::ELIGIBLE_SALES, true)) {
                 throw new InvalidArgumentException('This sale cannot have its receipt reassigned.');
             }
-            $this->assertTargetAcceptsReceipt($destination, $evidence);
+            if (! in_array($destination->status, self::ELIGIBLE_SALES, true)
+                || ! $this->acceptsReceipt($destination->exactOutstandingBalance(), $evidence)) {
+                throw ValidationException::withMessages(['target_sales_order_id' => 'The target sale cannot receive this application.']);
+            }
             $sourceApplied = $original->exactAppliedAmount()->minus($applied);
             $targetApplied = $destination->exactAppliedAmount()->plus($applied);
 
@@ -119,29 +123,57 @@ final class ReceiptReassignmentService
         ];
     }
 
-    /** @return list<int> */
-    public function reassignableReceiptIds(User $actor, SalesOrder $sale): array
+    /**
+     * @return array{
+     *     reassignable_receipt_ids: list<int>,
+     *     receipt_reassignment_targets: list<array{receipt_id: int, targets: list<array{id: int, exact_outstanding_balance: string}>}>
+     * }
+     */
+    public function reassignmentOptions(User $actor, SalesOrder $sale): array
     {
-        if (! self::authorized($actor) || $sale->customer_id === null || ! in_array($sale->status, self::ELIGIBLE_SALES, true)
-            || ! $this->scope->sales($actor)->whereKey($sale->id)->exists()) {
-            return [];
+        $options = ['reassignable_receipt_ids' => [], 'receipt_reassignment_targets' => []];
+        if (! self::authorized($actor) || $sale->customer_id === null || ! in_array($sale->status, self::ELIGIBLE_SALES, true)) {
+            return $options;
+        }
+        $visibleSales = $this->scope->sales($actor);
+        if (! (clone $visibleSales)->whereKey($sale->id)->exists()) {
+            return $options;
         }
 
-        $stores = $this->scope->storeIds($actor);
-
-        $receipts = $sale->payments()->whereDoesntHave('reassignment')->whereIn('receiving_store_id', $stores)
+        $receipts = $sale->payments()->whereDoesntHave('reassignment')->whereIn('receiving_store_id', $this->scope->storeIds($actor))
             ->whereIn('cash_register_shift_id', $this->shifts->visibleShifts($actor)->select('cash_register_shifts.id'))
-            ->with('cashRegisterShift')->get()->filter(function (SalesOrderPayment $receipt): bool {
-                try {
-                    $this->originalAmountEvidence($receipt, $receipt->cashRegisterShift);
+            ->with('cashRegisterShift')->orderBy('id')->get();
+        $evidenceByReceipt = [];
+        foreach ($receipts as $receipt) {
+            try {
+                $evidenceByReceipt[$receipt->id] = $this->originalAmountEvidence($receipt, $receipt->cashRegisterShift);
+            } catch (InvalidArgumentException) {
+                continue;
+            }
+        }
+        if ($evidenceByReceipt === []) {
+            return $options;
+        }
 
-                    return true;
-                } catch (InvalidArgumentException) {
-                    return false;
+        $balances = [];
+        $candidates = $visibleSales->whereKeyNot($sale->id)->where('customer_id', $sale->customer_id)
+            ->whereIn('status', self::ELIGIBLE_SALES)->orderBy('id')
+            ->with(['payments.reassignment', 'incomingReceiptReassignments.receipt'])->get(['id', 'status', 'total']);
+        foreach ($candidates as $candidate) {
+            $balances[$candidate->id] = $candidate->exactOutstandingBalance();
+        }
+        foreach ($evidenceByReceipt as $receiptId => $evidence) {
+            $targets = [];
+            foreach ($balances as $targetId => $balance) {
+                if ($this->acceptsReceipt($balance, $evidence)) {
+                    $targets[] = ['id' => $targetId, 'exact_outstanding_balance' => $balance->toString()];
                 }
-            });
+            }
+            $options['reassignable_receipt_ids'][] = $receiptId;
+            $options['receipt_reassignment_targets'][] = ['receipt_id' => $receiptId, 'targets' => $targets];
+        }
 
-        return array_values($receipts->map(fn (SalesOrderPayment $receipt): int => $receipt->id)->all());
+        return $options;
     }
 
     /** @return Builder<ReceiptReassignment> */
@@ -172,17 +204,25 @@ final class ReceiptReassignmentService
     /** @return array<string, mixed> */
     private function historyEntry(ReceiptReassignment $correction): array
     {
+        $receipt = $correction->receipt;
+
         return [
             'receipt_id' => $correction->receipt_id,
+            'receipt' => $receipt === null ? null : [
+                'collector_id' => $receipt->user_id,
+                'effective_business_date' => $receipt->effective_business_date,
+                'registered_at' => $receipt->created_at?->toISOString(),
+                'effective_at' => $receipt->effective_at?->toISOString(),
+            ],
             'original' => ['sales_order_id' => $correction->source_sales_order_id, 'status' => 'annulled'],
-            'replacement' => ['sales_order_id' => $correction->target_sales_order_id, 'status' => 'active', 'applied_amount' => $correction->receipt?->amount],
+            'replacement' => ['sales_order_id' => $correction->target_sales_order_id, 'status' => 'active', 'applied_amount' => $receipt?->amount],
             'actor_id' => $correction->actor_id,
             'reason' => $correction->reason,
             'registered_at' => $correction->created_at->toISOString(),
         ];
     }
 
-    /** @return array{applied: BigDecimal, received: BigDecimal, precision: int} */
+    /** @return ReceiptAmountEvidence */
     private function originalAmountEvidence(SalesOrderPayment $receipt, ?CashRegisterShift $shift): array
     {
         $effective = $receipt->effective_at;
@@ -205,17 +245,15 @@ final class ReceiptReassignmentService
         return ['applied' => $applied, 'received' => $received, 'precision' => $precision];
     }
 
-    /** @param array{applied: BigDecimal, received: BigDecimal, precision: int} $evidence */
-    private function assertTargetAcceptsReceipt(SalesOrder $target, array $evidence): void
+    /** @param ReceiptAmountEvidence $evidence */
+    private function acceptsReceipt(BigDecimal $balance, array $evidence): bool
     {
-        $balance = $target->exactOutstandingBalance();
-        if (! in_array($target->status, self::ELIGIBLE_SALES, true) || $balance->isLessThan($evidence['applied'])) {
-            throw ValidationException::withMessages(['target_sales_order_id' => 'The target sale cannot receive this application.']);
+        if ($balance->isLessThan($evidence['applied'])) {
+            return false;
         }
         $split = $this->money->splitCollection($balance, $evidence['received'], $evidence['precision']);
-        if (! $split['applied']->isEqualTo($evidence['applied']) || ! $split['excess']->isZero()) {
-            throw ValidationException::withMessages(['target_sales_order_id' => 'The target sale cannot receive this application.']);
-        }
+
+        return $split['applied']->isEqualTo($evidence['applied']) && $split['excess']->isZero();
     }
 
     private function postReceivable(SalesOrder $sale, ReceiptReassignment $correction, BigDecimal $amount, string $type): void
