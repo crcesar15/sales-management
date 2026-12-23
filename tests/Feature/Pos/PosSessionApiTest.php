@@ -115,9 +115,8 @@ it('returns the server-calculated POS closing summary', function () {
     SalesOrderPayment::factory()->create(['cash_register_shift_id' => $shift->id, 'payment_method' => PaymentMethod::CASH->value, 'amount' => 50]);
     SalesOrderPayment::factory()->create(['cash_register_shift_id' => $shift->id, 'payment_method' => PaymentMethod::QR->value, 'amount' => 75]);
 
-    actingAs($this->cashier, 'sanctum')
-        ->getJson(route('api.v1.pos.session.shift.closing-summary'))
-        ->assertSuccessful()
+    actingAs($this->cashier, 'sanctum');
+    reviewShiftCount($shift, '165.00', pos: true)
         ->assertJsonPath('data.opening_balance', 100)
         ->assertJsonPath('data.cash_sales', 50)
         ->assertJsonPath('data.cash_sales_count', 1)
@@ -127,10 +126,13 @@ it('returns the server-calculated POS closing summary', function () {
 });
 
 it('requires a discrepancy reason before closing a POS shift with a difference', function () {
-    posSessionShiftFor($this->cashier, ['opening_balance' => 100]);
+    $shift = posSessionShiftFor($this->cashier, ['opening_balance' => 100]);
+    actingAs($this->cashier, 'sanctum');
+    $review = reviewShiftCount($shift, '90.00', pos: true);
 
-    actingAs($this->cashier, 'sanctum')
-        ->patchJson(route('api.v1.pos.session.shift.close'), ['closing_balance' => 90])
+    $this->patchJson(route('api.v1.pos.session.shift.close'), [
+        'closing_balance' => '90.00', 'review_token' => $review->json('data.review_token'),
+    ])
         ->assertUnprocessable()
         ->assertJsonPath('message', 'A discrepancy reason is required when the counted cash does not match the expected closing.');
 });
@@ -138,12 +140,14 @@ it('requires a discrepancy reason before closing a POS shift with a difference',
 it('closes the POS shift with separate closing notes and discrepancy reason', function () {
     $shift = posSessionShiftFor($this->cashier, ['opening_balance' => 100, 'opening_notes' => 'Opening float verified.']);
 
-    actingAs($this->cashier, 'sanctum')
-        ->patchJson(route('api.v1.pos.session.shift.close'), [
-            'closing_balance' => 90,
-            'closing_notes' => 'Count performed with manager.',
-            'discrepancy_reason' => 'Cashier reported a missing bill.',
-        ])
+    actingAs($this->cashier, 'sanctum');
+    $review = reviewShiftCount($shift, '90.00', pos: true);
+    $this->patchJson(route('api.v1.pos.session.shift.close'), [
+        'closing_balance' => '90.00',
+        'review_token' => $review->json('data.review_token'),
+        'closing_notes' => 'Count performed with manager.',
+        'discrepancy_reason' => 'Cashier reported a missing bill.',
+    ])
         ->assertSuccessful()
         ->assertJsonPath('shift.id', $shift->id)
         ->assertJsonPath('summary.difference', -10);
@@ -152,6 +156,7 @@ it('closes the POS shift with separate closing notes and discrepancy reason', fu
         'id' => $shift->id,
         'status' => CashRegisterShiftStatus::CLOSED->value,
         'opening_notes' => 'Opening float verified.',
+        'closed_by' => $this->cashier->id,
         'closing_notes' => 'Count performed with manager.',
         'discrepancy_reason' => 'Cashier reported a missing bill.',
     ]);
@@ -187,10 +192,8 @@ it('discards every pending draft from the cashiers current shift', function () {
         'payment_status' => SalesOrderPaymentStatus::PAID->value,
     ]);
 
-    actingAs($this->cashier, 'sanctum')
-        ->getJson(route('api.v1.pos.session.shift.closing-summary'))
-        ->assertSuccessful()
-        ->assertJsonPath('data.open_drafts_count', 2);
+    actingAs($this->cashier, 'sanctum');
+    reviewShiftCount($shift, '0.00', pos: true)->assertJsonPath('data.open_drafts_count', 2);
 
     actingAs($this->cashier, 'sanctum')
         ->deleteJson(route('api.v1.pos.session.shift.drafts.discard'))
@@ -203,12 +206,12 @@ it('discards every pending draft from the cashiers current shift', function () {
         ->and($secondDraft->payment_status)->toBe(SalesOrderPaymentStatus::VOIDED)
         ->and($completedOrder->refresh()->status)->toBe(SalesOrderStatus::COMPLETED);
 
-    actingAs($this->cashier, 'sanctum')
-        ->patchJson(route('api.v1.pos.session.shift.close'), [
-            'closing_balance' => 0,
-            'discrepancy_reason' => 'No cash sales were recorded.',
-        ])
-        ->assertSuccessful();
+    $review = reviewShiftCount($shift, '0.00', pos: true)->assertJsonPath('data.open_drafts_count', 0);
+    $this->patchJson(route('api.v1.pos.session.shift.close'), [
+        'closing_balance' => '0.00',
+        'review_token' => $review->json('data.review_token'),
+        'discrepancy_reason' => 'No cash sales were recorded.',
+    ])->assertSuccessful();
 });
 
 it('records a POS cash movement against the authenticated cashiers open shift', function () {

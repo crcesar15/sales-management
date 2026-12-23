@@ -399,7 +399,11 @@ it('does not complete a draft when its product becomes inactive', function (): v
 it('prevents closing a shift with an active POS draft', function (): void {
     $this->actingAs($this->cashier)->post(route('pos.sales.store'), ($this->draftPayload)());
 
-    expect(fn () => app(CashRegisterShiftService::class)->closeShift($this->shift, 0))
+    $this->cashier->givePermissionTo(PermissionsEnum::SHIFTS_CLOSE);
+    $review = reviewShiftCount($this->shift, '0.00')->assertJsonPath('data.open_drafts_count', 1);
+    expect(fn () => app(CashRegisterShiftService::class)->closeShift(
+        $this->shift, '0.00', actor: $this->cashier, reviewToken: $review->json('data.review_token'),
+    ))
         ->toThrow(InvalidArgumentException::class, 'Complete or discard the active POS sale before closing this shift.');
 
     expect($this->shift->refresh()->status)->toBe(CashRegisterShiftStatus::OPEN);

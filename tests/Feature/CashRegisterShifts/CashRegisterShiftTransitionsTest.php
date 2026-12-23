@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\CashRegisterStatus;
+use App\Enums\PermissionsEnum;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\Store;
@@ -24,7 +25,11 @@ beforeEach(function () {
 
     $this->store = Store::factory()->create();
     $this->cashier = User::factory()->create();
-    $this->manager = User::factory()->create();
+    $this->manager = User::factory()->create()->givePermissionTo(
+        PermissionsEnum::SHIFTS_VIEW, PermissionsEnum::SHIFTS_VIEW_ALL, PermissionsEnum::SHIFTS_MANAGE,
+    );
+    $this->manager->stores()->attach($this->store);
+    $this->cashier->givePermissionTo(PermissionsEnum::SHIFTS_CLOSE)->stores()->attach($this->store);
 
     $this->register = CashRegister::factory()->create([
         'store_id' => $this->store->id,
@@ -60,7 +65,8 @@ it('allows closing an open shift (open -> closed)', function () {
         'opening_balance' => 100,
     ]);
 
-    $closed = $this->service->closeShift($shift, 100);
+    $review = reviewShiftCount($shift, '100.00');
+    $closed = $this->service->closeShift($shift, '100.00', actor: $this->cashier, reviewToken: $review->json('data.review_token'));
 
     expect($closed->status)->toBe(CashRegisterShiftStatus::CLOSED)
         ->and($closed->closing_balance)->toBe('100.00')
@@ -75,7 +81,9 @@ it('allows force-closing an open shift (open -> forced_close)', function () {
         'opening_balance' => 50,
     ]);
 
-    $closed = $this->service->forceCloseShift($shift, $this->manager, 50);
+    actingAs($this->manager);
+    $review = reviewShiftCount($shift, '50.00', exceptional: true);
+    $closed = $this->service->forceCloseShift($shift, $this->manager, '50.00', reviewToken: $review->json('data.review_token'));
 
     expect($closed->status)->toBe(CashRegisterShiftStatus::FORCED_CLOSE)
         ->and($closed->closed_at)->not->toBeNull();
@@ -93,7 +101,7 @@ it('rejects closing an already-closed shift (closed -> closed)', function () {
         'closed_at' => now(),
     ]);
 
-    $this->service->closeShift($shift, 100);
+    $this->service->closeShift($shift, '100.00', actor: $this->cashier);
 })->throws(InvalidArgumentException::class, 'Cannot transition shift from closed to closed');
 
 it('rejects force-closing a closed shift (closed -> forced_close)', function () {
@@ -108,7 +116,8 @@ it('rejects force-closing a closed shift (closed -> forced_close)', function () 
         'closed_at' => now(),
     ]);
 
-    $this->service->forceCloseShift($shift, $this->manager, 100);
+    actingAs($this->manager);
+    $this->service->forceCloseShift($shift, $this->manager, '100.00');
 })->throws(InvalidArgumentException::class, 'Cannot transition shift from closed to forced_close');
 
 it('rejects adding a movement to a closed shift (closed -> open)', function () {
@@ -151,5 +160,5 @@ it('rejects any transition from a forced-closed shift', function () {
         'closed_at' => now(),
     ]);
 
-    $this->service->closeShift($shift, 100);
+    $this->service->closeShift($shift, '100.00', actor: $this->cashier);
 })->throws(InvalidArgumentException::class, 'Cannot transition shift from forced_close to closed');

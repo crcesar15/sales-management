@@ -84,7 +84,8 @@ it('enforces the configured significant fractional digits for new openings and m
     }
     $shift = $this->register->currentShift()->sole();
     precisionCorrectionDetail($shift)->assertJsonPath('props.shift.exact.opening_balance', $saved)
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', $saved)->assertJsonCount(0, 'props.shift.movements');
+        ->assertJsonCount(0, 'props.shift.movements');
+    reviewShiftCount($shift, $saved)->assertJsonPath('data.exact.expected_closing', $saved);
     $before = precisionCorrectionState($shift);
     $move = $pos ? route('api.v1.pos.session.shift.movements.store') : route('shifts.movements.store', $shift);
     $movement = ['type' => 'cash_in', 'reason' => 'Physical drawer top-up'];
@@ -99,14 +100,14 @@ it('enforces the configured significant fractional digits for new openings and m
 
     if ($pos) {
         $this->actingAs($this->cashier, 'sanctum')->postJson($move, $movement + ['amount' => $accepted])->assertCreated();
-        $this->getJson(route('api.v1.pos.session.shift.closing-summary'))->assertOk()
+        reviewShiftCount($shift, $expected, pos: true)
             ->assertJsonPath('data.exact.cash_in', $saved)->assertJsonPath('data.exact.expected_closing', $expected);
         $this->actingAs($this->cashier, 'web');
     } else {
         $this->post($move, $movement + ['amount' => $accepted])->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
     }
-    precisionCorrectionDetail($shift)->assertJsonCount(1, 'props.shift.movements')->assertJsonPath('props.shift.movements.0.amount', $saved)
-        ->assertJsonPath('props.reconciliation.exact.cash_in', $saved)->assertJsonPath('props.reconciliation.exact.expected_closing', $expected);
+    precisionCorrectionDetail($shift)->assertJsonCount(1, 'props.shift.movements')->assertJsonPath('props.shift.movements.0.amount', $saved);
+    reviewShiftCount($shift, $expected)->assertJsonPath('data.exact.cash_in', $saved)->assertJsonPath('data.exact.expected_closing', $expected);
 })->with(['administration' => [false], 'POS' => [true]])->with([
     'precision 0' => ['0', '20.00', '20.1', '20.00', '40.00'],
     'precision 2' => ['2', '20.120', '20.125', '20.12', '40.24'],
@@ -125,20 +126,20 @@ it('uses independent opening and POS movement precision through a closed correct
     $this->actingAs($this->cashier, 'web');
     $before = precisionCorrectionState($shift);
     $movement = $before['shift']['movements'][0]['id'];
-    expect($before['reconciliation']['exact']['expected_closing'])->toBe('9.875');
+    $exact = reviewShiftCount($shift, '9.875')->assertJsonPath('data.exact.expected_closing', '9.875')->json('data.exact');
     Setting::set('decimal_precision', '2');
-    expect(precisionCorrectionDetail($shift)->json('props.reconciliation.exact'))->toBe($before['reconciliation']['exact']);
+    reviewShiftCount($shift, '9.875')->assertJsonPath('data.exact', $exact);
     $before = precisionCorrectionState($shift);
     submitPrecisionCorrection($shift, ['amount' => '30.125'])->assertRedirect(route('shifts.show', $shift))->assertSessionHasErrors();
     expect(precisionCorrectionState($shift))->toBe($before);
 
     submitPrecisionCorrection($shift, ['movement_id' => $movement, 'amount' => '20.126', 'type' => 'cash_out'])
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
-    $review = precisionCorrectionDetail($shift)->assertJsonPath('props.shift.movements.0.amount', '20.125')
-        ->assertJsonPath('props.corrections.0.original_precision', 3)
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '9.874');
+    precisionCorrectionDetail($shift)->assertJsonPath('props.shift.movements.0.amount', '20.125')
+        ->assertJsonPath('props.corrections.0.original_precision', 3);
+    $review = reviewShiftCount($shift, '9.874')->assertJsonPath('data.exact.expected_closing', '9.874');
     $this->patch(route('shifts.close', $shift), [
-        'review_token' => $review->json('props.reconciliation.review_token'), 'closing_balance' => '9.874',
+        'review_token' => $review->json('data.review_token'), 'closing_balance' => '9.874',
     ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $closed = precisionCorrectionState($shift);
     $this->getJson(route('api.v1.pos.session'))->assertOk()->assertJsonPath('shift', null);
@@ -161,9 +162,9 @@ it('does not accept three digits for two-digit evidence after settings change', 
     $shift = $this->register->currentShift()->sole();
     $this->post(route('shifts.movements.store', $shift), ['amount' => '20.00', 'type' => 'cash_out', 'reason' => 'Original exit'])
         ->assertRedirect(route('shifts.show', $shift))->assertSessionHasNoErrors();
-    $review = precisionCorrectionDetail($shift);
+    $review = reviewShiftCount($shift, '10.00');
     $this->patch(route('shifts.close', $shift), [
-        'closing_balance' => '10.00', 'review_token' => $review->json('props.reconciliation.review_token'),
+        'closing_balance' => '10.00', 'review_token' => $review->json('data.review_token'),
     ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     Setting::set('decimal_precision', '3');
     $before = precisionCorrectionState($shift);
@@ -227,11 +228,11 @@ it('preserves the frozen missing-receipt warning and breakdown independently of 
     SalesOrderPayment::factory()->create([
         'cash_register_shift_id' => $shift->id, 'payment_method' => 'cash', 'amount' => '10.125', 'received_amount' => null,
     ]);
-    $review = precisionCorrectionDetail($shift)->assertJsonPath('props.reconciliation.has_missing_receipt_evidence', true)
-        ->assertJsonPath('props.reconciliation.exact.cash_sales', '10.125')
-        ->assertJsonPath('props.reconciliation.exact.expected_closing', '20.125');
+    $review = reviewShiftCount($shift, '20.125')->assertJsonPath('data.has_missing_receipt_evidence', true)
+        ->assertJsonPath('data.exact.cash_sales', '10.125')
+        ->assertJsonPath('data.exact.expected_closing', '20.125');
     $this->patch(route('shifts.close', $shift), [
-        'closing_balance' => '20.125', 'review_token' => $review->json('props.reconciliation.review_token'),
+        'closing_balance' => '20.125', 'review_token' => $review->json('data.review_token'),
     ])->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $before = precisionCorrectionState($shift);
     Setting::set('decimal_precision', '3');

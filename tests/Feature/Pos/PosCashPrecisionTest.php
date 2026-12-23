@@ -64,7 +64,7 @@ it('rejects nonzero digits beyond six decimals without changing POS cash reconci
     ])->assertUnprocessable()
         ->assertExactJson(['message' => 'A monetary amount cannot have more than six decimal places.']);
 
-    $this->getJson(route('api.v1.pos.session.shift.closing-summary'))->assertOk()
+    reviewShiftCount($this->register->currentShift()->sole(), '1.123456', pos: true)
         ->assertJsonPath('data.exact.opening_balance', '1.123456')
         ->assertJsonPath('data.exact.cash_in', '0.00')
         ->assertJsonPath('data.exact.cash_out', '0.00')
@@ -85,7 +85,7 @@ it('reconciles six-place POS cash-in and legacy numeric cash-out exactly', funct
         ])->assertCreated()->assertJsonPath('shift.exact.opening_balance', '1.123456');
     }
 
-    $this->getJson(route('api.v1.pos.session.shift.closing-summary'))->assertOk()
+    reviewShiftCount($this->register->currentShift()->sole(), '0.924690', pos: true)
         ->assertJsonPath('data.exact.cash_in', '0.101234')
         ->assertJsonPath('data.exact.cash_out', '0.30')
         ->assertJsonPath('data.exact.expected_closing', '0.924690');
