@@ -173,6 +173,8 @@ Inspect enough output to verify the result. For commands, return the command, ex
 
 #### Automatic session handoff
 
+Pi loads `.pi/extensions/context-handoff.js` from the current trusted worktree. Run `/reload` in idle sessions after installation. At `turn_end`, the extension checks estimated usage, skips unknown values, and records each threshold once per active branch until a successful compaction. A jump across both thresholds produces one combined alert. The model receives it on the next natural request if it survives compaction. UI notifications may not appear in GPUI. Alerts do not start turns or transfer ownership. Test with `node --test scripts/ai/context-handoff.test.mjs`.
+
 - Maintain one ODD document per requirement across sessions.
 - When context usage is observable, evaluate handoff at 70%
   and prioritize it above 85% at the next safe checkpoint.
