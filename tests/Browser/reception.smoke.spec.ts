@@ -569,7 +569,8 @@ test('page-two vendor and creation time fit at normal and enlarged text sizes', 
     .filter({ has: title(page, `Orden de Recepción #${record.id}`) }));
   const fields = [
     ['vendor', row.getByText(record.vendor.fullname, { exact: true })],
-    ['creation time', row.getByText('2025-02-10 12:00', { exact: true })],
+    // The synthetic receipt was registered at noon UTC; the business defaults to La Paz.
+    ['creation time', row.getByText('2025-02-10 08:00', { exact: true })],
   ] as const;
   const root = page.locator('html');
   const normalRootSize = await root.evaluate(el => Number.parseFloat(getComputedStyle(el).fontSize));

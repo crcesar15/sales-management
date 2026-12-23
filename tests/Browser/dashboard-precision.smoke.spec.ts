@@ -14,7 +14,10 @@ for (const touch of [false, true]) {
         dashboard: {
           store_count: 1, generated_at: now, capabilities: { sales: true, all_sales: true },
           filters: { store_id: null, from: now.slice(0, 10), to: now.slice(0, 10) },
-          period: { start: now, end: now, timezone: 'UTC' }, comparison: null,
+          period: {
+            start: now, end: now, timezone: 'UTC', segments: [], comparison_segments: [],
+            elapsed_only: false, timezone_changed: false, reference_before: null,
+          }, comparison: null, links: { sales: null, shifts: null },
           sales: {
             order_count: 2, exact: { net_sales: '20.25', average_sale: '10.125' },
             profitability: { complete: true, margin: 100, exact: { gross_profit: '20.249999999999', known_cost: '0.000000000001' } },
