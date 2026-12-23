@@ -1,0 +1,14 @@
+{
+  "title": "Cierre excepcional · UX1-E",
+  "brief": "Comparar la misma revisión en Administración y POS. Datos simulados; los escenarios empiezan después del conteo.",
+  "feature": "odd/tasks/issue-54-shift-closure.md",
+  "artboards": [
+    {
+      "file": "01-review.html",
+      "title": "Revisión, bloqueos y resultado",
+      "tradeoff": "Una misma vista permite alternar canal y circunstancia; el cambio reinicia el ejemplo.",
+      "width": 1200,
+      "height": 900
+    }
+  ]
+}

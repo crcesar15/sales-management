@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cierre excepcional · Prototipo</title>
+<style>
+*{box-sizing:border-box}body{--bg:#f4f4f5;--paper:#ffffff;--ink:#18181b;--sub:#52525b;--line:#d4d4d8;--field:#8a8a93;--blue:#00539b;--on:#ffffff;--tint:#edf3fa;--hover:#003d74;--error:#b91c1c;margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+body.dark{color-scheme:dark;--bg:#09090b;--paper:#18181b;--ink:#fafafa;--sub:#a1a1aa;--line:#3f3f46;--field:#71717a;--blue:#92b8da;--tint:#002d57;--on:#18181b;--hover:#cddcee;--error:#f59e0b}
+header,.bar,.actions,.row,.money,.brand,nav,nav span,.check{display:flex;align-items:center;gap:12px}
+header,.bar,.row{justify-content:space-between}header{background:var(--paper);padding:12px 4%;border-bottom:1px solid var(--line)}.brand{font-weight:700}.mark{display:grid;place-items:center;background:#00539b;color:#ffffff;border-radius:8px;width:40px;height:40px}.brand small{border-left:1px solid var(--line);padding-left:12px}svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+main{width:min(1100px,92%);margin:32px auto 48px}h1,h2,p{margin:0}h1{font-size:1.75rem;line-height:1.3}h2{font-size:1.25rem;font-weight:600}small,.sub,.row span{color:var(--sub)}small,.tag{font-size:.875rem;font-weight:500}.tag{color:var(--blue);background:var(--tint);padding:4px 12px;border-radius:9999px}p{margin-top:8px}.bar{margin-bottom:24px}.bar>div>small:not(.inline){display:block;margin-bottom:4px}
+nav{gap:16px;margin-bottom:24px}nav span{font-size:.875rem;color:var(--sub);font-weight:600;gap:8px}nav span.active{color:var(--blue)}nav b{width:28px;height:28px;border-radius:50%;border:1px solid var(--field);display:grid;place-items:center}.active b{background:var(--blue);border-color:var(--blue);color:var(--on)}nav i{height:1px;background:var(--line);flex:1}
+.layout{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(275px,1fr);gap:24px;align-items:start}section,aside{padding:24px;background:var(--paper);border:1px solid var(--line);border-radius:8px;min-width:0}aside h2{margin-bottom:12px}label{display:block;font-weight:600}.money{border:1px solid var(--field);border-radius:6px;padding:8px 16px;margin-top:8px;background:var(--paper);font-size:1.25rem;color:var(--sub)}.money:focus-within,:focus-visible{outline:3px solid var(--blue);outline-offset:3px}.money input{width:100%;min-width:0;border:0;outline:0;background:none;text-align:right;font:700 2rem/1.5 system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+form{margin-top:24px}button,textarea{font:inherit;color:inherit;border:1px solid var(--field);border-radius:6px;background:var(--paper)}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;min-height:48px;padding:10px 18px;cursor:pointer}button:hover{background:var(--tint)}button.primary{color:var(--on);background:var(--blue);border-color:transparent}button.primary:hover{background:var(--hover)}button:disabled{color:var(--sub);background:var(--bg);cursor:not-allowed}.icon{padding:8px;width:48px;border-color:transparent}.actions{justify-content:flex-end;margin-top:24px;border-top:1px solid var(--line);padding-top:16px;flex-wrap:wrap}
+textarea{display:block;padding:12px;margin-top:8px;width:100%;resize:vertical}.note{margin-top:24px}.note small{font-weight:400}.row{padding:10px 0;flex-wrap:wrap;gap:4px 12px}.row strong{text-align:right;margin-left:auto;font-weight:600}.row+.row{border-top:1px solid var(--line)}.status{padding:12px 16px;background:var(--tint);color:var(--blue);margin-top:12px;font-weight:600;border-radius:6px}.check{align-items:start;cursor:pointer;margin-top:16px;font-weight:500}.check input{width:22px;height:22px;flex:none;accent-color:var(--blue);margin:1px 0}.error{color:var(--error);font-weight:600}.error:empty{display:none}details{margin-top:12px}summary{cursor:pointer;color:var(--blue);font-weight:600;padding:10px 0}.pos main{max-width:960px;margin-top:24px}.pos .layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.pos .actions button{flex:1}.focus{max-width:560px}.focus .wide{display:none}.focus aside{margin-top:16px}.focus .layout,.solo{display:block;max-width:640px;margin:auto}.solo h2{margin-bottom:12px}.receipt{display:grid;place-items:center;width:56px;height:56px;background:var(--tint);color:var(--blue);border-radius:50%;margin-bottom:16px}.receipt svg{width:32px;height:32px}.info{display:flex;gap:12px;align-items:start;padding-top:16px;border-top:1px solid var(--line);margin-top:16px}.info svg{color:var(--blue)}.inline{display:none}h2:focus{outline:none}
+@media(max-width:760px){header{padding:8px 16px;gap:8px}.brand small,.wide,.bar>.tag{display:none}main,.pos main{margin:20px auto;width:calc(100% - 32px)}h1{font-size:1.5rem}.bar,nav{margin-bottom:16px}nav,.pos nav{gap:8px}nav span,.pos nav span{gap:4px;font-size:.875rem}nav b{width:23px;height:23px}nav i{display:none}nav{justify-content:space-between}.layout,.pos .layout{display:block}section,aside{padding:16px}aside{margin-top:16px}.actions{display:grid;grid-template-columns:1fr;gap:8px;margin-top:16px}.actions .primary{grid-row:1}.inline{display:block;margin-top:4px}.row{font-size:.875rem}.row strong{font-size:1rem}form,.note{margin-top:16px}.tag{padding:4px 8px}.brand{gap:8px}.mark{width:32px;height:32px}h2{font-size:1.25rem}.money input{font-size:1.75rem}.money{padding:8px 12px}.check{font-size:.875rem}}
+@media(max-width:370px){nav b{display:none}.brand{font-size:.875rem}.tag{font-size:.875rem}.bar{gap:4px}section{padding:12px}}
+
+select{font:inherit;background:var(--paper);color:inherit;border:1px solid var(--field);border-radius:6px;padding:8px;max-width:100%;min-width:0}
+header{flex-wrap:wrap;gap:10px}header button{min-height:44px;padding:6px 12px}
+main{max-width:1020px}.layout{grid-template-columns:1fr 1fr}
+h3{font-size:1rem;margin:20px 0 4px}.alert{border-left:4px solid var(--error);padding-left:14px;margin:14px 0}
+.actions{gap:10px}button.danger{background:#b91c1c;color:white;border-color:#b91c1c}
+.pos .actions{position:sticky;bottom:0;background:var(--bg);padding:12px 0}
+[hidden]{display:none}p{overflow-wrap:anywhere}textarea{margin-bottom:12px}
+@media(max-width:760px){header select:last-of-type{order:3;width:100%}.pos .actions{position:static}}
+</style></head><body>
+<header><strong>Simulación</strong>
+<select id="channel" aria-label="Canal"><option>Administración</option><option>POS</option></select>
+<select id="scenario" aria-label="Escenario">
+<option value="short">Faltante persistente</option><option value="over">Sobrante</option>
+<option value="qr">QR sin acreditar</option><option value="late">Cambio de día</option>
+<option value="other">Titular ausente o bloqueado</option><option value="all">Faltante + QR + cierre tardío</option>
+<option value="escalate">Sin permiso excepcional</option><option value="draft">Borradores pendientes</option>
+<option value="stale">Cambió la revisión</option><option value="lost">Acceso revocado</option>
+<option value="closed">Ya cerrado por otra persona</option></select>
+<button id="theme">Tema oscuro</button></header>
+<main><div class="bar"><div><small id="context"></small><h1 tabindex="-1">Cerrar turno</h1></div><span class="tag">Caja 02 · Centro</span></div>
+<nav aria-label="Progreso"></nav><div id="screen"></div></main>
+<script>
+const $=id=>document.getElementById(id)
+const input=$('scenario'), channel=$('channel'), screenBody=$('screen')
+const row=(k,v)=>'<div class="row"><span>'+k+'</span><strong>'+v+'</strong></div>'
+const action=(id,text,style='')=>'<button id="'+id+'" class="'+style+'">'+text+'</button>'
+const money=n=>(n<0n?'−':'')+'Bs '+(n<0n?-n:n)/100n+'.'+String((n<0n?-n:n)%100n).padStart(2,'0')
+let key,pos,count,expected,stage,qr,late,other,reason,incident,checked
+function reset(){
+ key=input.value;pos=channel.selectedIndex===1;document.body.classList.toggle('pos',pos)
+ expected=key==='stale'?50000n:10000n
+ count=key==='over'?10010n:['short','all','escalate'].includes(key)?9990n:expected
+ late=['late','all'].includes(key);qr=['qr','all'].includes(key);other=key==='other'
+ stage='review';reason='';incident='';checked=false;render()
+}
+function go(next){stage=next;render();document.querySelector('h1').focus()}
+function render(){
+ const done=stage==='done', delta=count-expected
+ const causes=[delta<0n?'Faltante':delta>0n?'Sobrante':'',qr?'QR sin acreditar':'',late?'Cierre fuera del día comercial':'',other?'Titular no disponible':''].filter(Boolean)
+ const title=document.querySelector('h1')
+ title.textContent=done?'Turno cerrado':stage==='decision'?'Confirmar cierre excepcional':'Cerrar turno'
+ $('context').textContent=channel.value+' · Centro · Caja 02 · Turno #184'
+ document.querySelector('nav').innerHTML=['Conteo','Revisión','Resultado'].map((name,i)=>'<span '+(i===(done?2:stage==='count'?0:1)?'class="active" aria-current="step"':'')+'><b>'+(i+1)+'</b>'+name+'</span>').join('<i></i>')
+ const blocks={
+ lost:['Ya no tenés acceso a este turno','No se confirmó el cierre. Consultá con la persona responsable.'],
+ closed:['El turno ya está cerrado','Otra persona registró el cierre. No se volvió a cerrar.'],
+ stale:['Cambió el desglose','Ingresó un cobro después de tu revisión. No se cerró el turno. Revisá los importes actualizados.'],
+ draft:['Hay dos borradores abiertos','No se puede cerrar ni siquiera por excepción. Completá o descartá cada venta pendiente en Ventas. Las ventas pagadas o entregadas no se pueden descartar.'],
+ }
+ if(other&&pos)blocks.other=['Este turno pertenece a otra persona','El POS solo permite cerrar tu propio turno. La persona autorizada debe revisar el turno en Administración.']
+ const block=blocks[key]
+ if(block){
+ screenBody.innerHTML='<section class="solo"><h2>'+block[0]+'</h2><p>'+block[1]+'</p>'+
+ (key==='draft'?'<p class="status">Ventas #412 y #417 · Sin pago ni entrega</p>':'')+
+ '<div class="actions">'+(key==='stale'?action('refresh','Actualizar revisión','primary'):action('exit',key==='draft'?'Ir a ventas':pos?'Volver al POS':'Salir del cierre','primary'))+'</div></section>'
+ if($('refresh'))$('refresh').onclick=()=>{expected=52000n;key='updated';go('review')}
+ else exitAction()
+ return
+ }
+ if(stage==='count'){
+ screenBody.innerHTML='<section class="solo"><h2>Recuento de efectivo</h2><form><label for="cash">Efectivo contado (Bs)</label><div class="money"><input id="cash" inputmode="decimal" required maxlength="15" pattern="[0-9]+([.,][0-9]{1,2})?" value="'+money(count).slice(3)+'"></div><p class="sub">Ejemplo en bolivianos con dos decimales.</p><div class="actions">'+action('review','Revisar cierre','primary')+'</div></form></section>'
+ $('cash').focus();$('cash').select()
+ $('review').type='button'
+ $('review').onclick=()=>{
+  if(!$('cash').reportValidity())return
+  const [a,b='']=$('cash').value.replace(',','.').split('.')
+  count=BigInt(a)*100n+BigInt(b.padEnd(2,'0'));go('review')
+ }
+ $('cash').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('review').click()}}
+ return
+ }
+ const cash='<h2>Efectivo</h2>'+row('Contado',money(count))+row('Esperado',money(expected))+row(delta<0n?'Faltante':delta>0n?'Sobrante':'Diferencia',(delta>0n?'+':'')+money(delta))+
+ '<details><summary>Ver cálculo del efectivo</summary>'+row('Apertura',money(5000n))+row('Cobros netos',money(expected-5000n))+row('Otros movimientos','Bs 0.00')+'</details>'
+ const actors=row('Titular',other?'Martín Ríos':'Ana Solís')+row(done?'Cerró':'Responsable','Ana Solís')+row('Día comercial','14 dic 2026')+row(done?'Registro':'Hora local',late?'15 dic · 00:15':'14 dic · 19:30')
+ const review=qr?'<h3>Cobros QR · Bs 80.00</h3>'+row('#725 · Acreditado','Bs 50.00')+row('#728 · Sin acreditar','Bs 30.00')+
+ (done?'<p class="error">Incidente pendiente · #728</p><p id="record"></p>':'<label class="check"><input type="checkbox" id="check">Comparé los dos cobros con la cuenta.</label><label class="note" for="incident">¿Qué ocurrió con el cobro #728? *</label><textarea rows="2" id="incident" required></textarea>'):'<p class="sub">Sin cobros QR en este turno.</p>'
+ let decision=''
+ if(done){
+ decision='<h2>'+ (causes.length?'Cierre excepcional':'Cierre ordinario')+'</h2>'+actors+(causes.length?'<h3>'+causes.join(' · ')+'</h3><p id="recordReason"></p>':'')
+ }else if(key==='escalate'&&delta!==0n){
+ decision='<h2>Necesitás ayuda para cerrar</h2><p>Si la diferencia persiste, solicitá la intervención de una persona autorizada hoy. El turno sigue abierto.</p>'
+ }else if(causes.length){
+ decision='<h2>'+(stage==='decision'?'Decisión de cierre':'No se puede cerrar normalmente')+'</h2><div class="alert"><strong>'+causes.join(' · ')+'</strong></div>'+
+ (late?'<p>El día comercial terminó a medianoche. Explicá la demora aunque el efectivo coincida.</p>':'')+
+ (other?'<p>El cierre no cambia la titularidad del turno.</p>':'')+
+ (stage==='decision'?'<label class="note" for="reason">Motivo del cierre excepcional *</label><p class="sub" id="hint">Explicá qué revisaste y por qué cerrás con estas circunstancias.</p><textarea aria-describedby="hint" rows="3" id="reason" required></textarea><p>Al confirmar, el turno quedará cerrado.'+(qr?' El incidente QR seguirá pendiente.':'')+'</p>':'<p>Revisá los cobros y movimientos antes de decidir. Cerrar no ajusta el efectivo ni resuelve incidentes.</p>')+
+ '<details '+(late||other?'open':'')+'><summary>Datos del turno</summary>'+actors+'</details>'
+ }else decision='<h2>Confirmación del cierre</h2><p>El efectivo coincide. Al confirmar, el turno quedará cerrado.</p>'
+ const escalate=key==='escalate'&&delta!==0n
+ const buttons=done?action('exit','Finalizar','primary'):action('back',stage==='decision'?'Volver a revisión':'Volver a contar')+
+ (escalate?action('exit','Salir sin cerrar'):!causes.length?action('finish','Confirmar cierre','primary'):stage==='decision'?action('finish','Confirmar cierre excepcional','danger'):action('next','Revisar cierre excepcional','primary'))
+ screenBody.innerHTML='<div class="layout"><section>'+cash+review+'</section><aside>'+decision+'</aside></div><div class="actions">'+buttons+'</div>'
+ if(done){if(qr)$('record').textContent=incident;if(causes.length)$('recordReason').textContent=reason;exitAction();return}
+ if(qr){$('check').checked=checked;$('check').required=true;$('incident').value=incident}
+ if($('reason'))$('reason').value=reason
+ $('back').onclick=()=>{if(stage==='decision'){reason=$('reason').value;go('review')}else{reason='';checked=false;incident='';go('count')}}
+ if(escalate){exitAction();return}
+ const next=$('next')||$('finish')
+ next.onclick=()=>{
+ for(const id of ['check','incident','reason']){
+ const field=$(id);if(!field)continue
+ if(id!=='check')field.setCustomValidity(field.value.trim()?'':'Completá este campo para continuar.')
+ if(!field.reportValidity())return
+ }
+ if(qr){incident=$('incident').value;checked=$('check').checked}
+ if($('reason'))reason=$('reason').value
+ go(next.id==='next'?'decision':'done')
+ }
+}
+function exitAction(){
+ $('exit').onclick=()=>{
+ const destination=key==='draft'?'Ventas':stage==='done'?(pos?'Inicio':'Listado de turnos'):pos?'Punto de venta':'Administración'
+ screenBody.innerHTML='<section class="solo"><h2>Fin de la simulación</h2><p>Destino de ejemplo: '+destination+'. No se modificaron datos.</p><div class="actions">'+action('again','Reiniciar ejemplo')+'</div></section>'
+ $('again').onclick=reset
+ }
+}
+channel.onchange=input.onchange=reset
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Tema claro':'Tema oscuro'}
+reset()
+</script></body></html>
