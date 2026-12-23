@@ -62,6 +62,7 @@ it('transports six-decimal sale, item and payment evidence in Sales and POS deta
         get(route($route, $order))->assertOk()->assertInertia(function (AssertableInertia $page) use ($component, $saleAmounts, $itemAmounts, $rate): void {
             $page->component($component)
                 ->where('order.exact', $saleAmounts + [
+                    'applied_amount' => '0.30',
                     'outstanding_balance' => '9.825001',
                     'monetary_precision' => 6,
                     'tax_rate_snapshot' => $rate,
