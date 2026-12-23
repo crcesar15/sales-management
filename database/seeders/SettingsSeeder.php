@@ -44,12 +44,12 @@ final class SettingsSeeder extends Seeder
                 ],
                 [
                     'key' => 'date_format',
-                    'value' => 'YYYY-MM-DD',
+                    'value' => 'DD/MM/YYYY',
                     'name' => 'Date Format',
                 ],
                 [
                     'key' => 'datetime_format',
-                    'value' => 'YYYY-MM-DD HH:mm',
+                    'value' => 'DD/MM/YYYY HH:mm',
                     'name' => 'Datetime Format',
                 ],
             ],

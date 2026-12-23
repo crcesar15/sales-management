@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Models\Setting;
+use App\Services\SettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Inertia\Middleware;
@@ -44,15 +44,6 @@ final class HandleInertiaRequests extends Middleware
                 ->user()
                 ->getPermissionsViaRoles();
 
-            $settingGroups = Setting::all()->groupBy('group')->toArray();
-            $formattedSettings = [];
-
-            foreach ($settingGroups as $group => $settings) {
-                foreach ($settings as $setting) {
-                    $formattedSettings[$group][$setting['key']] = $setting['value'];
-                }
-            }
-
             $user = $request->user();
 
             $shared = [
@@ -66,7 +57,7 @@ final class HandleInertiaRequests extends Middleware
                         'locale' => $user->locale?->value,
                         'theme' => $user->theme?->value,
                     ] : null,
-                    'settings' => $formattedSettings,
+                    'settings' => app(SettingsService::class)->all(),
                 ],
             ];
         }
