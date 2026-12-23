@@ -47,6 +47,7 @@ final class ActivityLogProjection
         'store_assigned',
         'store_removed',
         'Cost changes reviewed',
+        'Sales receipt reassigned',
     ];
 
     /**

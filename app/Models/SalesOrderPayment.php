@@ -9,6 +9,7 @@ use App\Enums\PaymentMethod;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -32,6 +33,9 @@ final class SalesOrderPayment extends Model
         'settlement_rounding',
         'excess_amount',
         'reference',
+        'effective_at',
+        'effective_business_date',
+        'receiving_store_id',
     ];
 
     /** @return BelongsTo<SalesOrder, $this> */
@@ -50,6 +54,12 @@ final class SalesOrderPayment extends Model
     public function cashRegisterShift(): BelongsTo
     {
         return $this->belongsTo(CashRegisterShift::class);
+    }
+
+    /** @return HasOne<ReceiptReassignment, $this> */
+    public function reassignment(): HasOne
+    {
+        return $this->hasOne(ReceiptReassignment::class, 'receipt_id');
     }
 
     public function getActivitylogOptions(): LogOptions
@@ -75,6 +85,8 @@ final class SalesOrderPayment extends Model
             'received_amount' => MonetaryAmount::class,
             'settlement_rounding' => MonetaryAmount::class,
             'excess_amount' => MonetaryAmount::class,
+            'effective_at' => 'immutable_datetime',
+            'effective_business_date' => 'string',
             'created_at' => 'datetime:Y-m-d H:i',
             'updated_at' => 'datetime:Y-m-d H:i',
         ];

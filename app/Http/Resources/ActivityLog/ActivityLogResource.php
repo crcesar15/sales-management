@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\ActivityLog;
 
+use App\Models\ReceiptReassignment;
 use App\Models\User;
+use App\Services\ReceiptReassignmentService;
 use DateTimeZone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -46,6 +48,7 @@ final class ActivityLogResource extends JsonResource
             'properties' => [
                 ...ActivityLogProjection::projectProperties($this->properties ?? null),
                 ...$this->timezoneProperties($activity),
+                ...$this->receiptReassignmentProperties($activity, $request->user()),
             ],
             'text_change_fields' => ActivityLogProjection::projectTextChangeFields($rawSubjectType, $event, $this->properties ?? null),
             'causer' => $this->whenLoaded('causer', fn (Model $causer): array => [
@@ -54,7 +57,8 @@ final class ActivityLogResource extends JsonResource
                     ? null
                     : $causer->getAttribute('full_name'),
             ]),
-            'created_at' => $createdAt,
+            'created_at' => $activity->created_at?->toISOString(),
+            'created_at_display' => $createdAt,
         ];
     }
 
@@ -80,6 +84,17 @@ final class ActivityLogResource extends JsonResource
         }
 
         return $properties;
+    }
+
+    /** @return array<string, int> */
+    private function receiptReassignmentProperties(Activity $activity, ?User $actor): array
+    {
+        if ($actor === null || $activity->log_name !== 'sales_receipt_correction' || $activity->event !== 'created'
+            || $activity->subject_type !== (new ReceiptReassignment)->getMorphClass() || $activity->subject_id === null) {
+            return [];
+        }
+
+        return app(ReceiptReassignmentService::class)->auditReferences($actor, (int) $activity->subject_id);
     }
 
     private function hidesSelfRename(Activity $activity, ?string $subjectType, ?string $event, ?string $description): bool

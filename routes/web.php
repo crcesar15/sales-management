@@ -320,6 +320,8 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
     Route::patch('/sales-orders/{salesOrder}/reopen', [SalesOrderController::class, 'reopen'])->name('sales-orders.reopen');
     Route::patch('/sales-orders/{salesOrder}/fulfill', [SalesOrderController::class, 'fulfill'])->name('sales-orders.fulfill');
     Route::post('/sales-orders/{salesOrder}/pay', [SalesOrderController::class, 'pay'])->name('sales-orders.pay');
+    Route::post('/sales-orders/{salesOrder}/payments/{receipt}/reassignment', [SalesOrderController::class, 'reassignReceipt'])
+        ->whereNumber('receipt')->name('sales-orders.receipts.reassign');
     Route::patch('/sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');
     Route::get('/sales-orders/{salesOrder}', [SalesOrderController::class, 'show'])->name('sales-orders.show');
     Route::get('/sales-orders/{salesOrder}/edit', [SalesOrderController::class, 'edit'])->name('sales-orders.edit');

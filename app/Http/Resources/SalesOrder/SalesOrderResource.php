@@ -26,6 +26,7 @@ final class SalesOrderResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $showPayments = $this->relationLoaded('payments');
         $outstandingBalance = $this->exactOutstandingBalance();
 
         return [
@@ -86,7 +87,7 @@ final class SalesOrderResource extends JsonResource
             'items' => $this->relationLoaded('items')
                 ? SalesOrderItemResource::collection($this->items)->resolve()
                 : [],
-            'payments' => $this->relationLoaded('payments')
+            'payments' => $showPayments
                 ? SalesOrderPaymentResource::collection($this->payments)->resolve()
                 : [],
             'created_at' => $this->created_at?->toISOString(),

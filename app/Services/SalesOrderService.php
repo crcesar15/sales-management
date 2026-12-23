@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\DiscountType;
 use App\Enums\PaymentMethod;
+use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\Batch;
@@ -73,7 +74,8 @@ final class SalesOrderService
                 'cashRegisterShift',
                 'items.productVariant.product.brand',
                 'items.saleUnit',
-                'payments',
+                'payments.reassignment',
+                'incomingReceiptReassignments.receipt',
             ]);
 
         if (! $actor->can('sales.view_all') || ($selection !== null && ! $selection->includesPeers())) {
@@ -98,8 +100,11 @@ final class SalesOrderService
         $paymentStatus = $filters['payment_status'] ?? null;
         if ($paymentStatus === 'unpaid') {
             $query
-                ->where('status', SalesOrderStatus::FULFILLED)
-                ->whereIn('payment_status', [SalesOrderPaymentStatus::PENDING, SalesOrderPaymentStatus::PARTIALLY_PAID]);
+                ->where(function (Builder $openDebt): void {
+                    $openDebt->where('status', SalesOrderStatus::FULFILLED)->orWhere(function (Builder $corrected): void {
+                        $corrected->where('status', SalesOrderStatus::COMPLETED)->whereHas('outgoingReceiptReassignments');
+                    });
+                })->whereIn('payment_status', [SalesOrderPaymentStatus::PENDING, SalesOrderPaymentStatus::PARTIALLY_PAID]);
         } elseif (is_string($paymentStatus) && ($paymentStatusEnum = SalesOrderPaymentStatus::tryFrom($paymentStatus)) !== null) {
             $query->where('payment_status', $paymentStatusEnum);
         }
@@ -495,12 +500,26 @@ final class SalesOrderService
     public function pay(SalesOrder $order, array $payments, User $actor, ?int $confirmedPrecision = null): SalesOrder
     {
         return DB::transaction(function () use ($order, $payments, $actor, $confirmedPrecision): SalesOrder {
+            $this->clock->lock();
+            // As in POS completion, take any receiving shift lock before the sale lock.
+            $cash = in_array(PaymentMethod::CASH->value, array_column($payments, 'payment_method'), true);
+            $shift = $cash ? CashRegisterShift::query()->with('register')->where('user_id', $actor->id)
+                ->where('status', CashRegisterShiftStatus::OPEN)
+                ->when($order->cash_register_shift_id !== null, fn (Builder $query) => $query->whereKey($order->cash_register_shift_id))
+                ->lockForUpdate()->first() : null;
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if (! in_array($lockedOrder->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)) {
+            $correctedCompletedOrder = $lockedOrder->status === SalesOrderStatus::COMPLETED
+                && $lockedOrder->outgoingReceiptReassignments()->exists();
+            if (! $correctedCompletedOrder && ! in_array($lockedOrder->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)) {
                 throw new InvalidArgumentException('Only validated or fulfilled orders can receive payments.');
             }
+            if ($correctedCompletedOrder) {
+                abort_unless($actor->can(PermissionsEnum::SALES_MANAGE->value) && $actor->can(PermissionsEnum::SALES_VIEW->value), 403);
+                app(ReportingScopeService::class)->assertSale($actor, $lockedOrder);
+            }
             $remaining = $this->remainingBalance($lockedOrder);
-            $precision = (int) Setting::get('decimal_precision', 2);
+            $precision = (int) Setting::get('decimal_precision', 2, locked: true);
+            $timezone = $this->clock->currentZone(locked: true);
             if ($confirmedPrecision !== null && $confirmedPrecision !== $precision) {
                 throw new InvalidArgumentException(__('The collection precision changed. Refresh the payment and confirm it again.'));
             }
@@ -513,24 +532,25 @@ final class SalesOrderService
                 if ($split['excess']->isPositive()) {
                     throw new InvalidArgumentException('Payments cannot exceed the remaining balance.');
                 }
-                $shiftId = null;
+                $receivingShift = null;
+                $receivingStore = $lockedOrder->store_id;
                 if ($payment['payment_method'] === PaymentMethod::CASH->value) {
                     $this->requireAssignedCashier($lockedOrder, $actor);
-                    $shiftQuery = CashRegisterShift::query()
-                        ->where('user_id', $actor->id)
-                        ->where('status', CashRegisterShiftStatus::OPEN);
-                    if ($lockedOrder->cash_register_shift_id !== null) {
-                        $shiftQuery->whereKey($lockedOrder->cash_register_shift_id);
-                    }
-                    $shiftId = $shiftQuery->lockForUpdate()->value('id');
-                    if ($shiftId === null) {
+                    if ($shift === null || $shift->register === null
+                        || ($lockedOrder->cash_register_shift_id !== null && $shift->id !== $lockedOrder->cash_register_shift_id)) {
                         throw new InvalidArgumentException('No matching open shift was found for this cash payment.');
                     }
+                    $receivingShift = $shift->id;
+                    $receivingStore = $shift->register->store_id;
                 }
+                $effectiveAt = now()->toImmutable();
                 $createdPayment = SalesOrderPayment::create([
                     'sales_order_id' => $lockedOrder->id,
                     'user_id' => $actor->id,
-                    'cash_register_shift_id' => $shiftId,
+                    'cash_register_shift_id' => $receivingShift,
+                    'receiving_store_id' => $receivingStore,
+                    'effective_at' => $effectiveAt,
+                    'effective_business_date' => $effectiveAt->setTimezone($timezone)->toDateString(),
                     'payment_method' => $payment['payment_method'],
                     'amount' => $split['applied'],
                     'received_amount' => $split['received'],
@@ -541,7 +561,7 @@ final class SalesOrderService
                     'tendered_amount' => $payment['tendered_amount'] ?? null,
                     'change_amount' => $payment['change_amount'] ?? 0,
                 ]);
-                if ($lockedOrder->status === SalesOrderStatus::FULFILLED) {
+                if ($lockedOrder->status === SalesOrderStatus::FULFILLED || $correctedCompletedOrder) {
                     CustomerReceivableEntry::create([
                         'customer_id' => $lockedOrder->customer_id,
                         'sales_order_id' => $lockedOrder->id,
@@ -572,7 +592,8 @@ final class SalesOrderService
         DB::transaction(function () use ($order, $reason, $actor): void {
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
             if (! in_array($lockedOrder->status, [SalesOrderStatus::DRAFT, SalesOrderStatus::VALIDATED], true)
-                || $lockedOrder->payment_status !== SalesOrderPaymentStatus::PENDING) {
+                || $lockedOrder->payment_status !== SalesOrderPaymentStatus::PENDING
+                || $lockedOrder->outgoingReceiptReassignments()->exists()) {
                 throw new InvalidArgumentException('Only unpaid draft or validated orders can be cancelled.');
             }
             $previousStatus = $lockedOrder->status->value;
@@ -807,19 +828,9 @@ final class SalesOrderService
         }
     }
 
-    private function appliedAmount(SalesOrder $order): BigDecimal
-    {
-        $collected = BigDecimal::zero();
-        foreach ($order->payments()->get(['amount']) as $payment) {
-            $collected = $collected->plus($payment->amount ?? throw new InvalidArgumentException(__('A payment is missing its applied amount.')));
-        }
-
-        return $collected;
-    }
-
     private function assertCollectedFloor(SalesOrder $order, BigDecimal $total): void
     {
-        if ($total->isLessThan($this->appliedAmount($order))) {
+        if ($total->isLessThan($order->exactAppliedAmount())) {
             throw new InvalidArgumentException(__('The corrected total cannot be lower than the amount already collected.'));
         }
     }
@@ -1136,7 +1147,7 @@ final class SalesOrderService
 
     private function remainingBalance(SalesOrder $order): BigDecimal
     {
-        return BigDecimal::max(0, BigDecimal::of($order->total ?? 0)->minus($this->appliedAmount($order)));
+        return BigDecimal::max(0, BigDecimal::of($order->total ?? 0)->minus($order->exactAppliedAmount()));
     }
 
     private function manualReceipt(mixed $value, int $precision): BigDecimal

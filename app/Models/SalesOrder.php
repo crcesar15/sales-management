@@ -95,6 +95,35 @@ final class SalesOrder extends Model
         return $this->hasMany(SalesOrderPayment::class);
     }
 
+    /** @return HasMany<ReceiptReassignment, $this> */
+    public function incomingReceiptReassignments(): HasMany
+    {
+        return $this->hasMany(ReceiptReassignment::class, 'target_sales_order_id');
+    }
+
+    /** @return HasMany<ReceiptReassignment, $this> */
+    public function outgoingReceiptReassignments(): HasMany
+    {
+        return $this->hasMany(ReceiptReassignment::class, 'source_sales_order_id');
+    }
+
+    public function exactAppliedAmount(): BigDecimal
+    {
+        $this->loadMissing(['payments.reassignment', 'incomingReceiptReassignments.receipt']);
+
+        $amount = BigDecimal::zero();
+        foreach ($this->payments as $payment) {
+            if ($payment->reassignment === null) {
+                $amount = $amount->plus($payment->amount ?? throw new LogicException('A payment is missing its applied amount.'));
+            }
+        }
+        foreach ($this->incomingReceiptReassignments as $application) {
+            $amount = $amount->plus($application->receipt->amount ?? throw new LogicException('An application is missing its receipt amount.'));
+        }
+
+        return $amount;
+    }
+
     public function exactOutstandingBalance(): BigDecimal
     {
         $zero = BigDecimal::of('0.00');
@@ -102,12 +131,8 @@ final class SalesOrder extends Model
             return $zero;
         }
 
-        $balance = BigDecimal::of($this->total ?? throw new LogicException('An order total is required to calculate its balance.'));
-        $payments = $this->relationLoaded('payments') ? $this->payments : $this->payments()->get(['amount']);
-
-        foreach ($payments as $payment) {
-            $balance = $balance->minus($payment->amount ?? throw new LogicException('A payment is missing its applied amount.'));
-        }
+        $total = $this->total ?? throw new LogicException('An order total is required to calculate its balance.');
+        $balance = BigDecimal::of($total)->minus($this->exactAppliedAmount());
 
         return $balance->isPositive() ? $balance : $zero;
     }

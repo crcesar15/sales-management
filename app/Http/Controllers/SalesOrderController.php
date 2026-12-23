@@ -9,6 +9,7 @@ use App\Http\Requests\SalesOrders\CancelSalesOrderRequest;
 use App\Http\Requests\SalesOrders\FulfillSalesOrderRequest;
 use App\Http\Requests\SalesOrders\IndexSalesOrderRequest;
 use App\Http\Requests\SalesOrders\PaySalesOrderRequest;
+use App\Http\Requests\SalesOrders\ReassignReceiptRequest;
 use App\Http\Requests\SalesOrders\ReopenSalesOrderRequest;
 use App\Http\Requests\SalesOrders\StoreSalesOrderRequest;
 use App\Http\Requests\SalesOrders\UpdateSalesOrderRequest;
@@ -17,6 +18,7 @@ use App\Http\Resources\SalesOrder\SalesOrderCollection;
 use App\Http\Resources\SalesOrder\SalesOrderResource;
 use App\Models\SalesOrder;
 use App\Models\Store;
+use App\Services\ReceiptReassignmentService;
 use App\Services\ReportingScopeService;
 use App\Services\SalesOrderService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -31,6 +33,7 @@ final class SalesOrderController extends Controller
 {
     public function __construct(
         private readonly SalesOrderService $salesOrderService,
+        private readonly ReceiptReassignmentService $receiptReassignments,
     ) {}
 
     public function index(IndexSalesOrderRequest $request): InertiaResponse
@@ -99,7 +102,8 @@ final class SalesOrderController extends Controller
     public function show(SalesOrder $salesOrder): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::SALES_VIEW);
-        app(ReportingScopeService::class)->assertSale(auth()->user() ?? abort(401), $salesOrder);
+        $actor = auth()->user() ?? abort(401);
+        app(ReportingScopeService::class)->assertSale($actor, $salesOrder);
 
         if (! in_array($salesOrder->status->value, ['fulfilled', 'completed', 'cancelled'], true)) {
             return redirect()->route('sales-orders.edit', $salesOrder);
@@ -117,7 +121,11 @@ final class SalesOrderController extends Controller
         ]);
 
         return Inertia::render('SalesOrders/Show/Index', [
-            'order' => (new SalesOrderResource($salesOrder))->resolve(),
+            'order' => [
+                ...(new SalesOrderResource($salesOrder))->resolve(),
+                'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
+            ],
+            'reassignable_receipt_ids' => $this->receiptReassignments->reassignableReceiptIds($actor, $salesOrder),
         ]);
     }
 
@@ -145,8 +153,14 @@ final class SalesOrderController extends Controller
             'payments',
         ]);
 
+        $actor = auth()->user() ?? abort(401);
+
         return Inertia::render('SalesOrders/Edit/Index', [
-            'order' => (new SalesOrderResource($salesOrder))->resolve(),
+            'order' => [
+                ...(new SalesOrderResource($salesOrder))->resolve(),
+                'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
+            ],
+            'reassignable_receipt_ids' => $this->receiptReassignments->reassignableReceiptIds($actor, $salesOrder),
         ]);
     }
 
@@ -212,6 +226,23 @@ final class SalesOrderController extends Controller
         }
 
         return redirect()->route($order->status->value === 'completed' ? 'sales-orders.show' : 'sales-orders.edit', $order)->with('success', 'Sales order paid successfully.');
+    }
+
+    public function reassignReceipt(ReassignReceiptRequest $request, SalesOrder $salesOrder, int $receipt): RedirectResponse
+    {
+        try {
+            $this->receiptReassignments->reassign(
+                $request->user() ?? abort(401),
+                $salesOrder,
+                $receipt,
+                $request->integer('target_sales_order_id'),
+                $request->string('reason')->toString(),
+            );
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['receipt' => $e->getMessage()]);
+        }
+
+        return redirect()->route('sales-orders.show', $salesOrder)->with('success', 'Sales receipt reassigned.');
     }
 
     public function cancel(CancelSalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse

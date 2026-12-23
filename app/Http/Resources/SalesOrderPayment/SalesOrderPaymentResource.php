@@ -35,7 +35,11 @@ final class SalesOrderPaymentResource extends JsonResource
                 'monetary_precision' => $this->monetary_precision,
             ],
             'reference' => $this->reference,
+            'application_status' => $this->when($this->relationLoaded('reassignment'), fn (): string => $this->reassignment === null ? 'active' : 'annulled'),
             'created_at' => $this->created_at?->toISOString(),
+            'effective_at' => $this->effective_at?->toISOString(),
+            'effective_business_date' => $this->effective_business_date,
+            'business_date_source' => $this->effective_business_date === null ? 'reference' : 'proven',
         ];
     }
 }

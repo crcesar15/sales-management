@@ -90,7 +90,7 @@ final class DashboardService
                 'trend' => $sales ? $this->trend($orders, $previousOrders, $period) : null,
                 'products' => $sales ? $this->products($orders, $profit) : null,
                 'inventory' => $inventory ? $this->inventory($storeIds) : null,
-                'collections' => $sales ? $this->collections($user, $storeIds, $segments) : null,
+                'collections' => $sales ? $this->collections($user, $storeIds, $segments, $period['from'], $period['to']) : null,
                 'shifts' => $shifts ? $this->shifts($user, $storeId, $segments) : null,
                 'stores' => $sales && $storeId === null ? $this->storePerformance($user, $storeIds, $orders, $profit, (int) ($filters['store_page'] ?? 1)) : null,
             ];
@@ -399,13 +399,23 @@ final class DashboardService
      * @param  list<SegmentBounds>  $segments
      * @return array<string, mixed>
      */
-    private function collections(User $user, array $storeIds, array $segments): array
+    private function collections(User $user, array $storeIds, array $segments, string $from, string $to): array
     {
+        // The physical receipt stays unique and its original collector and receiving store retain attribution.
+        $own = ! $user->can(PermissionsEnum::SALES_VIEW_ALL->value);
         $payments = DB::table('sales_order_payments as p')->join('sales_orders as o', 'o.id', '=', 'p.sales_order_id')
-            ->whereIn('o.store_id', $storeIds)
-            ->when(! $user->can(PermissionsEnum::SALES_VIEW_ALL->value), fn ($q) => $q->where('o.user_id', $user->id));
-        // Until effective receipt evidence is integrated, keep the legacy reporting event basis.
-        ReportSegments::constrain($payments, 'p.created_at', $segments);
+            ->where(function (Builder $rows) use ($user, $storeIds, $segments, $from, $to, $own): void {
+                $rows->where(function (Builder $proven) use ($user, $storeIds, $segments, $from, $to, $own): void {
+                    $proven->whereBetween('p.effective_business_date', [$from, $to])->whereIn('p.receiving_store_id', $storeIds)
+                        ->when($own, fn (Builder $query) => $query->where('p.user_id', $user->id));
+                    ReportSegments::constrain($proven, 'p.effective_at', $segments);
+                })->orWhere(function (Builder $reference) use ($user, $storeIds, $segments, $own): void {
+                    // With no receipt evidence, preserve the pre-change registration-based classification and scope.
+                    $reference->whereNull('p.effective_at')->whereIn('o.store_id', $storeIds)
+                        ->when($own, fn (Builder $query) => $query->where('o.user_id', $user->id));
+                    ReportSegments::constrain($reference, 'p.created_at', $segments);
+                });
+            });
         $rows = $payments->select('p.payment_method', 'p.amount')->cursor();
 
         $methods = [];

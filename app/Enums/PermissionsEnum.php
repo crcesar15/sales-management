@@ -110,4 +110,5 @@ enum PermissionsEnum: string
     case SALES_VIEW_ALL = 'sales.view_all';
     case SALES_CREATE = 'sales.create';
     case SALES_MANAGE = 'sales.manage';
+    case SALES_CORRECT_RECEIPT = 'sales.correct_receipt';
 }
