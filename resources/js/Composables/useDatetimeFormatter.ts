@@ -29,9 +29,9 @@ export function useDatetimeFormatter() {
     return moment(date).tz(timezone).format(datetimeFormat);
   }
 
-  function formatZonedDatetime(date: string, recordedZone: string | null | undefined): string {
+  function formatZonedDatetime(date: string, recordedZone: string | null | undefined, format = datetimeFormat): string {
     const zone = recordedZone ?? "UTC";
-    return `${moment(date).tz(zone).format(datetimeFormat)} ${zone}`;
+    return `${moment(date).tz(zone).format(format)} ${zone}`;
   }
 
   function formatDate(date: string | null): string {
