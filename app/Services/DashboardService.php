@@ -378,11 +378,11 @@ final class DashboardService
             ->join('products as p', 'p.id', '=', 'v.product_id')->join('stores as s', 's.id', '=', 'b.store_id')
             ->whereIn('b.store_id', $storeIds)->where('b.status', 'active')->where('b.remaining_quantity', '>', 0)
             ->whereNotNull('b.expiry_date')->whereNull('s.deleted_at')->where('s.status', 'active');
-        $end = $now->addDays($days)->toDateString();
+        $endExclusive = $now->addDays($days + 1)->toDateString();
         $expired = (clone $batches)->expiredOn($today)->count();
-        $expiring = $days > 0 ? (clone $batches)->withinExpiry($today)->where('b.expiry_date', '<=', $end)->count() : 0;
+        $expiring = $days > 0 ? (clone $batches)->withinExpiry($today)->where('b.expiry_date', '<', $endExclusive)->count() : 0;
         $expiry = $batches->where(fn ($query) => $query->expiredOn($today)
-            ->when($days > 0, fn ($query) => $query->orWhere('b.expiry_date', '<=', $end)))
+            ->when($days > 0, fn ($query) => $query->orWhere('b.expiry_date', '<', $endExclusive)))
             ->orderBy('b.expiry_date')->orderBy('b.id')->limit(4)->toBase()
             ->get(['b.id as batch_id', 'b.product_variant_id as variant_id', 'p.name as product_name', 'b.store_id', 's.name as store_name', 'b.remaining_quantity as quantity', 'b.expiry_date']);
 

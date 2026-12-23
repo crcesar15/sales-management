@@ -149,7 +149,7 @@ final class Batch extends Model
         $today = app(BusinessClock::class)->localNow();
 
         return $query->where(fn (Builder $query) => $query->expiredOn($today->toDateString())
-            ->orWhere('expiry_date', '<=', $today->addDays($days)->toDateString()))->active();
+            ->orWhere('expiry_date', '<', $today->addDays($days + 1)->toDateString()))->active();
     }
 
     // ─── Activity Log ────────────────────────────────────────────────────────────
