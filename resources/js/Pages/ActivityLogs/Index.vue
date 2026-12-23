@@ -9,6 +9,7 @@ import {
 } from "primevue";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
+import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import AuditToolbar from "./AuditToolbar.vue";
 import type { ActivityLog, ActivityLogCollection, ActivityLogFilters, ActivityLogProperties } from "@app-types/activity-log-types";
 
@@ -16,11 +17,24 @@ defineOptions({ layout: AppLayout });
 
 const props = defineProps<{ activityLogs: ActivityLogCollection; filters: ActivityLogFilters }>();
 const { t } = useI18n();
+const { formatDatetimeWithOffset } = useDatetimeFormatter();
 const search = shallowRef(props.filters.filter ?? "");
 const loading = shallowRef(false);
 const failed = shallowRef(false);
 const selectedActivity = shallowRef<ActivityLog | null>(null);
 const showChanges = shallowRef(false);
+const contextFields = computed(() => {
+  const properties = selectedActivity.value?.properties;
+  if (!properties) return [];
+  return [
+    { label: "Previous timezone", value: properties.old_timezone },
+    { label: "New timezone", value: properties.new_timezone },
+    { label: "Effective time", value: properties.effective_at && formatDatetimeWithOffset(properties.effective_at) },
+    { label: "Original receipt", value: properties.receipt_id },
+    { label: "Original sale", value: properties.source_sales_order_id },
+    { label: "Destination sale", value: properties.target_sales_order_id },
+  ].filter(({ value }) => value != null);
+});
 function openChanges(activity: ActivityLog) {
   selectedActivity.value = activity;
   showChanges.value = true;
@@ -231,7 +245,12 @@ function displayValue(value: unknown) {
               <Column field="causer" :header="t('Caused By')" class="wrap-anywhere">
                 <template #body="{ data }">{{ actorLabel(data) }}</template>
               </Column>
-              <Column field="created_at" :header="t('Date')" class="w-52" sortable />
+              <Column field="created_at" :header="t('Date')" class="w-60" sortable>
+                <template #body="{ data }">
+                  <time v-if="data.created_at" :datetime="data.created_at" class="tabular-nums">{{ formatDatetimeWithOffset(data.created_at) }}</time>
+                  <span v-else>—</span>
+                </template>
+              </Column>
               <Column :header="t('Actions')" class="w-28">
                 <template #body="{ data }">
                   <Button
@@ -253,7 +272,10 @@ function displayValue(value: unknown) {
                   <Tag :severity="eventSeverity(activity.event)" :value="eventLabel(activity.event)" />
                   <span>{{ actorLabel(activity) }}</span>
                 </div>
-                <span class="text-sm text-surface-600 dark:text-surface-300">{{ activity.created_at ?? "—" }}</span>
+                <time v-if="activity.created_at" :datetime="activity.created_at" class="text-sm tabular-nums text-surface-600 dark:text-surface-300">
+                  {{ formatDatetimeWithOffset(activity.created_at) }}
+                </time>
+                <span v-else>—</span>
               </li>
             </ul>
             <nav
@@ -286,7 +308,13 @@ function displayValue(value: unknown) {
       </template>
     </Card>
     <Dialog v-model:visible="showChanges" @after-hide="restoreDetailFocus" modal :header="t('Changes')" :style="{ width: 'min(36rem, 95vw)' }">
-      <div v-if="selectedActivity && (changeKeys(selectedActivity.properties).length || recognizedTextChanges(selectedActivity.text_change_fields).length)">
+      <div v-if="selectedActivity && (contextFields.length || changeKeys(selectedActivity.properties).length || recognizedTextChanges(selectedActivity.text_change_fields).length)">
+        <dl v-if="contextFields.length" class="mb-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <template v-for="field in contextFields" :key="field.label">
+            <dt class="font-semibold">{{ t(field.label) }}</dt>
+            <dd class="m-0 wrap-anywhere">{{ field.value }}</dd>
+          </template>
+        </dl>
         <div v-for="label in recognizedTextChanges(selectedActivity.text_change_fields)" :key="label" class="mb-3 break-words">
           {{ t(label) }}
         </div>

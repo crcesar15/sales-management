@@ -99,6 +99,32 @@ export interface SalesOrderPayment {
     monetary_precision: number | null;
   };
   reference: string | null;
+  application_status?: "active" | "annulled";
+}
+
+export interface ReceiptCorrection {
+  receipt_id: number;
+  original: { sales_order_id: number; status: "annulled" };
+  replacement: { sales_order_id: number; status: "active"; applied_amount: string | null };
+  receipt: {
+    collector_id: number;
+    effective_business_date: string | null;
+    registered_at: string | null;
+    effective_at: string | null;
+  } | null;
+  actor_id: number;
+  reason: string;
+  registered_at: string;
+}
+
+export interface ReceiptReassignmentTarget {
+  id: number;
+  exact_outstanding_balance: string;
+}
+
+export interface ReceiptReassignmentOptions {
+  reassignable_receipt_ids: number[];
+  receipt_reassignment_targets: { receipt_id: number; targets: ReceiptReassignmentTarget[] }[];
 }
 
 export interface SalesOrder {
@@ -123,6 +149,7 @@ export interface SalesOrder {
     tax_amount: string;
     total: string;
     outstanding_balance: string;
+    applied_amount: string;
     monetary_precision: number | null;
     tax_rate_snapshot: string | null;
   };
@@ -163,6 +190,7 @@ export interface SalesOrder {
   } | null;
   items?: SalesOrderItem[];
   payments?: SalesOrderPayment[];
+  receipt_corrections?: ReceiptCorrection[];
 }
 
 // NOTE: payment_method is NOT on the SalesOrder header — derive from payments if needed for display

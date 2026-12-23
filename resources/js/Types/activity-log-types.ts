@@ -1,6 +1,12 @@
 export interface ActivityLogProperties {
   old: Record<string, unknown> | null;
   attributes: Record<string, unknown> | null;
+  old_timezone?: string;
+  new_timezone?: string;
+  effective_at?: string;
+  receipt_id?: number;
+  source_sales_order_id?: number;
+  target_sales_order_id?: number;
 }
 
 export interface ActivityLogCauser {

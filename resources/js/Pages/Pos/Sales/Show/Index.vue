@@ -43,7 +43,9 @@ const { t } = useI18n();
         <Card>
           <template #title>{{ t("Payments") }}</template>
           <template #content>
-            <OrderPaymentsTable :payments="order.payments ?? []" :outstanding-balance="order.exact?.outstanding_balance ?? String(order.outstanding_balance ?? 0)" />
+            <OrderPaymentsTable
+              :payments="order.payments ?? []" :outstanding-balance="order.exact.outstanding_balance"
+              :applied-amount="order.exact.applied_amount" />
           </template>
         </Card>
       </div>

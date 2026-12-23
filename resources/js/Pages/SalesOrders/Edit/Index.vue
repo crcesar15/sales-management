@@ -23,17 +23,17 @@ import CancellationDialog from "../Components/CancellationDialog.vue";
 import FulfillmentDialog from "../Components/FulfillmentDialog.vue";
 import OrderItemsTable from "../Components/OrderItemsTable.vue";
 import OrderPaymentsTable from "../Components/OrderPaymentsTable.vue";
+import ReceiptCorrectionHistory from "../Components/ReceiptCorrectionHistory.vue";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
-import type { SalesOrderHandoverPreview, SalesOrderResponse, SalesOrderPaymentForm } from "@/Types/sales-order-types";
+import type { ReceiptReassignmentOptions, SalesOrderHandoverPreview, SalesOrderResponse, SalesOrderPaymentForm } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
 
-const props = defineProps<{
-  order: SalesOrderResponse;
-}>();
+// eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
+const props = defineProps<{ order: SalesOrderResponse } & ReceiptReassignmentOptions>();
 
 const toast = useToast();
 const { t } = useI18n();
@@ -489,7 +489,10 @@ function cancelOrder(reason: string): void {
         <Card>
           <template #title>{{ t("Payments") }}</template>
           <template #content>
-            <OrderPaymentsTable :payments="order.payments ?? []" :outstanding-balance="order.exact?.outstanding_balance ?? String(order.outstanding_balance)" />
+            <OrderPaymentsTable
+              :payments="order.payments ?? []" :outstanding-balance="order.exact.outstanding_balance"
+              :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }" />
+            <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" class="mt-4" />
           </template>
         </Card>
       </div>

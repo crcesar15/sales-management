@@ -12,9 +12,11 @@ import CloseShiftPage from "@pages/CashRegisterShifts/Components/CloseShiftPage.
 import MovementList from "@pages/CashRegisterShifts/Show/Components/MovementList.vue";
 import CorrectionDialog from "@pages/CashRegisterShifts/Show/Components/CorrectionDialog.vue";
 import CorrectionHistory from "@pages/CashRegisterShifts/Show/Components/CorrectionHistory.vue";
+import ReceiptCorrectionHistory from "@pages/SalesOrders/Components/ReceiptCorrectionHistory.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useAuth } from "@composables/useAuth";
+import type { ReceiptCorrection } from "@app-types/sales-order-types";
 import type { CashRegisterShiftResponse, ShiftComparison, ShiftCorrection, ShiftReconciliation } from "@app-types/cash-register-types";
 
 defineOptions({ layout: AppLayout });
@@ -23,6 +25,8 @@ const props = defineProps<{
   shift: CashRegisterShiftResponse;
   reconciliation: ShiftReconciliation;
   corrections?: ShiftCorrection[];
+  // eslint-disable-next-line vue/prop-name-casing -- Matches the Inertia response key.
+  receipt_corrections: ReceiptCorrection[];
   comparison?: ShiftComparison | null;
   canCorrectOpening?: boolean;
   canCorrectMovements?: boolean;
@@ -266,6 +270,7 @@ function cancelClose(): void {
     </Card>
 
     <CorrectionHistory :corrections="corrections" />
+    <ReceiptCorrectionHistory :corrections="receipt_corrections" />
 
     <div v-if="canClose || canForceClose">
       <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />

@@ -1,21 +1,49 @@
 <script setup lang="ts">
-import { DataTable, Column } from "primevue";
+import { Button, DataTable, Column, Tag } from "primevue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
-import { computed } from "vue";
+import { computed, nextTick, shallowRef, useTemplateRef } from "vue";
 import { useAuth } from "@/Composables/useAuth";
 import { formatSaleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
 import type { PaymentMethod } from "@/Types/purchase-order-types";
-import type { SalesOrderPayment } from "@/Types/sales-order-types";
+import type { ReceiptReassignmentOptions, SalesOrderPayment } from "@/Types/sales-order-types";
+import ReceiptReassignmentDialog from "./ReceiptReassignmentDialog.vue";
 
-const props = defineProps<{ payments: SalesOrderPayment[]; outstandingBalance: string }>();
+const props = defineProps<{
+  payments: SalesOrderPayment[];
+  appliedAmount: string;
+  outstandingBalance: string;
+  saleId?: number;
+  reassignment?: ReceiptReassignmentOptions;
+}>();
 
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
 const { getSetting } = useAuth();
 const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 const money = (value?: string | null) => value == null ? "—" : formatSaleAmount(value, currencyCode, precision.value);
-const paymentsTotal = computed(() => props.payments.reduce((total, payment) => total.plus(payment.exact?.amount ?? payment.amount), saleDecimal("0")));
+const eligibleTargets = computed(() => {
+  const ids = new Set(props.reassignment?.reassignable_receipt_ids);
+  return new Map(props.reassignment?.receipt_reassignment_targets
+    .filter(({ receipt_id, targets }) => ids.has(receipt_id) && targets.length)
+    .map(({ receipt_id, targets }) => [receipt_id, targets]));
+});
+const selectedReceipt = shallowRef<SalesOrderPayment>();
+const paymentTotals = useTemplateRef<HTMLElement>("paymentTotals");
+let opener: HTMLElement | null = null;
+
+function openReassignment(payment: SalesOrderPayment, event: MouseEvent) {
+  opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  selectedReceipt.value = payment;
+}
+
+async function closeReassignment() {
+  selectedReceipt.value = undefined;
+  const trigger = opener;
+  opener = null;
+  await nextTick();
+  (trigger?.isConnected ? trigger : paymentTotals.value)?.focus();
+}
 
 function paymentMethodLabel(method: PaymentMethod): string {
   const labels: Record<string, string> = {
@@ -33,12 +61,20 @@ function paymentMethodLabel(method: PaymentMethod): string {
     <template #empty>
       <div class="flex flex-row gap-2 justify-center items-center py-1 text-surface-400">
         <i class="fa fa-credit-card text-3xl"></i>
-        <span>{{ t("No payments") }}</span>
+        <span>{{ t(saleDecimal(appliedAmount).isZero() ? "No payments" : "No receipts recorded on this sale") }}</span>
       </div>
     </template>
     <Column :header="t('Payment Method')" style="min-width: 150px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
       <template #body="{ data }">
-        {{ paymentMethodLabel(data.payment_method) }}
+        <div class="flex flex-col items-start gap-1">
+          <span>{{ paymentMethodLabel(data.payment_method) }}</span>
+          <span class="text-sm text-surface-600 dark:text-surface-300">{{ t("Receipt #{id}", { id: data.id }) }}</span>
+          <Tag v-if="data.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" />
+          <Button
+            v-if="saleId !== undefined && data.application_status !== 'annulled' && eligibleTargets.has(data.id)"
+            type="button" severity="secondary" outlined :label="t('Reassign receipt')" :aria-label="t('Reassign receipt #{id}', { id: data.id })"
+            @click="openReassignment(data, $event)" />
+        </div>
       </template>
     </Column>
     <Column :header="t('Amount applied')" style="min-width: 120px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
@@ -63,14 +99,17 @@ function paymentMethodLabel(method: PaymentMethod): string {
       </template>
     </Column>
   </DataTable>
-  <div class="mt-3 flex flex-col items-end gap-1">
+  <section ref="paymentTotals" tabindex="-1" :aria-label="t('Payment totals')" class="mt-3 flex flex-col items-end gap-1 tabular-nums">
     <div class="flex w-full max-w-xs justify-between gap-4">
       <span class="text-surface-500 dark:text-surface-400">{{ t("Applied payments") }}</span>
-      <span class="font-medium">{{ money(paymentsTotal.toFixed()) }}</span>
+      <span class="font-medium">{{ money(appliedAmount) }}</span>
     </div>
     <div class="flex w-full max-w-xs justify-between gap-4">
       <span class="text-surface-500 dark:text-surface-400">{{ t("Outstanding Balance") }}</span>
       <span class="font-semibold">{{ money(outstandingBalance) }}</span>
     </div>
-  </div>
+  </section>
+  <ReceiptReassignmentDialog
+    v-if="selectedReceipt && saleId !== undefined" :sale-id="saleId" :receipt-id="selectedReceipt.id"
+    :applied-amount="selectedReceipt.exact.amount" :targets="eligibleTargets.get(selectedReceipt.id) ?? []" @hide="closeReassignment" />
 </template>
