@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\CashRegisterShift;
 
+use App\Enums\CashRegisterShiftStatus;
 use App\Http\Resources\CashRegister\CashRegisterResource;
 use App\Http\Resources\CashRegisterMovement\CashRegisterMovementResource;
 use App\Models\CashRegisterMovement;
@@ -21,6 +22,8 @@ final class CashRegisterShiftResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $expectedClosing = $this->status === CashRegisterShiftStatus::OPEN ? null : $this->expected_closing;
+
         return [
             'id' => $this->id ?? null,
             'cash_register_id' => $this->cash_register_id ?? null,
@@ -29,12 +32,12 @@ final class CashRegisterShiftResource extends JsonResource
             'opening_balance' => $this->opening_balance ?? null,
             'opening_precision' => $this->when($request->routeIs('shifts.show'), fn () => $this->opening_precision),
             'closing_balance' => $this->closing_balance ?? null,
-            'expected_closing' => $this->expected_closing ?? null,
+            'expected_closing' => $expectedClosing,
             'difference' => $this->difference ?? null,
             'exact' => [
                 'opening_balance' => $this->opening_balance,
                 'closing_balance' => $this->closing_balance,
-                'expected_closing' => $this->expected_closing,
+                'expected_closing' => $expectedClosing,
                 'difference' => $this->difference,
             ],
             'opened_at' => ! empty($this->opened_at) ? $this->opened_at->toISOString() : null,
@@ -44,6 +47,7 @@ final class CashRegisterShiftResource extends JsonResource
             'discrepancy_reason' => $this->discrepancy_reason ?? null,
             'cash_register' => $this->whenLoaded('register', fn ($register) => (new CashRegisterResource($register))->resolve()),
             'user' => $this->whenLoaded('cashier', self::identity(...)),
+            'closed_by' => $this->whenLoaded('closer', self::identity(...)),
             'movements' => $this->whenLoaded('movements', fn () => $this->movements->map(function (CashRegisterMovement $movement) use ($request): array {
                 $data = (new CashRegisterMovementResource($movement->withoutRelations()))->resolve($request);
                 if ($movement->relationLoaded('user')) {

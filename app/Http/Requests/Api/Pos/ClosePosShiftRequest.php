@@ -12,14 +12,16 @@ final class ClosePosShiftRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return ($this->user()?->can(PermissionsEnum::POS_ACCESS->value) ?? false)
-            && $this->user()->can(PermissionsEnum::SHIFTS_CLOSE->value);
+        $permission = $this->boolean('exceptional') ? PermissionsEnum::SHIFTS_MANAGE : PermissionsEnum::SHIFTS_CLOSE;
+
+        return $this->user()?->can([PermissionsEnum::POS_ACCESS->value, $permission->value]) ?? false;
     }
 
     /** @return array<string, ValidationRule|array<mixed>|string> */
     public function rules(): array
     {
         return [
+            'exceptional' => ['sometimes', 'boolean:strict'],
             'closing_balance' => ['required', 'numeric', 'min:0'],
             'closing_notes' => ['nullable', 'string'],
             'discrepancy_reason' => ['nullable', 'string', 'max:1000'],

@@ -30,7 +30,7 @@ Route::group(['middleware' => ['auth:sanctum', 'account.access', 'password.chang
     Route::get('pos/session', [PosSessionController::class, 'session'])->name('pos.session');
     Route::get('pos/registers', [PosSessionController::class, 'registers'])->name('pos.registers');
     Route::post('pos/session/shift/open', [PosSessionController::class, 'openShift'])->name('pos.session.shift.open');
-    Route::get('pos/session/shift/closing-summary', [PosSessionController::class, 'closingSummary'])->name('pos.session.shift.closing-summary');
+    Route::post('pos/session/shift/closing-summary', [PosSessionController::class, 'closingSummary'])->name('pos.session.shift.closing-summary');
     Route::patch('pos/session/shift/close', [PosSessionController::class, 'closeShift'])->name('pos.session.shift.close');
     Route::delete('pos/session/shift/drafts', [PosSessionController::class, 'discardDrafts'])->name('pos.session.shift.drafts.discard');
     Route::post('pos/session/shift/movements', [PosSessionController::class, 'addMovement'])->name('pos.session.shift.movements.store');

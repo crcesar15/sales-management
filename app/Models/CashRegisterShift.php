@@ -39,6 +39,7 @@ final class CashRegisterShift extends Model
         'difference',
         'opened_at',
         'closed_at',
+        'closed_by',
         'opening_notes',
         'closing_notes',
         'discrepancy_reason',
@@ -57,6 +58,12 @@ final class CashRegisterShift extends Model
     public function cashier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function closer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by')->withTrashed();
     }
 
     /** @return HasMany<CashRegisterMovement, $this> */
