@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Detalle de venta · Prototipo</title>
+<style>
+:root {
+  color-scheme:light;
+  --ground:#f4f4f5; --card:#ffffff; --ink:#18181b; --muted:#52525b; --line:#d4d4d8; --control:#8a8a93;
+  --primary:#00539b; --hover:#003d74; --pressed:#002d57; --on-primary:#ffffff; --accent:#002d57; --focus:#00539b;
+  --selected:#edf3fa; --success:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+  --xs:4px; --sm:8px; --compact:12px; --md:16px; --lg:24px; --xl:32px;
+  --radius:6px; --panel:8px; --dialog:12px; --hit:2.75rem;
+}
+.app-dark {
+  color-scheme:dark;
+  --ground:#09090b; --card:#18181b; --ink:#fafafa; --muted:#a1a1aa; --line:#3f3f46; --control:#71717a;
+  --primary:#4f8dbc; --hover:#92b8da; --pressed:#cddcee; --on-primary:#18181b; --accent:#92b8da; --focus:#92b8da;
+  --selected:#00213f; --warn-edge:#b45309; --error-edge:#b91c1c;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--ground); color:var(--ink); font:1rem/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+h1,h2,h3,p,dl,dd,ol,ul { margin:0 }
+h1 { font-size:1.75rem; line-height:1.3 }
+h2 { font-size:1.25rem; font-weight:600; line-height:1.4 }
+h3 { font-size:1rem; font-weight:600 }
+p,dd,td,th,small { overflow-wrap:anywhere }
+small,.label { font-size:.875rem }
+small,.muted,.label { color:var(--muted) }
+svg { display:block; width:1rem; height:1rem; fill:currentColor; flex:none }
+a { color:var(--accent) }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+input:focus,select:focus { outline:2px solid var(--focus); outline-offset:0 }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.skip { position:fixed; top:var(--sm); left:var(--sm); transform:translateY(-200%); z-index:10 }
+.skip:focus { transform:none }
+button,input,select { font:inherit; color:inherit }
+button,summary { cursor:pointer }
+.btn { display:inline-flex; justify-content:center; align-items:center; gap:var(--sm); min-height:var(--hit); min-width:var(--hit); padding:var(--sm) var(--compact); border:1px solid var(--control); border-radius:var(--radius); background:var(--card); font-weight:600; text-decoration:none; color:var(--ink); overflow-wrap:anywhere }
+.btn:hover { background:var(--ground) }
+.btn.primary { padding:10px 18px; color:var(--on-primary); background:var(--primary); border-color:var(--primary) }
+.btn.primary:not(:disabled):hover { background:var(--hover); border-color:var(--hover) }
+.btn.primary:not(:disabled):active { background:var(--pressed); border-color:var(--pressed) }
+.btn:disabled { cursor:not-allowed; color:var(--muted); background:var(--ground); border-color:var(--line) }
+.btn.icon { padding:var(--sm); border-color:transparent; background:transparent; border-radius:9999px }
+.btn.icon:hover { background:var(--ground) }
+.shell { min-height:100vh; display:grid; grid-template-columns:14rem minmax(0,1fr) }
+.rail { min-width:0; border-inline-end:1px solid var(--line); background:var(--card); display:flex; flex-direction:column; gap:var(--lg); padding:var(--lg) var(--md); position:sticky; top:0; height:100vh }
+.brand,.nav-item,.account { display:flex; align-items:center; gap:var(--compact); min-height:var(--hit) }
+.brand { font-weight:700 }
+.brand-icon,.avatar { display:grid; place-items:center; flex:none; width:2rem; height:2rem; border-radius:var(--radius); background:var(--selected); color:var(--accent); font-weight:600 }
+.avatar { border-radius:9999px }
+.rail-list { display:grid; gap:var(--xs) }
+.nav-item { padding:var(--sm) var(--compact); text-decoration:none; color:var(--muted); border-radius:var(--radius); font-size:.875rem }
+.nav-item[aria-current] { color:var(--accent); background:var(--selected); font-weight:600 }
+.account { margin-top:auto; border-top:1px solid var(--line); padding-top:var(--md) }
+.account small { display:block }
+.workspace { width:100%; max-width:85rem; min-width:0; margin-inline:auto; padding:var(--lg) var(--xl) }
+.page-head { display:flex; align-items:center; justify-content:space-between; gap:var(--md); margin-bottom:var(--lg) }
+.context { display:flex; align-items:center; min-width:0; gap:var(--sm) }
+.kicker { display:block; margin-bottom:var(--xs) }
+.stack { display:grid; align-content:start; gap:var(--md); min-width:0 }
+.card { background:var(--card); border:1px solid var(--line); border-radius:var(--panel); min-width:0; padding:var(--md) }
+.section-head { display:flex; align-items:start; justify-content:space-between; flex-wrap:wrap; gap:var(--sm) var(--md); margin-bottom:var(--md) }
+.facts { display:grid; gap:var(--sm) }
+.facts div { display:flex; justify-content:space-between; gap:var(--compact); align-items:baseline }
+.facts dd { text-align:end; font-weight:600 }
+.tag { display:inline-flex; align-items:center; gap:var(--sm); padding:var(--xs) var(--sm); border:1px solid var(--line); border-radius:var(--radius); background:var(--ground); font-size:.875rem; font-weight:600 }
+.tag::before { content:""; width:var(--sm); height:var(--sm); border-radius:9999px; background:var(--muted); flex:none }
+.tag.ok::before { background:var(--success) }
+.tag.pending::before { background:var(--warn) }
+.tag.closed::before { background:var(--danger) }
+.frame { border:1px solid var(--line); border-radius:var(--radius); overflow:hidden }
+table { border-collapse:collapse; width:100%; table-layout:fixed }
+th,td { padding:var(--compact); text-align:start; vertical-align:top }
+th { font-size:.875rem; background:var(--ground); font-weight:600 }
+td { border-top:1px solid var(--line) }
+.num { text-align:end }
+.mobile-facts { display:none }
+.notice { padding:var(--compact); border:1px solid var(--control); border-radius:var(--radius); background:var(--ground) }
+.notice.success { border-color:var(--success) }
+.notice.warning { border-color:var(--warn-edge,var(--warn)) }
+.notice.error { border-color:var(--error-edge,var(--danger)) }
+.notice strong { display:block }
+.actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--sm) }
+.preview { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:start; gap:var(--sm) var(--md); padding-top:var(--md); border-top:1px solid var(--line) }
+.preview details { max-width:100%; min-width:0 }
+.preview summary { display:list-item; min-height:var(--hit); padding-block:var(--compact); color:var(--accent); font-size:.875rem; font-weight:600 }
+.preview label { display:block; font-size:.875rem; font-weight:500; margin-bottom:var(--xs) }
+.preview small { padding-block:var(--compact) }
+select,input:not([type=radio]):not([type=checkbox]) { min-height:var(--hit); min-width:0; max-width:100%; padding:var(--sm) var(--compact); background:var(--card); border:1px solid var(--control); border-radius:var(--radius) }
+.footnav { display:none }
+@media (min-width:768px) and (max-width:1099px) {
+  .shell { grid-template-columns:4.5rem minmax(0,1fr) }
+  .rail { padding:var(--md) var(--compact); align-items:center }
+  .rail .copy { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+  .workspace { padding:var(--lg) }
+}
+@media (max-width:767px) {
+  .shell { display:block }
+  .rail { display:none }
+  .workspace { padding:0 var(--md) calc(5rem + env(safe-area-inset-bottom)) }
+  .page-head { position:sticky; top:0; z-index:1; background:var(--ground); padding:calc(var(--sm) + env(safe-area-inset-top)) 0 var(--sm); border-bottom:1px solid var(--line); margin-bottom:var(--md) }
+  main { scroll-margin-top:5rem }
+  [tabindex="-1"], input, select, button, summary { scroll-margin-block:5rem }
+  .page-head h1 { font-size:1.25rem }
+  .page-head small { display:none }
+  .footnav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); position:fixed; inset:auto 0 0; background:var(--card); border-top:1px solid var(--line); padding:var(--xs) var(--xs) calc(var(--xs) + env(safe-area-inset-bottom)); z-index:2 }
+  .footnav .nav-item { min-width:0; flex-direction:column; justify-content:center; gap:var(--xs); padding:var(--xs); text-align:center; overflow-wrap:anywhere }
+}
+@media (max-width:600px) {
+  .desktop-table { display:none }
+  .mobile-facts { display:block; padding:0; list-style:none }
+  .mobile-facts li { padding:var(--compact) }
+  .mobile-facts li+li { border-top:1px solid var(--line) }
+  .mobile-facts .facts { margin-top:var(--sm) }
+}
+
+.sale-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(17rem,1fr); gap:var(--md); align-items:start }
+.sale-main { grid-area:1/1 }
+.sale-side { grid-area:1/2 }
+.identity { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--compact) var(--lg) }
+.identity dt { font-size:.875rem; color:var(--muted) }
+.identity dd { font-weight:600 }
+.balance { margin-bottom:var(--md); padding-bottom:var(--md); border-bottom:1px solid var(--line) }
+.balance strong { display:block; font-size:1.75rem; line-height:1.3; margin-top:var(--xs) }
+.account-actions { margin-top:var(--md) }
+.account-actions .btn { width:100% }
+.payment-list { list-style:none; padding:0 }
+.payment-list>li+li { border-top:1px solid var(--line) }
+.payment-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:var(--sm); padding:var(--compact) }
+.payment-row small { display:block }
+.payment-more { padding:0 var(--compact) var(--compact) }
+.payment-list [aria-expanded="true"] svg { transform:rotate(180deg) }
+.timeline { list-style:none; padding:0 0 0 var(--md); margin-left:var(--xs); border-inline-start:1px solid var(--line) }
+.timeline li { position:relative; padding-bottom:var(--md) }
+.timeline li:last-child { padding-bottom:0 }
+.timeline li::before { content:""; position:absolute; inset:var(--sm) auto auto calc(-1 * var(--md) - var(--xs)); width:var(--sm); height:var(--sm); border-radius:9999px; background:var(--card); border:1px solid var(--control) }
+.timeline li:first-child::before { background:var(--primary); border-color:var(--primary) }
+.timeline time { color:var(--muted); font-size:.875rem }
+.timeline .event-top { display:flex; justify-content:space-between; align-items:baseline; gap:var(--xs) var(--md); flex-wrap:wrap }
+.timeline p { margin-top:var(--xs) }
+@media (max-width:1100px) { .sale-grid { grid-template-columns:minmax(0,1fr) minmax(15rem,.58fr) } }
+@media (max-width:767px) {
+  .identity { gap:var(--compact) }
+}
+@media (max-width:959px) {
+  .sale-grid { grid-template-columns:minmax(0,1fr) }
+  .sale-main,.sale-side { grid-area:auto }
+}
+</style>
+</head>
+<body>
+<svg class="sr" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><symbol id="i-sales" viewBox="0 0 20 20"><path d="M5 2h10l2 2v13l-3-2-2 2-2-2-2 2-3-2V2zm3 4v2h6V6H8zm0 4v2h6v-2H8z"/></symbol><symbol id="i-back" viewBox="0 0 20 20"><path d="M8.7 3 2 10l6.7 7 1.5-1.5L6 11h12V9H6l4.2-4.5z"/></symbol><symbol id="i-box" viewBox="0 0 20 20"><path d="M2 5 10 1l8 4v10l-8 4-8-4V5zm8 4 5-3-5-2.5L5 6l5 3zm-5 0v4.5l4 2V11L5 9zm10 0-4 2v4.5l4-2V9z"/></symbol><symbol id="i-home" viewBox="0 0 20 20"><path d="M1 9 10 2l9 7-1.5 2L17 10v7h-5v-5H8v5H3v-7l-.5 1z"/></symbol><symbol id="i-cart" viewBox="0 0 20 20"><path d="M1 3h3l1 2h14l-2 8H6L3 5H1zm7 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol><symbol id="i-more" viewBox="0 0 20 20"><path d="M4 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol><symbol id="i-plus" viewBox="0 0 20 20"><path d="M9 2h2v7h7v2h-7v7H9v-7H2V9h7z"/></symbol><symbol id="i-down" viewBox="0 0 20 20"><path d="M3 6l7 7 7-7 1.5 1.5L10 16 1.5 7.5z"/></symbol><symbol id="i-check" viewBox="0 0 20 20"><path d="m2 10 2-2 4 4 8-8 2 2L8 16z"/></symbol></svg>
+<a class="btn skip" href="#main">Saltar al detalle</a>
+<div class="shell">
+<aside class="rail" aria-label="Contexto de Administración">
+  <div class="brand"><span class="brand-icon"><svg aria-hidden="true" focusable="false"><use href="#i-sales"></use></svg></span><span class="copy">Ventas e inventario</span></div>
+  <div class="rail-list"><span class="nav-item" title="Inicio"><svg aria-hidden="true" focusable="false"><use href="#i-home"></use></svg><span class="copy">Inicio</span></span><span class="nav-item" aria-current="location" title="Pedidos de venta"><svg aria-hidden="true" focusable="false"><use href="#i-sales"></use></svg><span class="copy">Pedidos de venta</span></span><span class="nav-item" title="Compras"><svg aria-hidden="true" focusable="false"><use href="#i-cart"></use></svg><span class="copy">Compras</span></span><span class="nav-item" title="Productos"><svg aria-hidden="true" focusable="false"><use href="#i-box"></use></svg><span class="copy">Productos</span></span><span class="nav-item" title="Administración"><svg aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span class="copy">Administración</span></span></div>
+  <div class="account" title="Camila Torres"><span class="avatar" aria-hidden="true">CT</span><span class="copy"><strong>Camila Torres</strong><small>Mi cuenta</small></span></div>
+</aside>
+<main id="main" class="workspace" tabindex="-1">
+  <header class="page-head">
+    <div class="context"><div><small class="kicker">Ventas / Detalle</small><h1 id="title" tabindex="-1">Pedido de venta #1048</h1></div></div>
+  </header>
+  <div class="stack">
+    <section id="denied" class="notice warning" hidden aria-labelledby="denied-title">
+      <h2 id="denied-title" tabindex="-1">No puedes consultar esta venta</h2><p>El acceso al pedido ya no está disponible. No se muestran datos ni historial.</p>
+    </section>
+    <div id="sale" class="sale-grid">
+      <aside class="stack sale-side" aria-label="Saldo y acciones">
+        <section class="card" aria-labelledby="amount-title">
+          <div class="section-head"><h2 id="amount-title" tabindex="-1">Resumen de pago</h2><span id="payment-status" class="tag pending">Pago parcial</span></div>
+          <div class="balance"><span id="balance-label">Deuda por entrega</span><strong id="due">$60,00</strong></div>
+          <dl class="facts"><div><dt>Total de la venta</dt><dd id="total">$100,00</dd></div><div><dt>Pagos aplicados</dt><dd id="paid">$40,00</dd></div></dl>
+          <div class="stack account-actions">
+            <a id="collect" class="btn primary" href="02-payment.html"><svg aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg><span>Registrar pago</span></a>
+            <a id="review" class="btn" href="03-handover.html" hidden><svg aria-hidden="true" focusable="false"><use href="#i-box"></use></svg>Revisar entrega</a>
+            <p id="pay-block" class="notice" hidden></p>
+          </div>
+        </section>
+      </aside>
+      <div class="stack sale-main">
+        <section class="card" aria-labelledby="identity-title">
+          <div class="section-head"><h2 id="identity-title">Datos del pedido</h2><span id="sale-status" class="tag ok">Entregado</span></div>
+          <dl class="identity">
+            <div><dt>Cliente</dt><dd id="customer">Distribuidora Altura</dd></div>
+            <div><dt>Tienda de origen</dt><dd>Centro</dd></div>
+            <div><dt>Creado por</dt><dd id="creator">Lucía Méndez</dd></div>
+            <div><dt>Origen del pedido</dt><dd id="origin">Administración</dd></div>
+          </dl>
+        </section>
+        <section class="card" aria-labelledby="products-title">
+          <div class="section-head"><h2 id="products-title">Productos</h2><span id="line-count" class="label">2 líneas</span></div>
+          <div class="frame desktop-table">
+            <table><caption class="sr">Líneas guardadas del pedido</caption><colgroup><col style="width:40%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>
+            <thead><tr><th scope="col">Producto</th><th scope="col" class="num">Cantidad</th><th scope="col" class="num">Precio unitario</th><th scope="col" class="num">Importe</th></tr></thead>
+            <tbody id="lines"></tbody></table>
+          </div>
+          <ul id="mobile-lines" class="frame mobile-facts" aria-label="Líneas guardadas del pedido"></ul>
+        </section>
+        <section class="card" aria-labelledby="payments-title">
+          <div class="section-head"><h2 id="payments-title" tabindex="-1">Pagos</h2><span id="payment-count" class="label">1 registro</span></div>
+          <ul id="payment-list" class="frame payment-list" aria-label="Historial de pagos"></ul>
+          <p id="no-payments" class="muted" hidden>No se han registrado pagos en este pedido.</p>
+        </section>
+        <section class="card" aria-labelledby="history-title">
+          <div class="section-head"><h2 id="history-title" tabindex="-1">Cronología del pedido</h2><span class="label">Más reciente primero</span></div>
+          <ol id="timeline" class="timeline"></ol>
+        </section>
+      </div>
+    </div>
+    <footer class="preview">
+      <small>Prototipo · Datos ficticios · Importes en BOB</small>
+      <details id="examples"><summary>Ejemplos del prototipo</summary>
+        <label for="example">Pedido de ejemplo</label>
+        <select id="example"><option value="1048">#1048 · Entregado con saldo</option><option value="1052">#1052 · Validado con anticipo</option><option value="1056">#1056 · Origen no documentado</option><option value="1060">#1060 · Cancelado con motivo</option></select>
+        <label for="access">Situación de acceso</label>
+        <select id="access"><option value="open">Gestión · Turno propio abierto</option><option value="closed">Gestión · Sin turno abierto</option><option value="read">Solo consulta</option><option value="revoked">Acceso al pedido retirado</option></select>
+      </details>
+    </footer>
+  </div>
+</main>
+<aside class="footnav" aria-label="Contexto de Administración"><span class="nav-item" title="Inicio"><svg aria-hidden="true" focusable="false"><use href="#i-home"></use></svg><span class="copy">Inicio</span></span><span class="nav-item" aria-current="location" title="Ventas"><svg aria-hidden="true" focusable="false"><use href="#i-sales"></use></svg><span class="copy">Ventas</span></span><span class="nav-item" title="Productos"><svg aria-hidden="true" focusable="false"><use href="#i-box"></use></svg><span class="copy">Productos</span></span><span class="nav-item" title="Más"><svg aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span class="copy">Más</span></span></aside>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.hash.slice(1));
+const cases = {
+  "1048": {buyer:"Distribuidora Altura", creator:"Lucía Méndez", origin:"No documentado", total:10000n, paid:4000n, delivered:true, lines:[["Café molido Andino","500 g · CAF-500","2 bolsas","35,00","70,00"],["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]},
+  "1052": {buyer:"Despensa La Alameda", creator:"Lucía Méndez", origin:"Administración", total:10000n, paid:2000n, delivered:false, lines:[["Café molido Andino","500 g · CAF-500","2 bolsas","35,00","70,00"],["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]},
+  "1056": {buyer:"Almacén Los Pinos", creator:"Marco Rojas", origin:"No documentado", total:3000n, paid:0n, delivered:false, lines:[["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]},
+  "1060": {buyer:"Despensa La Alameda", creator:"Lucía Méndez", origin:"Administración", total:3000n, paid:0n, delivered:false, cancelled:true, lines:[["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]}
+};
+const known = (id) => Object.hasOwn(cases,id);
+const salePath = (file,state,focus="") => {
+  const q = new URLSearchParams({pedido:state.id});
+  if (state.readOnly) q.set("acceso","consulta");
+  if (state.noShift) q.set("turno","cerrado");
+  if (state.handed) q.set("entrega",state.alternate ? "revisada" : "confirmada");
+  if (state.payments.length) q.set("pagos",JSON.stringify(state.payments));
+  if (focus) q.set("foco",focus);
+  return file + "#" + q.toString();
+};
+const money = (cents) => "$" + (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,".") + "," + (cents % 100n).toString().padStart(2,"0");
+const readAmount = (raw) => {
+  const match = /^(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(raw.trim());
+  return match ? BigInt(match[1])*100n + BigInt((match[2] || "").padEnd(2,"0")) : null;
+};
+const eligible = (id) => id === "1048" || id === "1052";
+function fromLocation(fallback) {
+  const id = known(params.get("pedido")) ? params.get("pedido") : fallback;
+  const sale = cases[id], payments = [];
+  let due = sale.total - sale.paid;
+  if (eligible(id)) {
+    let saved;
+    try { saved = JSON.parse(params.get("pagos") || "[]"); } catch { saved = []; }
+    if (Array.isArray(saved)) for (const record of saved) {
+      if (!record || !["cash","qr"].includes(record.method) || !/^\d{1,5}$/.test(record.amount) || !/^\d{1,12}$/.test(record.tender)) continue;
+      const amount = BigInt(record.amount), tender = BigInt(record.tender);
+      if (amount <= 0n || amount > due || tender < amount || (record.method === "qr" && tender !== amount)) continue;
+      payments.push({method:record.method, amount:String(amount), tender:String(tender), ref:typeof record.ref === "string" ? record.ref.slice(0,80) : "", after:record.after === true});
+      due -= amount;
+    }
+  }
+  const handover = params.get("entrega");
+  return {id, sale, payments, due, readOnly:params.get("acceso")==="consulta", noShift:params.get("turno")==="cerrado", handed:id==="1052" && ["confirmada","revisada"].includes(handover), alternate:handover==="revisada"};
+}
+const isDelivered = (s) => s.sale.delivered || s.handed;
+const balanceLabel = (s) => isDelivered(s) && s.due > 0n ? "Deuda por entrega" : "Saldo pendiente";
+const allowedPay = (s) => !s.readOnly && !s.noShift && eligible(s.id) && s.due > 0n;
+const allowedHandover = (s) => !s.readOnly && s.id==="1052" && !s.handed;
+const methodLabel = (method) => method==="cash" ? "Efectivo" : "QR";
+function payBlock(s) {
+  if (s.readOnly) return "Tienes permiso para consultar este pedido, no para registrar pagos.";
+  if (s.sale.cancelled) return "Los pedidos cancelados no admiten pagos.";
+  if (!eligible(s.id)) return "El origen no está documentado y no hay una entrega acreditada. No se puede registrar un anticipo.";
+  if (s.due===0n) return "Este pedido ya no tiene saldo pendiente.";
+  if (s.noShift) return "No tienes un turno receptor propio abierto. Puedes consultar el historial, pero no registrar pagos.";
+  return "";
+}
+const registerTime = (index,after=false) => {
+  const stamp = new Date(Date.UTC(2026,5,18,after ? 16 : 14,32 + index));
+  return {iso:stamp.toISOString(), label:"18 jun 2026 · " + stamp.toISOString().slice(11,16)};
+};
+
+let state = fromLocation("1048");
+const put = (id,value) => { $(id).textContent=value; };
+const event = (iso,label,title,actor,description="") => ({iso,label,title,actor,description});
+function draw() {
+  const {id,sale,due,handed,payments} = state;
+  const denied = $("access").value==="revoked";
+  $("denied").hidden=!denied;
+  $("sale").hidden=denied;
+  put("title",denied ? "Detalle de venta" : "Pedido de venta #" + id);
+  if (denied) return;
+  const saleText = sale.cancelled ? "Cancelado" : isDelivered(state) ? "Entregado" : id==="1056" ? "Borrador" : "Validado";
+  put("sale-status",saleText);
+  $("sale-status").className="tag " + (sale.cancelled ? "closed" : isDelivered(state) ? "ok" : "pending");
+  const paid=sale.total-due;
+  put("payment-status",paid===0n ? "Sin pagos" : due===0n ? "Pagado" : "Pago parcial");
+  $("payment-status").className="tag " + (due===0n ? "ok" : paid>0n ? "pending" : "");
+  put("balance-label",sale.cancelled ? "Sin cobro pendiente" : balanceLabel(state));
+  put("due",sale.cancelled ? "—" : money(due));
+  put("paid",money(paid)); put("total",money(sale.total));
+  put("customer",sale.buyer); put("creator",sale.creator); put("origin",sale.origin);
+  $("collect").hidden=!allowedPay(state);
+  $("collect").href=salePath("02-payment.html",state);
+  $("review").hidden=!allowedHandover(state);
+  $("review").href=salePath("03-handover.html",state);
+  $("review").classList.toggle("primary",!allowedPay(state));
+  const why=payBlock(state);
+  $("pay-block").hidden=!why;
+  put("pay-block",why);
+  put("line-count",sale.lines.length === 1 ? "1 línea" : sale.lines.length + " líneas");
+  $("lines").innerHTML=sale.lines.map(([name,sku,qty,unit,total]) =>
+    '<tr><td><strong>'+name+'</strong><br><small>'+sku+'</small></td><td class="num">'+qty+'</td><td class="num">$'+unit+'</td><td class="num"><strong>$'+total+'</strong></td></tr>').join("");
+  $("mobile-lines").innerHTML=sale.lines.map(([name,sku,qty,unit,total]) =>
+    '<li><strong>'+name+'</strong><br><small>'+sku+'</small><dl class="facts"><div><dt>Cantidad</dt><dd>'+qty+'</dd></div><div><dt>Precio unitario</dt><dd>$'+unit+'</dd></div><div><dt>Importe</dt><dd>$'+total+'</dd></div></dl></li>').join("");
+  const day=id==="1048" ? "17" : "18";
+  const createEvent = event("2026-06-"+day+"T08:40:00Z",day+" jun 2026 · 08:40","Pedido creado",sale.creator,"Tienda Centro.");
+  const events=[createEvent];
+  if (id==="1048" || id==="1052") events.push(event("2026-06-"+day+"T09:05:00Z",day+" jun 2026 · 09:05","Pedido validado","Diego Salas"));
+  if (id==="1052") events.push(
+    event("2026-06-18T09:42:00Z","18 jun 2026 · 09:42","Pedido reabierto","Camila Torres","Motivo: el cliente solicitó cambiar el tamaño del filtro antes de la entrega."),
+    event("2026-06-18T10:04:00Z","18 jun 2026 · 10:04","Pedido validado de nuevo","Diego Salas"));
+  if (id==="1048" || handed) {
+    const old=id==="1048";
+    const atHandover = old ? 6000n : sale.total-sale.paid-payments.reduce((sum,p)=>p.after ? sum : sum+BigInt(p.amount),0n);
+    events.push(event(old?"2026-06-17T11:26:00Z":"2026-06-18T15:10:00Z",old?"17 jun 2026 · 11:26":"18 jun 2026 · 15:10","Entrega completa",old?"Diego Salas":"Camila Torres","Stock descontado en Centro. "+(atHandover===0n ? "No quedó deuda." : "Quedó una deuda de "+money(atHandover)+".")));
+  }
+  if (sale.cancelled) events.push(event("2026-06-18T10:22:00Z","18 jun 2026 · 10:22","Pedido cancelado","Diego Salas","Motivo: el cliente desistió antes de pagar y de recibir los productos."));
+  const history=[];
+  if (eligible(id)) {
+    const card=id==="1048";
+    history.push({
+      id:card?"318":"326", method:card?"Tarjeta de crédito":"Efectivo", actor:card?"Diego Salas":"Lucía Méndez",
+      amount:sale.paid, tender:sale.paid, ref:card?"AUT-48217":"", shift:card?"#112 · cerrado":"#115", store:"Centro",
+      timestamp:{iso:"2026-06-"+day+"T09:24:00Z",label:day+" jun 2026 · 09:24"}, change:!card
+    });
+  }
+  payments.forEach((p,i)=>history.push({
+    id:String(401+i), method:methodLabel(p.method), actor:"Camila Torres", amount:BigInt(p.amount), tender:BigInt(p.tender),
+    ref:p.ref, shift:"#118", store:"Norte", timestamp:registerTime(i,p.after), change:p.method==="cash"
+  }));
+  $("payment-list").replaceChildren();
+  $("payment-list").hidden=!history.length;
+  $("no-payments").hidden=!!history.length;
+  put("payment-count",history.length===1 ? "1 registro" : history.length+" registros");
+  for (const pay of history.slice().reverse()) {
+    const row=document.createElement("li");
+    row.innerHTML='<div class="payment-row"><div><strong></strong><small></small></div><strong class="num"></strong><button class="btn icon" type="button" aria-expanded="false"><svg aria-hidden="true" focusable="false"><use href="#i-down"></use></svg></button></div><div class="payment-more" hidden><dl class="facts"></dl></div>';
+    const [first,amount,trigger]=row.firstElementChild.children;
+    first.firstElementChild.textContent=pay.method+" · Recibo #"+pay.id;
+    first.lastElementChild.textContent=pay.timestamp.label+" · "+pay.actor;
+    amount.textContent=money(pay.amount);
+    const more=row.lastElementChild;
+    more.id="receipt-"+pay.id;
+    trigger.setAttribute("aria-controls",more.id);
+    trigger.setAttribute("aria-label","Ver datos del recibo #"+pay.id);
+    trigger.title="Ver datos del recibo #"+pay.id;
+    trigger.addEventListener("click",()=>{
+      more.hidden=!more.hidden;
+      trigger.setAttribute("aria-expanded",String(!more.hidden));
+      const label=(more.hidden?"Ver":"Ocultar")+" datos del recibo #"+pay.id;
+      trigger.setAttribute("aria-label",label); trigger.title=label;
+    });
+    const facts=[["Registrado",pay.timestamp.label],["Fecha efectiva",pay.timestamp.label.split(" · ")[0]],["Registrado por",pay.actor],["Tienda receptora",pay.store],["Turno receptor",pay.shift],["Importe aplicado",money(pay.amount)],["Referencia",pay.ref || "Sin referencia"]];
+    if (pay.change) facts.splice(6,0,["Efectivo recibido",money(pay.tender)],["Cambio",money(pay.tender-pay.amount)]);
+    for (const [label,value] of facts) {
+      const fact=document.createElement("div"), dt=document.createElement("dt"), dd=document.createElement("dd");
+      dt.textContent=label; dd.textContent=value; fact.append(dt,dd); more.firstElementChild.append(fact);
+    }
+    $("payment-list").append(row);
+    events.push(event(pay.timestamp.iso,pay.timestamp.label,"Pago registrado",pay.actor,pay.method+" · "+money(pay.amount)+" · "+pay.store+" · Turno "+pay.shift+"."));
+  }
+  events.sort((a,b)=>b.iso.localeCompare(a.iso));
+  $("timeline").innerHTML=events.map(e=>'<li><div class="event-top"><h3>'+e.title+'</h3><time datetime="'+e.iso+'">'+e.label+'</time></div><p><strong>'+e.actor+'</strong>'+(e.description ? ' · '+e.description : '')+'</p></li>').join("");
+  if (handed) {
+    const record=$("timeline").querySelector('time[datetime="2026-06-18T15:10:00Z"]').closest("li");
+    const link=document.createElement("a");
+    link.className="btn icon";
+    link.id="handover-history";
+    link.href=salePath("03-handover.html",state);
+    link.title="Ver lotes de la entrega";
+    link.setAttribute("aria-label","Ver lotes de la entrega del pedido #"+id);
+    link.innerHTML='<svg aria-hidden="true" focusable="false"><use href="#i-box"></use></svg>';
+    record.firstElementChild.append(link);
+  }
+}
+$("example").value=state.id;
+$("access").value=state.readOnly ? "read" : state.noShift ? "closed" : "open";
+$("example").addEventListener("change",()=>{
+  const id=$("example").value;
+  state={...state,id,sale:cases[id],due:cases[id].total-cases[id].paid,handed:false,payments:[]};
+  draw(); $( $("sale").hidden ? "denied-title" : "title" ).focus();
+});
+$("access").addEventListener("change",()=>{
+  state.readOnly=$("access").value==="read";
+  state.noShift=$("access").value==="closed";
+  draw(); $( $("sale").hidden ? "denied-title" : "title" ).focus();
+});
+draw();
+const requested=params.get("foco");
+if (["collect","review","payments-title","history-title","handover-history"].includes(requested)) {
+  const target=$(requested);
+  (target && !target.hidden ? target : $("amount-title")).focus();
+}
+</script>
+</body>
+</html>

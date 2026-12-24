@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="es" class="app-light" data-board="comparison" data-compact="false">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escritorio · Comparar pedidos · Pedidos de venta</title>
+<style>
+:root {
+  --ground:#f4f4f5; --card:#ffffff; --ink:#18181b; --muted:#52525b;
+  --line:#d4d4d8; --control:#8a8a93; --blue:#00539b; --blue-hover:#003d74; --blue-down:#002d57;
+  --blue-ink:#ffffff; --accent:#00539b; --selected:#edf3fa; --ring:#00539b; --mask:#000c19;
+  --good:#22c55e; --warn:#f59e0b; --bad:#ef4444; --info:#156fa8;
+  --xs:4px; --sm:8px; --compact:12px; --md:16px; --lg:24px; --xl:32px;
+  --target:2.75rem; --row:3rem; --radius:6px; --card-radius:8px; --dialog-radius:12px;
+  color-scheme:light;
+}
+.app-dark {
+  --ground:#09090b; --card:#18181b; --ink:#fafafa; --muted:#a1a1aa;
+  --line:#3f3f46; --control:#71717a; --blue:#4f8dbc; --blue-hover:#92b8da; --blue-down:#cddcee;
+  --blue-ink:#18181b; --accent:#92b8da; --selected:#00213f; --ring:#92b8da;
+  --info:#92b8da; color-scheme:dark;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+html,body {margin:0; min-height:100%; background:var(--ground); color:var(--ink)}
+body,button,input,select {font:400 1rem/1.5 system-ui,sans-serif}
+button,input,select {color:inherit; accent-color:var(--accent)}
+button {cursor:pointer}
+button:disabled {cursor:default; opacity:.48}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[tabindex="-1"]:focus-visible {outline:2px solid var(--ring); outline-offset:2px}
+::selection {background:var(--selected); color:var(--ink)}
+h1,h2,p,dl,dd {margin:0}
+h1 {font-size:1.5rem; line-height:1.25; letter-spacing:-.025em}
+h2 {font-size:1.25rem; font-weight:600; line-height:1.35; letter-spacing:-.015em}
+small,.muted {font-size:.875rem; color:var(--muted)}
+svg.icon {width:1.125rem; height:1.125rem; display:inline-block; vertical-align:middle; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round}
+.defs {position:absolute; width:0; height:0; overflow:hidden}
+.visually-hidden {position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+.skip {position:fixed; left:var(--md); top:var(--md); transform:translateY(-200%); background:var(--card); color:var(--accent); padding:var(--sm); z-index:5}
+.skip:focus {transform:none}
+.btn {display:inline-flex; min-height:var(--target); align-items:center; justify-content:center; gap:var(--sm); padding:var(--sm) var(--compact); border:1px solid var(--control); border-radius:var(--radius); background:var(--card); text-align:center; font-weight:600}
+.btn:hover:not(:disabled) {background:var(--ground)}
+.btn.primary {background:var(--blue); color:var(--blue-ink); border-color:var(--blue); padding:10px 18px}
+.btn.primary:hover:not(:disabled) {background:var(--blue-hover);border-color:var(--blue-hover)}
+.btn.primary:active:not(:disabled) {background:var(--blue-down);border-color:var(--blue-down)}
+.btn.icon-only {border-color:transparent; color:var(--muted); background:transparent; min-width:var(--target); padding:0; border-radius:9999px}
+.btn.icon-only:hover:not(:disabled) {color:var(--ink)}
+.btn.outline-active {border-color:var(--accent); color:var(--accent)}
+.badge {min-width:1.375rem; min-height:1.375rem; padding:0 var(--xs); display:inline-grid; place-items:center; border-radius:9999px; font-size:.875rem; background:var(--blue); color:var(--blue-ink)}
+.layout {display:grid; grid-template-columns:15rem minmax(0,1fr); min-height:100dvh}
+.rail {position:sticky; top:0; height:100dvh; display:flex; flex-direction:column; min-width:0; background:var(--card); border-right:1px solid var(--line); padding:var(--lg) var(--md) var(--md); overflow:auto}
+.brand {display:flex; align-items:center; gap:var(--compact); padding:0 var(--sm) var(--lg); margin-bottom:var(--md); border-bottom:1px solid var(--line)}
+.brand-mark {display:grid; place-items:center; width:2.5rem; height:2.5rem; flex:none; border-radius:var(--card-radius); color:var(--accent); background:var(--selected)}
+.brand-mark .icon {width:1.375rem;height:1.375rem}
+.brand b,.profile strong {display:block; font-weight:650}
+.brand small {display:block}
+.rail-nav {display:grid; gap:var(--xs)}
+.nav-item,.profile {width:100%; border:0; background:transparent; display:flex; align-items:center; min-height:var(--target); border-radius:var(--radius); color:var(--muted); text-align:left; padding:var(--sm) var(--compact); gap:var(--compact)}
+.nav-item:hover,.profile:hover {background:var(--ground); color:var(--ink)}
+.nav-item.section {color:var(--ink); font-weight:600}
+.nav-item.child {padding-left:var(--xl)}
+.nav-item.current {background:var(--selected); color:var(--accent); font-weight:650}
+.rail-foot {margin-top:auto; padding-top:var(--md)}
+.profile {border-top:1px solid var(--line); border-radius:0; color:var(--ink); padding:var(--compact) var(--sm) 0}
+.avatar {width:2.25rem; height:2.25rem; display:grid; place-items:center; flex:none; border-radius:9999px; background:var(--ground); border:1px solid var(--line); font-size:.875rem; color:var(--muted); font-weight:650}
+.bottom-nav {display:none}
+.workspace {min-width:0; padding:var(--xl); container:ventas / inline-size}
+.page-head {display:flex; align-items:center; justify-content:space-between; gap:var(--md); flex-wrap:wrap; margin:0 0 var(--lg)}
+.page-head p {margin-top:var(--xs)}
+.card {border:1px solid var(--line); border-radius:var(--card-radius); background:var(--card); padding:var(--md)}
+.toolbar {display:flex; justify-content:space-between; align-items:end; gap:var(--sm); margin-bottom:var(--md)}
+.search {display:grid; gap:var(--xs); width:min(100%,27rem); min-width:0}
+.searchbox {border:1px solid var(--control); border-radius:var(--radius); display:flex; align-items:center; min-height:var(--target); gap:var(--sm); padding-inline:var(--compact); position:relative; color:var(--muted)}
+.searchbox:focus-within {outline:2px solid var(--ring); outline-offset:0}
+.searchbox input {width:100%; min-width:0; border:0; outline:none!important; background:transparent; color:var(--ink); padding:8px 0}
+.searchbox.has-text {padding-right:var(--target)}
+.searchbox input::placeholder {color:var(--muted)}
+.searchbox .btn {position:absolute; right:0; top:50%; transform:translateY(-50%)}
+.filter-button {flex:none}
+.filter-short,.filter-compact {display:none}
+.chips {display:flex; flex-wrap:wrap; gap:var(--sm); align-items:center; margin:0 0 var(--md)}
+.chip {padding:var(--sm) var(--compact); min-height:var(--target); font-size:.875rem; font-weight:500; background:var(--ground); border-color:var(--line); max-width:100%; overflow-wrap:anywhere}
+.chip .icon {width:.875rem;height:.875rem}
+.meta {display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--xs) var(--md); margin:0 0 var(--compact); font-size:.875rem; color:var(--muted)}
+.meta > span {overflow-wrap:anywhere; min-width:0}
+.meta strong {color:var(--ink); font-weight:650}
+.meta .icon {width:1rem;height:1rem;margin-right:var(--xs)}
+.frame {border:1px solid var(--line); border-radius:var(--radius); overflow:clip}
+table {border-collapse:collapse; text-align:left; width:100%; table-layout:fixed; font-variant-numeric:tabular-nums}
+th,td {padding:var(--xs) var(--sm); overflow-wrap:anywhere; border-bottom:1px solid var(--line)}
+th {font-size:.875rem; font-weight:600; background:var(--ground); padding-block:0}
+th:first-child,td:first-child {padding-left:var(--compact)}
+th:last-child,td:last-child {padding-right:var(--compact)}
+th .sort {background:none; border:0; padding:0; min-height:var(--target); color:var(--muted); font-size:inherit; font-weight:inherit; text-align:inherit}
+th[aria-sort] .sort,th .sort:hover {color:var(--accent)}
+th .icon {width:.875rem;height:.875rem;margin-left:var(--xs)}
+td {height:var(--row); line-height:1.25}
+tbody tr:last-child td,tbody tr:last-child th {border-bottom:0}
+tbody tr:hover,tbody tr:focus-within {background:color-mix(in srgb,var(--ground) 58%,var(--card))}
+.num {text-align:right}
+.amount {white-space:nowrap; font-weight:650}
+.order {font-variant-numeric:tabular-nums; font-weight:650}
+.day {white-space:nowrap}
+.time {display:block; margin-top:var(--xs); font-variant-numeric:tabular-nums}
+.tag {display:inline-flex; align-items:baseline; gap:var(--xs); padding:var(--xs) var(--sm); border-radius:var(--radius); background:var(--ground); color:var(--ink); font-size:.875rem; line-height:1.2; font-weight:500; max-width:100%}
+.tag::before {content:""; display:inline-block; width:6px; height:6px; border-radius:9999px; flex:none; background:var(--tone,var(--muted)); transform:translateY(-1px)}
+.tag.good {--tone:var(--good)}
+.tag.warn {--tone:var(--warn)}
+.tag.bad {--tone:var(--bad)}
+.tag.info {--tone:var(--info)}
+.tag:not(.neutral) {background:color-mix(in srgb,var(--tone) 12%,var(--card))}
+.action-cell {text-align:center}
+.stack {display:none; list-style:none; margin:0; padding:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line)}
+.stack li {padding:var(--compact) 0; border-bottom:1px solid var(--line)}
+.stack li:last-child {border-bottom:0}
+.stack header {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:var(--sm); margin-bottom:var(--sm)}
+.stack .order {color:var(--muted); font-size:.875rem}
+.stack .customer {font-weight:650; overflow-wrap:anywhere}
+.stack .row-aside {display:flex; align-items:center; gap:var(--sm)}
+.stack .row-aside .amount {font-variant-numeric:tabular-nums}
+.stack .tags {display:flex; flex-wrap:wrap; gap:var(--xs); margin-bottom:var(--sm)}
+.stack dl {display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; column-gap:var(--compact); font-size:.875rem; color:var(--muted)}
+.stack dd {text-align:right; color:var(--ink); font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.pager {display:flex; align-items:center; justify-content:space-between; gap:var(--compact); flex-wrap:wrap; margin-top:var(--md)}
+.range,.page-size,.page-links {display:flex; align-items:center; gap:var(--sm); font-size:.875rem; color:var(--muted)}
+.range {gap:var(--md); flex-wrap:wrap}
+.page-size select {width:auto}
+.page-links .btn {min-width:var(--target); padding-inline:var(--sm); font-variant-numeric:tabular-nums}
+.page-links .btn[aria-current] {background:var(--selected); color:var(--accent); border-color:var(--accent)}
+.state {padding:var(--xl) var(--md); text-align:center; display:grid; place-items:center; gap:var(--sm)}
+.state-mark {width:3rem;height:3rem;display:grid;place-items:center;border-radius:var(--card-radius);background:var(--ground);color:var(--muted);margin-bottom:var(--xs)}
+.state .btn {margin-top:var(--sm)}
+.skeletons {display:grid; gap:1px; background:var(--line)}
+.skeletons div {background:var(--card); display:grid; grid-template-columns:1fr 1.6fr .75fr .9fr; gap:var(--lg); align-items:center; min-height:3.5rem; padding:var(--compact) var(--md)}
+.skeletons span {height:.875rem; border-radius:var(--radius); background:color-mix(in srgb,var(--line) 55%,var(--ground))}
+.skeletons span:last-child {width:60%}
+dialog {padding:0; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:var(--dialog-radius); width:min(28rem,calc(100% - 2rem)); max-width:none; max-height:calc(100dvh - 2rem); box-shadow:0 16px 32px color-mix(in srgb,var(--mask) 21%,transparent)}
+dialog::backdrop {background:color-mix(in srgb,var(--mask) 43%,transparent)}
+.sheet-head {display:flex; align-items:flex-start; justify-content:space-between; gap:var(--compact); padding:var(--md) var(--lg); border-bottom:1px solid var(--line)}
+.sheet-head h2 {margin-top:var(--xs)}
+.sheet-body {padding:var(--md) var(--lg); display:grid; gap:var(--compact)}
+.sheet-body label,.search label,.sheet-body legend {font-size:.875rem; font-weight:550}
+.sheet-body label {display:block; margin-bottom:var(--xs)}
+.field {min-width:0}
+.field label {overflow-wrap:anywhere}
+select,input[type="date"] {width:100%; min-width:0; min-height:var(--target); padding:var(--sm) var(--compact); border:1px solid var(--control); border-radius:var(--radius); background:transparent}
+option {background:var(--card); color:var(--ink)}
+.field-pair {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--compact)}
+fieldset {border:0; padding:0; margin:0; min-width:0}
+.date-group {display:grid; gap:var(--sm)}
+.date-group legend {padding:0 0 var(--xs)}
+.date-group .field label {font-weight:400;color:var(--muted)}
+.sheet-foot {position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between; gap:var(--sm); flex-wrap:wrap; padding:var(--compact) var(--lg) max(var(--compact),env(safe-area-inset-bottom)); background:var(--card); border-top:1px solid var(--line)}
+.sheet-foot .buttons {display:flex; gap:var(--sm); flex-wrap:wrap; margin-left:auto}
+.field-error {border-left:2px solid var(--bad); padding-left:var(--sm); font-size:.875rem}
+.compact-settings {display:none}
+.preview-note {display:flex; align-items:center; flex-wrap:wrap; gap:var(--xs) var(--compact); justify-content:space-between; margin-top:var(--md); color:var(--muted); font-size:.875rem}
+.preview-note summary {cursor:pointer; min-height:var(--target); display:flex; align-items:center; gap:var(--xs)}
+.preview-note summary .icon {width:.875rem;height:.875rem}
+.preview-note details[open] summary .icon {transform:rotate(90deg)}
+.preview-links {display:flex; gap:0 var(--md); flex-wrap:wrap; padding:0 0 var(--sm)}
+.preview-links a {min-height:var(--target); display:inline-flex; align-items:center; color:var(--accent); text-underline-offset:3px}
+.notice {position:fixed; z-index:4; top:var(--md); left:50%; transform:translateX(-50%); background:var(--card); border:1px solid var(--line); border-radius:var(--card-radius); padding:var(--compact) var(--md); width:max-content; max-width:calc(100% - 2rem); box-shadow:0 12px 24px color-mix(in srgb,var(--mask) 18%,transparent)}
+@container ventas (width < 64rem) {
+  .desktop-frame,.wide-size {display:none}
+  .stack {display:block}
+  .filter-wide {display:none}
+  .filter-compact {display:inline}
+  .pager {flex-direction:column; justify-content:center}
+}
+@media(max-width:79.99rem) {
+  .layout {grid-template-columns:4.5rem minmax(0,1fr)}
+  .rail {padding:var(--lg) var(--sm) var(--md)}
+  .brand,.nav-item,.profile {justify-content:center; padding-inline:0}
+  .rail .copy,.rail .child {display:none}
+  .rail [data-section] {background:var(--selected);color:var(--accent)}
+}
+@media(max-width:47.99rem) {
+  .layout {display:block}
+  .rail {display:none}
+  .bottom-nav {display:flex; position:fixed; z-index:2; inset:auto 0 0; padding:var(--xs) var(--xs) max(var(--xs),env(safe-area-inset-bottom)); background:var(--card); border-top:1px solid var(--line)}
+  .bottom-nav .nav-item {flex:1; min-width:0; text-align:center; display:flex; flex-direction:column; gap:var(--xs); padding:var(--xs); font-size:.875rem}
+  .workspace {padding:var(--md) var(--md) calc(5.25rem + env(safe-area-inset-bottom))}
+  .page-head {margin-bottom:var(--md); gap:var(--sm)}
+  .card {padding:var(--compact)}
+  .sheet-head,.sheet-body,.sheet-foot {padding-inline:var(--md)}
+  .filter-compact {display:none}
+  .filter-short {display:inline}
+  .stack header {margin-bottom:var(--xs)}
+}
+@media(max-width:26rem) {
+  .toolbar .btn {padding-inline:var(--sm)}
+  .searchbox {padding-left:var(--sm)}
+  .searchbox input {font-size:.875rem}
+  .page-head p {font-size:.875rem}
+}
+@media(max-width:22rem) {
+  .filter-short {display:none}
+  .stack .row-aside {gap:var(--xs)}
+  .field-pair {grid-template-columns:minmax(0,1fr)}
+  .bottom-nav .nav-inventory {display:none}
+}
+html[data-compact="false"] #filters::backdrop {background:transparent}
+html[data-compact="true"] .compact-settings {display:grid; gap:var(--sm)}
+html[data-compact="true"] .compact-settings legend {padding-bottom:var(--sm)}
+html[data-compact="true"] #filters {margin:auto auto 0; width:min(36rem,100%); max-height:calc(100dvh - var(--md)); border-radius:var(--dialog-radius) var(--dialog-radius) 0 0}
+html[data-compact="true"] #filters .sheet-foot {padding-bottom:max(var(--compact),env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:reduce) {*,*::before,*::after {scroll-behavior:auto!important; animation:none!important; transition:none!important}}
+</style>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" focusable="false"><defs><symbol id="i-shop" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 14v6h14v-6M10 20v-4h4v4M3 9h18"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></symbol><symbol id="i-register" viewBox="0 0 24 24"><path d="M5 11h14l2 5v4H3v-4zm1 0V6h12v5m-6 6h2M7 3h10"/></symbol><symbol id="i-stock" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v12H3zm4 12v-8h10v8m-10-4h10"/></symbol><symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zm3 5h6m-6 4h6m-6 4h4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-14a3 3 0 0 1 0 6m1 2a4 4 0 0 1 3 4v2"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l3 11h10l3-8H6"/><circle cx="9" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10M8 5l8 4"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M9 4h6l.6 2.5 2.2 1 2.2-.7 2 4-1.8 1.7-.4 2.2 1.2 2-3 3-2.2-1-2.1.6L13 22H9l-.8-2.4-2.1-.8-2.2 1-2.7-3.5 1.4-1.8-.3-2L.7 10l2-3.6 2.5.7 2-1z" transform="translate(2 1) scale(.85)"/><circle cx="12" cy="12" r="2.5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h4m4 0h8M4 12h9m4 0h3M4 18h2m4 0h10M8 4v4m9 2v4m-11 2v4"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-sortdown" viewBox="0 0 24 24"><path d="M12 4v15m-4-4 4 4 4-4"/></symbol><symbol id="i-sortup" viewBox="0 0 24 24"><path d="M12 20V5m-4 4 4-4 4 4"/></symbol><symbol id="i-open" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6-8 8m7 1v5H5V6h5"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3m-4 4v1"/></symbol><symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19zM12 10v4m0 3h.01"/></symbol></defs></svg>
+<a class="skip" href="#ventas">Ir a ventas</a>
+<div class="layout">
+  <aside class="rail" aria-label="Administración">
+    <div class="brand"><span class="brand-mark" title="Mercado Norte"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shop"></use></svg></span><span class="copy"><b>Mercado Norte</b><small>Administración</small></span></div>
+    <nav class="rail-nav" aria-label="Navegación principal">
+      <button type="button" class="nav-item " aria-label="Punto de venta" title="Punto de venta" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-register"></use></svg><span class="copy">Punto de venta</span></button>
+      <button type="button" class="nav-item " aria-label="Inicio" title="Inicio" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-home"></use></svg><span class="copy">Inicio</span></button>
+      <button type="button" class="nav-item " aria-label="Inventario" title="Inventario" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-stock"></use></svg><span class="copy">Inventario</span></button>
+      <button type="button" class="nav-item section" aria-label="Ventas" title="Ventas" data-stub data-section><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-receipt"></use></svg><span class="copy">Ventas</span></button>
+      <button type="button" class="nav-item child current" aria-label="Pedidos de venta" title="Pedidos de venta" data-current aria-current="page"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-receipt"></use></svg><span class="copy">Pedidos de venta</span></button>
+      <button type="button" class="nav-item child" aria-label="Clientes" title="Clientes" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-users"></use></svg><span class="copy">Clientes</span></button>
+      <button type="button" class="nav-item child" aria-label="Turnos" title="Turnos" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock"></use></svg><span class="copy">Turnos</span></button>
+      <button type="button" class="nav-item " aria-label="Compras" title="Compras" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-cart"></use></svg><span class="copy">Compras</span></button>
+      <button type="button" class="nav-item " aria-label="Productos" title="Productos" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-box"></use></svg><span class="copy">Productos</span></button>
+      <button type="button" class="nav-item " aria-label="Administración" title="Administración" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg><span class="copy">Administración</span></button>
+    </nav>
+    <div class="rail-foot"><button class="profile" type="button" data-stub aria-label="Cuenta de Camila Torres" title="Cuenta de Camila Torres"><span class="avatar" aria-hidden="true">CT</span><span class="copy"><strong>Camila Torres</strong><small>Mi cuenta</small></span></button></div>
+  </aside>
+  <main id="ventas" class="workspace" tabindex="-1">
+    <header class="page-head">
+      <h1>Pedidos de venta</h1>
+      <button class="btn primary" id="add" type="button" aria-label="Agregar pedido de venta"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg>Agregar</button>
+    </header>
+    <section class="card" aria-labelledby="results-title">
+      <h2 class="visually-hidden" id="results-title" tabindex="-1">Resultados de ventas</h2>
+      <div class="toolbar" id="toolbar">
+        <div class="search">
+          <label for="search">Buscar ventas</label>
+          <div class="searchbox" id="searchbox"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg>
+            <input type="text" id="search" placeholder="Pedido, cliente o correo" autocomplete="off" aria-describedby="search-help">
+            <button class="btn icon-only" id="clear-search" type="button" aria-label="Borrar búsqueda" title="Borrar búsqueda" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
+          </div>
+          <small id="search-help" class="visually-hidden">Busca por número de pedido, nombre o correo del cliente.</small>
+        </div>
+        <button id="filter-button" type="button" class="btn filter-button" aria-haspopup="dialog" aria-controls="filters" aria-expanded="false"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-sliders"></use></svg><span class="filter-wide">Filtros</span><span class="filter-compact">Filtrar y ordenar</span><span class="filter-short">Filtros</span><span id="filter-count" class="badge" hidden></span></button>
+      </div>
+      <div class="chips" id="chips" hidden></div>
+      <div class="meta" id="meta"><span id="count" role="status" aria-atomic="true"></span><span id="order-note"></span></div>
+      <div id="results" aria-busy="false">
+        <div class="frame desktop-frame" id="desktop">
+          <table>
+            <caption class="visually-hidden">Pedidos de venta</caption>
+            <colgroup><col style="width:9%"><col style="width:16%"><col style="width:11%"><col style="width:13%"><col style="width:12%"><col style="width:15%"><col style="width:7%"><col style="width:10%"><col style="width:7%"></colgroup>
+            <thead><tr><th scope="col" data-column="id"><button class="sort" type="button" data-sort="id">Pedido #<span class="sort-icon"></span></button></th><th scope="col" data-column="customer"><button class="sort" type="button" data-sort="customer">Cliente<span class="sort-icon"></span></button></th><th scope="col" data-column="store"><button class="sort" type="button" data-sort="store">Tienda<span class="sort-icon"></span></button></th><th scope="col" data-column="created"><button class="sort" type="button" data-sort="created">Fecha<span class="sort-icon"></span></button></th><th scope="col" data-column="status"><button class="sort" type="button" data-sort="status">Estado<span class="sort-icon"></span></button></th><th scope="col" data-column="payment"><button class="sort" type="button" data-sort="payment">Pago<span class="sort-icon"></span></button></th><th scope="col" data-column="items" class="num"><button class="sort" type="button" data-sort="items">Artículos<span class="sort-icon"></span></button></th><th scope="col" data-column="total" class="num"><button class="sort" type="button" data-sort="total">Total<span class="sort-icon"></span></button></th><th scope="col" class="action-cell">Acciones</th></tr></thead>
+            <tbody id="table-rows"></tbody>
+          </table>
+        </div>
+        <ul class="stack" id="stack" role="list" aria-label="Pedidos de venta"></ul>
+        <div class="frame" id="result-state" hidden></div>
+      </div>
+      <nav id="pager" class="pager" aria-label="Paginación de ventas" hidden>
+        <div class="range"><span id="range"></span><div class="page-size wide-size"><label for="page-size">Por página</label><select id="page-size"><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></div></div>
+        <div id="page-links" class="page-links"></div>
+      </nav>
+    </section>
+    <footer class="preview-note">
+      <span>Prototipo · Datos ficticios · Importes en BOB</span>
+      <details id="preview"><summary><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-right"></use></svg>Estados de prueba</summary><div class="preview-links">
+        <a href="#lista">Lista</a><a href="#cargando">Cargando</a><a href="#vacio">Sin ventas</a><a href="#sin-resultados">Sin coincidencias</a><a href="#error">Error de carga</a><a href="#pagina-no-disponible">Página no disponible</a><a href="#sin-permiso">Acceso denegado</a><a href="#solo-lectura">Sin permiso de creación</a><a href="#sin-tiendas">Sin tiendas asignadas</a>
+      </div></details>
+    </footer>
+    <noscript><p>Activa JavaScript para explorar este prototipo sin conexión.</p></noscript>
+  </main>
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button type="button" class="nav-item " aria-label="Inicio" title="Inicio" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-home"></use></svg><span class="copy">Inicio</span></button>
+    <button type="button" class="nav-item current" aria-label="Ventas" title="Ventas" data-current aria-current="page"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-receipt"></use></svg><span class="copy">Ventas</span></button>
+    <button type="button" class="nav-item nav-inventory" aria-label="Inventario" title="Inventario" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-stock"></use></svg><span class="copy">Inventario</span></button>
+    <button type="button" class="nav-item " aria-label="Productos" title="Productos" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-box"></use></svg><span class="copy">Productos</span></button>
+    <button type="button" class="nav-item " aria-label="Más" title="Más" data-stub><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span class="copy">Más</span></button>
+  </nav>
+</div>
+<dialog id="filters" aria-labelledby="sheet-title">
+  <form id="filter-form" novalidate>
+    <header class="sheet-head">
+      <div><h2 id="sheet-title">Filtros de ventas</h2><p class="muted">Los cambios se reflejan en la lista al aplicar.</p></div>
+      <button type="button" id="filter-close" class="btn icon-only" aria-label="Cerrar filtros" title="Cerrar filtros"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="sheet-body">
+      <div class="field"><label for="store">Tienda</label><select id="store" name="store"><option value="">Todas las tiendas permitidas</option><option value="Centro">Centro</option><option value="Sur">Sur</option><option value="Norte">Norte</option></select></div>
+      <fieldset class="date-group">
+        <legend>Periodo</legend>
+        <div class="field"><label for="basis">Usar fecha de</label><select id="basis" name="basis"><option value="created">Creación</option><option value="fulfilled">Entrega</option></select></div>
+        <div class="field-pair">
+          <div class="field"><label for="from">Desde</label><input type="date" id="from" name="from" aria-describedby="date-error"></div>
+          <div class="field"><label for="to">Hasta</label><input type="date" id="to" name="to" aria-describedby="date-error"></div>
+        </div>
+        <p id="delivery-note" class="muted" hidden>Solo incluye pedidos entregados o completados.</p>
+        <p id="date-error" role="alert" class="field-error" hidden>La fecha final no puede ser anterior a la inicial.</p>
+      </fieldset>
+      <div class="field-pair"><div class="field"><label for="status">Estado de venta</label><select id="status" name="status"><option value="">Todos los estados</option><option value="draft">Borrador</option><option value="validated">Validado</option><option value="fulfilled">Entregado</option><option value="completed">Completado</option><option value="cancelled">Cancelado</option></select></div><div class="field"><label for="payment">Estado de pago</label><select id="payment" name="payment"><option value="">Todos los estados de pago</option><option value="unpaid">No pagado</option><option value="pending">Pendiente</option><option value="partial">Pagado parcialmente</option><option value="paid">Pagado</option><option value="voided">Anulado</option></select></div></div>
+      <p id="debt-note" class="muted" hidden>«No pagado» incluye pedidos entregados con saldo pendiente, aunque tengan un pago parcial.</p>
+      <fieldset class="compact-settings">
+        <legend>Orden y paginación</legend>
+        <div class="field-pair">
+          <div class="field"><label for="sort">Ordenar por</label><select id="sort" name="sort"><option value="id">Pedido #</option><option value="customer">Cliente</option><option value="store">Tienda</option><option value="created">Fecha de creación</option><option value="status">Estado</option><option value="payment">Pago</option><option value="items">Artículos</option><option value="total">Total</option></select></div>
+          <div class="field"><label for="dir">Dirección</label><select id="dir" name="dir"><option value="desc">Descendente</option><option value="asc">Ascendente</option></select></div>
+        </div>
+        <div class="field"><label for="size">Por página</label><select id="size" name="size"><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></div>
+        <p id="sort-proposal" class="muted" hidden>Orden alternativo propuesto para revisión.</p>
+      </fieldset>
+    </div>
+    <footer class="sheet-foot">
+      <span class="muted" id="draft-note" role="status"></span>
+      <div class="buttons"><button type="button" class="btn" id="reset">Restablecer</button><button type="submit" class="btn primary">Aplicar</button></div>
+    </footer>
+  </form>
+</dialog>
+<p class="notice" id="notice" role="status" hidden></p>
+<script>
+const saleLabels = {"":"Todos los estados","draft":"Borrador","validated":"Validado","fulfilled":"Entregado","completed":"Completado","cancelled":"Cancelado"};
+const payLabels = {"":"Todos los estados de pago","unpaid":"No pagado","pending":"Pendiente","partial":"Pagado parcialmente","paid":"Pagado","voided":"Anulado"};
+
+const DEFAULT = Object.freeze({store:"",basis:"created",from:"",to:"",status:"",payment:"",sort:"created",dir:"desc",size:"10"});
+const records = [
+  [1842,"Distribuidora La Alameda","pedidos@alameda.example","Centro","2026-11-28T16:42","","validated","pending",8,"2480.00"],
+  [1841,"Lucía Mendoza","lucia.mendoza@example.com","Sur","2026-11-28T15:18","2026-11-28","completed","paid",3,"365.50"],
+  [1840,"Ferretería Los Pinos","compras@lospinos.example","Centro","2026-11-28T13:06","2026-11-28","fulfilled","partial",12,"1846.00"],
+  [1839,"","","Norte","2026-11-28T11:54","","draft","pending",2,"148.00"],
+  [1838,"Mateo Vargas","mateo.vargas@example.com","Centro","2026-11-28T10:27","2026-11-28","fulfilled","pending",5,"930.00"],
+  [1837,"Suministros El Puente","pedidos@elpuente.example","Sur","2026-11-27T16:09","2026-11-28","completed","paid",16,"3275.80"],
+  [1836,"Elena Rojas","elena.rojas@example.com","Norte","2026-11-27T14:31","","cancelled","voided",4,"274.00"],
+  [1835,"Comercial Río Claro","compras@rioclaro.example","Centro","2026-11-27T11:12","","validated","pending",7,"1192.50"],
+  [1834,"","","Centro","2026-11-27T09:46","2026-11-27","completed","paid",1,"58.00"],
+  [1833,"Daniel Quiroga","daniel.quiroga@example.com","Sur","2026-11-26T17:23","2026-11-28","fulfilled","partial",9,"1524.00"],
+  [1832,"Taller San Marcos","compras@sanmarcos.example","Centro","2026-11-26T15:06","2026-11-27","fulfilled","pending",6,"780.00"],
+  [1831,"Mariana Flores","mariana.flores@example.com","Norte","2026-11-26T12:04","2026-11-26","completed","paid",2,"219.90"],
+  [1830,"Raúl Soto","raul.soto@example.com","Centro","2026-11-25T16:39","","draft","pending",3,"193.10"],
+  [1829,"Repuestos Illimani","pedidos@illimani.example","Centro","2026-11-25T12:15","2026-11-27","fulfilled","partial",11,"2210.00"],
+  [1828,"Nora Céspedes","nora.cespedes@example.com","Sur","2026-11-25T09:21","","draft","pending",2,"135.00"],
+  [1827,"Almacén La Estación","pedidos@laestacion.example","Centro","2026-11-24T16:05","2026-11-25","completed","paid",12,"1725.00"],
+  [1826,"Gabriel Suárez","gabriel.suarez@example.com","Norte","2026-11-24T10:25","","validated","pending",5,"611.00"],
+  [1825,"Industrias Horizonte","compras@horizonte.example","Centro","2026-11-23T15:08","2026-11-24","completed","partial",18,"3925.00",true],
+  [1824,"Sara Aguilar","sara.aguilar@example.com","Centro","2026-11-23T11:31","2026-11-23","completed","paid",4,"369.00"],
+  [1823,"","","Sur","2026-11-21T11:03","2026-11-21","completed","paid",2,"107.00"],
+  [1822,"Paula Herrera","paula.herrera@example.com","Centro","2026-11-21T09:12","2026-11-21","completed","paid",6,"433.00"],
+  [1821,"Servicios Altiplano","compras@altiplano.example","Norte","2026-11-20T10:09","2026-11-21","fulfilled","paid",10,"1165.00"]
+].map(([id,customer,email,store,created,delivered,status,payment,items,total,reassigned])=>({id,customer:customer||"Cliente ocasional",email,store,created,delivered,status,payment,items,total,reassigned}));
+const $ = id => document.getElementById(id);
+const icons = name => '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-'+name+'"></use></svg>';
+const collator = new Intl.Collator("es",{sensitivity:"base"});
+const normal = text => String(text).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const months = ["ene.","feb.","mar.","abr.","may.","jun.","jul.","ago.","sept.","oct.","nov.","dic."];
+const datePart = (iso, year=false) => {
+  const [y,m,d] = iso.slice(0,10).split("-");
+  return +d+" "+months[+m-1]+(year?" "+y:"");
+};
+const timePart = iso => iso.slice(11,16);
+const amount = total => {
+  const [whole, cents] = total.split(".");
+  return "Bs\u00a0"+whole.replace(/\B(?=(\d{3})+(?!\d))/g,".")+","+cents;
+};
+const cents = total => BigInt(total.replace(".",""));
+const debt = row => (row.status==="fulfilled" || (row.status==="completed" && row.reassigned)) && ["pending","partial"].includes(row.payment);
+const match = (row,q,f) => {
+  const term = normal(q).replace(/^#\s*/,"");
+  const date = (f.basis==="fulfilled" ? row.delivered : row.created).slice(0,10);
+  return (!term || [row.id,row.customer,row.email].some(value=>normal(value).includes(term)))
+    && (!f.store || row.store===f.store) && (!f.status || row.status===f.status)
+    && (!f.payment || (f.payment==="unpaid" ? debt(row) : row.payment===f.payment))
+    && !!date && (!f.from || date>=f.from) && (!f.to || date<=f.to);
+};
+const saleTone = {draft:"neutral",validated:"info",fulfilled:"info",completed:"good",cancelled:"bad"};
+const payTone = {pending:"neutral",partial:"warn",paid:"good",voided:"bad"};
+const tag = (label,tone) => '<span class="tag '+tone+'">'+label+'</span>';
+const sortNames = {id:"número de pedido",customer:"cliente",store:"tienda",created:"fecha de creación",status:"estado",payment:"pago",items:"artículos",total:"total"};
+function sorted(rows,f) {
+  return rows.slice().sort((a,b)=>{
+    let cmp;
+    if (f.sort==="total") cmp = cents(a.total)===cents(b.total)?0:cents(a.total)>cents(b.total)?1:-1;
+    else if (f.sort==="id" || f.sort==="items") cmp = a[f.sort]-b[f.sort];
+    else if (f.sort==="status") cmp = collator.compare(saleLabels[a.status],saleLabels[b.status]);
+    else if (f.sort==="payment") cmp = collator.compare(payLabels[a.payment],payLabels[b.payment]);
+    else cmp = collator.compare(a[f.sort],b[f.sort]);
+    return (f.dir==="desc"?-cmp:cmp) || b.id-a.id;
+  });
+}
+let applied={...DEFAULT}, query="", page=1, scenario="lista", searchTimer, lastNotice;
+let compact=false, returnTarget=null;
+const form=$("filter-form"), dialog=$("filters"), trigger=$("filter-button");
+const input=$("search"), allowedStore=()=>scenario!=="sin-permiso" && scenario!=="sin-tiendas";
+const mayCreate=()=>allowedStore() && scenario!=="solo-lectura";
+const rowAction = row => '<button type="button" class="btn icon-only" data-open="'+row.id+'" aria-label="Abrir pedido '+row.id+'" title="Abrir pedido #'+row.id+'">'+icons("open")+'</button>';
+const countWord=n=>n===1?"venta":"ventas";
+const filterChips=()=>[
+  applied.store&&["store","Tienda: "+applied.store],
+  (applied.basis!=="created" || applied.from || applied.to)&&["date",(applied.basis==="created"?"Creación":"Entrega")+(applied.from&&applied.to?": "+datePart(applied.from,true)+" a "+datePart(applied.to,true):applied.from?": desde "+datePart(applied.from,true):applied.to?": hasta "+datePart(applied.to,true):"")],
+  applied.status&&["status","Estado: "+saleLabels[applied.status]],
+  applied.payment&&["payment","Pago: "+payLabels[applied.payment]]
+].filter(Boolean);
+function wideRow(row){
+  return '<tr><td class="order">#'+row.id+'</td><td>'+row.customer+'</td><td>'+row.store+'</td>'+
+    '<td><time datetime="'+row.created+'"><span class="day">'+datePart(row.created,true)+'</span><small class="time">'+timePart(row.created)+'</small></time></td>'+
+    '<td>'+tag(saleLabels[row.status],saleTone[row.status])+'</td><td>'+tag(payLabels[row.payment],payTone[row.payment])+
+    '</td><td class="num">'+row.items+'</td><td class="num amount">'+amount(row.total)+'</td><td class="action-cell">'+rowAction(row)+'</td></tr>';
+}
+function stackedRow(row){
+  return '<li><article aria-label="Pedido '+row.id+'"><header><div><p class="order">#'+row.id+'</p><p class="customer">'+row.customer+
+    '</p></div><div class="row-aside"><span class="amount" aria-label="Total: '+amount(row.total)+'">'+amount(row.total)+'</span>'+rowAction(row)+'</div></header>'+
+    '<div class="tags"><span class="visually-hidden">Estado:</span>'+tag(saleLabels[row.status],saleTone[row.status])+
+    '<span class="visually-hidden">Pago:</span>'+tag(payLabels[row.payment],payTone[row.payment])+'</div>'+
+    '<dl><dt>Tienda</dt><dd>'+row.store+'</dd><dt>Fecha</dt><dd><time datetime="'+row.created+'">'+datePart(row.created,true)+' · '+timePart(row.created)+
+    '</time></dd><dt>Artículos</dt><dd>'+row.items+'</dd></dl></article></li>';
+}
+function render(){
+  const permitted=allowedStore(), chips=filterChips(), activeCount=chips.length;
+  const filtered = permitted && !["cargando","error","vacio"].includes(scenario) ? sorted(records.filter(row=>match(row,query,applied)),applied) : [];
+  const size=+applied.size, total=filtered.length, maxPage=Math.max(1,Math.ceil(total/size));
+  const start=(page-1)*size, visible=filtered.slice(start,start+size);
+  const state = !permitted?scenario:scenario==="cargando"||scenario==="error"?scenario:page>maxPage&&total?"pagina-no-disponible":
+    !total?(query.trim()||activeCount?"sin-resultados":"vacio"):"";
+  $("add").hidden=!mayCreate();
+  $("toolbar").hidden=!permitted;
+  $("meta").hidden=!permitted || state==="error";
+  $("clear-search").hidden=!input.value;
+  $("searchbox").classList.toggle("has-text",!!input.value);
+  $("filter-count").hidden=!activeCount;
+  $("filter-count").textContent=activeCount;
+  trigger.classList.toggle("outline-active",!!activeCount);
+  trigger.setAttribute("aria-label",(compact?"Filtrar y ordenar":"Filtros de ventas")+(activeCount?", "+activeCount+(activeCount===1?" filtro aplicado":" filtros aplicados"):""));
+  $("chips").hidden=!permitted||!activeCount;
+  $("chips").replaceChildren(...chips.map(([key,label])=>{
+    const button=document.createElement("button");
+    button.type="button"; button.className="btn chip"; button.dataset.remove=key;
+    button.setAttribute("aria-label","Quitar filtro "+label);
+    button.textContent=label; button.insertAdjacentHTML("beforeend",icons("close")); return button;
+  }));
+  $("count").replaceChildren();
+  if(state==="cargando") $("count").textContent="Cargando ventas…";
+  else if(!state || state==="sin-resultados") {
+    const strong=document.createElement("strong");strong.textContent=total+" "+countWord(total);
+    $("count").append(strong, query.trim()?" para «"+query.trim()+"»":"");
+  }
+  $("meta").hidden=!permitted||!["","cargando","sin-resultados","pagina-no-disponible"].includes(state);
+  if(state==="pagina-no-disponible") $("count").textContent=total+" "+countWord(total)+" encontradas";
+  const proposed=applied.sort!=="created"||applied.dir!=="desc";
+  $("order-note").innerHTML=icons(applied.dir==="desc"?"sortdown":"sortup")+"<span></span>";
+  $("order-note").lastElementChild.textContent=proposed ?
+    "Orden propuesto: "+sortNames[applied.sort]+(applied.dir==="asc"?" ascendente":" descendente") :
+    "Creación: más recientes primero";
+  document.querySelectorAll("[data-column]").forEach(th=>{
+    const selected=th.dataset.column===applied.sort;
+    if(selected) th.setAttribute("aria-sort",applied.dir==="desc"?"descending":"ascending");
+    else th.removeAttribute("aria-sort");
+    th.querySelector(".sort-icon").innerHTML=selected?icons(applied.dir==="desc"?"sortdown":"sortup"):"";
+  });
+  $("results").setAttribute("aria-busy",String(state==="cargando"));
+  $("desktop").hidden=!!state; $("stack").hidden=!!state;
+  $("table-rows").innerHTML=state?"":visible.map(wideRow).join("");
+  $("stack").innerHTML=state?"":visible.map(stackedRow).join("");
+  $("pager").hidden=!!state;
+  $("result-state").hidden=!state;
+  $("result-state").innerHTML=state?stateMarkup(state):"";
+  $("page-size").value=applied.size;
+  if(!state) {
+    $("range").textContent=(start+1)+"–"+(start+visible.length)+" de "+total+" "+countWord(total);
+    const pButton=(n,label,body,disabled=false,current=false)=>'<button type="button" class="btn '+(current?'':'icon-only')+'" data-page="'+n+'" aria-label="'+label+'"'+(current?' aria-current="page"':'')+(disabled?' disabled':'')+'>'+body+'</button>';
+    let links=pButton(page-1,"Página anterior",icons("left"),page===1);
+    for(let n=1;n<=maxPage;n++) links+=pButton(n,"Página "+n,String(n),false,n===page);
+    $("page-links").innerHTML=links+pButton(page+1,"Página siguiente",icons("right"),page===maxPage);
+  }
+}
+function stateMarkup(state) {
+  if(state==="cargando") return '<div class="skeletons" aria-hidden="true">'+Array.from({length:6},()=>'<div><span></span><span></span><span></span><span></span></div>').join("")+'</div>';
+  const details={
+    vacio:["receipt","Todavía no hay ventas","Los pedidos de tus tiendas permitidas aparecerán aquí.",mayCreate()?"Agregar venta":"","add"],
+    "sin-resultados":["","No hay ventas que coincidan","Prueba otro número, nombre o correo, o ajusta los filtros.",filterChips().length?(query.trim()?"Limpiar búsqueda y filtros":"Limpiar filtros"):"Limpiar búsqueda","clear"],
+    error:["warning","No se pudieron cargar las ventas","Se conservaron tu búsqueda y los filtros aplicados. Puedes volver a intentar.","Reintentar","retry"],
+    "pagina-no-disponible":["","Esta página ya no está disponible","Vuelve a la primera página sin cambiar la búsqueda ni los filtros.","Volver a la primera página","first"],
+    "sin-permiso":["lock","No tienes acceso a los pedidos de venta","Si necesitas consultar ventas, solicita acceso a un administrador."],
+    "sin-tiendas":["lock","No tienes tiendas asignadas","Solicita acceso a una tienda para consultar sus ventas."]
+  };
+  const [ico,title,copy,cta,action]=details[state];
+  return '<div class="state"'+(state==="error"?' role="alert"':'')+'>'+(ico?'<span class="state-mark">'+icons(ico)+'</span>':'')+
+    '<h2>'+title+'</h2><p class="muted">'+copy+'</p>'+(cta?'<button type="button" class="btn '+(action==="add"?"primary":"")+'" data-action="'+action+'">'+cta+'</button>':'')+'</div>';
+}
+function focusResults(){
+  $("results-title").focus({preventScroll:true});
+}
+function notice(message){
+  clearTimeout(lastNotice);
+  $("notice").textContent=message;
+  $("notice").hidden=false;
+  lastNotice=setTimeout(()=>$("notice").hidden=true,3500);
+}
+function updateDraft(){
+  const values=Object.fromEntries(new FormData(form));
+  const invalid=values.from&&values.to&&values.to<values.from;
+  $("date-error").hidden=!invalid;
+  if(invalid) $("to").setAttribute("aria-invalid","true"); else $("to").removeAttribute("aria-invalid");
+  $("delivery-note").hidden=values.basis!=="fulfilled";
+  $("debt-note").hidden=values.payment!=="unpaid";
+  $("sort-proposal").hidden=values.sort==="created"&&values.dir==="desc";
+  const dirty=Object.keys(DEFAULT).some(k=>values[k]!==applied[k]);
+  const count=filterChips().length;
+  $("draft-note").textContent=(count?count+(count===1?" filtro aplicado":" filtros aplicados"):"Sin filtros aplicados")+(dirty?" · Cambios sin aplicar":"");
+  return {values,invalid};
+}
+function setForm(values) {
+  for(const key of Object.keys(DEFAULT)) form.elements.namedItem(key).value=values[key];
+  updateDraft();
+}
+function placeDialog(){
+  if(compact) {dialog.style.margin="";return;}
+  const rect=trigger.getBoundingClientRect();
+  const top=Math.max(16,Math.min(rect.bottom+8,innerHeight-dialog.offsetHeight-16));
+  dialog.style.margin=top+"px "+Math.max(16,innerWidth-rect.right)+"px auto auto";
+}
+function openFilters(example=false){
+  if(!allowedStore()||dialog.open) return;
+  setForm(example?{...applied,payment:"unpaid"}:applied);
+  returnTarget=trigger;
+  trigger.setAttribute("aria-expanded","true");
+  dialog.showModal();
+  placeDialog();
+  $("store").focus();
+}
+trigger.addEventListener("click",()=>openFilters());
+$("filter-close").addEventListener("click",()=>dialog.close());
+dialog.addEventListener("click",event=>{if(event.target===dialog)dialog.close();});
+dialog.addEventListener("close",()=>{
+  trigger.setAttribute("aria-expanded","false");
+  (returnTarget&&!returnTarget.hidden?returnTarget:$("results-title")).focus({preventScroll:true});
+  returnTarget=null;
+});
+form.addEventListener("change",updateDraft);
+form.addEventListener("submit",event=>{
+  event.preventDefault();
+  const {values,invalid}=updateDraft();
+  if(invalid){$("to").focus();return;}
+  applied=values;page=1;dialog.close();render();
+});
+$("reset").addEventListener("click",()=>setForm(DEFAULT));
+$("page-size").addEventListener("change",event=>{applied.size=event.target.value;page=1;render();});
+$("add").addEventListener("click",()=>notice("Agregar pedido · La creación no forma parte de esta maqueta."));
+input.addEventListener("input",()=>{
+  $("clear-search").hidden=!input.value;
+  $("searchbox").classList.toggle("has-text",!!input.value);
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(()=>{
+    query=input.value;page=1;
+    if(scenario==="sin-resultados" || scenario==="pagina-no-disponible") scenario="lista";
+    render();
+  },300);
+});
+$("clear-search").addEventListener("click",()=>{
+  clearTimeout(searchTimer);input.value=query="";page=1;render();input.focus();
+});
+document.addEventListener("click",event=>{
+  const button=event.target.closest("button");
+  if(!button)return;
+  const {sort,remove,page:next,action,open,...rest}=button.dataset;
+  if(sort){
+    const dir=sort===applied.sort?(applied.dir==="desc"?"asc":"desc"):(["customer","store","status","payment"].includes(sort)?"asc":"desc");
+    applied={...applied,sort,dir};page=1;render();
+  }
+  if(remove){
+    if(remove==="date") Object.assign(applied,{basis:DEFAULT.basis,from:"",to:""});
+    else applied[remove]=DEFAULT[remove];
+    page=1;render();trigger.focus();
+  }
+  if(next && !button.disabled){
+    page=Number(next);render();
+    $("results-title").focus();
+    if(compact) $("toolbar").scrollIntoView({block:"start"});
+  }
+  if (action==="clear"){clearTimeout(searchTimer);input.value=query="";applied={...DEFAULT};page=1;render();input.focus();}
+  if (action==="retry"){scenario="lista";render();focusResults();}
+  if (action==="first"){page=1;render();focusResults();}
+  if (action==="add"&&mayCreate()) $("add").click();
+  if(open&&allowedStore()&&records.some(row=>row.id===Number(open)&&match(row,query,applied))) notice("Abrir pedido #"+open+" · Vista de detalle fuera de esta maqueta.");
+  if("current" in rest) $("ventas").focus();
+  if("section" in rest && innerWidth < 1280) $("ventas").focus();
+  else if("stub" in rest) notice("Esta maqueta solo incluye el listado de ventas.");
+});
+new ResizeObserver(([entry])=>{
+  compact = entry.contentBoxSize[0].inlineSize < 16*64;
+  document.documentElement.dataset.compact=String(compact);
+  const active=filterChips().length;
+  trigger.setAttribute("aria-label",(compact?"Filtrar y ordenar":"Filtros de ventas")+(active?", "+active+(active===1?" filtro aplicado":" filtros aplicados"):""));
+  if(dialog.open) placeDialog();
+}).observe($("ventas"));
+function loadScenario(initial=false){
+  clearTimeout(searchTimer);
+  const selected=location.hash.slice(1);
+  if(!["","lista","cargando","vacio","sin-resultados","error","pagina-no-disponible","sin-permiso","solo-lectura","sin-tiendas"].includes(selected)) return;
+  if(dialog.open) dialog.close();
+  applied={...DEFAULT};input.value=query="";page=1;scenario=selected||"lista";
+  if(scenario==="sin-resultados") input.value=query="Lucía Ríos";
+  if(scenario==="pagina-no-disponible"){applied.store="Centro";page=4;}
+  if(scenario==="error"){applied.store="Centro";input.value=query="Ferretería";}
+  if(initial && !selected && document.documentElement.dataset.board==="filters") applied.store="Centro";
+  render();
+  if(initial && !selected && document.documentElement.dataset.board==="filters"){
+    requestAnimationFrame(()=>openFilters(true));
+  } else if(!initial){$("preview").open=false;focusResults();}
+}
+window.addEventListener("hashchange",()=>loadScenario());
+loadScenario(true);
+</script>
+</body>
+</html>

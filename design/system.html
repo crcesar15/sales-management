@@ -1,1 +1,313 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><title>Sistema visual · Caja</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f4f5;color:#18181b;font:16px/1.5 system-ui,sans-serif;padding:32px}h1,h2{margin:0 0 12px}h2{font-size:20px}main{display:grid;grid-template-columns:2fr 1fr;gap:24px}section{background:#ffffff;border:1px solid #d4d4d8;padding:24px;border-radius:8px}article{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}div{display:flex;align-items:center;gap:8px;font-size:14px}i{display:inline-block;width:40px;height:40px;border:1px solid #d4d4d8;border-radius:6px}small{display:block;color:#52525b}button,input{font:inherit;border-radius:6px;border:1px solid #8a8a93;padding:10px 18px}button{background:#00539b;color:#ffffff;border-color:#00539b}p{margin:8px 0}</style><h1>Operational Navy · Administración y POS</h1><main><section><h2>Paleta</h2><article><div><i style="background:#00539b"></i><span>operational-navy<small>#00539b</small></span></div><div><i style="background:#003d74"></i><span>trust-blue-600<small>#003d74</small></span></div><div><i style="background:#002d57"></i><span>trust-blue-700<small>#002d57</small></span></div><div><i style="background:#edf3fa"></i><span>instrument-50<small>#edf3fa</small></span></div><div><i style="background:#cddcee"></i><span>instrument-100<small>#cddcee</small></span></div><div><i style="background:#92b8da"></i><span>instrument-200<small>#92b8da</small></span></div><div><i style="background:#4f8dbc"></i><span>instrument-300<small>#4f8dbc</small></span></div><div><i style="background:#156fa8"></i><span>instrument-400<small>#156fa8</small></span></div><div><i style="background:#000c19"></i><span>instrument-950<small>#000c19</small></span></div><div><i style="background:#f4f4f5"></i><span>surface-ground-light<small>#f4f4f5</small></span></div><div><i style="background:#09090b"></i><span>surface-ground-dark<small>#09090b</small></span></div><div><i style="background:#ffffff"></i><span>surface-card-light<small>#ffffff</small></span></div><div><i style="background:#18181b"></i><span>surface-card-dark<small>#18181b</small></span></div><div><i style="background:#18181b"></i><span>ink-light<small>#18181b</small></span></div><div><i style="background:#fafafa"></i><span>ink-dark<small>#fafafa</small></span></div><div><i style="background:#52525b"></i><span>muted-light<small>#52525b</small></span></div><div><i style="background:#a1a1aa"></i><span>muted-dark<small>#a1a1aa</small></span></div><div><i style="background:#d4d4d8"></i><span>border-light<small>#d4d4d8</small></span></div><div><i style="background:#3f3f46"></i><span>border-dark<small>#3f3f46</small></span></div><div><i style="background:#8a8a93"></i><span>control-border-light<small>#8a8a93</small></span></div><div><i style="background:#71717a"></i><span>control-border-dark<small>#71717a</small></span></div><div><i style="background:#22c55e"></i><span>status-success<small>#22c55e</small></span></div><div><i style="background:#f59e0b"></i><span>status-warn<small>#f59e0b</small></span></div><div><i style="background:#ef4444"></i><span>status-danger<small>#ef4444</small></span></div><div><i style="background:#b45309"></i><span>status-warn-border-dark<small>#b45309</small></span></div><div><i style="background:#b91c1c"></i><span>status-danger-border-dark<small>#b91c1c</small></span></div><div><i style="background:#18181b"></i><span>noir-ink<small>#18181b</small></span></div><div><i style="background:#fafafa"></i><span>noir-paper<small>#fafafa</small></span></div></article></section><section><h2>Tipografía</h2><p style="font-size:1.75rem;font-weight:700">display · 1.75rem / 700</p><p style="font-size:1.5rem;font-weight:700">headline · 1.5rem / 700</p><p style="font-size:1.25rem;font-weight:600">title · 1.25rem / 600</p><p style="font-size:1rem;font-weight:400">body · 1rem / 400</p><p style="font-size:0.875rem;font-weight:500">label · 0.875rem / 500</p><p style="font-size:1rem;font-weight:600">button · 1rem / 600</p><p style="font-size:0.875rem;font-weight:600">table-header · 0.875rem / 600</p><p style="font-size:2rem;font-weight:700">pos-total · 2rem / 700</p><hr><p>Espaciado · 4 / 8 / 12 / 16 / 24 / 32 px</p><p>Radios · 6 / 8 / 12 px y píldora</p><p>Superficies planas · Sin sombra</p><p>Movimiento · 0,2 s · POS inmediato</p><label>Efectivo contado (USD)<br><input value="245,00" readonly></label> <button type="button">Revisar</button></section></main></html>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sistema visual · Administración y POS</title>
+  <style>
+    :root {
+      --operational-navy: #00539b;
+      --trust-blue-600: #003d74;
+      --trust-blue-700: #002d57;
+      --instrument-50: #edf3fa;
+      --instrument-100: #cddcee;
+      --instrument-200: #92b8da;
+      --instrument-300: #4f8dbc;
+      --instrument-400: #156fa8;
+      --instrument-800: #00213f;
+      --instrument-900: #00162b;
+      --instrument-950: #000c19;
+      --surface-ground-light: #f4f4f5;
+      --surface-ground-dark: #09090b;
+      --surface-card-light: #ffffff;
+      --surface-card-dark: #18181b;
+      --ink-light: #18181b;
+      --ink-dark: #fafafa;
+      --muted-light: #52525b;
+      --muted-dark: #a1a1aa;
+      --border-light: #d4d4d8;
+      --border-dark: #3f3f46;
+      --control-border-light: #8a8a93;
+      --control-border-dark: #71717a;
+      --status-success: #22c55e;
+      --status-warn: #f59e0b;
+      --status-danger: #ef4444;
+      --status-warn-border-dark: #b45309;
+      --status-danger-border-dark: #b91c1c;
+      --noir-ink: #18181b;
+      --noir-paper: #fafafa;
+      --layout-section-transition-duration: 0.2s;
+      --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+      --admin-control-min: 2.75rem;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--surface-ground-light);
+      color: var(--ink-light);
+      font: 1rem/1.5 system-ui, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main { width: min(100%, 1440px); margin: auto; padding: clamp(16px, 3vw, 32px); }
+    h1 { font-size: 1.75rem; }
+    h2 { font-size: 1.25rem; }
+    h3 { font-size: 1rem; }
+    h1, h2, h3, p { margin: 0 0 8px; }
+    p { max-inline-size: 70ch; }
+    section { margin-block-start: 24px; }
+    .split, .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 24px; }
+    .palette, .scale { padding: 0; list-style: none; margin: 12px 0; }
+    .palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; }
+    .palette li { min-width: 0; }
+    .palette li, .scale li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+    .scale li + li { margin-top: 8px; }
+    .swatch, .measure { display: inline-block; flex: none; border: 1px solid var(--border-light); }
+    .swatch, .shape { width: 32px; height: 32px; border-radius: 6px; }
+    .measure { height: 16px; }
+    .measure, .shape { background: var(--instrument-50); }
+    .shape { height: 32px; }
+    small { display: block; color: var(--muted-light); }
+    summary { cursor: pointer; min-height: var(--admin-control-min); }
+    .sample {
+      --ground: var(--surface-ground-light);
+      --card: var(--surface-card-light);
+      --ink: var(--ink-light);
+      --muted: var(--muted-light);
+      --border: var(--border-light);
+      --control: var(--control-border-light);
+      --focus: var(--operational-navy);
+      --action: var(--operational-navy);
+      --hover: var(--trust-blue-600);
+      --active: var(--trust-blue-700);
+      --action-ink: var(--surface-card-light);
+      min-width: 0;
+      padding: 16px;
+      background: var(--ground);
+      color: var(--ink);
+    }
+    .dark {
+      --ground: var(--surface-ground-dark);
+      --card: var(--surface-card-dark);
+      --ink: var(--ink-dark);
+      --muted: var(--muted-dark);
+      --border: var(--border-dark);
+      --control: var(--control-border-dark);
+      --focus: var(--instrument-300);
+      --action: var(--instrument-300);
+      --hover: var(--instrument-200);
+      --active: var(--instrument-100);
+      --action-ink: var(--ink-light);
+    }
+    .sample-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    label { display: block; font-size: .875rem; font-weight: 500; margin-bottom: 4px; }
+    input, button {
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 1px solid var(--control);
+      border-radius: 6px;
+      min-height: var(--admin-control-min);
+    }
+    input { width: 100%; padding: 8px 12px; }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    button { padding: 10px 18px; font-weight: 600; }
+    :focus-visible { outline: 2px solid var(--focus, var(--operational-navy)); outline-offset: 2px; }
+    input:focus { outline: 2px solid var(--focus); outline-offset: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    .primary { background: var(--action); color: var(--action-ink); border-color: var(--action); }
+    .primary:hover { background: var(--hover); border-color: var(--hover); }
+    .primary:active { background: var(--active); border-color: var(--active); }
+    table { border: 1px solid var(--border); border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 8px; overflow-wrap: anywhere; }
+    thead th { font-size: .875rem; font-weight: 600; border-bottom: 1px solid var(--border); }
+    tbody tr { height: 3rem; }
+    .amount { text-align: right; }
+    .status { border: 1px solid var(--border); border-radius: 6px; padding: 4px; font-size: .875rem; }
+    .specimen { display: inline-block; padding: 8px 12px; background: var(--surface-card-light); border-radius: 8px; }
+    .flat { border: 1px solid var(--border-light); }
+    .raised { box-shadow: var(--shadow-sm); }
+    .motion { --control: var(--control-border-light); transition: background-color var(--layout-section-transition-duration); }
+    .motion:is(:hover, :focus-visible) { background: var(--instrument-50); }
+    @media (prefers-reduced-motion: reduce) { .motion { transition: none; } }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Operational Navy · Administración y POS</h1>
+      <p>Referencia visual de los colores, escalas y controles compartidos. Los ejemplos no modifican datos. Esta vista sin conexión usa la alternativa <code>system-ui, sans-serif</code>; la aplicación operativa usa Atkinson Hyperlegible Next.</p>
+    </header>
+    <section aria-labelledby="components">
+      <h2 id="components">Componentes en claro y oscuro</h2>
+      <p>Tarjeta plana, campo transparente, acciones primaria y secundaria, tabla con borde y estado con texto.</p>
+      <div class="themes">
+        <article class="sample light">
+          <h3>Tema claro</h3>
+          <div class="sample-card">
+            <label for="search-light">Buscar por número</label>
+            <input id="search-light" type="search" placeholder="Número de venta">
+            <div class="actions">
+              <button type="button" class="primary">Guardar</button>
+              <button type="button" class="secondary">Cancelar</button>
+            </div>
+            <table>
+              <caption class="visually-hidden">Ejemplo de fila en tema claro</caption>
+              <thead><tr><th scope="col">Venta</th><th scope="col">Estado</th><th scope="col" class="amount">Total</th></tr></thead>
+              <tbody><tr><th scope="row">V-1042</th><td><span class="status">Pendiente</span></td><td class="amount">245,00 USD</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="sample dark">
+          <h3>Tema oscuro</h3>
+          <div class="sample-card">
+            <label for="search-dark">Buscar por número</label>
+            <input id="search-dark" type="search" placeholder="Número de venta">
+            <div class="actions">
+              <button type="button" class="primary">Guardar</button>
+              <button type="button" class="secondary">Cancelar</button>
+            </div>
+            <table>
+              <caption class="visually-hidden">Ejemplo de fila en tema oscuro</caption>
+              <thead><tr><th scope="col">Venta</th><th scope="col">Estado</th><th scope="col" class="amount">Total</th></tr></thead>
+              <tbody><tr><th scope="row">V-1042</th><td><span class="status">Pendiente</span></td><td class="amount">245,00 USD</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section aria-labelledby="palette">
+      <h2 id="palette">Paleta</h2>
+      <p>Los tonos de estado se acompañan de texto. Noir pertenece al acceso; los colores de compatibilidad no amplían la paleta operativa.</p>
+      <ul class="palette">
+          <li><span class="swatch" aria-hidden="true" style="background:#00539b"></span><span>operational-navy<small>#00539b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#003d74"></span><span>trust-blue-600<small>#003d74</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#002d57"></span><span>trust-blue-700<small>#002d57</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#edf3fa"></span><span>instrument-50<small>#edf3fa</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#cddcee"></span><span>instrument-100<small>#cddcee</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#92b8da"></span><span>instrument-200<small>#92b8da</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#4f8dbc"></span><span>instrument-300<small>#4f8dbc</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#156fa8"></span><span>instrument-400<small>#156fa8</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#00213f"></span><span>instrument-800<small>#00213f</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#00162b"></span><span>instrument-900<small>#00162b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#000c19"></span><span>instrument-950<small>#000c19</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#f4f4f5"></span><span>surface-ground-light<small>#f4f4f5</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#09090b"></span><span>surface-ground-dark<small>#09090b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#ffffff"></span><span>surface-card-light<small>#ffffff</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#18181b"></span><span>surface-card-dark<small>#18181b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#18181b"></span><span>ink-light<small>#18181b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fafafa"></span><span>ink-dark<small>#fafafa</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#52525b"></span><span>muted-light<small>#52525b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#a1a1aa"></span><span>muted-dark<small>#a1a1aa</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#d4d4d8"></span><span>border-light<small>#d4d4d8</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#3f3f46"></span><span>border-dark<small>#3f3f46</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#8a8a93"></span><span>control-border-light<small>#8a8a93</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#71717a"></span><span>control-border-dark<small>#71717a</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#22c55e"></span><span>status-success<small>#22c55e</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#f59e0b"></span><span>status-warn<small>#f59e0b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#ef4444"></span><span>status-danger<small>#ef4444</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#b45309"></span><span>status-warn-border-dark<small>#b45309</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#b91c1c"></span><span>status-danger-border-dark<small>#b91c1c</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#18181b"></span><span>noir-ink<small>#18181b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fafafa"></span><span>noir-paper<small>#fafafa</small></span></li>
+      </ul>
+      <details>
+        <summary>Colores de compatibilidad de Tailwind y preflight</summary>
+        <ul class="palette">
+          <li><span class="swatch" aria-hidden="true" style="background:#fffbeb"></span><span>amber-50<small>#fffbeb</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fcd34d"></span><span>amber-300<small>#fcd34d</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fbbf24"></span><span>amber-400<small>#fbbf24</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#d97706"></span><span>amber-600<small>#d97706</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#b45309"></span><span>amber-700<small>#b45309</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#451a03"></span><span>amber-950<small>#451a03</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#3b82f6"></span><span>blue-500<small>#3b82f6</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#6b7280"></span><span>gray-500<small>#6b7280</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#f0fdf4"></span><span>green-50<small>#f0fdf4</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#dcfce7"></span><span>green-100<small>#dcfce7</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#86efac"></span><span>green-300<small>#86efac</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#4ade80"></span><span>green-400<small>#4ade80</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#22c55e"></span><span>green-500<small>#22c55e</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#16a34a"></span><span>green-600<small>#16a34a</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#15803d"></span><span>green-700<small>#15803d</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#052e16"></span><span>green-950<small>#052e16</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fff7ed"></span><span>orange-50<small>#fff7ed</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#ffedd5"></span><span>orange-100<small>#ffedd5</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fed7aa"></span><span>orange-200<small>#fed7aa</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fdba74"></span><span>orange-300<small>#fdba74</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fb923c"></span><span>orange-400<small>#fb923c</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#f97316"></span><span>orange-500<small>#f97316</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#ea580c"></span><span>orange-600<small>#ea580c</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#c2410c"></span><span>orange-700<small>#c2410c</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#9a3412"></span><span>orange-800<small>#9a3412</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#7c2d12"></span><span>orange-900<small>#7c2d12</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#431407"></span><span>orange-950<small>#431407</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fee2e2"></span><span>red-100<small>#fee2e2</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#fca5a5"></span><span>red-300<small>#fca5a5</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#f87171"></span><span>red-400<small>#f87171</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#ef4444"></span><span>red-500<small>#ef4444</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#dc2626"></span><span>red-600<small>#dc2626</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#b91c1c"></span><span>red-700<small>#b91c1c</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#991b1b"></span><span>red-800<small>#991b1b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#7f1d1d"></span><span>red-900<small>#7f1d1d</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#f8fafc"></span><span>slate-50<small>#f8fafc</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#f1f5f9"></span><span>slate-100<small>#f1f5f9</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#e2e8f0"></span><span>slate-200<small>#e2e8f0</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#cbd5e1"></span><span>slate-300<small>#cbd5e1</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#94a3b8"></span><span>slate-400<small>#94a3b8</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#64748b"></span><span>slate-500<small>#64748b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#475569"></span><span>slate-600<small>#475569</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#334155"></span><span>slate-700<small>#334155</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#1e293b"></span><span>slate-800<small>#1e293b</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#0f172a"></span><span>slate-900<small>#0f172a</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#eab308"></span><span>yellow-500<small>#eab308</small></span></li>
+          <li><span class="swatch" aria-hidden="true" style="background:#e5e7eb"></span><span>legacy-border<small>#e5e7eb</small></span></li>
+        </ul>
+      </details>
+    </section>
+    <div class="split">
+      <section aria-labelledby="typography">
+        <h2 id="typography">Tipografía</h2>
+        <ul class="scale">
+          <li style="font-size:1.75rem;font-weight:700">display · 1.75rem / 700</li>
+          <li style="font-size:1.5rem;font-weight:700">headline · 1.5rem / 700</li>
+          <li style="font-size:1.25rem;font-weight:600">title · 1.25rem / 600</li>
+          <li style="font-size:1rem;font-weight:400">body · 1rem / 400</li>
+          <li style="font-size:0.875rem;font-weight:500">label · 0.875rem / 500</li>
+          <li style="font-size:1rem;font-weight:600">button · 1rem / 600</li>
+          <li style="font-size:0.875rem;font-weight:600">table-header · 0.875rem / 600</li>
+          <li style="font-size:2rem;font-weight:700">pos-total · 2rem / 700</li>
+        </ul>
+      </section>
+      <section aria-labelledby="spacing">
+        <h2 id="spacing">Espaciado y radios</h2>
+        <ul class="scale">
+          <li><span class="measure" aria-hidden="true" style="width:4px"></span>xs · 4px</li>
+          <li><span class="measure" aria-hidden="true" style="width:8px"></span>sm · 8px</li>
+          <li><span class="measure" aria-hidden="true" style="width:12px"></span>compact · 12px</li>
+          <li><span class="measure" aria-hidden="true" style="width:16px"></span>md · 16px</li>
+          <li><span class="measure" aria-hidden="true" style="width:24px"></span>lg · 24px</li>
+          <li><span class="measure" aria-hidden="true" style="width:32px"></span>xl · 32px</li>
+        </ul>
+        <ul class="scale">
+          <li><span class="measure shape" aria-hidden="true" style="border-radius:6px"></span>control · 6px</li>
+          <li><span class="measure shape" aria-hidden="true" style="border-radius:8px"></span>card · 8px</li>
+          <li><span class="measure shape" aria-hidden="true" style="border-radius:12px"></span>dialog · 12px</li>
+          <li><span class="measure shape" aria-hidden="true" style="border-radius:9999px"></span>pill · 9999px</li>
+          <li><span class="measure shape" aria-hidden="true" style="border-radius:0.125rem"></span>--radius-sm · 0.125rem</li>
+        </ul>
+      </section>
+      <section aria-labelledby="shadows">
+        <h2 id="shadows">Elevación</h2>
+        <p>Las tarjetas en reposo no tienen sombra. Las superficies flotantes pueden usar sombras suaves; no hay un valor operativo de referencia para esa sombra.</p>
+        <p><span class="specimen flat">Tarjeta sin sombra</span> <span class="specimen raised">Utilidad <code>--shadow-sm</code></span></p>
+      </section>
+      <section aria-labelledby="motion">
+        <h2 id="motion">Movimiento</h2>
+        <p>Transición de sección: 0,2 s. La columna ordenada cambia de estado visual sin transición; en POS se priorizan cambios inmediatos o fundidos breves.</p>
+        <button type="button" class="motion">Ver transición con foco o puntero</button>
+        <p>Con la preferencia de movimiento reducido, este ejemplo cambia de estado de inmediato.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

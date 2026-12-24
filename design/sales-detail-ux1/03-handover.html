@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Entrega de productos · Prototipo</title>
+<style>
+:root {
+  color-scheme:light;
+  --ground:#f4f4f5; --card:#ffffff; --ink:#18181b; --muted:#52525b; --line:#d4d4d8; --control:#8a8a93;
+  --primary:#00539b; --hover:#003d74; --pressed:#002d57; --on-primary:#ffffff; --accent:#002d57; --focus:#00539b;
+  --selected:#edf3fa; --success:#22c55e; --warn:#f59e0b; --danger:#ef4444;
+  --xs:4px; --sm:8px; --compact:12px; --md:16px; --lg:24px; --xl:32px;
+  --radius:6px; --panel:8px; --dialog:12px; --hit:2.75rem;
+}
+.app-dark {
+  color-scheme:dark;
+  --ground:#09090b; --card:#18181b; --ink:#fafafa; --muted:#a1a1aa; --line:#3f3f46; --control:#71717a;
+  --primary:#4f8dbc; --hover:#92b8da; --pressed:#cddcee; --on-primary:#18181b; --accent:#92b8da; --focus:#92b8da;
+  --selected:#00213f; --warn-edge:#b45309; --error-edge:#b91c1c;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--ground); color:var(--ink); font:1rem/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+h1,h2,h3,p,dl,dd,ol,ul { margin:0 }
+h1 { font-size:1.75rem; line-height:1.3 }
+h2 { font-size:1.25rem; font-weight:600; line-height:1.4 }
+h3 { font-size:1rem; font-weight:600 }
+p,dd,td,th,small { overflow-wrap:anywhere }
+small,.label { font-size:.875rem }
+small,.muted,.label { color:var(--muted) }
+svg { display:block; width:1rem; height:1rem; fill:currentColor; flex:none }
+a { color:var(--accent) }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+input:focus,select:focus { outline:2px solid var(--focus); outline-offset:0 }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.skip { position:fixed; top:var(--sm); left:var(--sm); transform:translateY(-200%); z-index:10 }
+.skip:focus { transform:none }
+button,input,select { font:inherit; color:inherit }
+button,summary { cursor:pointer }
+.btn { display:inline-flex; justify-content:center; align-items:center; gap:var(--sm); min-height:var(--hit); min-width:var(--hit); padding:var(--sm) var(--compact); border:1px solid var(--control); border-radius:var(--radius); background:var(--card); font-weight:600; text-decoration:none; color:var(--ink); overflow-wrap:anywhere }
+.btn:hover { background:var(--ground) }
+.btn.primary { padding:10px 18px; color:var(--on-primary); background:var(--primary); border-color:var(--primary) }
+.btn.primary:not(:disabled):hover { background:var(--hover); border-color:var(--hover) }
+.btn.primary:not(:disabled):active { background:var(--pressed); border-color:var(--pressed) }
+.btn:disabled { cursor:not-allowed; color:var(--muted); background:var(--ground); border-color:var(--line) }
+.btn.icon { padding:var(--sm); border-color:transparent; background:transparent; border-radius:9999px }
+.btn.icon:hover { background:var(--ground) }
+.shell { min-height:100vh; display:grid; grid-template-columns:14rem minmax(0,1fr) }
+.rail { min-width:0; border-inline-end:1px solid var(--line); background:var(--card); display:flex; flex-direction:column; gap:var(--lg); padding:var(--lg) var(--md); position:sticky; top:0; height:100vh }
+.brand,.nav-item,.account { display:flex; align-items:center; gap:var(--compact); min-height:var(--hit) }
+.brand { font-weight:700 }
+.brand-icon,.avatar { display:grid; place-items:center; flex:none; width:2rem; height:2rem; border-radius:var(--radius); background:var(--selected); color:var(--accent); font-weight:600 }
+.avatar { border-radius:9999px }
+.rail-list { display:grid; gap:var(--xs) }
+.nav-item { padding:var(--sm) var(--compact); text-decoration:none; color:var(--muted); border-radius:var(--radius); font-size:.875rem }
+.nav-item[aria-current] { color:var(--accent); background:var(--selected); font-weight:600 }
+.account { margin-top:auto; border-top:1px solid var(--line); padding-top:var(--md) }
+.account small { display:block }
+.workspace { width:100%; max-width:85rem; min-width:0; margin-inline:auto; padding:var(--lg) var(--xl) }
+.page-head { display:flex; align-items:center; justify-content:space-between; gap:var(--md); margin-bottom:var(--lg) }
+.context { display:flex; align-items:center; min-width:0; gap:var(--sm) }
+.kicker { display:block; margin-bottom:var(--xs) }
+.stack { display:grid; align-content:start; gap:var(--md); min-width:0 }
+.card { background:var(--card); border:1px solid var(--line); border-radius:var(--panel); min-width:0; padding:var(--md) }
+.section-head { display:flex; align-items:start; justify-content:space-between; flex-wrap:wrap; gap:var(--sm) var(--md); margin-bottom:var(--md) }
+.facts { display:grid; gap:var(--sm) }
+.facts div { display:flex; justify-content:space-between; gap:var(--compact); align-items:baseline }
+.facts dd { text-align:end; font-weight:600 }
+.tag { display:inline-flex; align-items:center; gap:var(--sm); padding:var(--xs) var(--sm); border:1px solid var(--line); border-radius:var(--radius); background:var(--ground); font-size:.875rem; font-weight:600 }
+.tag::before { content:""; width:var(--sm); height:var(--sm); border-radius:9999px; background:var(--muted); flex:none }
+.tag.ok::before { background:var(--success) }
+.tag.pending::before { background:var(--warn) }
+.tag.closed::before { background:var(--danger) }
+.frame { border:1px solid var(--line); border-radius:var(--radius); overflow:hidden }
+table { border-collapse:collapse; width:100%; table-layout:fixed }
+th,td { padding:var(--compact); text-align:start; vertical-align:top }
+th { font-size:.875rem; background:var(--ground); font-weight:600 }
+td { border-top:1px solid var(--line) }
+.num { text-align:end }
+.mobile-facts { display:none }
+.notice { padding:var(--compact); border:1px solid var(--control); border-radius:var(--radius); background:var(--ground) }
+.notice.success { border-color:var(--success) }
+.notice.warning { border-color:var(--warn-edge,var(--warn)) }
+.notice.error { border-color:var(--error-edge,var(--danger)) }
+.notice strong { display:block }
+.actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--sm) }
+.preview { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:start; gap:var(--sm) var(--md); padding-top:var(--md); border-top:1px solid var(--line) }
+.preview details { max-width:100%; min-width:0 }
+.preview summary { display:list-item; min-height:var(--hit); padding-block:var(--compact); color:var(--accent); font-size:.875rem; font-weight:600 }
+.preview label { display:block; font-size:.875rem; font-weight:500; margin-bottom:var(--xs) }
+.preview small { padding-block:var(--compact) }
+select,input:not([type=radio]):not([type=checkbox]) { min-height:var(--hit); min-width:0; max-width:100%; padding:var(--sm) var(--compact); background:var(--card); border:1px solid var(--control); border-radius:var(--radius) }
+.footnav { display:none }
+@media (min-width:768px) and (max-width:1099px) {
+  .shell { grid-template-columns:4.5rem minmax(0,1fr) }
+  .rail { padding:var(--md) var(--compact); align-items:center }
+  .rail .copy { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+  .workspace { padding:var(--lg) }
+}
+@media (max-width:767px) {
+  .shell { display:block }
+  .rail { display:none }
+  .workspace { padding:0 var(--md) calc(5rem + env(safe-area-inset-bottom)) }
+  .page-head { position:sticky; top:0; z-index:1; background:var(--ground); padding:calc(var(--sm) + env(safe-area-inset-top)) 0 var(--sm); border-bottom:1px solid var(--line); margin-bottom:var(--md) }
+  main { scroll-margin-top:5rem }
+  [tabindex="-1"], input, select, button, summary { scroll-margin-block:5rem }
+  .page-head h1 { font-size:1.25rem }
+  .page-head small { display:none }
+  .footnav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); position:fixed; inset:auto 0 0; background:var(--card); border-top:1px solid var(--line); padding:var(--xs) var(--xs) calc(var(--xs) + env(safe-area-inset-bottom)); z-index:2 }
+  .footnav .nav-item { min-width:0; flex-direction:column; justify-content:center; gap:var(--xs); padding:var(--xs); text-align:center; overflow-wrap:anywhere }
+}
+@media (max-width:600px) {
+  .desktop-table { display:none }
+  .mobile-facts { display:block; padding:0; list-style:none }
+  .mobile-facts li { padding:var(--compact) }
+  .mobile-facts li+li { border-top:1px solid var(--line) }
+  .mobile-facts .facts { margin-top:var(--sm) }
+}
+
+.workspace { max-width:72rem }
+.review-sheet { padding:var(--lg) }
+.ident { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--compact) var(--lg); padding-block:var(--md); border-block:1px solid var(--line); margin-bottom:var(--md) }
+.ident dt { font-size:.875rem; color:var(--muted) }
+.ident dd { font-weight:600 }
+.review-grid { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(15rem,1fr); gap:var(--lg) }
+.review-grid>div { min-width:0 }
+.product+.product { margin-top:var(--md) }
+.product-head { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:var(--xs) var(--md); margin-bottom:var(--sm) }
+.product-head small { display:block }
+.product-total { color:var(--muted); font-size:.875rem }
+.summary-side { background:var(--ground); border-radius:var(--radius); padding:var(--md); align-self:start }
+.summary-side hr,.review-footer { border:0; border-top:1px solid var(--line); margin:var(--md) 0 0; padding-top:var(--md) }
+.summary-side .facts { margin-top:var(--compact) }
+.summary-side p+p { margin-top:var(--sm) }
+.review-footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--compact); margin-top:var(--lg) }
+.review-footer .actions { margin-left:auto }
+#message:not([hidden]) { margin-block:var(--md) }
+@media (max-width:949px) { .review-grid { grid-template-columns:minmax(0,1fr) } }
+@media (max-width:767px) {
+  .workspace { padding-bottom:calc(var(--lg) + env(safe-area-inset-bottom)) }
+  .review-sheet { padding:var(--md) }
+  .ident { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (max-width:600px) {
+  .review-footer .actions { width:100% }
+  .review-footer .actions .btn { flex:1 1 100% }
+}
+</style>
+</head>
+<body>
+<svg class="sr" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><symbol id="i-sales" viewBox="0 0 20 20"><path d="M5 2h10l2 2v13l-3-2-2 2-2-2-2 2-3-2V2zm3 4v2h6V6H8zm0 4v2h6v-2H8z"/></symbol><symbol id="i-back" viewBox="0 0 20 20"><path d="M8.7 3 2 10l6.7 7 1.5-1.5L6 11h12V9H6l4.2-4.5z"/></symbol><symbol id="i-box" viewBox="0 0 20 20"><path d="M2 5 10 1l8 4v10l-8 4-8-4V5zm8 4 5-3-5-2.5L5 6l5 3zm-5 0v4.5l4 2V11L5 9zm10 0-4 2v4.5l4-2V9z"/></symbol><symbol id="i-home" viewBox="0 0 20 20"><path d="M1 9 10 2l9 7-1.5 2L17 10v7h-5v-5H8v5H3v-7l-.5 1z"/></symbol><symbol id="i-cart" viewBox="0 0 20 20"><path d="M1 3h3l1 2h14l-2 8H6L3 5H1zm7 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol><symbol id="i-more" viewBox="0 0 20 20"><path d="M4 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol><symbol id="i-plus" viewBox="0 0 20 20"><path d="M9 2h2v7h7v2h-7v7H9v-7H2V9h7z"/></symbol><symbol id="i-down" viewBox="0 0 20 20"><path d="M3 6l7 7 7-7 1.5 1.5L10 16 1.5 7.5z"/></symbol><symbol id="i-check" viewBox="0 0 20 20"><path d="m2 10 2-2 4 4 8-8 2 2L8 16z"/></symbol></svg>
+<a class="btn skip" href="#main">Saltar a la entrega</a>
+<div class="shell">
+<aside class="rail" aria-label="Contexto de Administración">
+  <div class="brand"><span class="brand-icon"><svg aria-hidden="true" focusable="false"><use href="#i-sales"></use></svg></span><span class="copy">Ventas e inventario</span></div>
+  <div class="rail-list"><span class="nav-item" title="Inicio"><svg aria-hidden="true" focusable="false"><use href="#i-home"></use></svg><span class="copy">Inicio</span></span><span class="nav-item" aria-current="location" title="Pedidos de venta"><svg aria-hidden="true" focusable="false"><use href="#i-sales"></use></svg><span class="copy">Pedidos de venta</span></span><span class="nav-item" title="Compras"><svg aria-hidden="true" focusable="false"><use href="#i-cart"></use></svg><span class="copy">Compras</span></span><span class="nav-item" title="Productos"><svg aria-hidden="true" focusable="false"><use href="#i-box"></use></svg><span class="copy">Productos</span></span><span class="nav-item" title="Administración"><svg aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span class="copy">Administración</span></span></div>
+  <div class="account" title="Camila Torres"><span class="avatar" aria-hidden="true">CT</span><span class="copy"><strong>Camila Torres</strong><small>Mi cuenta</small></span></div>
+</aside>
+<main id="main" class="workspace" tabindex="-1">
+  <header class="page-head">
+    <div class="context">
+      <a id="back" class="btn icon" href="01-detail.html#pedido=1052" aria-label="Volver al detalle del pedido" title="Volver al detalle del pedido"><svg aria-hidden="true" focusable="false"><use href="#i-back"></use></svg></a>
+      <div><small class="kicker">Ventas / Entrega</small><h1 id="title">Entrega de productos #1052</h1></div>
+    </div>
+  </header>
+  <div class="stack">
+    <section class="card review-sheet" aria-labelledby="preview-title">
+      <div class="section-head">
+        <div><h2 id="preview-title" tabindex="-1">Vista previa de entrega</h2><p id="intro" class="muted">Revisa los lotes y las cantidades antes de confirmar.</p></div>
+        <span id="state-tag" class="tag pending">Validado</span>
+      </div>
+      <dl class="ident">
+        <div><dt>Cliente</dt><dd id="buyer">Despensa La Alameda</dd></div>
+        <div><dt>Tienda de origen y entrega</dt><dd>Centro</dd></div>
+        <div><dt>Responsable de la entrega</dt><dd>Camila Torres</dd></div>
+      </dl>
+      <div id="message" class="notice" hidden>
+        <h3 id="message-title" tabindex="-1"></h3><p id="message-text"></p>
+      </div>
+      <div id="review-grid" class="review-grid">
+        <div>
+          <div class="section-head"><h3 id="allocations-title">Asignación por lote</h3><small id="allocation-count">2 productos · 3 lotes</small></div>
+          <div id="products"></div>
+        </div>
+        <div class="summary-side">
+          <h3 id="consequence-title">Al confirmar</h3>
+          <p id="stock-effect">Se registrará una sola entrega completa y se descontarán de Centro las unidades de estos lotes.</p>
+          <hr>
+          <dl class="facts">
+            <div><dt>Total de la venta</dt><dd id="total">$100,00</dd></div>
+            <div><dt>Pagos aplicados</dt><dd id="paid">$20,00</dd></div>
+            <div><dt id="due-label">Deuda después de entregar</dt><dd id="due">$80,00</dd></div>
+          </dl>
+          <p class="label" id="payment-effect">El saldo pasa a deuda por entrega. Confirmar no registra ningún pago.</p>
+        </div>
+      </div>
+      <footer class="review-footer">
+        <small id="footnote">Los lotes se proponen por vencimiento más próximo. La vista previa no reserva stock.</small>
+        <div class="actions">
+          <a id="cancel" class="btn" href="01-detail.html#pedido=1052">Cancelar</a>
+          <button id="regenerate" class="btn primary" type="button" hidden>Regenerar lista de entrega</button>
+          <button id="confirm" class="btn primary" type="button">Confirmar entrega</button>
+        </div>
+      </footer>
+    </section>
+    <footer class="preview">
+      <small>Prototipo · Datos ficticios · Importes en BOB</small>
+      <details id="scenarios"><summary>Estados del prototipo</summary>
+        <label for="stock-state">Disponibilidad de los lotes</label>
+        <select id="stock-state">
+          <option value="ready">Disponible para confirmar</option>
+          <option value="stale">El lote cambia al confirmar</option>
+          <option value="short">Stock insuficiente para la entrega completa</option>
+        </select>
+      </details>
+    </footer>
+  </div>
+</main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.hash.slice(1));
+const cases = {
+  "1048": {buyer:"Distribuidora Altura", creator:"Lucía Méndez", origin:"No documentado", total:10000n, paid:4000n, delivered:true, lines:[["Café molido Andino","500 g · CAF-500","2 bolsas","35,00","70,00"],["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]},
+  "1052": {buyer:"Despensa La Alameda", creator:"Lucía Méndez", origin:"Administración", total:10000n, paid:2000n, delivered:false, lines:[["Café molido Andino","500 g · CAF-500","2 bolsas","35,00","70,00"],["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]},
+  "1056": {buyer:"Almacén Los Pinos", creator:"Marco Rojas", origin:"No documentado", total:3000n, paid:0n, delivered:false, lines:[["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]},
+  "1060": {buyer:"Despensa La Alameda", creator:"Lucía Méndez", origin:"Administración", total:3000n, paid:0n, delivered:false, cancelled:true, lines:[["Filtros de papel","N.º 4 · FIL-04","1 caja","30,00","30,00"]]}
+};
+const known = (id) => Object.hasOwn(cases,id);
+const salePath = (file,state,focus="") => {
+  const q = new URLSearchParams({pedido:state.id});
+  if (state.readOnly) q.set("acceso","consulta");
+  if (state.noShift) q.set("turno","cerrado");
+  if (state.handed) q.set("entrega",state.alternate ? "revisada" : "confirmada");
+  if (state.payments.length) q.set("pagos",JSON.stringify(state.payments));
+  if (focus) q.set("foco",focus);
+  return file + "#" + q.toString();
+};
+const money = (cents) => "$" + (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,".") + "," + (cents % 100n).toString().padStart(2,"0");
+const readAmount = (raw) => {
+  const match = /^(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(raw.trim());
+  return match ? BigInt(match[1])*100n + BigInt((match[2] || "").padEnd(2,"0")) : null;
+};
+const eligible = (id) => id === "1048" || id === "1052";
+function fromLocation(fallback) {
+  const id = known(params.get("pedido")) ? params.get("pedido") : fallback;
+  const sale = cases[id], payments = [];
+  let due = sale.total - sale.paid;
+  if (eligible(id)) {
+    let saved;
+    try { saved = JSON.parse(params.get("pagos") || "[]"); } catch { saved = []; }
+    if (Array.isArray(saved)) for (const record of saved) {
+      if (!record || !["cash","qr"].includes(record.method) || !/^\d{1,5}$/.test(record.amount) || !/^\d{1,12}$/.test(record.tender)) continue;
+      const amount = BigInt(record.amount), tender = BigInt(record.tender);
+      if (amount <= 0n || amount > due || tender < amount || (record.method === "qr" && tender !== amount)) continue;
+      payments.push({method:record.method, amount:String(amount), tender:String(tender), ref:typeof record.ref === "string" ? record.ref.slice(0,80) : "", after:record.after === true});
+      due -= amount;
+    }
+  }
+  const handover = params.get("entrega");
+  return {id, sale, payments, due, readOnly:params.get("acceso")==="consulta", noShift:params.get("turno")==="cerrado", handed:id==="1052" && ["confirmada","revisada"].includes(handover), alternate:handover==="revisada"};
+}
+const isDelivered = (s) => s.sale.delivered || s.handed;
+const balanceLabel = (s) => isDelivered(s) && s.due > 0n ? "Deuda por entrega" : "Saldo pendiente";
+const allowedPay = (s) => !s.readOnly && !s.noShift && eligible(s.id) && s.due > 0n;
+const allowedHandover = (s) => !s.readOnly && s.id==="1052" && !s.handed;
+const methodLabel = (method) => method==="cash" ? "Efectivo" : "QR";
+function payBlock(s) {
+  if (s.readOnly) return "Tienes permiso para consultar este pedido, no para registrar pagos.";
+  if (s.sale.cancelled) return "Los pedidos cancelados no admiten pagos.";
+  if (!eligible(s.id)) return "El origen no está documentado y no hay una entrega acreditada. No se puede registrar un anticipo.";
+  if (s.due===0n) return "Este pedido ya no tiene saldo pendiente.";
+  if (s.noShift) return "No tienes un turno receptor propio abierto. Puedes consultar el historial, pero no registrar pagos.";
+  return "";
+}
+const registerTime = (index,after=false) => {
+  const stamp = new Date(Date.UTC(2026,5,18,after ? 16 : 14,32 + index));
+  return {iso:stamp.toISOString(), label:"18 jun 2026 · " + stamp.toISOString().slice(11,16)};
+};
+
+const state=fromLocation("1052");
+const fromHistory=state.handed;
+let phase=fromHistory ? "success" : allowedHandover(state) ? "ready" : "denied";
+const set = (id,value) => { $(id).textContent=value; };
+const coffee=[["CAF-2604","A-02","2026-08-31","31 ago 2026","1 bolsa"],["CAF-2605","A-03","2026-09-30","30 sep 2026","1 bolsa"]];
+const freshCoffee=[["CAF-2605","A-03","2026-09-30","30 sep 2026","1 bolsa"],["CAF-2606","A-03","2026-10-31","31 oct 2026","1 bolsa"]];
+const filters=[["FIL-2602","B-01","","Sin vencimiento","1 caja"]];
+const lotDate=(iso,label)=>iso ? '<time datetime="'+iso+'">'+label+'</time>' : label;
+function products() {
+  const groups=[
+    {name:"Café molido Andino",variant:"500 g · CAF-500",qty:"2 bolsas",lots:state.alternate ? freshCoffee : coffee},
+    {name:"Filtros de papel",variant:"N.º 4 · FIL-04",qty:"1 caja",lots:filters}
+  ];
+  $("products").innerHTML=groups.map(g=>'<section class="product"><div class="product-head"><div><h3>'+g.name+'</h3><small>'+g.variant+'</small></div><strong class="product-total">'+g.qty+'</strong></div>'+
+    '<div class="frame desktop-table"><table><caption class="sr">Lotes de '+g.name+'</caption><colgroup><col style="width:25%"><col style="width:22%"><col style="width:29%"><col style="width:24%"></colgroup><thead><tr><th scope="col">Lote</th><th scope="col">Ubicación</th><th scope="col">Vencimiento</th><th scope="col" class="num">Cantidad</th></tr></thead><tbody>'+
+    g.lots.map(([lot,zone,iso,date,qty])=>'<tr><td><strong>'+lot+'</strong></td><td>'+zone+'</td><td>'+lotDate(iso,date)+'</td><td class="num">'+qty+'</td></tr>').join("")+
+    '</tbody></table></div><ul class="frame mobile-facts" aria-label="Lotes de '+g.name+'">'+g.lots.map(([lot,zone,iso,date,qty])=>'<li><strong>'+lot+'</strong><dl class="facts"><div><dt>Ubicación</dt><dd>'+zone+'</dd></div><div><dt>Vencimiento</dt><dd>'+lotDate(iso,date)+'</dd></div><div><dt>Cantidad</dt><dd>'+qty+'</dd></div></dl></li>').join("")+'</ul></section>').join("");
+}
+function draw() {
+  const done=phase==="success", ready=phase==="ready", failed=phase==="stale" || phase==="short", denied=phase==="denied";
+  set("title","Entrega de productos #"+state.id);
+  set("buyer",state.sale.buyer);
+  document.querySelector(".ident").hidden=denied;
+  $("state-tag").hidden=denied;
+  set("state-tag",done ? "Entregado" : "Validado");
+  $("state-tag").className="tag "+(done ? "ok" : "pending");
+  set("preview-title",done ? "Entrega registrada" : "Vista previa de entrega");
+  set("intro",done ? "Asignaciones registradas para la entrega completa." : ready ? "Revisa los lotes y las cantidades antes de confirmar." : "No hay una lista de entrega que puedas confirmar.");
+  $("confirm").hidden=!ready;
+  $("confirm").disabled=!ready;
+  $("regenerate").hidden=!failed;
+  $("review-grid").hidden=failed || denied;
+  if (ready || done) products(); else $("products").replaceChildren();
+  $("scenarios").hidden=denied || done;
+  const destination=salePath("01-detail.html",state,fromHistory ? "handover-history" : done ? "history-title" : "review");
+  $("back").href=destination;
+  $("cancel").href=destination;
+  set("cancel",ready || failed ? "Cancelar" : "Volver al detalle");
+  $("footnote").hidden=!ready;
+  set("total",money(state.sale.total)); set("paid",money(state.sale.total-state.due));
+  set("due",money(state.due));
+  set("due-label",state.due===0n ? "Saldo pendiente" : done ? "Deuda actual" : "Deuda después de entregar");
+  set("consequence-title",done ? "Resultado de la entrega" : "Al confirmar");
+  set("stock-effect",done ? "Se descontaron de Centro las unidades indicadas, sin entregas parciales." : "Se registrará una sola entrega completa y se descontarán de Centro las unidades de estos lotes.");
+  set("payment-effect",done || state.due===0n ? "La entrega no registra ningún pago." : "El saldo pasa a deuda por entrega. Confirmar no registra ningún pago.");
+  $("message").hidden=ready && !state.alternate;
+  $("message").className="notice "+(done ? "success" : ready ? "" : "warning");
+  if (done) {
+    set("message-title","Entrega completa registrada");
+    set("message-text","Camila Torres · 18 jun 2026 · 15:10 · Centro.");
+  } else if (phase==="stale") {
+    set("message-title","La lista de entrega ya no está disponible");
+    set("message-text","Cambió la disponibilidad del lote CAF-2604. No se entregó ni se descontó ningún producto. Regenera la lista y revisa los lotes actualizados.");
+  } else if (phase==="short") {
+    set("message-title","Stock insuficiente para la entrega completa");
+    set("message-text","Falta 1 bolsa de Café molido Andino en Centro. No se registró la entrega ni se modificó el stock o los pagos. Vuelve a generar la lista cuando haya disponibilidad.");
+  } else if (denied) {
+    set("message-title","Entrega no disponible");
+    set("message-text",state.readOnly ? "Tu acceso permite consultar el pedido, no entregarlo." : state.sale.delivered ? "El pedido ya se entregó. No se puede confirmar una nueva entrega." : state.id==="1056" ? "No se ha documentado el origen de este pedido. No se puede continuar con la entrega." : "Solo un pedido validado y elegible puede generar una lista de entrega.");
+  } else if (state.alternate) {
+    set("message-title","Lista regenerada");
+    set("message-text","Revisa los lotes de café actualizados antes de confirmar. No se ha registrado la entrega.");
+  }
+}
+$("confirm").addEventListener("click",()=>{
+  if (phase!=="ready" || !allowedHandover(state)) return;
+  $("confirm").disabled=true;
+  if ($("stock-state").value==="stale") phase="stale";
+  else if ($("stock-state").value==="short") phase="short";
+  else {
+    state.handed=true;
+    phase="success";
+    const url=salePath("03-handover.html",state);
+    history.replaceState(null,"",url.slice(url.indexOf("#")));
+  }
+  draw(); $("message-title").focus();
+});
+$("stock-state").addEventListener("change",()=>{
+  if (phase==="success" || phase==="denied") return;
+  if ($("stock-state").value==="short") { phase="short"; draw(); $("message-title").focus(); }
+});
+$("regenerate").addEventListener("click",()=>{
+  if ((phase!=="stale" && phase!=="short") || !allowedHandover(state)) return;
+  if ($("stock-state").value==="short") { $("message-title").focus(); return; }
+  state.alternate=phase==="stale" || state.alternate;
+  $("stock-state").value="ready";
+  phase="ready";
+  draw(); $(state.alternate ? "message-title" : "preview-title").focus();
+});
+draw();
+</script>
+</body>
+</html>

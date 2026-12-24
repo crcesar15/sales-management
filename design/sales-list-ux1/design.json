@@ -1,0 +1,28 @@
+{
+  "title": "Pedidos de venta · Administración",
+  "brief": "UX1-B, primera entrega: un listado adaptable, con el mismo conjunto de pedidos ficticios y revisión de filtros, acceso y estados. Abrir «Estados de prueba» al pie para cambiar de escenario.",
+  "feature": "odd/tasks/issue-44-sale-access.md",
+  "artboards": [
+    {
+      "file": "01-comparison.html",
+      "title": "Escritorio · Comparar pedidos",
+      "tradeoff": "Nueve columnas alineadas para comparar; filtros fuera de la tabla.",
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "file": "02-filters.html",
+      "title": "Tableta · Filtrar y ordenar",
+      "tradeoff": "Hoja inferior con un filtro aplicado y un cambio sin aplicar; la comparación queda detrás de la hoja.",
+      "width": 820,
+      "height": 1080
+    },
+    {
+      "file": "03-mobile.html",
+      "title": "Móvil · Consultar un pedido",
+      "tradeoff": "Filas apiladas, modo oscuro y acceso directo por pedido; menos resultados simultáneos.",
+      "width": 390,
+      "height": 844
+    }
+  ]
+}

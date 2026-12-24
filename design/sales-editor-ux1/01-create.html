@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crear pedido de venta · Mercado Norte</title>
+<style>
+:root {
+  color-scheme:light;
+  --ground:#f4f4f5; --card:#ffffff; --ink:#18181b; --muted:#52525b; --line:#d4d4d8; --control:#8a8a93;
+  --primary:#00539b; --hover:#003d74; --pressed:#002d57; --on-primary:#ffffff; --accent:#002d57; --focus:#00539b;
+  --selected:#edf3fa; --danger:#ef4444; --success:#22c55e; --warn:#f59e0b; --mask:#000c19;
+  --xs:4px; --sm:8px; --compact:12px; --md:16px; --lg:24px; --xl:32px;
+  --radius:6px; --panel:8px; --dialog:12px; --hit:2.75rem;
+}
+.app-dark {
+  color-scheme:dark;
+  --ground:#09090b; --card:#18181b; --ink:#fafafa; --muted:#a1a1aa; --line:#3f3f46; --control:#71717a;
+  --primary:#4f8dbc; --hover:#92b8da; --pressed:#cddcee; --on-primary:#18181b; --accent:#92b8da; --focus:#92b8da;
+  --selected:#09090b;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--ground); color:var(--ink); font:1rem/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+h1,h2,h3,p,dl,dd { margin:0 }
+h1 { font-size:1.75rem; line-height:1.3 }
+h2 { font-size:1.25rem; font-weight:600 }
+h3 { font-size:1rem; font-weight:600 }
+small,.muted,.label { color:var(--muted) }
+small,.label { font-size:.875rem }
+label { font-size:.875rem; font-weight:500 }
+svg { flex:none; width:1rem; height:1rem; fill:currentColor }
+:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+input:focus,select:focus,textarea:focus { outline:2px solid var(--focus); outline-offset:0 }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.skip { position:fixed; top:var(--sm); left:var(--sm); transform:translateY(-200%); z-index:10 }
+.skip:focus { transform:none }
+button,input,select,textarea { font:inherit; color:inherit }
+button { cursor:pointer }
+button:disabled { cursor:not-allowed; color:var(--muted); background:var(--ground); border-color:var(--line) }
+.btn { display:inline-flex; justify-content:center; align-items:center; gap:var(--sm); min-height:var(--hit); min-width:var(--hit); padding:var(--sm) var(--compact); border:1px solid var(--control); border-radius:var(--radius); background:var(--card); font-weight:600; overflow-wrap:anywhere }
+.btn:not(:disabled):hover { background:var(--ground) }
+.btn.primary { padding:10px 18px; color:var(--on-primary); background:var(--primary); border-color:var(--primary) }
+.btn.primary:not(:disabled):hover { background:var(--hover); border-color:var(--hover) }
+.btn.primary:not(:disabled):active { background:var(--pressed); border-color:var(--pressed) }
+.btn.primary:disabled { color:var(--muted); background:var(--ground); border-color:var(--line) }
+.btn.ghost { padding:var(--sm); border-color:transparent; background:transparent }
+.btn.warn { border-color:var(--danger) }
+.tag { display:inline-flex; align-items:center; gap:var(--sm); border:1px solid var(--line); border-radius:var(--radius); background:var(--ground); padding:var(--xs) var(--sm); font-size:.875rem; font-weight:600; color:var(--ink) }
+.dot { display:inline-block; flex:none; width:8px; height:8px; border-radius:9999px; background:var(--warn) }
+.shell { display:grid; grid-template-columns:15rem minmax(0,1fr); min-height:100dvh }
+.rail { position:sticky; top:0; height:100dvh; overflow:auto; border-right:1px solid var(--line); background:var(--card); padding:var(--lg) var(--md) var(--md); display:flex; flex-direction:column }
+.brand,.account { display:flex; align-items:center; gap:var(--compact); padding:0 var(--sm) var(--lg); border-bottom:1px solid var(--line); margin-bottom:var(--md) }
+.brand-mark,.avatar,.empty-mark,.result-mark { display:grid; place-items:center; width:2.5rem; height:2.5rem; border-radius:var(--panel); flex:none; background:var(--selected); color:var(--accent) }
+.brand-mark svg,.empty-mark svg,.result-mark svg { width:1.25rem;height:1.25rem }
+.brand b,.account b { display:block; font-weight:650 }
+.avatar { border-radius:9999px; font-size:.875rem; font-weight:650 }
+.account { border-bottom:0; border-top:1px solid var(--line); margin:auto 0 0; padding:var(--compact) var(--sm) 0 }
+.rail-nav { display:grid; gap:var(--xs); margin-bottom:var(--lg) }
+.nav-item { display:flex; gap:var(--compact); align-items:center; min-height:var(--hit); color:var(--muted); border-radius:var(--radius); padding:var(--sm) var(--compact) }
+.nav-item.child { padding-left:var(--xl) }
+.nav-item.current { background:var(--selected); color:var(--accent); font-weight:650 }
+.nav-item.section { color:var(--ink); font-weight:600 }
+.nav-item.btn { justify-content:flex-start; font-weight:400 }
+.bottom-nav { display:none }
+main { min-width:0; padding:var(--xl); container:editor / inline-size }
+.page { max-width:80rem; margin-inline:auto }
+.head { display:flex; align-items:center; gap:var(--compact); margin-bottom:var(--md) }
+.head .btn { margin-left:calc(-1 * var(--sm)) }
+.page-meta { display:flex; align-items:center; flex-wrap:wrap; column-gap:var(--compact); row-gap:var(--sm); color:var(--muted); margin-bottom:var(--lg) }
+.page-meta b { font-weight:600; color:var(--ink) }
+.layout { display:grid; gap:var(--md); align-items:start }
+.sections { min-width:0; display:grid; gap:var(--md) }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:var(--panel); padding:var(--md); min-width:0 }
+.panel-head { display:flex; justify-content:space-between; align-items:start; gap:var(--compact); margin-bottom:var(--md) }
+.panel-head p,.subcopy { margin-top:var(--xs); color:var(--muted); font-size:.875rem }
+.context-fields { display:grid; gap:var(--md) }
+.field { min-width:0; display:grid; align-content:start; gap:var(--xs) }
+.field input,.field select,.field textarea,.search input { width:100%; min-height:var(--hit); border:1px solid var(--control); border-radius:var(--radius); padding:var(--sm) var(--compact); background:transparent }
+.field select { padding-right:var(--xl) }
+select option { color:var(--ink); background:var(--card) }
+.field textarea { min-height:5rem; resize:vertical }
+.locked { display:flex; align-items:center; gap:var(--sm); min-height:var(--hit); border:1px solid var(--line); background:var(--ground); border-radius:var(--radius); padding:var(--sm) var(--compact); overflow-wrap:anywhere }
+.locked svg { color:var(--muted) }
+.actor { display:flex; align-items:center; flex-wrap:wrap; gap:var(--sm); margin-top:var(--md); padding-top:var(--compact); border-top:1px solid var(--line); font-size:.875rem }
+.actor strong { font-weight:600 }
+.empty { display:grid; justify-items:start; gap:var(--xs); padding:var(--lg); border:1px solid var(--line); border-radius:var(--radius) }
+.empty-mark { margin-bottom:var(--xs); color:var(--muted); background:var(--ground) }
+.line-frame { container:items / inline-size }
+.line-table { border:1px solid var(--line); border-radius:var(--radius) }
+.line-head,.line-row { display:grid; grid-template-columns:minmax(9rem,1fr) minmax(4rem,.52fr) minmax(5.25rem,.64fr) minmax(5.5rem,.7fr) minmax(4.5rem,.58fr) 2.75rem; gap:var(--sm); align-items:center; padding:var(--compact) }
+.line-head { background:var(--ground); border-radius:var(--radius) var(--radius) 0 0; font-size:.875rem; font-weight:600 }
+.line-row { border-top:1px solid var(--line) }
+.line-row .identity,.line-row .field { min-width:0; overflow-wrap:anywhere }
+.line-row .identity small { display:block }
+.line-row .field input { text-align:right; padding-inline:var(--sm) }
+.line-row .field label,.line-total small { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.line-total,.num { text-align:right }
+.line-total strong { overflow-wrap:anywhere }
+.line-row .remove { color:var(--muted); border-radius:9999px }
+.line-row .remove:hover { color:var(--ink); border-color:var(--danger) }
+.error,[aria-invalid="true"] { border-color:var(--danger)!important }
+.error { color:var(--ink); font-size:.875rem; display:block; margin:var(--sm) 0 }
+.error::before { content:"!"; font-size:.75rem; font-weight:700; display:inline-grid; place-items:center; border:1px solid var(--danger); border-radius:9999px; width:1rem; height:1rem; margin-right:var(--sm) }
+.line-errors:not(:empty) { margin-bottom:var(--compact) }
+.lines-note { margin-top:var(--compact); display:flex; gap:var(--sm); align-items:center; flex-wrap:wrap }
+.lines-note:empty { display:none }
+.summary h2 { margin-bottom:var(--md) }
+.totals { display:grid; gap:var(--sm); margin-top:var(--md) }
+.totals div { display:flex; justify-content:space-between; gap:var(--sm); flex-wrap:wrap }
+.totals div:not(.total) dt { color:var(--muted) }
+.totals dd { font-weight:600; text-align:right }
+.totals .total { margin-top:var(--xs); padding-top:var(--compact); border-top:1px solid var(--line); font-weight:700; align-items:baseline }
+.total dd { font-size:1.5rem; font-weight:700 }
+.summary-note { display:block; margin-top:var(--compact) }
+.save-row { display:flex; justify-content:flex-end; border-top:1px solid var(--line); margin-top:var(--md); padding-top:var(--md); container:save / inline-size }
+.save-row .btn { min-height:3rem; width:100% }
+.result { max-width:42rem; margin-top:var(--xl); padding:var(--lg) }
+.result-mark { margin-bottom:var(--md); border:1px solid var(--success) }
+.result p { margin-top:var(--sm) }
+.result .btn { margin-top:var(--md) }
+.toast { position:fixed; z-index:5; top:max(var(--sm),env(safe-area-inset-top)); left:50%; translate:-50% 0; width:max-content; max-width:calc(100% - 2rem); pointer-events:none; padding:var(--sm) var(--md); border:1px solid var(--danger); border-radius:var(--panel); background:var(--card); font-size:.875rem; font-weight:600 }
+.toast:empty { display:none }
+dialog { color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:var(--dialog); width:min(42rem,calc(100% - 2rem)); max-height:calc(100dvh - 2rem); padding:0; overscroll-behavior:contain }
+dialog::backdrop { background:color-mix(in srgb,var(--mask) 56%,transparent) }
+dialog.confirm { max-width:30rem }
+.d-head { display:flex; align-items:start; justify-content:space-between; gap:var(--sm); padding:var(--md) var(--lg); border-bottom:1px solid var(--line) }
+.d-head h2 { padding-top:var(--xs) }
+.d-body { padding:var(--md) var(--lg) var(--lg) }
+.d-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:var(--sm); margin-top:var(--lg) }
+.search-wrap { display:grid; gap:var(--xs) }
+.search { position:relative }
+.search svg { position:absolute; inset-inline-start:var(--compact); top:50%; translate:0 -50%; color:var(--muted); pointer-events:none }
+.search input { padding-inline-start:var(--xl) }
+.result-meta { display:flex; justify-content:space-between; align-items:center; gap:var(--sm); min-height:var(--hit); margin-top:var(--sm); color:var(--muted); font-size:.875rem }
+.choices { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:var(--radius) }
+.choices li + li { border-top:1px solid var(--line) }
+.choice { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:var(--compact); align-items:center; padding:var(--compact) }
+.choice strong,.choice small { display:block }
+.choice .facts { text-align:right }
+.choice .btn { white-space:normal }
+.no-match { padding:var(--md); border:1px solid var(--line); border-radius:var(--radius) }
+.no-match p + p { margin-top:var(--xs) }
+@container editor (width >= 44rem) { .context-fields.paired { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+/* Keep 46rem of usable line-table width when the summary is alongside it. */
+@container editor (width >= 64rem) { .layout { grid-template-columns:minmax(calc(46rem + 2rem + 2px),2fr) minmax(0,1fr) } }
+@container save (width >= 36rem) { .save-row .btn { width:50% } }
+@container save (width >= 56rem) { .save-row .btn { width:33.3333% } }
+
+.compact-lines { display:none; list-style:none; margin:0; padding:0; border-block:1px solid var(--line) }
+.compact-lines li + li { border-top:1px solid var(--line) }
+.compact-line { display:grid; grid-template-columns:minmax(0,1fr) var(--hit); align-items:start; gap:var(--sm); padding:var(--compact) var(--sm); overflow-wrap:anywhere }
+.compact-line-copy { display:grid; gap:var(--xs); min-width:0 }
+.compact-line-edit { inline-size:var(--hit); block-size:var(--hit); border-radius:9999px; color:var(--muted) }
+.compact-line-amounts { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:var(--compact); row-gap:var(--xs); font-size:.875rem }
+.compact-line-amounts > :last-child { margin-inline-start:auto }
+.compact-line .error { margin:0 }
+dialog.line-sheet { inset:auto 0 0; margin:0 auto; width:min(100%,42rem); max-height:calc(100dvh - max(1rem,env(safe-area-inset-top))); border-radius:var(--dialog) var(--dialog) 0 0; border-bottom:0; overflow:hidden }
+.line-sheet[open] { display:flex; flex-direction:column }
+.line-sheet .d-head { flex:none }
+.line-sheet .d-body { min-height:0; overflow:auto; overscroll-behavior:contain }
+.line-sheet .d-head h2 { overflow-wrap:anywhere }
+.sheet-close { border-radius:9999px }
+.sheet-position { color:var(--muted); margin-bottom:var(--md) }
+.sheet-fields { display:grid; gap:var(--compact) }
+.sheet-fields .error { margin:0 }
+.sheet-subtotal { margin-top:var(--md); border-block:1px solid var(--line); padding-block:var(--compact); display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:var(--sm) }
+.sheet-subtotal strong { font-size:1.25rem }
+.sheet-remove { margin-top:var(--sm); color:var(--muted) }
+.sheet-remove:hover { border-color:var(--danger) }
+.sheet-actions { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:var(--sm); border-top:1px solid var(--line); padding:var(--compact) var(--lg) max(var(--md),env(safe-area-inset-bottom)); flex:none }
+.sheet-actions .btn { min-height:3rem; padding-inline:var(--sm) }
+@container items (width < 46rem) {
+  .line-table { display:none }
+  .compact-lines { display:block }
+}
+@media (width < 768px) {
+  .sheet-actions { padding-inline:var(--md) }
+}
+
+@media (width < 1140px) {
+  .shell { grid-template-columns:4.25rem minmax(0,1fr) }
+  .rail { padding-inline:var(--compact) }
+  .rail .copy { display:none }
+  .brand,.account,.rail .nav-item { padding-inline:0; justify-content:center }
+}
+@media (width < 768px) {
+  .shell { display:block }
+  .rail { display:none }
+  main { padding:0 var(--md) calc(5.5rem + env(safe-area-inset-bottom)) }
+  .head { position:sticky; top:0; z-index:2; background:var(--ground); margin-inline:calc(-1 * var(--md)); padding:max(var(--sm),env(safe-area-inset-top)) var(--md) var(--sm); border-bottom:1px solid var(--line); margin-bottom:var(--md) }
+  .head h1 { font-size:1.25rem }
+  .head .btn .copy { display:none }
+  .page-meta { margin-bottom:var(--md) }
+  .panel { padding:var(--md) }
+  .panel-head { flex-wrap:wrap }
+  .panel-head .btn { width:100% }
+  .bottom-nav { position:fixed; z-index:3; inset:auto 0 0; background:var(--card); border-top:1px solid var(--line); padding:var(--xs) var(--xs) max(var(--xs),env(safe-area-inset-bottom)); display:flex }
+  .bottom-nav .nav-item { flex:1; justify-content:center; flex-direction:column; gap:var(--xs); padding:var(--xs); min-height:3.5rem; font-size:.875rem; min-width:0; text-align:center }
+  dialog.picker { inset:auto 0 0; margin:0; width:100%; max-width:none; max-height:calc(100dvh - max(3rem,env(safe-area-inset-top))); border-radius:var(--dialog) var(--dialog) 0 0; border-bottom:0 }
+  .picker .d-head { position:sticky; inset-block-start:0; background:var(--card); z-index:1 }
+  .d-head,.d-body { padding-inline:var(--md) }
+  .picker .d-body { padding-bottom:max(var(--lg),env(safe-area-inset-bottom)) }
+  .choice { grid-template-columns:minmax(0,1fr) auto; gap:var(--sm) var(--compact) }
+  .choice .facts { grid-column:1; text-align:left }
+  .choice .btn { grid-column:2; grid-row:1 / 3; min-height:3rem }
+  .toast { top:max(4.25rem,calc(env(safe-area-inset-top) + 3.75rem)) }
+}
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation:none!important; transition:none!important } }
+</style>
+</head>
+<body data-mode="create">
+<svg class="sr" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="i-shop" viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 14v6h14v-6M10 20v-4h4v4M3 9h18"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></symbol>
+<symbol id="i-stock" viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v12H3zm4 12v-8h10v8m-10-4h10"/></symbol>
+<symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zm3 5h6m-6 4h6m-6 4h4"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-14a3 3 0 0 1 0 6m1 2a4 4 0 0 1 3 4v2"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l3 11h10l3-8H6"/><circle cx="9" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10M8 5l8 4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M9 4h6l.6 2.5 2.2 1 2.2-.7 2 4-1.8 1.7-.4 2.2 1.2 2-3 3-2.2-1-2.1.6L13 22H9l-.8-2.4-2.1-.8-2.2 1-2.7-3.5 1.4-1.8-.3-2L.7 10l2-3.6 2.5.7 2-1z" transform="translate(2 1) scale(.85)"/><circle cx="12" cy="12" r="2.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3m-4 4v1"/></symbol>
+<symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19zM12 10v4m0 3h.01"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M3 2h15l4 4v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 1-2Zm3 2v6h11V4h-3v4h-3V4H6Zm0 10v6h12v-6H6Z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20.3 5.7 9 17l-5.3-5.3L2 13.4l7 7L22 7.4l-1.7-1.7Z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M8 3h8l1 3h5v2H2V6h5l1-3Zm-3 7h14l-1 11H6L5 10Zm4 1v8h2v-8H9Zm4 0v8h2v-8h-2Z"/></symbol>
+</svg>
+<a class="btn skip" href="#main">Saltar al contenido</a>
+<div class="shell">
+  <aside class="rail" aria-label="Administración">
+    <div class="brand"><span class="brand-mark"><svg aria-hidden="true" focusable="false"><use href="#i-shop"></use></svg></span><span class="copy"><b>Mercado Norte</b><small>Administración</small></span></div>
+    <nav class="rail-nav" aria-label="Navegación principal (referencia)">
+      <span class="nav-item " title="Inicio"><svg aria-hidden="true" focusable="false"><use href="#i-home"></use></svg><span class="copy">Inicio</span></span>
+      <span class="nav-item " title="Inventario"><svg aria-hidden="true" focusable="false"><use href="#i-stock"></use></svg><span class="copy">Inventario</span></span>
+      <span class="nav-item section" title="Ventas"><svg aria-hidden="true" focusable="false"><use href="#i-receipt"></use></svg><span class="copy">Ventas</span></span>
+      <span class="nav-item child current" title="Pedidos de venta" aria-current="location"><svg aria-hidden="true" focusable="false"><use href="#i-receipt"></use></svg><span class="copy">Pedidos de venta</span></span>
+      <span class="nav-item child" title="Clientes"><svg aria-hidden="true" focusable="false"><use href="#i-users"></use></svg><span class="copy">Clientes</span></span>
+      <span class="nav-item child" title="Turnos"><svg aria-hidden="true" focusable="false"><use href="#i-clock"></use></svg><span class="copy">Turnos</span></span>
+      <span class="nav-item " title="Compras"><svg aria-hidden="true" focusable="false"><use href="#i-cart"></use></svg><span class="copy">Compras</span></span>
+      <span class="nav-item " title="Productos"><svg aria-hidden="true" focusable="false"><use href="#i-box"></use></svg><span class="copy">Productos</span></span>
+      <span class="nav-item " title="Administración"><svg aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg><span class="copy">Administración</span></span>
+    </nav>
+    <div class="account" title="Ana Rojas"><span class="avatar" aria-hidden="true">AR</span><span class="copy"><b>Ana Rojas</b><small>Mi cuenta</small></span></div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <div class="page">
+      <div id="workspace">
+        <header class="head">
+          <button type="button" class="btn ghost" id="back" aria-label="Volver al inicio de Administración"><svg aria-hidden="true" focusable="false"><use href="#i-left"></use></svg><span class="copy">Volver</span></button>
+          <h1>Crear pedido de venta</h1>
+        </header>
+        <div class="page-meta"><span class="tag"><span class="dot" aria-hidden="true"></span>Nuevo borrador</span><span><b>Administración</b> · Datos de ejemplo</span></div>
+        <form id="sale" novalidate>
+          <div class="layout">
+            <div class="sections">
+              <section class="panel" aria-labelledby="details-title">
+                <div class="panel-head">
+                  <div><h2 id="details-title">Datos del pedido</h2><p>Los campos con * son obligatorios.</p></div>
+                </div>
+                <div class="context-fields">
+                  <div class="field"><label for="store">Tienda *</label><select id="store" required aria-describedby="store-help store-error"><option value="">Selecciona una tienda</option><option value="Centro" selected>Centro</option><option value="Sur">Sur</option></select><small id="store-help">La disponibilidad se consulta en la tienda elegida.</small><small class="error" id="store-error" hidden></small></div>
+                </div>
+
+              </section>
+              <section class="panel" aria-labelledby="products-title">
+                <div class="panel-head">
+                  <div><h2 id="products-title">Productos</h2><p id="product-scope"></p></div>
+                  <button type="button" class="btn" id="add" aria-haspopup="dialog" aria-describedby="product-scope products-error"><svg aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg>Agregar productos</button>
+                </div>
+                <p class="error" id="products-error" hidden></p>
+                <div class="line-errors" id="line-errors"></div>
+                <div class="empty" id="empty">
+                  <span class="empty-mark"><svg aria-hidden="true" focusable="false"><use href="#i-box"></use></svg></span>
+                  <h3 id="empty-title">Aún no hay productos</h3>
+                  <p id="empty-copy" class="muted">Agrega al menos un producto para guardar el borrador.</p>
+                </div>
+                <div class="line-frame" id="line-frame" hidden>
+                  <div class="line-table" id="line-table">
+                    <div class="line-head" aria-hidden="true"><span>Producto</span><span class="num">Cantidad *</span><span class="num">Precio unit. *</span><span class="num">Desc. de línea</span><span class="num">Importe</span><span class="sr">Quitar</span></div>
+                  </div>
+                  <ul class="compact-lines" id="compact-lines" aria-label="Productos del pedido"></ul>
+                </div>
+                <div class="lines-note" id="undo" hidden><small id="undo-label"></small><button class="btn ghost" type="button" id="undo-btn">Deshacer</button></div>
+                <p class="sr" id="line-live" role="status"></p>
+              </section>
+
+            </div>
+            <section class="panel summary" aria-labelledby="summary-title">
+              <h2 id="summary-title">Resumen del pedido</h2>
+
+              <dl class="totals">
+                <div><dt>Subtotal</dt><dd id="subtotal">—</dd></div>
+                <div><dt>Descuento del pedido</dt><dd id="summary-discount">—</dd></div>
+                <div><dt>Impuesto</dt><dd id="tax">—</dd></div>
+                <div class="total"><dt>Total</dt><dd id="total">—</dd></div>
+              </dl>
+              <small class="summary-note">Guardar no valida, cobra ni entrega el pedido.</small>
+            </section>
+          </div>
+          <div class="save-row"><button type="submit" class="btn primary" id="save"><svg aria-hidden="true" focusable="false"><use href="#i-save"></use></svg><span>Guardar</span></button></div>
+        </form>
+      </div>
+      <section class="panel result" id="result" aria-labelledby="result-title" hidden>
+        <div class="result-mark"><svg aria-hidden="true" focusable="false"><use href="#i-check"></use></svg></div>
+        <h1 id="result-title" tabindex="-1"></h1>
+        <p id="result-copy"></p>
+        <button type="button" id="result-action" class="btn">Continuar</button>
+      </section>
+    </div>
+  </main>
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button type="button" class="nav-item btn ghost" id="home" aria-label="Inicio"><svg aria-hidden="true" focusable="false"><use href="#i-home"></use></svg>Inicio</button>
+    <span class="nav-item current" title="Ventas" aria-current="location"><svg aria-hidden="true" focusable="false"><use href="#i-receipt"></use></svg><span class="copy">Ventas</span></span>
+    <span class="nav-item " title="Más"><svg aria-hidden="true" focusable="false"><use href="#i-gear"></use></svg><span class="copy">Más</span></span>
+  </nav>
+</div>
+<div class="toast" id="toast" role="alert"></div>
+<dialog id="picker" class="picker" aria-labelledby="picker-title">
+  <div class="d-head"><div><h2 id="picker-title">Agregar productos</h2><p id="picker-scope" class="subcopy"></p></div><button type="button" class="btn ghost" id="picker-close" aria-label="Cerrar búsqueda"><svg aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button></div>
+  <div class="d-body">
+    <div class="search-wrap"><label for="search">Buscar por producto o SKU</label><div class="search"><svg aria-hidden="true" focusable="false"><use href="#i-search"></use></svg><input id="search" type="search" placeholder="Ej. Café o CAF-250" autocomplete="off"></div></div>
+    <div class="result-meta"><span id="match-count" role="status"></span><button type="button" class="btn ghost" id="clear-query" hidden>Limpiar</button></div>
+    <ul class="choices" aria-label="Resultados del catálogo de la tienda" id="choices"></ul>
+    <div class="no-match" id="no-match" hidden><h3>Sin coincidencias</h3><p class="muted">Prueba con otro nombre o código.</p></div>
+  </div>
+</dialog>
+
+<dialog id="line-editor" class="line-sheet" aria-labelledby="editor-title" aria-describedby="editor-position">
+  <div class="d-head">
+    <div><h2 id="editor-title"></h2><p id="editor-variant" class="subcopy"></p></div>
+    <button type="button" class="btn ghost sheet-close" id="editor-close" aria-label="Cerrar edición del producto"><svg aria-hidden="true" focusable="false"><use href="#i-close"></use></svg></button>
+  </div>
+  <div class="d-body" id="editor-body">
+    <p class="sheet-position" id="editor-position" aria-live="polite"></p>
+    <div class="sheet-fields">
+      <div class="field"><label for="editor-qty">Cantidad *</label><input id="editor-qty" required inputmode="numeric" autocomplete="off" aria-describedby="editor-qty-error"><small class="error" id="editor-qty-error" hidden></small></div>
+      <div class="field"><label for="editor-price">Precio unitario ($) *</label><input id="editor-price" required inputmode="decimal" autocomplete="off" aria-describedby="editor-price-error"><small class="error" id="editor-price-error" hidden></small></div>
+      <div class="field"><label for="editor-discount">Descuento de línea ($)</label><input id="editor-discount" inputmode="decimal" autocomplete="off" aria-describedby="editor-discount-error"><small class="error" id="editor-discount-error" hidden></small></div>
+    </div>
+    <p class="sheet-subtotal"><span>Subtotal de la línea</span><strong id="editor-subtotal">—</strong></p>
+    <p class="subcopy">Los cambios quedan en el borrador al cerrar. Solo Guardar registra el pedido.</p>
+    <button class="btn ghost sheet-remove" type="button" id="editor-remove"><svg aria-hidden="true" focusable="false"><use href="#i-trash"></use></svg>Quitar producto</button>
+  </div>
+  <div class="sheet-actions">
+    <button class="btn" type="button" id="editor-previous">Anterior</button>
+    <button class="btn primary" type="button" id="editor-apply">Aplicar y continuar</button>
+  </div>
+</dialog>
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+  <div class="d-head"><h2 id="confirm-title"></h2></div>
+  <div class="d-body">
+    <p id="confirm-copy"></p>
+    <div class="d-actions"><button class="btn" type="button" id="confirm-cancel">Seguir editando</button><button class="btn warn" type="button" id="confirm-accept">Descartar cambios</button></div>
+  </div>
+</dialog>
+<template id="line-template">
+  <div class="line-row">
+    <div class="identity"><h3></h3><small></small></div>
+    <div class="field"><label>Cantidad</label><input required inputmode="numeric" autocomplete="off"></div>
+    <div class="field"><label>Precio unitario ($)</label><input required inputmode="decimal" autocomplete="off"></div>
+    <div class="field"><label>Descuento de línea ($)</label><input inputmode="decimal" autocomplete="off"></div>
+    <div class="line-total"><small>Importe</small><strong></strong></div>
+    <button class="btn ghost remove" type="button"><svg aria-hidden="true" focusable="false"><use href="#i-trash"></use></svg><span class="sr">Quitar</span></button>
+  </div>
+</template>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const isEdit = document.body.dataset.mode === "edit";
+const canPickStore = Boolean($("store"));
+const catalog = {
+  Centro: [
+    {sku:"CAF-250", name:"Café", unit:"Molido · Bolsa de 250 g", price:"10.00", stock:7n},
+    {sku:"FIL-100", name:"Filtros de papel", unit:"N.º 4 · Caja de 100", price:"35.00", stock:12n},
+    {sku:"TAZ-350", name:"Taza de cerámica", unit:"Blanca · Unidad de 350 ml", price:"34.05", stock:4n},
+    {sku:"CHO-80", name:"Chocolate oscuro", unit:"70 % cacao · Barra de 80 g", price:"18.50", stock:0n}
+  ],
+  Sur: [
+    {sku:"CAF-250", name:"Café", unit:"Molido · Bolsa de 250 g", price:"11.00", stock:3n},
+    {sku:"VAS-300", name:"Vaso térmico", unit:"Acero · Unidad de 300 ml", price:"26.50", stock:8n}
+  ]
+};
+const makeLine = (product, qty = "1") => ({product, qty, price:product.price.replace(".", ","), discount:"0,00"});
+const initialLines = () => isEdit ? ["2","3","2"].map((qty,i) => makeLine(catalog.Centro[i],qty)) : [];
+let store = "Centro", lines = initialLines(), removed = null, dirty = false, attempted = false, busy = false;
+let toastTimer, confirmAction, confirmationOpener, resultMode;
+const controls = new Map();
+const allowStores = () => Object.hasOwn(catalog, store) && (canPickStore || store === "Centro");
+const products = () => allowStores() ? catalog[store] : [];
+const quantity = (value) => /^\d{1,5}$/.test(value.trim()) && BigInt(value.trim()) > 0n ? BigInt(value.trim()) : null;
+// Fixture: USD, two decimal places, no tax. BigInt holds cents; never coerce money to floating point.
+const cents = (value) => {
+  const match = /^(\d{1,10})(?:[.,](\d{1,2}))?$/.exec(value.trim());
+  return match ? BigInt(match[1]) * 100n + BigInt((match[2] || "").padEnd(2,"0")) : null;
+};
+const money = (value) => "$" + (value / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,".") + "," + (value % 100n).toString().padStart(2,"0");
+const readAmount = (value, emptyIsZero = false) => emptyIsZero && !value.trim() ? 0n : cents(value);
+const scope = () => allowStores() ? "Tienda: " + store : "Sin tienda seleccionada";
+const announce = (message) => { $("line-live").textContent = message; };
+const toast = (message) => {
+  clearTimeout(toastTimer);
+  $("toast").textContent = message;
+  toastTimer = setTimeout(() => { $("toast").textContent = ""; },3000);
+};
+function localError(input, message) {
+  const error = $(input.getAttribute("aria-describedby").split(" ").at(-1));
+  error.textContent = message;
+  error.hidden = !message;
+  if (message) input.setAttribute("aria-invalid","true");
+  else input.removeAttribute("aria-invalid");
+}
+function lineStatus(line) {
+  const qty = quantity(line.qty);
+  const price = readAmount(line.price);
+  const discount = readAmount(line.discount,true);
+  const gross = qty !== null && price !== null ? qty * price : null;
+  const errors = {
+    qty: qty === null ? "Escribe una cantidad entera mayor que cero." : qty > line.product.stock ? "Hay " + line.product.stock + " disponibles en " + store + "." : "",
+    price: price === null ? "Escribe un precio válido con hasta dos decimales para este ejemplo." : "",
+    discount: discount === null ? "Escribe un descuento válido con hasta dos decimales para este ejemplo." :
+      gross !== null && discount > gross ? "El descuento de línea no puede superar su importe antes del descuento." : ""
+  };
+  return {errors, amount:gross === null || discount === null || discount > gross ? null : gross - discount};
+}
+function recalculate() {
+  let subtotal = 0n, complete = lines.length > 0;
+  const failures = [], rowErrors = [];
+  const addError = (control) => failures.push(control);
+  if (canPickStore) {
+    const message = allowStores() ? "" : "Selecciona una tienda habilitada.";
+    localError($("store"),attempted ? message : "");
+    if (message) addError($("store"));
+  }
+  if (isEdit) {
+    const message = $("customer").value ? "" : "Selecciona un cliente o elige Venta anónima.";
+    localError($("customer"),attempted ? message : "");
+    if (message) addError($("customer"));
+  }
+  const missingLines = allowStores() && !lines.length;
+  $("products-error").textContent = missingLines ? "Agrega al menos un producto." : "";
+  $("products-error").hidden = !attempted || !missingLines;
+  if (missingLines) addError($("add"));
+  for (const line of lines) {
+    const {errors, amount} = lineStatus(line);
+    const {fields,total,compactIssue,compactAmounts} = controls.get(line);
+    total.textContent = amount === null ? "—" : money(amount);
+    const price = readAmount(line.price);
+    compactAmounts[0].textContent = "Cant. " + (quantity(line.qty)?.toString() ?? "—");
+    compactAmounts[1].textContent = (price === null ? "—" : money(price)) + " / unidad";
+    compactAmounts[2].lastElementChild.textContent = total.textContent;
+    compactIssue.hidden = !Object.values(errors).some(Boolean);
+    if (amount === null || Object.values(errors).some(Boolean)) complete = false;
+    else subtotal += amount;
+    Object.entries(errors).forEach(([key,message]) => {
+      const input = fields[key];
+      if (!message) { input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); return; }
+      addError(input);
+      if (!attempted && input.dataset.touched !== "true") return;
+      input.setAttribute("aria-invalid","true");
+      input.setAttribute("aria-describedby",input.id + "-error");
+      const p = document.createElement("p");
+      p.className = "error";
+      p.id = input.id + "-error";
+      const label = {qty:"Cantidad",price:"Precio unitario",discount:"Descuento de línea"}[key];
+      p.textContent = line.product.name + " · " + label + ": " + message;
+      rowErrors.push(p);
+    });
+  }
+  $("line-errors").replaceChildren(...rowErrors);
+  $("line-errors").hidden = compact();
+  const requested = isEdit ? readAmount($("discount").value,true) : 0n;
+  if (isEdit) {
+    const message = requested === null ? "Escribe un importe válido con hasta dos decimales para este ejemplo." : "";
+    localError($("discount"),attempted || $("discount").dataset.touched === "true" ? message : "");
+    if (message) addError($("discount"));
+  }
+  const discount = requested === null ? null : requested > subtotal ? subtotal : requested;
+  $("subtotal").textContent = complete ? money(subtotal) : "—";
+  $("summary-discount").textContent = complete && discount !== null ? money(discount) : "—";
+  $("tax").textContent = complete && discount !== null ? money(0n) : "—";
+  $("total").textContent = complete && discount !== null ? money(subtotal - discount) : "—";
+  return failures;
+}
+function renderLines() {
+  for (const item of controls.values()) item.row.remove();
+  controls.clear();
+  $("compact-lines").replaceChildren();
+  $("empty").hidden = lines.length > 0;
+  $("line-frame").hidden = !lines.length;
+  $("empty-title").textContent = allowStores() ? "Aún no hay productos" : "Selecciona una tienda para empezar";
+  $("empty-copy").textContent = allowStores() ? "Agrega al menos un producto para guardar el borrador." : "El catálogo mostrará los precios y las cantidades de esa tienda.";
+  $("product-scope").textContent = allowStores() ? scope() + " · Las cantidades se verifican en esta tienda." : "La búsqueda estará disponible al seleccionar una tienda.";
+  $("add").disabled = !allowStores();
+  $("undo").hidden = removed === null;
+  if (removed) $("undo-label").textContent = removed.line.product.name + " se quitó del borrador.";
+  for (const line of lines) {
+    const row = $("line-template").content.firstElementChild.cloneNode(true);
+    row.querySelector("h3").textContent = line.product.name;
+    row.querySelector(".identity small").textContent = line.product.sku + " · " + line.product.unit;
+    const fields = {};
+    row.querySelectorAll("input").forEach((input,index) => {
+      const key = ["qty","price","discount"][index];
+      input.id = line.product.sku + "-" + key;
+      input.previousElementSibling.htmlFor = input.id;
+      input.setAttribute("aria-label", input.previousElementSibling.textContent + " · " + line.product.name);
+      input.value = line[key];
+      input.addEventListener("input",() => { line[key] = input.value; dirty = true; recalculate(); });
+      input.addEventListener("blur",() => { input.dataset.touched = "true"; recalculate(); });
+      if (key === "qty") input.addEventListener("focus",() => input.select());
+      fields[key] = input;
+    });
+    const remove = row.querySelector(".remove");
+    remove.setAttribute("aria-label","Quitar " + line.product.name);
+    remove.addEventListener("click",() => { removeLine(line); $("undo-btn").focus(); });
+    controls.set(line,{row,fields,total:row.querySelector(".line-total strong"),...compactRow(line)});
+    $("line-table").append(row);
+  }
+  recalculate();
+}
+$("undo-btn").addEventListener("click",() => {
+  const {line,index} = removed;
+  if (!lines.includes(line)) lines.splice(index,0,line);
+  removed = null;
+  renderLines();
+  const entry = controls.get(line);
+  (compact() ? entry.compactButton : entry.fields.qty).focus();
+  announce(line.product.name + " se restauró.");
+});
+
+const lineKeys = ["qty","price","discount"];
+const editor = $("line-editor");
+let activeLine = null, openingLine = null, afterEditor = null;
+const compact = () => getComputedStyle($("line-table")).display === "none";
+function editorErrors() {
+  const {errors,amount} = lineStatus(activeLine);
+  $("editor-subtotal").textContent = amount === null ? "—" : money(amount);
+  for (const key of lineKeys) {
+    const input = $("editor-" + key);
+    localError(input,activeLine.checked || attempted || input.dataset.touched === "true" ? errors[key] : "");
+  }
+  return lineKeys.find((key) => errors[key]);
+}
+function startEditor(line, focusKey, selection) {
+  if (busy || !lines.includes(line)) return;
+  if (!editor.open) openingLine = line;
+  activeLine = line;
+  const position = lines.indexOf(line);
+  $("editor-title").textContent = line.product.name;
+  $("editor-variant").textContent = line.product.sku + " · " + line.product.unit;
+  $("editor-position").textContent = "Producto " + (position + 1) + " de " + lines.length;
+  $("editor-previous").disabled = position === 0;
+  $("editor-apply").textContent = position === lines.length - 1 ? "Aplicar y finalizar" : "Aplicar y continuar";
+  $("editor-remove").setAttribute("aria-label","Quitar " + line.product.name + " del pedido");
+  for (const key of lineKeys) {
+    const input = $("editor-" + key);
+    input.value = line[key];
+    delete input.dataset.touched;
+  }
+  editorErrors();
+  if (!editor.open) editor.showModal();
+  $("editor-body").scrollTop = 0;
+  const target = $(focusKey ? "editor-" + focusKey : "editor-close");
+  target.focus();
+  if (selection) target.setSelectionRange(...selection);
+}
+for (const key of lineKeys) {
+  const input = $("editor-" + key);
+  input.addEventListener("input",() => {
+    if (!activeLine) return;
+    activeLine[key] = input.value;
+    controls.get(activeLine).fields[key].value = input.value;
+    dirty = true;
+    recalculate();
+    editorErrors();
+  });
+  input.addEventListener("blur",() => {
+    if (!activeLine) return;
+    input.dataset.touched = "true";
+    editorErrors();
+  });
+}
+$("editor-qty").addEventListener("focus",() => $("editor-qty").select());
+$("editor-close").addEventListener("click",() => editor.close());
+$("editor-previous").addEventListener("click",() => startEditor(lines[lines.indexOf(activeLine) - 1]));
+$("editor-apply").addEventListener("click",() => {
+  if (!activeLine) return;
+  const firstError = editorErrors();
+  if (firstError) {
+    activeLine.checked = true;
+    recalculate();
+    editorErrors();
+    $("editor-" + firstError).focus();
+    return;
+  }
+  const next = lines[lines.indexOf(activeLine) + 1];
+  if (next) startEditor(next);
+  else editor.close();
+});
+$("editor-remove").addEventListener("click",() => {
+  if (!activeLine) return;
+  const line = activeLine;
+  afterEditor = () => $("undo-btn").focus();
+  editor.close();
+  activeLine = null;
+  removeLine(line);
+});
+editor.addEventListener("close",() => {
+  const entry = controls.get(openingLine);
+  const target = compact() ? entry?.compactButton : entry?.fields.qty;
+  activeLine = null;
+  openingLine = null;
+  if (afterEditor) afterEditor();
+  else (target ?? $("add")).focus({preventScroll:true});
+  afterEditor = null;
+});
+let wasCompact = compact();
+new ResizeObserver(() => {
+  if ($("line-frame").hidden) return;
+  const nowCompact = compact();
+  if (nowCompact === wasCompact) return;
+  wasCompact = nowCompact;
+  $("line-errors").hidden = nowCompact;
+  const current = document.activeElement;
+  if (!nowCompact && editor.open && activeLine) {
+    const key = lineKeys.find((name) => current === $("editor-" + name)) ?? "qty";
+    const selection = current === $("editor-" + key) ? [current.selectionStart,current.selectionEnd,current.selectionDirection] : null;
+    const field = controls.get(activeLine).fields[key];
+    if (current.getAttribute("aria-invalid") === "true") field.dataset.touched = "true";
+    recalculate();
+    afterEditor = () => {
+      field.focus();
+      if (selection) field.setSelectionRange(...selection);
+    };
+    editor.close();
+  } else if (nowCompact) {
+    for (const [line,{fields}] of controls) {
+      const key = lineKeys.find((name) => current === fields[name]);
+      if (!key || busy) continue;
+      const selection = [current.selectionStart,current.selectionEnd,current.selectionDirection];
+      startEditor(line,key,selection);
+      break;
+    }
+  }
+}).observe($("line-frame"));
+function compactRow(line) {
+  const item = document.createElement("li");
+  item.className = "compact-line";
+  item.innerHTML = '<div class="compact-line-copy"><strong></strong><small></small><span class="compact-line-amounts"><span class="muted"></span><span class="muted"></span><span>Importe <b></b></span></span><small class="error" hidden>Revisa los datos de este producto.</small></div><button type="button" class="btn ghost compact-line-edit" aria-haspopup="dialog"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 4h8a1.5 1.5 0 0 1 0 3H5v12h12v-8a1.5 1.5 0 0 1 3 0v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Zm13.8-1.4a1.5 1.5 0 0 1 2.1 0l.5.5a1.5 1.5 0 0 1 0 2.1l-1.2 1.2-2.6-2.6 1.2-1.2Zm-2.3 2.3 2.6 2.6-7.7 7.7-3.5.9.9-3.5 7.7-7.7Z"/></svg></button>';
+  const button = item.querySelector("button");
+  const id = line.product.sku + "-open";
+  const copy = item.querySelector(".compact-line-copy");
+  const label = "Editar " + line.product.name;
+  button.id = id;
+  button.setAttribute("aria-label",label);
+  button.setAttribute("aria-describedby",id + "-copy");
+  button.title = label;
+  copy.id = id + "-copy";
+  copy.querySelector("strong").textContent = line.product.name;
+  copy.querySelector("small").textContent = line.product.sku + " · " + line.product.unit;
+  button.addEventListener("click",() => startEditor(line));
+  $("compact-lines").append(item);
+  return {compactButton:button,compactIssue:copy.querySelector(".error"),compactAmounts:copy.querySelector(".compact-line-amounts").children};
+}
+function removeLine(line) {
+  const index = lines.indexOf(line);
+  removed = {line,index};
+  lines.splice(index,1);
+  dirty = true;
+  renderLines();
+  announce(line.product.name + " se quitó del borrador. Puedes deshacerlo.");
+}
+
+const normalize = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+function remaining(product) {
+  const line = lines.find((entry) => entry.product.sku === product.sku);
+  if (!line) return product.stock;
+  const left = product.stock - (quantity(line.qty) ?? 0n);
+  return left > 0n ? left : 0n;
+}
+function renderChoices() {
+  const query = normalize($("search").value);
+  const matches = products().filter((p) => normalize(p.name + " " + p.sku + " " + p.unit).includes(query));
+  $("match-count").textContent = matches.length === 1 ? "1 producto" : matches.length + " productos";
+  $("clear-query").hidden = !$("search").value;
+  $("no-match").hidden = matches.length !== 0;
+  $("choices").hidden = matches.length === 0;
+  $("choices").replaceChildren(...matches.map((product) => {
+    const item = document.createElement("li");
+    item.className = "choice";
+    item.innerHTML = '<div><strong></strong><small></small></div><div class="facts"><strong></strong><small></small></div><button class="btn" type="button">Agregar</button>';
+    const [name,price] = item.querySelectorAll("strong");
+    const [info,stock] = item.querySelectorAll("small");
+    const button = item.querySelector("button");
+    const available = remaining(product);
+    name.textContent = product.name;
+    info.textContent = product.sku + " · " + product.unit;
+    price.textContent = money(cents(product.price));
+    stock.textContent = available === 0n ? "Sin disponibilidad" : available === 1n ? "1 disponible" : available + " disponibles";
+    button.disabled = available === 0n;
+    button.setAttribute("aria-label","Agregar " + product.name + " al pedido");
+    button.addEventListener("click",() => {
+      if (!allowStores() || !products().includes(product) || remaining(product) === 0n) return;
+      const existing = lines.find((line) => line.product.sku === product.sku);
+      if (existing) existing.qty = ((quantity(existing.qty) ?? 0n) + 1n).toString();
+      else lines.push(makeLine(product));
+      if (removed?.line.product.sku === product.sku) removed = null;
+      dirty = true;
+      renderLines();
+      $("picker").close();
+      announce(product.name + " se agregó al pedido.");
+    });
+    return item;
+  }));
+}
+function openPicker() {
+  if (!allowStores() || busy) return;
+  $("search").value = "";
+  $("picker-scope").textContent = scope() + " · Precio de venta y cantidad disponible";
+  renderChoices();
+  $("picker").showModal();
+  $("search").focus();
+}
+$("add").addEventListener("click",() => openPicker());
+$("picker-close").addEventListener("click",() => $("picker").close());
+$("picker").addEventListener("close",() => $("add").focus());
+$("search").addEventListener("input",renderChoices);
+$("clear-query").addEventListener("click",() => { $("search").value = ""; renderChoices(); $("search").focus(); });
+function confirmDiscard({title,copy,accept,cancel,opener,action}) {
+  confirmAction = action;
+  confirmationOpener = opener;
+  $("confirm-title").textContent = title;
+  $("confirm-copy").textContent = copy;
+  $("confirm-accept").textContent = accept;
+  $("confirm-cancel").textContent = cancel;
+  $("confirm").showModal();
+  $("confirm-cancel").focus();
+}
+$("confirm-cancel").addEventListener("click",() => $("confirm").close());
+$("confirm-accept").addEventListener("click",() => {
+  $("confirm").close();
+  confirmAction();
+});
+$("confirm").addEventListener("close",() => {
+  if (!$("workspace").hidden) confirmationOpener?.focus();
+});
+if (canPickStore) $("store").addEventListener("change",() => {
+  const next = $("store").value;
+  function changeStore() {
+    store = next;
+    $("store").value = next;
+    removed = null;
+    lines = [];
+    dirty = true;
+    renderLines();
+    announce(next ? "Tienda seleccionada: " + next + "." : "No hay tienda seleccionada.");
+  }
+  if (!lines.length && !removed) { changeStore(); return; }
+  $("store").value = store;
+  confirmDiscard({title:"¿Cambiar de tienda?",copy:"Se quitarán los productos del borrador. Los precios y la disponibilidad corresponden a la tienda seleccionada.",accept:"Cambiar de tienda",cancel:"Conservar tienda",opener:$("store"),action:changeStore});
+});
+if (isEdit) {
+  ["customer","discount","notes"].forEach((id) => $(id).addEventListener("input",() => { dirty = true; recalculate(); }));
+  $("discount").addEventListener("blur",() => { $("discount").dataset.touched = "true"; recalculate(); });
+}
+function reset() {
+  $("sale").reset();
+  store = "Centro";
+  lines = initialLines();
+  removed = null;
+  dirty = false;
+  attempted = false;
+  if (isEdit) delete $("discount").dataset.touched;
+  renderLines();
+}
+function result(mode,title,copy,action) {
+  clearTimeout(toastTimer);
+  $("toast").textContent = "";
+  resultMode = mode;
+  $("workspace").hidden = true;
+  $("result").hidden = false;
+  $("result-title").textContent = title;
+  $("result-copy").textContent = copy;
+  $("result-action").textContent = action;
+  $("result-title").focus();
+  window.scrollTo(0,0);
+}
+function leave(destination,opener) {
+  if (busy) return;
+  const go = () => {
+    reset();
+    if (destination === "list") {
+      result("return","Pedidos de venta","Retorno simulado al listado de origen: Centro · Borrador. No se abre un pedido.", "Repetir la edición");
+    } else {
+      result("return","Inicio de Administración","Fin del recorrido de ejemplo. No se muestran pedidos ni datos guardados.",isEdit ? "Repetir la edición" : "Crear otro pedido");
+    }
+  };
+  if ($("workspace").hidden || !dirty) { go(); return; }
+  confirmDiscard({title:"¿Salir sin guardar?",copy:"Si sales ahora, perderás los cambios sin guardar en este pedido.",accept:"Descartar cambios y salir",cancel:"Seguir editando",opener,action:go});
+}
+$("back").addEventListener("click",() => leave(isEdit ? "list" : "home",$("back")));
+$("home").addEventListener("click",() => leave("home",$("home")));
+$("result-action").addEventListener("click",() => {
+  if (resultMode === "created") { leave("home",$("result-action")); return; }
+  if (resultMode === "edited") { leave("list",$("result-action")); return; }
+  $("result").hidden = true;
+  $("workspace").hidden = false;
+  $("back").focus();
+  window.scrollTo(0,0);
+});
+$("sale").addEventListener("submit",(event) => {
+  event.preventDefault();
+  if (busy) return;
+  attempted = true;
+  const failures = recalculate();
+  if (failures.length) {
+    toast(failures.length === 1 ? "Revisa 1 campo antes de guardar." : "Revisa " + failures.length + " campos antes de guardar.");
+    const first = failures[0];
+    if (compact()) {
+      for (const [line,{fields}] of controls) {
+        const key = lineKeys.find((name) => first === fields[name]);
+        if (!key) continue;
+        startEditor(line,key);
+        return;
+      }
+    }
+    first.focus({preventScroll:true});
+    first.scrollIntoView({block:"center"});
+    return;
+  }
+  busy = true;
+  $("sale").setAttribute("aria-busy","true");
+  const paused = [...$("sale").querySelectorAll("button,input,select,textarea")].filter((control) => !control.disabled);
+  paused.forEach((control) => { control.disabled = true; });
+  $("save").lastElementChild.textContent = "Guardando…";
+  announce("Guardando el borrador.");
+  setTimeout(() => {
+    busy = false;
+    dirty = false;
+    paused.forEach((control) => { control.disabled = false; });
+    $("sale").removeAttribute("aria-busy");
+    $("save").lastElementChild.textContent = "Guardar";
+    if (isEdit) {
+      result("edited","Cambios guardados","Camila Torres guardó los cambios. El pedido sigue en borrador; se conservan la tienda y la creadora originales.","Volver a los pedidos de venta");
+    } else {
+      result("created","Pedido creado","El pedido se guardó como borrador. Tu acceso permite crear pedidos, no consultar el pedido guardado.","Volver al inicio");
+    }
+  },450);
+});
+renderLines();
+
+</script>
+</body>
+</html>

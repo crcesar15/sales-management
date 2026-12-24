@@ -1,0 +1,28 @@
+{
+  "title": "Ventas · Detalle, pagos y entrega",
+  "brief": "Prototipo coordinado de Administración con datos ficticios. El pedido #1048 muestra deuda por una entrega acreditada, aun sin origen documentado, y un pago histórico con tarjeta; el #1052 muestra un anticipo y la vista previa de una entrega completa. Los enlaces conservan el resultado dentro del flujo de demostración. Sin cambios de producción ni POS.",
+  "feature": "odd/tasks/issue-44-sale-access.md",
+  "artboards": [
+    {
+      "file": "01-detail.html",
+      "title": "Detalle de venta · Escritorio claro",
+      "tradeoff": "El saldo y las acciones quedan a la vista junto al pedido; la cronología y los comprobantes completos quedan más abajo para no competir con la consulta inicial.",
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "file": "02-payment.html",
+      "title": "Registrar pago · Teléfono oscuro",
+      "tradeoff": "El cobro enfocado conserva cliente, saldo y turno receptor; los comprobantes anteriores se consultan al volver al pedido, sin llenar el formulario de contexto histórico.",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "file": "03-handover.html",
+      "title": "Entrega de productos · Tableta horizontal",
+      "tradeoff": "La decisión prioriza lotes y consecuencias sobre stock y deuda; exige revisar otra lista cuando cambia la disponibilidad, sin sustituir lotes silenciosamente.",
+      "width": 1024,
+      "height": 768
+    }
+  ]
+}

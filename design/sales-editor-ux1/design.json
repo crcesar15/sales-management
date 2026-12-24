@@ -1,0 +1,28 @@
+{
+  "title": "Pedidos de venta · Crear y editar",
+  "brief": "UX1-B · Administración. Mismo flujo y vocabulario para un alta con permiso de creación y para el borrador de una colega editable con autorización. El selector usa exclusivamente la tienda del pedido. La edición se muestra solo para un borrador de origen administrativo; no representa edición de POS ni de origen desconocido. Los datos, importes y guardados son simulados.",
+  "feature": "odd/tasks/issue-44-sale-access.md",
+  "artboards": [
+    {
+      "file": "01-create.html",
+      "title": "Crear pedido de venta · Escritorio claro",
+      "tradeoff": "Formulario dedicado y resumen lateral cuando cabe. La cuenta de Ana puede crear pero no consultar el pedido guardado; el resultado confirma el alta y vuelve a Inicio, sin detalle ni lista.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-edit.html",
+      "title": "Editar pedido #1830 · Escritorio claro",
+      "tradeoff": "Conserva el orden y alinea los importes, con espacio para distinguir a la creadora de quien guarda. El cliente, descuento y notas pertenecen a la edición; el retorno al listado se ilustra sin salir del prototipo.",
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "file": "03-mobile.html",
+      "title": "Editar líneas del pedido · Teléfono oscuro",
+      "tradeoff": "Dos líneas de ejemplo permiten comparar cantidad, precio e importe sin abrir el editor. Un panel inferior edita un producto a la vez y valida antes de avanzar; la búsqueda conserva su propio panel. Guardar sigue después del resumen.",
+      "width": 390,
+      "height": 844
+    }
+  ]
+}
