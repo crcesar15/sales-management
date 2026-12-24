@@ -23,6 +23,7 @@ for (const { precision, balance, first, remainder, quickFill } of [
         data.component = 'SalesOrders/Edit/Index';
         data.url = orderPath;
         data.props.saleActions = { edit: false, manage: true, collect: true };
+        data.props.canReceivePayments = true;
         const settings = data.props.auth.settings;
         data.props.auth.settings = {
           ...settings,

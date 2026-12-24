@@ -3,27 +3,35 @@ import { login } from './helpers';
 import { hydrate } from './precisionFixture';
 
 const saleActions = { edit: false, manage: true, collect: true };
+const noReassignment = { reassignable_receipt_ids: [], receipt_reassignment_targets: [] };
+
+const partiallyPaidOrder = {
+  id: 61001, status: 'validated', customer_id: null, payment_status: 'partially_paid',
+  total: 10.12, sub_total: 10.12, discount: 0, tax_amount: 0, outstanding_balance: 5.12,
+  exact: { total: '10.125', sub_total: '10.125', outstanding_balance: '5.125', discount: '0', tax_amount: '0' },
+  items: [{ id: 1, quantity: 1, unit_price: 10.12, line_total: 10.12, line_discount: 0,
+    exact: { unit_price: '10.125', line_total: '10.125', line_discount: '0' } }], payments: [{ id: 1, payment_method: 'transfer', amount: 5, exact: { amount: '5.00', received_amount: '5.00', settlement_rounding: '0.00', excess_amount: '0.00' } }],
+  created_at: '2025-01-01T00:00:00Z',
+};
 
 test('Sales quotes the exact historical balance and keeps applied payments distinct from receipts', async ({ page }) => {
   await login(page);
   const path = '/sales-orders/61001/edit';
   const paymentPath = '/sales-orders/61001/pay';
-  const order = {
-    id: 61001, status: 'validated', customer_id: null, payment_status: 'partially_paid',
-    total: 10.12, sub_total: 10.12, discount: 0, tax_amount: 0, outstanding_balance: 5.12,
-    exact: { total: '10.125', sub_total: '10.125', outstanding_balance: '5.125', discount: '0', tax_amount: '0' },
-    items: [{ id: 1, quantity: 1, unit_price: 10.12, line_total: 10.12, line_discount: 0,
-      exact: { unit_price: '10.125', line_total: '10.125', line_discount: '0' } }], payments: [{ id: 1, payment_method: 'transfer', amount: 5, exact: { amount: '5.00', received_amount: '5.00', settlement_rounding: '0.00', excess_amount: '0.00' } }],
-    created_at: '2025-01-01T00:00:00Z',
-  };
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order, saleActions }, 2);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: partiallyPaidOrder, saleActions, canReceivePayments: true, ...noReassignment }, 2);
   await page.route(`**${paymentPath}`, route => route.abort());
   await page.goto(path);
   await expect(page.locator('aside').getByText('USD 10.125', { exact: true })).toHaveCount(2);
   await expect(page.getByText('USD 10.125', { exact: true }).filter({ visible: true })).toHaveCount(4);
   await expect(page.getByText('USD 5.125', { exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /Transferencia/ })).toBeVisible();
   await page.getByRole('button', { name: 'Pagos', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Pagos' });
+  await dialog.getByRole('combobox').click();
+  const methods = page.getByRole('listbox');
+  await expect.soft(methods.getByRole('option')).toHaveCount(2);
+  await expect(methods.getByRole('option', { name: 'QR', exact: true })).toBeVisible();
+  await methods.getByRole('option', { name: 'Efectivo', exact: true }).click();
   const amount = dialog.locator('#payment-amount-0');
   await expect(amount).toHaveValue('5.13');
   await amount.fill('5.126');
@@ -54,7 +62,7 @@ test('Sales explains an overflowing receipt and allows an exact partial amount',
       exact: { unit_price: '9999999999.999999', line_total: '9999999999.999999', line_discount: '0' } }], payments: [],
     created_at: '2025-01-01T00:00:00Z',
   };
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order, saleActions }, 2);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order, saleActions, canReceivePayments: true }, 2);
   await page.route(`**${paymentPath}`, route => route.abort());
   await page.goto(path);
   await page.getByRole('button', { name: 'Pagos', exact: true }).click();
@@ -67,4 +75,14 @@ test('Sales explains an overflowing receipt and allows an exact partial amount',
   await expect(warning).toHaveCount(0);
   await expect(amount).toHaveAttribute('aria-invalid', 'false');
   await expect(dialog.getByText('USD 9999999998.999999', { exact: true })).toBeVisible();
+});
+
+test('Sales preserves payment history but hides collection without a receiving shift', async ({ page }) => {
+  await login(page);
+  const path = '/sales-orders/61001/edit';
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: partiallyPaidOrder, saleActions, canReceivePayments: false, ...noReassignment }, 2);
+  await page.goto(path);
+
+  await expect(page.getByRole('cell', { name: /Transferencia/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pagos', exact: true })).toHaveCount(0);
 });
