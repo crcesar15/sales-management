@@ -191,7 +191,7 @@ it('preserves line and percentage order discounts when an admin updates a POS dr
     $payload['discount_value'] = 10;
     $this->actingAs($this->cashier)->post(route('pos.sales.store'), $payload);
     $order = SalesOrder::query()->sole();
-    $this->cashier->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+    $this->cashier->givePermissionTo(PermissionsEnum::SALES_MANAGE->value, PermissionsEnum::SALES_VIEW->value);
 
     $this->actingAs($this->cashier)->put(route('sales-orders.update', $order), [
         'customer_id' => null,

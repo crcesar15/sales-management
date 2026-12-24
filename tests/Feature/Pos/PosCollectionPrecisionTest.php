@@ -126,7 +126,7 @@ it('requires a fresh POS confirmation when the buyer changes without changing th
         ->and($batch->sold_quantity)->toBe(0);
 
     if ($replacementId !== null) {
-        $actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+        $actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value, PermissionsEnum::SALES_VIEW->value);
         $this->patch(route('sales-orders.validate', $order))->assertSessionHasNoErrors();
         $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])
             ->assertSessionHasErrors(['fulfillment' => 'The handover list is no longer available. Generate a new list.']);

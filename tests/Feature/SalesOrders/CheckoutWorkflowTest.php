@@ -27,10 +27,10 @@ use App\Models\User;
 use App\Services\SalesOrderService;
 
 beforeEach(function (): void {
-    $this->store = Store::factory()->create();
+    $this->store = Store::factory()->create(['status' => 'active']);
     $this->actor = User::factory()->create();
     $this->actor->stores()->attach($this->store);
-    $this->actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+    $this->actor->givePermissionTo(PermissionsEnum::SALES_MANAGE, PermissionsEnum::SALES_VIEW);
     $this->shift = CashRegisterShift::factory()->create([
         'cash_register_id' => CashRegister::factory()->create(['store_id' => $this->store])->id,
         'user_id' => $this->actor->id,

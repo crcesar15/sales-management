@@ -26,7 +26,7 @@ use App\Models\VariantStoreLocation;
 use App\Services\SalesOrderService;
 
 beforeEach(function (): void {
-    $this->store = Store::factory()->create();
+    $this->store = Store::factory()->create(['status' => 'active']);
     $this->cashier = User::factory()->create();
     $this->cashier->stores()->attach($this->store);
     $this->cashier->givePermissionTo(PermissionsEnum::POS_ACCESS->value);
@@ -59,7 +59,7 @@ beforeEach(function (): void {
     ]);
 });
 
-it('previews POS fulfillment in FEFO order without changing inventory', function (): void {
+it('SalesAccess previews own POS fulfillment in FEFO order without changing inventory', function (): void {
     VariantStoreLocation::factory()->create(['product_variant_id' => $this->variant->id, 'store_id' => $this->store->id, 'location_code' => 'A-03']);
     $order = createPosOrder($this->cashier, $this->variant, 7);
 
@@ -98,11 +98,11 @@ it('requires authentication to generate a POS preview', function (): void {
         ->assertUnauthorized();
 });
 
-it('rejects a draft owned by another cashier and shift', function (): void {
+it('SalesAccess rejects a preview for a visible draft owned by another cashier and shift', function (): void {
     $order = createPosOrder($this->cashier, $this->variant, 1);
     $otherCashier = User::factory()->create();
     $otherCashier->stores()->attach($this->store);
-    $otherCashier->givePermissionTo(PermissionsEnum::POS_ACCESS->value);
+    $otherCashier->givePermissionTo(PermissionsEnum::POS_ACCESS, PermissionsEnum::SALES_VIEW_ALL);
     CashRegisterShift::factory()->create([
         'cash_register_id' => CashRegister::factory()->create(['store_id' => $this->store]),
         'user_id' => $otherCashier,
@@ -123,7 +123,7 @@ it('tracks remaining stock across duplicate variant lines', function (): void {
         ->assertJsonCount(3, 'data.allocations');
 });
 
-it('reports only fulfillable stock in POS product search', function (): void {
+it('SalesAccess reports only fulfillable stock in POS product search', function (): void {
     VariantStoreLocation::factory()->create(['product_variant_id' => $this->variant->id, 'store_id' => $this->store->id, 'location_code' => 'B-12']);
     $this->actingAs($this->cashier, 'sanctum')
         ->getJson(route('api.v1.variants.search', [
@@ -135,6 +135,21 @@ it('reports only fulfillable stock in POS product search', function (): void {
         ->assertJsonPath('data.0.stock', 10)
         ->assertJsonPath('data.0.location_code', 'B-12');
 });
+
+it('SalesAccess rejects unscoped POS variant searches requesting sale location', function (string $context): void {
+    $foreign = Store::factory()->create(['status' => 'active']);
+    $query = ['filter' => $this->variant->identifier, 'includes' => 'saleUnits,location'];
+    if ($context !== 'missing') {
+        $query['store_id'] = $context === 'foreign' ? $foreign->id : $this->store->id;
+    }
+    $this->actingAs($this->cashier, 'sanctum');
+    if ($context === 'revoked') {
+        $this->getJson(route('api.v1.variants.search', $query))->assertOk()->assertJsonPath('data.0.stock', 10);
+        $this->cashier->stores()->detach($this->store);
+    }
+    $this->getJson(route('api.v1.variants.search', $query))->assertStatus($context === 'missing' ? 422 : 403)
+        ->assertJsonMissingPath('data');
+})->with(['missing', 'foreign', 'revoked']);
 
 function createPosOrder(User $cashier, ProductVariant $variant, int $quantity, bool $duplicateLines = false): SalesOrder
 {

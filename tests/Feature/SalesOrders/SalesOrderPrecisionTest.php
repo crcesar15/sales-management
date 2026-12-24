@@ -28,10 +28,10 @@ use App\Models\User;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
-    $this->store = Store::factory()->create();
+    $this->store = Store::factory()->create(['status' => 'active']);
     $this->actor = User::factory()->create(['locale' => UserLocale::ENGLISH]);
     $this->actor->stores()->attach($this->store);
-    $this->actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value, PermissionsEnum::SALES_VIEW->value, PermissionsEnum::POS_ACCESS->value);
+    $this->actor->givePermissionTo(PermissionsEnum::SALES_CREATE, PermissionsEnum::SALES_MANAGE, PermissionsEnum::SALES_VIEW, PermissionsEnum::POS_ACCESS);
     $this->actingAs($this->actor);
     Setting::factory()->create(['key' => 'decimal_precision', 'value' => '2', 'group' => 'finance']);
     Setting::factory()->create(['key' => 'tax_rate', 'value' => '0', 'group' => 'tax']);

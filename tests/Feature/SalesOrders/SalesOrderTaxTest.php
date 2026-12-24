@@ -26,7 +26,7 @@ beforeEach(function () {
         'group' => 'sales',
     ]);
 
-    $this->store = Store::factory()->create();
+    $this->store = Store::factory()->create(['status' => 'active']);
     $this->actor = User::factory()->create();
     $this->actor->stores()->attach($this->store->id);
 
@@ -114,7 +114,7 @@ it('saves tax_amount and total with a 13% tax rate and a percentage discount', f
 });
 
 it('creates an order with a line discount without an open register', function (): void {
-    $this->actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+    $this->actor->givePermissionTo(PermissionsEnum::SALES_CREATE);
 
     $this->actingAs($this->actor)->post(route('sales-orders.store'), [
         'store_id' => $this->store->id,

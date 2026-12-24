@@ -26,10 +26,10 @@ use App\Services\SalesOrderService;
 use function Pest\Laravel\actingAs;
 
 beforeEach(function (): void {
-    $this->store = Store::factory()->create();
+    $this->store = Store::factory()->create(['status' => 'active']);
     $this->actor = User::factory()->create();
     $this->actor->stores()->attach($this->store);
-    $this->actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+    $this->actor->givePermissionTo(PermissionsEnum::SALES_MANAGE, PermissionsEnum::SALES_VIEW);
     $this->shift = CashRegisterShift::factory()->create([
         'cash_register_id' => CashRegister::factory()->create(['store_id' => $this->store])->id,
         'user_id' => $this->actor->id,
@@ -58,7 +58,7 @@ beforeEach(function (): void {
     $this->service->validate($this->order, $this->actor);
 });
 
-it('returns a temporary FEFO handover list without persisting allocations', function (): void {
+it('SalesAccess returns a temporary FEFO handover list without persisting allocations', function (): void {
     $response = actingAs($this->actor, 'sanctum')
         ->getJson(route('api.v1.sales-orders.handover-preview', $this->order));
 
@@ -70,6 +70,24 @@ it('returns a temporary FEFO handover list without persisting allocations', func
     expect($this->order->items()->firstOrFail()->stockAllocations)->toBeEmpty()
         ->and($this->batch->refresh()->remaining_quantity)->toBe(5);
 });
+
+it('SalesAccess refuses an Administration preview before disclosing allocations after revocation', function (string $revocation): void {
+    actingAs($this->actor, 'sanctum');
+    $url = route('api.v1.sales-orders.handover-preview', $this->order);
+    $this->getJson($url)->assertOk();
+
+    $current = User::query()->findOrFail($this->actor->id);
+    match ($revocation) {
+        'assignment' => $current->stores()->detach($this->store),
+        'consultation' => $current->revokePermissionTo(PermissionsEnum::SALES_VIEW),
+        'management' => $current->revokePermissionTo(PermissionsEnum::SALES_MANAGE),
+        default => throw new LogicException('Unknown preview revocation: ' . $revocation),
+    };
+
+    $this->getJson($url)->assertForbidden()->assertJsonMissingPath('data');
+    expect($this->order->items()->sole()->stockAllocations()->exists())->toBeFalse()
+        ->and($this->batch->refresh()->remaining_quantity)->toBe(5);
+})->with(['assignment', 'consultation', 'management']);
 
 it('requires sales-management permission to generate a handover list', function (): void {
     $unauthorizedUser = User::factory()->create();

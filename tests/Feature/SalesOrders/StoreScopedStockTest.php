@@ -26,12 +26,13 @@ use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseCount;
 
 beforeEach(function () {
-    $this->storeA = Store::factory()->create(['name' => 'Store A']);
-    $this->storeB = Store::factory()->create(['name' => 'Store B']);
+    $this->storeA = Store::factory()->create(['name' => 'Store A', 'status' => 'active']);
+    $this->storeB = Store::factory()->create(['name' => 'Store B', 'status' => 'active']);
 
     $this->actor = User::factory()->create();
     $this->actor->stores()->attach([$this->storeA->id, $this->storeB->id]);
     $this->actor->givePermissionTo(
+        PermissionsEnum::SALES_CREATE->value,
         PermissionsEnum::SALES_MANAGE->value,
         PermissionsEnum::SALES_VIEW->value,
     );

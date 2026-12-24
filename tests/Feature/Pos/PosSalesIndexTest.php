@@ -24,9 +24,10 @@ use App\Models\User;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
-    $this->store = Store::factory()->create();
-    $this->otherAssignedStore = Store::factory()->create();
-    $this->unassignedStore = Store::factory()->create();
+    $this->withoutVite();
+    $this->store = Store::factory()->create(['status' => 'active']);
+    $this->otherAssignedStore = Store::factory()->create(['status' => 'active']);
+    $this->unassignedStore = Store::factory()->create(['status' => 'active']);
     $this->cashier = User::factory()->create();
     $this->cashier->stores()->attach([$this->store->id, $this->otherAssignedStore->id]);
     $this->cashier->givePermissionTo(PermissionsEnum::POS_ACCESS->value);
@@ -40,7 +41,8 @@ beforeEach(function (): void {
     ]);
 });
 
-it('shows own sales and all drafts from the active shift store', function (): void {
+it('SalesAccess shows own sales and shared drafts with view-all in the active shift store', function (): void {
+    $this->cashier->givePermissionTo(PermissionsEnum::SALES_VIEW_ALL);
     $ownSale = SalesOrder::factory()->create([
         'user_id' => $this->cashier,
         'store_id' => $this->store,
@@ -191,7 +193,8 @@ it('applies search status and date filters to visible sales', function (): void 
         );
 });
 
-it('allows read-only access to visible sales and shared drafts', function (): void {
+it('SalesAccess allows read-only access to own sales and view-all shared drafts', function (): void {
+    $this->cashier->givePermissionTo(PermissionsEnum::SALES_VIEW_ALL);
     $ownSale = SalesOrder::factory()->create([
         'user_id' => $this->cashier,
         'store_id' => $this->store,
@@ -212,6 +215,47 @@ it('allows read-only access to visible sales and shared drafts', function (): vo
                 ->where('order.id', $order->id)
             );
     }
+});
+
+it('SalesAccess hides peer drafts from POS-only lists, searches and direct IDs', function (string $surface): void {
+    $ownDraft = SalesOrder::factory()->for($this->cashier)->for($this->store)->create(['cash_register_shift_id' => $this->shift->id]);
+    $peerDraft = SalesOrder::factory()->for($this->otherCashier)->for($this->store)
+        ->for(Customer::factory()->state(['first_name' => 'PeerDraftSaleAccess']))->create();
+
+    $this->actingAs($this->cashier);
+    match ($surface) {
+        'list' => $this->get(route('pos.sales.index'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('orders.data', 1)->where('orders.data.0.id', $ownDraft->id)->where('currentShiftDraftCount', 1)),
+        'search' => $this->get(route('pos.sales.index', ['search' => 'PeerDraftSaleAccess']))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('orders.data', 0)),
+        'direct' => $this->getJson(route('pos.sales.show', $peerDraft))->assertNotFound()->assertJsonMissingPath('props.order'),
+        default => throw new LogicException('Unknown POS sales surface: ' . $surface),
+    };
+})->with(['list', 'search', 'direct']);
+
+it('SalesAccess keeps a peer draft read-only even when consultation is granted', function (): void {
+    $this->cashier->givePermissionTo(PermissionsEnum::SALES_VIEW_ALL);
+    $peerShift = CashRegisterShift::factory()->create([
+        'cash_register_id' => CashRegister::factory()->for($this->store),
+        'user_id' => $this->otherCashier->id,
+        'status' => CashRegisterShiftStatus::OPEN,
+    ]);
+    $peerDraft = SalesOrder::factory()->for($this->otherCashier)->for($this->store)->create(['cash_register_shift_id' => $peerShift->id]);
+
+    $this->actingAs($this->cashier)->get(route('pos.sales.show', $peerDraft))->assertOk();
+    $this->get(route('pos.sales.edit', $peerDraft))->assertRedirect(route('pos'));
+    $this->get(route('pos.sales.payment', $peerDraft))->assertRedirect(route('pos'));
+});
+
+it('SalesAccess hides own sales after POS store assignment is removed', function (): void {
+    $this->cashier->givePermissionTo(PermissionsEnum::SALES_VIEW_ALL);
+    $order = SalesOrder::factory()->for($this->cashier)->for($this->store)->create(['cash_register_shift_id' => $this->shift->id]);
+
+    $this->actingAs($this->cashier)->get(route('pos.sales.show', $order))->assertOk();
+    $this->cashier->stores()->detach();
+    $this->getJson(route('pos.sales.show', $order))->assertNotFound()->assertJsonMissingPath('props.order');
+    $this->get(route('pos.sales.index'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('orders.data', 0)->where('currentShiftDraftCount', 0));
 });
 
 it('does not expose orders outside the POS visibility scope', function (): void {

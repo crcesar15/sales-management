@@ -9,6 +9,7 @@ declare(strict_types=1);
  */
 
 use App\Enums\PermissionsEnum;
+use App\Models\Batch;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Store;
@@ -64,6 +65,22 @@ it('limits suggestions to distinct codes from the accessible store', function ()
         ->assertOk()->assertJsonPath('data', ['A-01', 'A-02']);
     $outsider = Store::factory()->create(['status' => 'active']);
     $this->actingAs($this->user, 'sanctum')->getJson(route('api.v1.stores.location-codes.index', $outsider))->assertForbidden();
+});
+
+it('SalesAccess preserves generic inventory availability without granting POS location access', function (): void {
+    Batch::factory()->for($this->variant)->for($this->store)->create([
+        'initial_quantity' => 6, 'remaining_quantity' => 6, 'status' => 'active', 'unit_cost' => '11.17',
+    ]);
+    VariantStoreLocation::factory()->create([
+        'product_variant_id' => $this->variant->id, 'store_id' => $this->store->id, 'location_code' => 'A-03',
+    ]);
+    $query = ['filter' => $this->variant->identifier, 'store_id' => $this->store->id];
+
+    $this->actingAs($this->user, 'sanctum')->getJson(route('api.v1.variants.search', $query))
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.stock', 6)
+        ->assertJsonMissingPath('data.0.location_code')->assertJsonMissingPath('data.0.unit_cost')->assertDontSee('11.17');
+    $this->getJson(route('api.v1.variants.search', [...$query, 'includes' => 'location']))
+        ->assertForbidden()->assertJsonMissingPath('data');
 });
 
 it('denies editing without inventory permission', function (): void {

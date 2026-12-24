@@ -64,7 +64,7 @@ beforeEach(function (): void {
     $this->seed(SettingsSeeder::class);
     $store = Store::factory()->create(['status' => 'active']);
     $register = CashRegister::factory()->for($store)->create();
-    $this->cashier = User::factory()->create()->givePermissionTo(Grant::SALES_MANAGE, Grant::SHIFTS_VIEW, Grant::SHIFTS_OPEN, Grant::SHIFTS_CLOSE);
+    $this->cashier = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_MANAGE, Grant::SHIFTS_VIEW, Grant::SHIFTS_OPEN, Grant::SHIFTS_CLOSE);
     $this->cashier->stores()->attach($store);
     $this->corrector = User::factory()->create()->givePermissionTo(
         Grant::SALES_VIEW, Grant::SALES_VIEW_ALL, Grant::SALES_MANAGE, Grant::SHIFTS_VIEW, Grant::SHIFTS_VIEW_ALL, Grant::ACTIVITY_LOGS_VIEW,

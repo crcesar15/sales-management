@@ -9,18 +9,23 @@ use App\Models\CustomerReceivableEntry;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\Setting;
+use App\Models\Store;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Factory;
 
+/** @pest-property Factory<SalesOrder> $deliveredSale */
 beforeEach(function (): void {
-    $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+    $actor = User::factory()->create()->givePermissionTo(PermissionsEnum::SALES_VIEW, PermissionsEnum::SALES_MANAGE);
+    $store = Store::factory()->create(['status' => 'active']);
+    $actor->stores()->attach($store);
+    $this->deliveredSale = SalesOrder::factory()->for($actor)->for($store)->state(['status' => SalesOrderStatus::FULFILLED]);
     $this->actingAs($actor);
     Setting::factory()->create(['key' => 'decimal_precision', 'value' => '2', 'group' => 'finance']);
 });
 
 it('settles only the exact debt and records the receipt separately', function (string $debt, int $precision, string $received, string $rounding): void {
     Setting::set('decimal_precision', (string) $precision);
-    $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => $debt]);
+    $order = $this->deliveredSale->createOne(['total' => $debt]);
     $this->post(route('sales-orders.pay', $order), ['payments' => [
         ['payment_method' => 'transfer', 'amount' => $received],
     ]])->assertRedirect()->assertSessionHasNoErrors();
@@ -45,7 +50,7 @@ it('settles only the exact debt and records the receipt separately', function (s
 ]);
 
 it('preserves the exact partial debt until the last receipt', function (): void {
-    $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => '10.125']);
+    $order = $this->deliveredSale->createOne(['total' => '10.125']);
     $url = route('sales-orders.pay', $order);
     $this->post($url, ['payments' => [['payment_method' => 'transfer', 'amount' => '5.00']]])
         ->assertRedirect()->assertSessionHasNoErrors();
@@ -67,7 +72,7 @@ it('preserves the exact partial debt until the last receipt', function (): void 
 });
 
 it('rejects excess or overprecise manual receipts without posting any part of the batch', function (string $amount): void {
-    $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => '11.125']);
+    $order = $this->deliveredSale->createOne(['total' => '11.125']);
     $before = $order->refresh()->getAttributes();
     $this->post(route('sales-orders.pay', $order), ['payments' => [
         ['payment_method' => 'transfer', 'amount' => '1.00'],
@@ -80,7 +85,7 @@ it('rejects excess or overprecise manual receipts without posting any part of th
 
 it('rejects an overflowing receipt without preventing a representable split', function (): void {
     Setting::set('decimal_precision', '0');
-    $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => '9999999999.99']);
+    $order = $this->deliveredSale->createOne(['total' => '9999999999.99']);
     $before = $order->refresh()->getAttributes();
     $url = route('sales-orders.pay', $order);
     $this->post($url, ['payments' => [

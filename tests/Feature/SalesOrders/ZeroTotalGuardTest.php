@@ -14,10 +14,10 @@ use App\Models\Store;
 use App\Models\User;
 
 it('preserves an administrative zero-total order without validating or handing it over', function (string $action): void {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $actor = User::factory()->create();
     $actor->stores()->attach($store);
-    $actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
+    $actor->givePermissionTo(PermissionsEnum::SALES_CREATE, PermissionsEnum::SALES_VIEW, PermissionsEnum::SALES_MANAGE);
     $variant = ProductVariant::factory()->create(['product_id' => Product::factory()]);
     $batch = Batch::factory()->create([
         'product_variant_id' => $variant, 'store_id' => $store, 'expiry_date' => now()->addMonth(),
