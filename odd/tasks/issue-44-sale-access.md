@@ -1,6 +1,6 @@
 # SAL-01 / #44 — Sale access, collaboration and continuity by channel
 
-Checkout `issue-44-sale-access` · `development` base `0eb8e28a` · T2 complete; remaining implementation on hold.
+Checkout `issue-44-sale-access` · `development` base `0eb8e28a` · T2 complete; T3 authorized; later implementation on hold.
 
 ## Specs
 
@@ -96,3 +96,4 @@ For [#54](https://github.com/crcesar15/sales-management/issues/54) S7/T6, #44 su
 - L23 · T2 candidate against seal 3d0247de: 28 PHP paths and 10 Vue/TS paths. Amended group passed (123 deprecated, 1376 assertions); after moving legacy validation to SearchVariantsRequest, 83 deprecated, 644 assertions, no failures. 17 non-POS failures reproduced and matched in isolated 118ed602 with the same dependency versions. Await final review and comparison.
 - L24 · T2 only, compared with 118ed602: 834d2473 + 3d0247de test seals, 985cf7a3 Web/API (single authorization boundary across 28 PHP files), 9894e49c existing UI wiring (10 files). Independent re-review passed T2 S4–S6 and test integrity on those exact changes before local commits. Gallery detail revocation verified in source, not a dedicated HTTP case. No origin inference, role grants, migrations, redesign or publication.
 - L25 · Final testing SQLite :memory: with temporary process key: `XDEBUG_MODE=off php artisan test --compact` exit 2, 19,031 assertions, 58 passed, 1,267 deprecated, 17 failed. All 17 failure signatures matched the isolated 118ed602 run filtered to BrandTest, CatalogTest, CategoryTest, MeasurementUnitTest and VendorCrudTest (archived counts, catalog contract, vendor redirects). No T2 failures. Scoped Pint/PHPStan (45 PHP files) and ESLint (10 frontend files) passed. Global PHPStan exit 1 (3), ESLint exit 1 (25 errors, 3 warnings) unchanged vs L19. Type-check and build passed. `bash scripts/ai/playwright.sh` passed 214 before L21 backend amendment; no subsequent frontend changes. Final `npm run test:e2e -- --project=audit` passed 16. General browser coverage is not a dedicated T2 permission matrix. Next: T3 requires separate authorization.
+- L26 · “Continua con T3” → “Sí, implementar y verificar T3 (recomendado)”. Owner lifted the hold for T3 only at clean 51a93c3a: S5–S7 incremental migration, Web/API and existing controls, isolated synthetic tests, independent review and local checkpoints. No operational data, POS redesign, GitHub, publication, T4, T5 or UX1-C. Start with the test contract.
