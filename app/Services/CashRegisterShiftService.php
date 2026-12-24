@@ -8,7 +8,6 @@ use App\Enums\CashMovementType;
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\CashRegisterStatus;
 use App\Enums\PaymentMethod;
-use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterMovement;
@@ -532,7 +531,6 @@ final class CashRegisterShiftService
         return SalesOrder::query()
             ->where('cash_register_shift_id', $shift->id)
             ->where('status', SalesOrderStatus::DRAFT)
-            ->where('payment_status', SalesOrderPaymentStatus::PENDING)
             ->count();
     }
 

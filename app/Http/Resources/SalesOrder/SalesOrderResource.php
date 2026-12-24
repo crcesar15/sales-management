@@ -60,6 +60,8 @@ final class SalesOrderResource extends JsonResource
             'completed_at' => $this->completed_at?->toISOString(),
             'paid_at' => $this->paid_at?->toISOString(),
             'cancelled_at' => $this->cancelled_at?->toISOString(),
+            'cancelled_by' => $this->whenLoaded('canceller', fn (User $user): array => ['id' => $user->id, 'full_name' => $user->full_name]),
+            'cancellation_cashier_status' => $this->when($this->relationLoaded('canceller'), fn () => $this->cancellation_cashier_status),
             'cancellation_reason' => $this->cancellation_reason,
             'customer_id' => $this->customer_id,
             'user_id' => $this->user_id,
@@ -76,7 +78,9 @@ final class SalesOrderResource extends JsonResource
                 'tax_id' => $this->customer?->tax_id,
                 'tax_id_name' => $this->customer?->tax_id_name,
             ]),
-            'user' => $this->whenLoaded('user', fn () => (new UserResource($this->user))->resolve()),
+            'user' => $this->whenLoaded('user', fn (User $user): array => $user->trashed()
+                ? ['id' => $user->id, 'full_name' => $user->full_name]
+                : (new UserResource($user))->resolve()),
             'store' => $this->whenLoaded('store', fn () => (new StoreResource($this->store))->resolve()),
             'cash_register_shift' => $this->whenLoaded('cashRegisterShift', function (CashRegisterShift $shift) use ($request): ?array {
                 $actor = $request->user();

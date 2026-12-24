@@ -472,6 +472,35 @@ final class SalesOrderService
         });
     }
 
+    public function canExceptionallyCancelPosDraft(SalesOrder $order, User $actor): bool
+    {
+        $shift = $order->cashRegisterShift;
+
+        return $this->saleAccess->canAttemptExceptionalPosCancellation($actor, $order, $shift)
+            && $shift?->status === CashRegisterShiftStatus::OPEN
+            && $this->isExceptionallyCancellableDraft($order);
+    }
+
+    public function exceptionallyCancelPosDraft(SalesOrder $order, string $cashierStatus, string $reason, User $actor): void
+    {
+        DB::transaction(function () use ($order, $cashierStatus, $reason, $actor): void {
+            // Serialize with POS checkout/discard and shift closure before locking the sale.
+            $shift = $order->cash_register_shift_id === null
+                ? null
+                : CashRegisterShift::query()->with('register')->lockForUpdate()->find($order->cash_register_shift_id);
+            $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
+            $currentActor = User::query()->find($actor->id);
+            abort_if($currentActor === null || $currentActor->status !== 'active', 401);
+            abort_unless($this->saleAccess->canAttemptExceptionalPosCancellation($currentActor, $lockedOrder, $shift), 403);
+
+            if ($shift?->status !== CashRegisterShiftStatus::OPEN) {
+                throw new InvalidArgumentException('The original POS shift must be open to cancel this draft.');
+            }
+
+            $this->cancelLockedOrder($lockedOrder, $reason, $currentActor, $cashierStatus);
+        });
+    }
+
     /** @param array<int, array{payment_method: string, amount: int|float|string, reference?: string|null, tendered_amount?: int|float|string|null, change_amount?: int|float|string}> $payments */
     private function recordPayments(SalesOrder $order, array $payments, User $actor, ?int $confirmedPrecision, ?CashRegisterShift $checkoutShift = null): SalesOrder
     {
@@ -569,21 +598,46 @@ final class SalesOrderService
         });
     }
 
-    private function cancelLockedOrder(SalesOrder $lockedOrder, string $reason, User $actor): void
+    private function isUnpaidAndUndelivered(SalesOrder $order): bool
     {
-        if (! in_array($lockedOrder->status, [SalesOrderStatus::DRAFT, SalesOrderStatus::VALIDATED], true)
-            || $lockedOrder->payment_status !== SalesOrderPaymentStatus::PENDING
-            || $lockedOrder->fulfilled_at !== null
-            || $lockedOrder->payments()->exists()
-            || $lockedOrder->outgoingReceiptReassignments()->exists()) {
+        return $order->payment_status === SalesOrderPaymentStatus::PENDING
+            && $order->fulfilled_at === null
+            && ! $order->payments()->exists()
+            && ! $order->outgoingReceiptReassignments()->exists();
+    }
+
+    private function isExceptionallyCancellableDraft(SalesOrder $order): bool
+    {
+        return $order->status === SalesOrderStatus::DRAFT
+            && $order->fulfilled_by === null
+            && $order->completed_at === null
+            && $order->paid_at === null
+            && $this->isUnpaidAndUndelivered($order)
+            && ! $order->incomingReceiptReassignments()->exists()
+            && ! $order->items()->whereHas('stockAllocations')->exists();
+    }
+
+    private function cancelLockedOrder(SalesOrder $lockedOrder, string $reason, User $actor, ?string $cashierStatus = null): void
+    {
+        if ($cashierStatus !== null) {
+            if (! $this->isExceptionallyCancellableDraft($lockedOrder)) {
+                throw new InvalidArgumentException('Only unpaid and undelivered POS drafts can be exceptionally cancelled.');
+            }
+        } elseif (! in_array($lockedOrder->status, [SalesOrderStatus::DRAFT, SalesOrderStatus::VALIDATED], true)
+            || ! $this->isUnpaidAndUndelivered($lockedOrder)) {
             throw new InvalidArgumentException('Only unpaid draft or validated orders can be cancelled.');
         }
+
         $previousStatus = $lockedOrder->status->value;
         $lockedOrder->update([
             'status' => SalesOrderStatus::CANCELLED,
             'payment_status' => SalesOrderPaymentStatus::VOIDED,
             'cancelled_at' => now(),
             'cancellation_reason' => $reason,
+            ...($cashierStatus === null ? [] : [
+                'cancelled_by' => $actor->id,
+                'cancellation_cashier_status' => $cashierStatus,
+            ]),
         ]);
 
         activity('sales_order')

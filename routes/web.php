@@ -323,6 +323,7 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
     Route::post('/sales-orders/{salesOrder}/payments/{receipt}/reassignment', [SalesOrderController::class, 'reassignReceipt'])
         ->whereNumber('receipt')->name('sales-orders.receipts.reassign');
     Route::patch('/sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');
+    Route::patch('/sales-orders/{salesOrder}/exceptional-cancel', [SalesOrderController::class, 'exceptionalCancel'])->name('sales-orders.exceptional-cancel');
     Route::get('/sales-orders/{salesOrder}', [SalesOrderController::class, 'show'])->name('sales-orders.show');
     Route::get('/sales-orders/{salesOrder}/edit', [SalesOrderController::class, 'edit'])->name('sales-orders.edit');
     Route::put('/sales-orders/{salesOrder}', [SalesOrderController::class, 'update'])->name('sales-orders.update');

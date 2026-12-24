@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderStatus;
 use App\Http\Requests\SalesOrders\CancelSalesOrderRequest;
+use App\Http\Requests\SalesOrders\ExceptionalCancelSalesOrderRequest;
 use App\Http\Requests\SalesOrders\FulfillSalesOrderRequest;
 use App\Http\Requests\SalesOrders\IndexSalesOrderRequest;
 use App\Http\Requests\SalesOrders\PaySalesOrderRequest;
@@ -114,7 +115,8 @@ final class SalesOrderController extends Controller
 
         $salesOrder->load([
             'customer',
-            'user',
+            'user' => fn ($user) => $user->withTrashed(),
+            'canceller:id,first_name,last_name',
             'store' => fn ($stores) => $stores->withTrashed(),
             'cashRegisterShift.register',
             'items.productVariant.product.brand',
@@ -128,6 +130,7 @@ final class SalesOrderController extends Controller
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
             ],
+            'canExceptionallyCancel' => $this->salesOrderService->canExceptionallyCancelPosDraft($salesOrder, $actor),
             ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
         ]);
     }
@@ -266,6 +269,22 @@ final class SalesOrderController extends Controller
         }
 
         return redirect()->route('sales-orders.show', $salesOrder)->with('success', 'Sales receipt reassigned.');
+    }
+
+    public function exceptionalCancel(ExceptionalCancelSalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse
+    {
+        try {
+            $this->salesOrderService->exceptionallyCancelPosDraft(
+                $salesOrder,
+                $request->string('cashier_status')->toString(),
+                $request->string('reason')->toString(),
+                $request->user() ?? abort(401),
+            );
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['cancellation' => $e->getMessage()]);
+        }
+
+        return redirect()->route('sales-orders.show', $salesOrder)->with('success', 'Sales order cancelled successfully.');
     }
 
     public function cancel(CancelSalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse

@@ -51,6 +51,8 @@ final class SalesOrder extends Model
         'completed_at',
         'paid_at',
         'cancelled_at',
+        'cancelled_by',
+        'cancellation_cashier_status',
         'cancellation_reason',
     ];
 
@@ -82,6 +84,12 @@ final class SalesOrder extends Model
     public function fulfiller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'fulfilled_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by')->withTrashed();
     }
 
     /** @return HasMany<SalesOrderItem, $this> */

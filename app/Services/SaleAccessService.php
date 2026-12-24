@@ -57,6 +57,22 @@ final class SaleAccessService
                 && $this->activeStores($actor)->whereKey($order->store_id)->exists());
     }
 
+    public function canAttemptExceptionalPosCancellation(User $actor, SalesOrder $order, ?CashRegisterShift $shift): bool
+    {
+        if ($shift === null || $order->origin !== SalesOrderOrigin::POS
+            || $order->cash_register_shift_id !== $shift->id || $order->user_id !== $shift->user_id
+            || $actor->id === $shift->user_id || $order->store_id !== $shift->register?->store_id) {
+            return false;
+        }
+
+        $grants = $actor->getAllPermissions()->where('guard_name', 'web')->pluck('name');
+
+        return $grants->contains(PermissionsEnum::SALES_VIEW->value)
+            && $grants->contains(PermissionsEnum::SALES_VIEW_ALL->value)
+            && $this->activeStores($actor)->whereKey($order->store_id)->exists()
+            && app(ShiftAccessService::class)->canClose($actor, $shift, exceptional: true);
+    }
+
     public function canEdit(User $actor, SalesOrder $order): bool
     {
         if ($order->origin !== SalesOrderOrigin::POS) {
