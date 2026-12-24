@@ -9,6 +9,7 @@ import PosCartTable from "./Components/PosCartTable.vue";
 import PosCartSummary from "./Components/PosCartSummary.vue";
 import PosCheckoutBar from "./Components/PosCheckoutBar.vue";
 import PosProductPicker from "./Components/PosProductPicker.vue";
+import CustomerDebtWarning from "@pages/SalesOrders/Components/CustomerDebtWarning.vue";
 import CustomerSelect from "@pages/SalesOrders/Components/CustomerSelect.vue";
 import { usePosStore } from "@/Composables/usePosStore";
 import { usePosClient } from "@/Composables/usePosClient";
@@ -354,6 +355,7 @@ watch(canOpenShift, (allowed) => {
               @walk-in="posStore.selectWalkIn"
               @clear="posStore.clearCustomer"
             />
+            <CustomerDebtWarning :key="posStore.shift?.id" :customer-id="posStore.customer?.id ?? null" :context="{ channel: 'pos' }" class="mt-2" />
           </div>
         </div>
 

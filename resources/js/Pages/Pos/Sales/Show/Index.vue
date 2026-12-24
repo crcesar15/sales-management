@@ -6,6 +6,7 @@ import PosLayout from "@layouts/pos.vue";
 import OrderItemsTable from "@pages/SalesOrders/Components/OrderItemsTable.vue";
 import OrderPaymentsTable from "@pages/SalesOrders/Components/OrderPaymentsTable.vue";
 import OrderTotalsCard from "@pages/SalesOrders/Components/OrderTotalsCard.vue";
+import SaleCancellationHistory from "@pages/SalesOrders/Components/SaleCancellationHistory.vue";
 import SalesOrderStatusStepper from "@pages/SalesOrders/Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "@pages/SalesOrders/Components/SalesOrderSummaryCard.vue";
 import type { SalesOrderResponse } from "@/Types/sales-order-types";
@@ -59,10 +60,11 @@ const { t } = useI18n();
             :discount-type="order.discount_type"
             :discount-value="order.exact?.discount_value ?? String(order.discount_value ?? 0)"
           />
-          <Card v-if="order.cancellation_reason || order.notes" class="mt-4">
-            <template #title>{{ order.cancellation_reason ? t("Cancellation Reason") : t("Notes") }}</template>
+          <SaleCancellationHistory v-if="order.cancelled_at || order.cancellation_reason" :order="order" class="mt-4" />
+          <Card v-else-if="order.notes" class="mt-4">
+            <template #title>{{ t("Notes") }}</template>
             <template #content>
-              <p class="m-0 whitespace-pre-wrap text-surface-700 dark:text-surface-200">{{ order.cancellation_reason ?? order.notes }}</p>
+              <p class="m-0 whitespace-pre-wrap text-surface-700 dark:text-surface-200">{{ order.notes }}</p>
             </template>
           </Card>
         </div>

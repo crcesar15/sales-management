@@ -4,6 +4,8 @@ import type { PaymentMethod } from "./purchase-order-types";
 
 export type SalesOrderStatus = "draft" | "validated" | "fulfilled" | "completed" | "cancelled";
 export type SalesOrderPaymentStatus = "pending" | "partially_paid" | "paid" | "voided";
+export type CancellationCashierStatus = "ausente" | "bloqueado";
+export type CustomerDebtContext = { channel: "pos" } | { channel: "administration"; store_id: number };
 export type DiscountType = "flat" | "percentage";
 
 export interface SalesOrderItem {
@@ -100,6 +102,12 @@ export interface SalesOrderPayment {
   };
   reference: string | null;
   application_status?: "active" | "annulled";
+  user_id?: number | null;
+  user_name?: string | null;
+  receiving_store_id?: number | null;
+  receiving_store_name?: string | null;
+  effective_at?: string | null;
+  created_at?: string | null;
 }
 
 export interface ReceiptCorrection {
@@ -164,6 +172,8 @@ export interface SalesOrder {
   paid_at: string | null;
   cancelled_at: string | null;
   cancellation_reason: string | null;
+  cancelled_by?: Pick<UserResponse, "id" | "full_name"> | null;
+  cancellation_cashier_status?: CancellationCashierStatus | null;
   fulfilled_by: number | null;
   customer?: {
     id: number | null;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { goBack } from "@composables/goBack";
 import { Button, Card } from "primevue";
+import { shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
 import type { ReceiptReassignmentOptions, SalesOrderResponse } from "@/Types/sales-order-types";
@@ -10,12 +11,17 @@ import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import OrderItemsTable from "../Components/OrderItemsTable.vue";
 import OrderPaymentsTable from "../Components/OrderPaymentsTable.vue";
 import ReceiptCorrectionHistory from "../Components/ReceiptCorrectionHistory.vue";
+import SaleCollectionDialog from "../Components/SaleCollectionDialog.vue";
+import SaleCancellationHistory from "../Components/SaleCancellationHistory.vue";
+import ExceptionalCancellationDialog from "./ExceptionalCancellationDialog.vue";
 
 defineOptions({ layout: AppLayout });
 
 // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-defineProps<{ order: SalesOrderResponse } & ReceiptReassignmentOptions>();
+defineProps<{ order: SalesOrderResponse; canReceivePayments: boolean; canExceptionallyCancel: boolean } & ReceiptReassignmentOptions>();
 const { t } = useI18n();
+const cancellationVisible = shallowRef(false);
+const paymentsVisible = shallowRef(false);
 </script>
 
 <template>
@@ -61,14 +67,26 @@ const { t } = useI18n();
             :discount-type="order.discount_type"
             :discount-value="order.exact?.discount_value ?? String(order.discount_value ?? 0)"
           />
-          <Card v-if="order.cancellation_reason || order.notes" class="mt-4">
-            <template #title>{{ order.cancellation_reason ? t("Cancellation Reason") : t("Notes") }}</template>
+          <Card v-if="canExceptionallyCancel === true || canReceivePayments === true" class="mt-4">
+            <template #title>{{ t("Next step") }}</template>
             <template #content>
-              <p class="m-0 whitespace-pre-wrap text-surface-700 dark:text-surface-200">{{ order.cancellation_reason ?? order.notes }}</p>
+              <div class="flex flex-col gap-3">
+                <Button v-if="canReceivePayments === true" :label="t('Payments')" icon="fa fa-credit-card" outlined @click="paymentsVisible = true" />
+                <Button v-if="canExceptionallyCancel === true" :label="t('Cancel POS draft')" severity="danger" outlined @click="cancellationVisible = true" />
+              </div>
+            </template>
+          </Card>
+          <SaleCancellationHistory v-if="order.cancelled_at || order.cancellation_reason" :order="order" class="mt-4" />
+          <Card v-else-if="order.notes" class="mt-4">
+            <template #title>{{ t("Notes") }}</template>
+            <template #content>
+              <p class="m-0 whitespace-pre-wrap text-surface-700 dark:text-surface-200">{{ order.notes }}</p>
             </template>
           </Card>
         </div>
       </aside>
     </div>
+    <ExceptionalCancellationDialog v-if="canExceptionallyCancel === true" v-model:visible="cancellationVisible" :sale-id="order.id" />
+    <SaleCollectionDialog v-if="canReceivePayments === true" v-model:visible="paymentsVisible" :sale-id="order.id" :balance="order.exact.outstanding_balance" />
   </div>
 </template>

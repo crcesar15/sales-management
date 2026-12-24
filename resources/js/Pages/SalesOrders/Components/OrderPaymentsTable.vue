@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button, DataTable, Column, Tag } from "primevue";
 import { useI18n } from "vue-i18n";
+import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { computed, nextTick, shallowRef, useTemplateRef } from "vue";
 import { useAuth } from "@/Composables/useAuth";
@@ -19,6 +20,10 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
+const { formatDatetimeWithOffset } = useDatetimeFormatter();
+const showReceiptHistory = computed(() => props.payments.some(payment =>
+  payment.user_name || payment.user_id || payment.receiving_store_name || payment.receiving_store_id || payment.effective_at || payment.created_at,
+));
 const { getSetting } = useAuth();
 const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 const money = (value?: string | null) => value == null ? "—" : formatSaleAmount(value, currencyCode, precision.value);
@@ -96,6 +101,28 @@ function paymentMethodLabel(method: PaymentMethod): string {
     <Column :header="t('Reference')" style="min-width: 150px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
       <template #body="{ data }">
         {{ data.reference ?? "---" }}
+      </template>
+    </Column>
+    <Column v-if="showReceiptHistory" :header="t('Receipt history')" class="min-w-44">
+      <template #body="{ data }">
+        <dl class="grid gap-x-2 gap-y-1 sm:grid-cols-[auto_1fr]">
+          <template v-if="data.user_name || data.user_id">
+            <dt>{{ t("Collector") }}</dt>
+            <dd class="m-0">{{ data.user_name ?? "#" + data.user_id }}</dd>
+          </template>
+          <template v-if="data.receiving_store_name || data.receiving_store_id">
+            <dt>{{ t("Receiving store") }}</dt>
+            <dd class="m-0">{{ data.receiving_store_name ?? "#" + data.receiving_store_id }}</dd>
+          </template>
+          <template v-if="data.effective_at">
+            <dt>{{ t("Collected at") }}</dt>
+            <dd class="m-0"><time :datetime="data.effective_at">{{ formatDatetimeWithOffset(data.effective_at) }}</time></dd>
+          </template>
+          <template v-if="data.created_at">
+            <dt>{{ t("Registered at") }}</dt>
+            <dd class="m-0"><time :datetime="data.created_at">{{ formatDatetimeWithOffset(data.created_at) }}</time></dd>
+          </template>
+        </dl>
       </template>
     </Column>
   </DataTable>

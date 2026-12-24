@@ -44,6 +44,10 @@ function customerName(): string {
           <dt class="text-sm text-surface-500">{{ t("Created") }}</dt>
           <dd class="font-medium">{{ formatDatetime(order.created_at) }}</dd>
         </div>
+        <div v-if="order.fulfiller">
+          <dt class="text-sm text-surface-500">{{ t("Handed over by") }}</dt>
+          <dd class="font-medium">{{ order.fulfiller.full_name }}</dd>
+        </div>
         <div v-if="order.fulfilled_at">
           <dt class="text-sm text-surface-500">{{ t("Fulfillment Date") }}</dt>
           <dd class="font-medium">{{ formatDatetime(order.fulfilled_at) }}</dd>

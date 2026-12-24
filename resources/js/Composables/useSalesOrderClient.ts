@@ -1,6 +1,8 @@
 import { useApi } from "@composables/useApi";
 import { route } from "ziggy-js";
-import type { SaleVariantSearchScope, SalesOrderHandoverPreview, VariantSearchResult } from "@/Types/sales-order-types";
+import type { CustomerDebtContext, SaleVariantSearchScope, SalesOrderHandoverPreview, VariantSearchResult } from "@/Types/sales-order-types";
+
+export type CustomerDebtWarningContext = CustomerDebtContext | { channel: "administration"; store_id: number; sales_order_id: number };
 
 export function useSalesOrderClient() {
   const { apiClient, loading } = useApi();
@@ -53,8 +55,15 @@ export function useSalesOrderClient() {
     return await apiClient.get<{ data: SalesOrderHandoverPreview }>(route("api.v1.sales-orders.handover-preview", salesOrderId));
   };
 
+  const fetchCustomerDebtApi = (customerId: number, context: CustomerDebtWarningContext, signal: AbortSignal) =>
+    apiClient.get<{ data: { outstanding_balance: string } }>(route("api.v1.sales-orders.customer-debt"), {
+      signal,
+      params: { customer_id: customerId, ...context },
+    });
+
   return {
     loading,
+    fetchCustomerDebtApi,
     searchVariantsApi,
     searchSaleVariantsApi,
     fetchVariantDetailsApi,

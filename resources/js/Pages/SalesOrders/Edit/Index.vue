@@ -12,13 +12,12 @@ import AppLayout from "@layouts/admin.vue";
 import { useAuth } from "@composables/useAuth";
 import { useSalesOrderClient } from "@composables/useSalesOrderClient";
 import { useStockLedger } from "@composables/useStockLedger";
-import { collectionQuote } from "@/Utils/collectionQuote";
-import { usePaymentsTotals } from "@/Composables/usePaymentsTotals";
 import { commercialErrors, previewSale, saleAmount, salePrecision, savedOrderLine, savedSale } from "@/Utils/salesOrderTotals";
 import SOLineItemsTable from "../Components/SOLineItemsTable.vue";
 import SODiscountField from "../Components/SODiscountField.vue";
-import SOPaymentsPanel from "../Components/SOPaymentsPanel.vue";
+import SaleCollectionDialog from "../Components/SaleCollectionDialog.vue";
 import CustomerSelect from "../Components/CustomerSelect.vue";
+import CustomerDebtWarning from "../Components/CustomerDebtWarning.vue";
 import CancellationDialog from "../Components/CancellationDialog.vue";
 import FulfillmentDialog from "../Components/FulfillmentDialog.vue";
 import OrderItemsTable from "../Components/OrderItemsTable.vue";
@@ -28,12 +27,12 @@ import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
-import type { ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderResponse, SalesOrderPaymentForm } from "@/Types/sales-order-types";
+import type { ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderResponse } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
 
 // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-const props = defineProps<{ order: SalesOrderResponse; saleActions: SalesOrderActions } & ReceiptReassignmentOptions>();
+const props = defineProps<{ order: SalesOrderResponse; saleActions: SalesOrderActions; canReceivePayments: boolean } & ReceiptReassignmentOptions>();
 
 const toast = useToast();
 const { t } = useI18n();
@@ -114,14 +113,7 @@ const lineItems = ref<LineItem[]>(
 
 const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 const balance = computed(() => props.order.exact?.outstanding_balance ?? String(props.order.outstanding_balance));
-const quote = computed(() => collectionQuote(balance.value, precision.value));
-const payments = ref<SalesOrderPaymentForm[]>([
-  { payment_method: "cash", amount: quote.value, reference: null },
-]);
-const paymentTotals = usePaymentsTotals(payments, balance, precision);
-
 const itemsError = ref("");
-const paymentsError = ref("");
 const submitting = ref(false);
 
 // Surface a client-side validation failure with the same feedback layer as
@@ -155,9 +147,7 @@ const previewError = computed(() => preview.value.error
 
 const canEdit = computed(() => props.saleActions.edit && props.order.status === "draft");
 const canValidate = computed(() => props.saleActions.manage && canEdit.value);
-const canPay = computed(
-  () => props.saleActions.collect && ["validated", "fulfilled"].includes(props.order.status) && props.order.payment_status !== "paid",
-);
+const canPay = computed(() => props.canReceivePayments === true);
 const showHandover = computed(() => props.saleActions.manage && props.order.status === "validated");
 const canFulfill = computed(
   () => showHandover.value && (props.order.customer_id !== null || props.order.payment_status === "paid"),
@@ -181,7 +171,6 @@ function saveDraft(formValues: { discount_value?: string | null; notes?: string 
   if (!canEdit.value) return false;
 
   itemsError.value = "";
-  paymentsError.value = "";
   customerError.value = "";
 
   if (!customerChoiceMade.value) {
@@ -320,18 +309,6 @@ function fulfillOrder(): void {
     onFinish: () => (actionProcessing.value = false),
   });
 }
-function payOrder(): void {
-  if (!canPay.value) return;
-
-  paymentsError.value = "";
-  if (!paymentTotals.value.valid) {
-    paymentsError.value = t("Add a valid payment");
-    return;
-  }
-  paymentsVisible.value = false;
-  const rows = payments.value.map(payment => ({ ...payment, amount: payment.amount.trim().replace(",", ".") }));
-  runAction("post", "sales-orders.pay", { payments: rows }, "Payment recorded successfully");
-}
 function cancelOrder(reason: string): void {
   if (!canCancel.value) return;
 
@@ -400,6 +377,11 @@ function cancelOrder(reason: string): void {
                   @clear="clearCustomer"
                 />
                 <small v-if="customerError" class="text-red-500 dark:text-red-400 mt-2 block">{{ customerError }}</small>
+                <CustomerDebtWarning
+                  v-if="orderStoreId !== null"
+                  :customer-id="selectedCustomerId"
+                  :context="{ channel: 'administration', store_id: orderStoreId, sales_order_id: order.id }"
+                />
               </div>
             </div>
           </template>
@@ -587,13 +569,7 @@ function cancelOrder(reason: string): void {
       </aside>
     </div>
 
-    <Dialog v-if="canPay" v-model:visible="paymentsVisible" modal :header="t('Payments')" class="w-full max-w-3xl">
-      <SOPaymentsPanel v-model="payments" :totals="paymentTotals" :error="paymentsError" @update:model-value="paymentsError = ''" />
-      <template #footer>
-        <Button :label="t('Close')" severity="secondary" @click="paymentsVisible = false" />
-        <Button :label="t('Record Payment')" :loading="actionProcessing" @click="payOrder" />
-      </template>
-    </Dialog>
+    <SaleCollectionDialog v-if="canPay" v-model:visible="paymentsVisible" :sale-id="order.id" :balance="balance" />
     <FulfillmentDialog
       v-if="canFulfill"
       v-model:visible="fulfillmentVisible"

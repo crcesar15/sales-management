@@ -3,7 +3,7 @@ import { Button, Select, InputText, Divider } from "primevue";
 import { useI18n } from "vue-i18n";
 import { useAuth } from "@/Composables/useAuth";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
-import { formatSaleAmount, MAX_AMOUNT } from "@/Utils/salesOrderTotals";
+import { formatSaleAmount, MAX_AMOUNT, salePrecision } from "@/Utils/salesOrderTotals";
 import type { usePaymentsTotals } from "@/Composables/usePaymentsTotals";
 import { computed } from "vue";
 import type { SalesOrderPaymentForm } from "@/Types/sales-order-types";
@@ -21,13 +21,11 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
 const { getSetting } = useAuth();
-const precision = computed(() => Number(getSetting("finance", "decimal_precision") ?? 2));
+const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 
 const paymentMethodOptions = computed(() => [
   { name: t("Cash"), value: "cash" },
-  { name: t("Credit Card"), value: "credit_card" },
   { name: t("QR"), value: "qr" },
-  { name: t("Transfer"), value: "transfer" },
 ]);
 
 const payments = computed(() => props.modelValue);
@@ -76,7 +74,8 @@ function applyRemaining(index: number) {
       <div class="flex flex-col gap-1 sm:flex-1 min-w-0">
         <label :for="`payment-method-${index}`" class="text-sm">{{ t("Payment Method") }}</label>
         <Select
-          :id="`payment-method-${index}`"
+          :input-id="`payment-method-${index}`"
+          :aria-label="t('Payment Method')"
           :model-value="payment.payment_method"
           :options="paymentMethodOptions"
           option-label="name"
@@ -147,6 +146,6 @@ function applyRemaining(index: number) {
       <span>{{ t("Collection rounding") }}</span>
       <span>{{ money(totals.rounding.toFixed()) }}</span>
     </div>
-    <small v-if="error" class="text-red-500 dark:text-red-400">{{ error }}</small>
+    <small v-if="error" role="alert" class="text-red-500 dark:text-red-400">{{ error }}</small>
   </div>
 </template>
