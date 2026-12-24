@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Casts\MonetaryAmount;
 use App\Enums\DiscountType;
+use App\Enums\SalesOrderOrigin;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use Brick\Math\BigDecimal;
@@ -172,6 +173,7 @@ final class SalesOrder extends Model
     {
         return [
             'status' => SalesOrderStatus::class,
+            'origin' => SalesOrderOrigin::class,
             'payment_status' => SalesOrderPaymentStatus::class,
             'discount_type' => DiscountType::class,
             'discount_value' => MonetaryAmount::class,

@@ -8,6 +8,7 @@ use App\Enums\CashRegisterShiftStatus;
 use App\Enums\DiscountType;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionsEnum;
+use App\Enums\SalesOrderOrigin;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\Batch;
@@ -204,44 +205,7 @@ final class SalesOrderService
      */
     public function create(array $data, User $actor): SalesOrder
     {
-        return DB::transaction(function () use ($data, $actor): SalesOrder {
-            $items = $data['items'] ?? [];
-            $discountType = $data['discount_type'] ?? DiscountType::FLAT->value;
-            $discountValue = SalesOrderTotalsService::inputAmount($data['discount_value'] ?? 0, SalesOrderTotalsService::MAX_DISCOUNT_VALUE);
-            // Setting::get() casts tax_rate to float for legacy consumers.
-            $taxRate = (string) (Setting::query()->where('key', 'tax_rate')->value('value') ?? '0');
-            $precision = (int) Setting::get('decimal_precision', 2);
-            $this->assertFixedDiscountPrecision($items, $discountType, $discountValue, $precision);
-            $totals = $this->totalsService->calculate($items, $discountType, $discountValue, $taxRate, $precision);
-
-            $order = SalesOrder::create([
-                'customer_id' => $data['customer_id'] ?? null,
-                'user_id' => $actor->id,
-                'store_id' => $data['store_id'],
-                'cash_register_shift_id' => $data['cash_register_shift_id'] ?? null,
-                'status' => SalesOrderStatus::DRAFT,
-                'payment_status' => SalesOrderPaymentStatus::PENDING,
-                'monetary_precision' => $precision,
-                'tax_rate_snapshot' => $taxRate,
-                'discount_type' => $discountType,
-                'discount_value' => $discountValue,
-                'sub_total' => $totals['sub_total'],
-                'discount' => $totals['discount'],
-                'tax_amount' => $totals['tax_amount'],
-                'total' => $totals['total'],
-                'notes' => $data['notes'] ?? null,
-            ]);
-
-            $this->createOrderItems($order, $items, $totals['line_totals']);
-
-            activity('sales_order')
-                ->performedOn($order)
-                ->causedBy($actor)
-                ->withProperties(['status' => SalesOrderStatus::DRAFT->value])
-                ->log("Order {$order->id} created as draft");
-
-            return $order->load(['customer', 'user', 'store', 'cashRegisterShift', 'items.productVariant.product.brand', 'items.saleUnit', 'payments']);
-        });
+        return $this->createDraft($data, $actor, SalesOrderOrigin::ADMINISTRATION);
     }
 
     /** @param array<string, mixed> $data */
@@ -251,7 +215,7 @@ final class SalesOrderService
             $shift = $this->requiredPosShift($actor, true);
             $draft = $this->preparePosDraftData($data, $shift);
             $draft['items'] = $this->normalizePosItems($draft['items']);
-            $order = $this->create($draft, $actor);
+            $order = $this->createDraft($draft, $actor, SalesOrderOrigin::POS);
 
             return $this->loadPosOrder($order);
         });
@@ -607,6 +571,51 @@ final class SalesOrderService
                 ->causedBy($actor)
                 ->withProperties(['from' => $previousStatus, 'to' => 'cancelled', 'reason' => $reason])
                 ->log("Order {$lockedOrder->id} cancelled: {$reason}");
+        });
+    }
+
+    /** @param array<string, mixed> $data */
+    private function createDraft(array $data, User $actor, SalesOrderOrigin $origin): SalesOrder
+    {
+        return DB::transaction(function () use ($data, $actor, $origin): SalesOrder {
+            $items = $data['items'] ?? [];
+            $discountType = $data['discount_type'] ?? DiscountType::FLAT->value;
+            $discountValue = SalesOrderTotalsService::inputAmount($data['discount_value'] ?? 0, SalesOrderTotalsService::MAX_DISCOUNT_VALUE);
+            // Setting::get() casts tax_rate to float for legacy consumers.
+            $taxRate = (string) (Setting::query()->where('key', 'tax_rate')->value('value') ?? '0');
+            $precision = (int) Setting::get('decimal_precision', 2);
+            $this->assertFixedDiscountPrecision($items, $discountType, $discountValue, $precision);
+            $totals = $this->totalsService->calculate($items, $discountType, $discountValue, $taxRate, $precision);
+
+            $order = new SalesOrder([
+                'customer_id' => $data['customer_id'] ?? null,
+                'user_id' => $actor->id,
+                'store_id' => $data['store_id'],
+                'cash_register_shift_id' => $data['cash_register_shift_id'] ?? null,
+                'status' => SalesOrderStatus::DRAFT,
+                'payment_status' => SalesOrderPaymentStatus::PENDING,
+                'monetary_precision' => $precision,
+                'tax_rate_snapshot' => $taxRate,
+                'discount_type' => $discountType,
+                'discount_value' => $discountValue,
+                'sub_total' => $totals['sub_total'],
+                'discount' => $totals['discount'],
+                'tax_amount' => $totals['tax_amount'],
+                'total' => $totals['total'],
+                'notes' => $data['notes'] ?? null,
+            ]);
+            $order->origin = $origin;
+            $order->save();
+
+            $this->createOrderItems($order, $items, $totals['line_totals']);
+
+            activity('sales_order')
+                ->performedOn($order)
+                ->causedBy($actor)
+                ->withProperties(['status' => SalesOrderStatus::DRAFT->value])
+                ->log("Order {$order->id} created as draft");
+
+            return $order->load(['customer', 'user', 'store', 'cashRegisterShift', 'items.productVariant.product.brand', 'items.saleUnit', 'payments']);
         });
     }
 
