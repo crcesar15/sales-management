@@ -5,7 +5,7 @@ import { useI18n } from "vue-i18n";
 import PosCartTable from "@pages/Pos/Components/PosCartTable.vue";
 import PosProductPicker from "@pages/Pos/Components/PosProductPicker.vue";
 import type { PosAddItemOptions } from "@/Types/pos";
-import type { SalesOrderLineItemForm } from "@/Types/sales-order-types";
+import type { SalesOrderLineItemForm, SaleVariantSearchScope } from "@/Types/sales-order-types";
 import type { CommercialLine } from "@/Utils/salesOrderTotals";
 
 export type LineItem = SalesOrderLineItemForm;
@@ -14,7 +14,8 @@ const props = defineProps<{
   modelValue: LineItem[];
   getRemainingBase?: (variantId: number) => number | null;
   getRemainingBaseExcludingLine?: (variantId: number, lineId: string) => number | null;
-  storeId?: number | null;
+  storeId: number | null;
+  salesOrderId?: number;
   precision: number;
   lineTotals?: string[];
   savedLines?: readonly CommercialLine[];
@@ -29,6 +30,10 @@ const toast = useToast();
 const productPickerVisible = shallowRef(false);
 const barcodeMode = shallowRef(false);
 const addProductsButton = useTemplateRef<{ $el: HTMLButtonElement }>("addProductsButton");
+const saleSearchScope = computed<SaleVariantSearchScope | null>(() => {
+  if (props.storeId === null) return null;
+  return props.salesOrderId === undefined ? { store_id: props.storeId } : { sales_order_id: props.salesOrderId };
+});
 const items = computed({
   get: () => props.modelValue,
   set: (value: LineItem[]) => emit("update:modelValue", value),
@@ -120,7 +125,8 @@ function updateProductPickerVisibility(visible: boolean): void {
       input-id="so-product-search"
       :toast-group="null"
       :cart-items="items"
-      :store-id="storeId ?? null"
+      :store-id="storeId"
+      :sale-search-scope="saleSearchScope"
       :get-remaining-base="remainingBase"
       @update:visible="updateProductPickerVisibility"
       @add="onPickerAdd"

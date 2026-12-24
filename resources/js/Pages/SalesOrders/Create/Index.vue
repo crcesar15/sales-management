@@ -6,7 +6,7 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object } from "yup";
 import { route } from "ziggy-js";
-import { ref, computed, nextTick } from "vue";
+import { ref, computed, nextTick, watch } from "vue";
 import AppLayout from "@layouts/admin.vue";
 import { useStockLedger } from "@composables/useStockLedger";
 import { useAuth } from "@composables/useAuth";
@@ -25,7 +25,7 @@ const props = defineProps<{
 
 const toast = useToast();
 const { t } = useI18n();
-const { getSetting } = useAuth();
+const { can, getSetting } = useAuth();
 const schema = toTypedSchema(object({}));
 const { handleSubmit, setErrors } = useForm({ validationSchema: schema });
 
@@ -59,6 +59,12 @@ function onStoreChange(value: number | null) {
   itemsError.value = "";
 }
 
+watch(() => props.stores, (stores) => {
+  if (!stores.some((store) => store.id === selectedStoreId.value)) {
+    onStoreChange(stores.length === 1 ? stores[0].id : null);
+  }
+});
+
 // Live per-variant base-stock ledger: shared between picker and table so the
 // Available Tag reflects in-progress allocation, and oversell is caught pre-submit.
 const { getRemainingBase, getRemainingBaseExcludingLine, hasOversell } = useStockLedger(lineItems);
@@ -71,6 +77,8 @@ const preview = computed(() => previewSale(
 ));
 
 const submit = handleSubmit(() => {
+  if (!can("sales.create") || submitting.value) return;
+
   itemsError.value = "";
   storeError.value = "";
 
@@ -117,17 +125,17 @@ const submit = handleSubmit(() => {
   submitting.value = true;
   router.post(route("sales-orders.store"), payload, {
     onSuccess: () => {
-      submitting.value = false;
+      lineItems.value = [];
       toast.add({ severity: "success", summary: t("Success"), detail: t("Sales order created successfully"), life: 3000 });
     },
     onError: (errs: Record<string, string>) => {
-      submitting.value = false;
       setErrors(errs);
       toast.add({ severity: "error", summary: t("Error"), detail: t("Please review the errors in the form"), life: 3000 });
       nextTick(() => {
         document.querySelector<HTMLInputElement>(".p-invalid")?.focus();
       });
     },
+    onFinish: () => (submitting.value = false),
   });
 });
 
@@ -140,10 +148,10 @@ function goBack() {
   <div>
     <div class="mb-6 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
-        <Button :aria-label="t('Back')" icon="fa fa-arrow-left" text rounded severity="secondary" @click="goBack" />
+        <Button v-if="can('sales.view')" :aria-label="t('Back')" icon="fa fa-arrow-left" text rounded severity="secondary" @click="goBack" />
         <h2 class="text-2xl font-bold m-0">{{ t("Create Sales Order") }}</h2>
       </div>
-      <Button icon="fa fa-save" :label="t('Save')" raised class="uppercase" :loading="submitting" :disabled="submitting" @click="submit" />
+      <Button v-can="'sales.create'" icon="fa fa-save" :label="t('Save')" raised class="uppercase" :loading="submitting" :disabled="submitting || stores.length === 0" @click="submit" />
     </div>
     <SalesOrderStatusStepper status="draft" />
 

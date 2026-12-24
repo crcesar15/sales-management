@@ -277,12 +277,7 @@ export interface SalesOrderLineItemForm {
   conversion_factor: number;
   stock?: number | null;
   minimum_stock_level?: number | null;
-  sale_units?: Array<{
-    id: number;
-    name: string;
-    conversion_factor: number;
-    price: number;
-  }>;
+  sale_units?: VariantSearchResult["sale_units"];
   sale_unit?: {
     id: number;
     name: string;
@@ -298,13 +293,13 @@ export interface SalesOrderPaymentForm {
   reference: string | null;
 }
 
-// Variant search result from the enriched search API
-export interface VariantSearchResult {
+// POS search returns legacy numeric prices; Administration's sale selector returns decimal strings.
+export interface VariantSearchResult<Price extends number | string = number | string> {
   id: number;
   identifier: string | null;
   barcode: string | null;
   option_values: string | null;
-  price: number;
+  price: Price;
   stock: number | null;
   location_code?: string | null;
   minimum_stock_level: number | null;
@@ -319,9 +314,13 @@ export interface VariantSearchResult {
     id: number;
     name: string;
     conversion_factor: number;
-    price: number;
+    price: Price;
   }>;
 }
+
+export type SaleVariantSearchScope =
+  | { store_id: number; sales_order_id?: never }
+  | { sales_order_id: number; store_id?: never };
 
 // Customer option for select/autocomplete
 export interface CustomerOption {

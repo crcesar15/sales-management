@@ -171,7 +171,7 @@ function customerName(order: SalesOrderResponse): string {
         {{ t("Sales Orders") }}
       </h2>
       <Button
-        v-can="'sales.manage'"
+        v-can="'sales.create'"
         :label="t('Create Sales Order')"
         icon="fa fa-add"
         raised

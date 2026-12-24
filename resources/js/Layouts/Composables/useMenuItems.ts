@@ -23,6 +23,7 @@ export function useMenuItems() {
   const page = usePage();
   const { t } = useI18n();
   const { can } = useAuth();
+  const salesDestination = computed(() => can("sales.view") ? "sales-orders" : "sales-orders.create");
 
   // ========================================
   // Menu Items Definition
@@ -99,9 +100,9 @@ export function useMenuItems() {
           key: "sales-orders",
           label: t("Sales Orders"),
           icon: "fa fa-file-invoice-dollar",
-          to: "sales-orders",
-          can: "sales.view",
-          routeUrl: route("sales-orders"),
+          to: salesDestination.value,
+          can: salesDestination.value === "sales-orders" ? "sales.view" : "sales.create",
+          routeUrl: route(salesDestination.value),
         },
         {
           key: "sales-customers",

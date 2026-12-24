@@ -4,9 +4,11 @@ import { nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import PosProductSearch from "./PosProductSearch.vue";
 import type { PosAddItemOptions, PosCartItem } from "@/Types/pos";
+import type { SaleVariantSearchScope } from "@/Types/sales-order-types";
 
 const props = defineProps<{
   storeId: number | null;
+  saleSearchScope?: SaleVariantSearchScope | null;
   cartItems: PosCartItem[];
   getRemainingBase: (variantId: number) => number | null;
   toastGroup?: string | null;
@@ -46,7 +48,7 @@ watch(
   { flush: "sync" },
 );
 
-watch(() => props.storeId, () => {
+watch([() => props.storeId, () => props.saleSearchScope], () => {
   visible.value = false;
   resetSearch();
 });
@@ -79,6 +81,7 @@ watch(() => props.storeId, () => {
       :input-id="props.inputId ?? 'pos-product-search-mobile'"
       v-model:barcode-mode="barcodeMode"
       :store-id="props.storeId"
+      :sale-search-scope="props.saleSearchScope"
       :cart-items="props.cartItems"
       :get-remaining-base="props.getRemainingBase"
       :toast-group="props.toastGroup"

@@ -118,6 +118,7 @@ function customerName(order: PosSalesOrderResponse): string {
 function canResume(order: PosSalesOrderResponse): boolean {
   return (
     order.status === "draft" &&
+    order.payment_status === "pending" &&
     currentUserId.value !== null &&
     order.user_id === currentUserId.value &&
     props.currentShiftId !== null &&

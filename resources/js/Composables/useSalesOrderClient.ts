@@ -1,6 +1,6 @@
 import { useApi } from "@composables/useApi";
 import { route } from "ziggy-js";
-import type { SalesOrderHandoverPreview } from "@/Types/sales-order-types";
+import type { SaleVariantSearchScope, SalesOrderHandoverPreview, VariantSearchResult } from "@/Types/sales-order-types";
 
 export function useSalesOrderClient() {
   const { apiClient, loading } = useApi();
@@ -18,7 +18,7 @@ export function useSalesOrderClient() {
     options: { withThumbnail?: boolean; withLocation?: boolean } = {},
   ) => {
     if (!filter || filter.length < 2) return { data: [] };
-    return await apiClient.get(route("api.v1.variants.search"), {
+    return await apiClient.get<{ data: VariantSearchResult<number>[] }>(route("api.v1.variants.search"), {
       signal,
       params: {
         filter,
@@ -27,6 +27,12 @@ export function useSalesOrderClient() {
       },
     });
   };
+
+  const searchSaleVariantsApi = (filter: string, scope: SaleVariantSearchScope, signal: AbortSignal) =>
+    apiClient.get<{ data: VariantSearchResult<string>[] }>(route("api.v1.sales-orders.variants.search"), {
+      signal,
+      params: { filter, ...scope, includes: "thumbnail,location" },
+    });
 
   /**
    * Fetch full variant details including sale units and pricing.
@@ -50,6 +56,7 @@ export function useSalesOrderClient() {
   return {
     loading,
     searchVariantsApi,
+    searchSaleVariantsApi,
     fetchVariantDetailsApi,
     generateHandoverPreviewApi,
   };

@@ -10,7 +10,7 @@ import ProductInfoPopover from "./ProductInfoPopover.vue";
 import PosProductResults from "./PosProductResults.vue";
 import PosScannerDialog from "./PosScannerDialog.vue";
 import type { PosAddItemOptions, PosCartItem, PosProductInfo, PosSellableUnit } from "@/Types/pos";
-import type { VariantSearchResult } from "@/Types/sales-order-types";
+import type { SaleVariantSearchScope, VariantSearchResult } from "@/Types/sales-order-types";
 
 type BarcodeCommitStatus = "added" | "needs-selection" | "no-match" | "stock-unavailable";
 type ProductSearchStatus = BarcodeCommitStatus | "cancelled" | "error" | null;
@@ -24,6 +24,7 @@ interface ProductSearchOptions {
 
 const props = withDefaults(defineProps<{
   storeId: number | null;
+  saleSearchScope?: SaleVariantSearchScope | null;
   cartItems: PosCartItem[];
   getRemainingBase: (variantId: number) => number | null;
   inputId?: string;
@@ -38,7 +39,7 @@ const emit = defineEmits<{
 const barcodeMode = defineModel<boolean>("barcodeMode", { default: false });
 const { t } = useI18n();
 const toast = useToast();
-const { searchVariantsApi } = useSalesOrderClient();
+const { searchVariantsApi, searchSaleVariantsApi } = useSalesOrderClient();
 const { productView, setProductView } = usePosProductView();
 const { canAdd } = usePosUnitStock(remainingBase);
 
@@ -73,7 +74,7 @@ let activeSearchController: AbortController | null = null;
 const units = computed<PosSellableUnit[]>(() =>
   results.value.flatMap((variant) => {
     const baseUnitName = variant.product?.measurement_unit?.name ?? t("Unit");
-    // Catalog prices are legacy numbers; convert before any monetary operations.
+    // Only POS prices need conversion from legacy numbers.
     const basePrice = String(variant.price ?? 0);
     const baseUnit: PosSellableUnit = {
       key: `${variant.id}:base`,
@@ -98,7 +99,8 @@ const units = computed<PosSellableUnit[]>(() =>
   }),
 );
 
-const shouldSearch = computed(() => query.value.trim().length >= 2 && props.storeId !== null);
+const hasSearchScope = computed(() => props.storeId !== null && props.saleSearchScope !== null);
+const shouldSearch = computed(() => query.value.trim().length >= 2 && hasSearchScope.value);
 const showPrompt = computed(() => !searched.value && !loading.value && !failed.value);
 const showEmpty = computed(() => searched.value && !loading.value && !failed.value && units.value.length === 0);
 
@@ -134,7 +136,8 @@ function cancelSearch(): void {
 async function searchProducts(filterValue: string, options: ProductSearchOptions = {}): Promise<ProductSearchStatus> {
   const filter = filterValue.trim();
   const currentBarcodeModeVersion = barcodeModeVersion;
-  if (filter.length < 2 || props.storeId === null) {
+  const { storeId, saleSearchScope } = props;
+  if (filter.length < 2 || storeId === null || saleSearchScope === null) {
     resetResults();
     return null;
   }
@@ -148,11 +151,13 @@ async function searchProducts(filterValue: string, options: ProductSearchOptions
   const currentRequest = ++requestId;
 
   try {
-    const response = await searchVariantsApi(filter, props.storeId, controller.signal, { withThumbnail: true, withLocation: true });
+    const response = saleSearchScope === undefined
+      ? await searchVariantsApi(filter, storeId, controller.signal, { withThumbnail: true, withLocation: true })
+      : await searchSaleVariantsApi(filter, saleSearchScope, controller.signal);
     if (controller.signal.aborted || currentRequest !== requestId) return "cancelled";
 
-    const data = response.data?.data ?? [];
-    results.value = Array.isArray(data) ? (data as VariantSearchResult[]) : [];
+    const data = response.data;
+    results.value = data && !Array.isArray(data) && Array.isArray(data.data) ? data.data : [];
 
     const shouldCommitBarcode =
       options.autoAddBarcode && (options.forceBarcodeCommit || (barcodeMode.value && currentBarcodeModeVersion === barcodeModeVersion));
@@ -231,7 +236,7 @@ function notifyScanNotFound(): void {
 }
 
 function openScanner(): void {
-  if (props.storeId === null) return;
+  if (!hasSearchScope.value) return;
 
   scannerSessionId++;
   scannerVisible.value = true;
@@ -246,7 +251,7 @@ async function handleScan(rawCode: string): Promise<void> {
   if (!isScannerSessionActive(sessionId)) return;
 
   const code = rawCode.trim();
-  if (props.storeId === null || code.length < 2) {
+  if (!hasSearchScope.value || code.length < 2) {
     notifyScanNotFound();
     return;
   }
@@ -337,7 +342,7 @@ watch(barcodeMode, () => {
   barcodeModeVersion++;
 });
 
-watch(() => props.storeId, resetSearch);
+watch([() => props.storeId, () => props.saleSearchScope], resetSearch);
 
 watch(
   scannerVisible,
@@ -394,7 +399,7 @@ defineExpose({ focusSearch, resetSearch });
           <InputIcon
             v-if="scannerSupported"
             class="fa fa-barcode left-[2.25rem] cursor-pointer"
-            :class="{ 'pointer-events-none opacity-50': storeId === null }"
+            :class="{ 'pointer-events-none opacity-50': !hasSearchScope }"
             role="button"
             tabindex="0"
             :aria-label="t('Scan barcode with camera')"
@@ -406,7 +411,7 @@ defineExpose({ focusSearch, resetSearch });
             :id="inputId ?? 'pos-product-search'"
             :model-value="query"
             :placeholder="t('Search by product, identifier or barcode')"
-            :disabled="storeId === null"
+            :disabled="!hasSearchScope"
             autocomplete="off"
             enterkeyhint="search"
             size="large"

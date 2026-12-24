@@ -37,7 +37,7 @@ const props = defineProps<{ order: SalesOrderResponse } & ReceiptReassignmentOpt
 
 const toast = useToast();
 const { t } = useI18n();
-const { getSetting } = useAuth();
+const { canAll, getSetting } = useAuth();
 const historicalSale = computed(() => savedSale(props.order));
 const { loading: handoverPreviewLoading, generateHandoverPreviewApi } = useSalesOrderClient();
 
@@ -154,6 +154,8 @@ const previewError = computed(() => preview.value.error
   : null);
 
 const isDraft = computed(() => props.order.status === "draft");
+const canManage = computed(() => canAll(["sales.view", "sales.manage"]));
+const canValidate = computed(() => canManage.value && isDraft.value && props.order.cash_register_shift_id === null);
 const canPay = computed(() => ["validated", "fulfilled"].includes(props.order.status) && props.order.payment_status !== "paid");
 const canFulfill = computed(
   () => props.order.status === "validated" && (props.order.customer_id !== null || props.order.payment_status === "paid"),
@@ -245,7 +247,7 @@ function saveDraft(formValues: { discount_value?: string | null; notes?: string 
 }
 
 const submit = handleSubmit((formValues) => {
-  saveDraft(formValues);
+  if (canManage.value && isDraft.value) saveDraft(formValues);
 });
 
 function goBack() {
@@ -268,6 +270,8 @@ function runAction(method: "patch" | "post", routeName: string, data: Record<str
 }
 
 const validateOrder = handleSubmit((formValues) => {
+  if (!canValidate.value) return;
+
   actionProcessing.value = true;
 
   if (!saveDraft(formValues, () => runAction("patch", "sales-orders.validate", {}, "Sales order validated successfully"))) {
@@ -330,7 +334,7 @@ function cancelOrder(reason: string): void {
         <h2 class="text-2xl font-bold m-0">{{ t("Edit Sales Order") }} #{{ order.id }}</h2>
       </div>
       <Button
-        v-if="isDraft"
+        v-if="canManage && isDraft"
         icon="fa fa-save"
         :label="t('Save')"
         raised
@@ -397,6 +401,7 @@ function cancelOrder(reason: string): void {
               :get-remaining-base="getRemainingBase"
               :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
               :store-id="orderStoreId"
+              :sales-order-id="order.id"
             />
             <small v-if="itemsError" class="text-red-500 dark:text-red-400 mt-2 block">{{ itemsError }}</small>
           </template>
@@ -447,13 +452,13 @@ function cancelOrder(reason: string): void {
               </div>
             </template>
           </OrderTotalsCard>
-          <Card class="mt-4">
+          <Card v-if="canManage" class="mt-4">
             <template #title>{{ t("Next step") }}</template>
             <template #content>
               <div class="flex flex-col gap-3">
-                <p class="m-0 text-sm text-surface-500 dark:text-surface-400">{{ t("Validating saves your changes first.") }}</p>
+                <p v-if="canValidate" class="m-0 text-sm text-surface-500 dark:text-surface-400">{{ t("Validating saves your changes first.") }}</p>
                 <Button
-                  v-can="'sales.manage'"
+                  v-if="canValidate"
                   :label="t('Validate')"
                   icon="fa fa-check"
                   outlined
@@ -463,7 +468,6 @@ function cancelOrder(reason: string): void {
                   @click="validateOrder"
                 />
                 <Button
-                  v-can="'sales.manage'"
                   :label="t('Cancel')"
                   icon="fa fa-ban"
                   severity="danger"
@@ -506,7 +510,7 @@ function cancelOrder(reason: string): void {
             :discount-type="order.discount_type"
             :discount-value="order.exact?.discount_value ?? String(order.discount_value ?? 0)"
           />
-          <Card class="mt-4">
+          <Card v-if="canManage" class="mt-4">
             <template #title>{{ t("Next step") }}</template>
             <template #content>
               <div class="flex flex-col gap-3">
@@ -522,16 +526,7 @@ function cancelOrder(reason: string): void {
                   {{ t("Payment is required for walk-in customers") }}
                 </Message>
                 <Button
-                  v-if="order.status === 'draft'"
-                  v-can="'sales.manage'"
-                  :label="t('Validate')"
-                  icon="fa fa-check"
-                  :loading="actionProcessing"
-                  @click="validateOrder"
-                />
-                <Button
                   v-if="order.status === 'validated'"
-                  v-can="'sales.manage'"
                   :label="t('Product Handover')"
                   icon="fa fa-box"
                   outlined
@@ -542,7 +537,6 @@ function cancelOrder(reason: string): void {
                 />
                 <Button
                   v-if="canPay"
-                  v-can="'sales.manage'"
                   :label="t('Payments')"
                   icon="fa fa-credit-card"
                   severity="success"
@@ -553,7 +547,6 @@ function cancelOrder(reason: string): void {
                 />
                 <Button
                   v-if="canReopen"
-                  v-can="'sales.manage'"
                   :label="t('Reopen for editing')"
                   icon="fa fa-pen-to-square"
                   severity="secondary"
@@ -564,7 +557,6 @@ function cancelOrder(reason: string): void {
                 />
                 <Button
                   v-if="canCancel"
-                  v-can="'sales.manage'"
                   :label="t('Cancel')"
                   icon="fa fa-ban"
                   severity="danger"
@@ -580,7 +572,7 @@ function cancelOrder(reason: string): void {
       </aside>
     </div>
 
-    <Dialog v-model:visible="paymentsVisible" modal :header="t('Payments')" class="w-full max-w-3xl">
+    <Dialog v-if="canManage" v-model:visible="paymentsVisible" modal :header="t('Payments')" class="w-full max-w-3xl">
       <SOPaymentsPanel v-model="payments" :totals="paymentTotals" :error="paymentsError" @update:model-value="paymentsError = ''" />
       <template #footer>
         <Button :label="t('Close')" severity="secondary" @click="paymentsVisible = false" />
@@ -588,14 +580,15 @@ function cancelOrder(reason: string): void {
       </template>
     </Dialog>
     <FulfillmentDialog
+      v-if="canManage"
       v-model:visible="fulfillmentVisible"
       :preview="handoverPreview"
       :processing="actionProcessing || handoverPreviewLoading"
       @confirm="fulfillOrder"
       @regenerate="openFulfillment"
     />
-    <CancellationDialog v-model:visible="cancellationVisible" :processing="actionProcessing" @confirm="cancelOrder" />
-    <Dialog v-model:visible="reopenVisible" modal :header="t('Reopen sales order')" class="w-full max-w-md">
+    <CancellationDialog v-if="canManage" v-model:visible="cancellationVisible" :processing="actionProcessing" @confirm="cancelOrder" />
+    <Dialog v-if="canManage" v-model:visible="reopenVisible" modal :header="t('Reopen sales order')" class="w-full max-w-md">
       <p class="m-0 text-surface-600 dark:text-surface-300">
         {{ t("Reopening allows the order to be edited. You must validate it again before generating a handover list.") }}
       </p>
