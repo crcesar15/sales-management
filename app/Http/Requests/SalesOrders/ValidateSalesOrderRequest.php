@@ -16,8 +16,7 @@ final class ValidateSalesOrderRequest extends FormRequest
         $order = $this->route('salesOrder');
 
         return $actor !== null && $order instanceof SalesOrder
-            && app(SaleAccessService::class)->canManage($actor, $order)
-            && $order->cash_register_shift_id === null;
+            && app(SaleAccessService::class)->canManage($actor, $order);
     }
 
     /** @return array<string, array<int, string>> */

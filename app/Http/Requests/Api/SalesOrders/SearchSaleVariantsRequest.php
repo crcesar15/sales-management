@@ -38,7 +38,7 @@ final class SearchSaleVariantsRequest extends FormRequest
         $storeId = $this->integer('store_id');
         if ($this->exists('sales_order_id')) {
             $order = SalesOrder::query()->find($this->integer('sales_order_id'));
-            abort_unless($order !== null && $access->canManage($actor, $order) && $order->status === SalesOrderStatus::DRAFT, 403);
+            abort_unless($order !== null && $access->canEdit($actor, $order) && $order->status === SalesOrderStatus::DRAFT, 403);
             abort_if($this->exists('store_id') && $storeId !== $order->store_id, 403);
 
             return $order->store_id;

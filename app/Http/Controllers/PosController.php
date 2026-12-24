@@ -74,6 +74,9 @@ final class PosController extends Controller
                 'to' => $request->string('to', '')->toString(),
             ],
             'currentShiftId' => $shift?->id,
+            'resumableDraftIds' => $orders->filter(fn (SalesOrder $order): bool => $this->saleAccess->canResumePos($actor, $order, $shift))
+                ->values()
+                ->modelKeys(),
             'currentShiftDraftCount' => $shift === null ? 0 : $this->salesOrderService->countPosDrafts($shift, $actor),
         ]);
     }

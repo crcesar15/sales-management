@@ -108,7 +108,7 @@ final class SalesOrderController extends Controller
         abort_unless($this->saleAccess->canView($actor, $salesOrder), 403);
 
         if (in_array($salesOrder->status, [SalesOrderStatus::DRAFT, SalesOrderStatus::VALIDATED], true)
-            && $this->saleAccess->canManage($actor, $salesOrder)) {
+            && $this->saleAccess->canEdit($actor, $salesOrder)) {
             return redirect()->route('sales-orders.edit', $salesOrder);
         }
 
@@ -136,7 +136,13 @@ final class SalesOrderController extends Controller
     {
         $this->authorize(PermissionsEnum::SALES_MANAGE);
         $actor = auth()->user() ?? abort(401);
-        abort_unless($this->saleAccess->canManage($actor, $salesOrder), 403);
+        $canEdit = $this->saleAccess->canEdit($actor, $salesOrder);
+        $collectionOnly = ! $canEdit
+            && $salesOrder->origin === null
+            && $salesOrder->status === SalesOrderStatus::FULFILLED
+            && $this->saleAccess->canCollect($actor, $salesOrder)
+            && $salesOrder->exactOutstandingBalance()->isPositive();
+        abort_unless($canEdit || $collectionOnly, 403);
 
         if (in_array($salesOrder->status->value, ['completed', 'cancelled'], true)) {
             return redirect()->route('sales-orders.show', $salesOrder->id)
@@ -150,19 +156,28 @@ final class SalesOrderController extends Controller
             'items.productVariant.product.brand',
             'items.productVariant.product.measurementUnit',
             'items.productVariant.values',
-            'items.productVariant.batches' => fn (HasMany $query): HasMany => $query
-                ->whereIn('batches.id', Batch::query()->select('id')->fulfillableAt($salesOrder->store_id)),
+            ...($collectionOnly ? [] : [
+                'items.productVariant.batches' => fn (HasMany $query): HasMany => $query
+                    ->whereIn('batches.id', Batch::query()->select('id')->fulfillableAt($salesOrder->store_id)),
+            ]),
             'items.saleUnit',
             'items.stockAllocations.batch',
             'payments',
         ]);
 
         return Inertia::render('SalesOrders/Edit/Index', [
+            'saleActions' => [
+                'edit' => $canEdit && $salesOrder->status === SalesOrderStatus::DRAFT,
+                'manage' => ! $collectionOnly && $this->saleAccess->canManage($actor, $salesOrder),
+                'collect' => $collectionOnly || $this->saleAccess->canCollect($actor, $salesOrder),
+            ],
             'order' => [
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
             ],
-            ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
+            ...($collectionOnly
+                ? ['reassignable_receipt_ids' => [], 'receipt_reassignment_targets' => []]
+                : $this->receiptReassignments->reassignmentOptions($actor, $salesOrder)),
         ]);
     }
 
@@ -228,7 +243,8 @@ final class SalesOrderController extends Controller
             return redirect()->back()->withErrors(['payments' => $e->getMessage()]);
         }
 
-        $destination = $order->status === SalesOrderStatus::COMPLETED || ! $this->saleAccess->canManage($actor, $order)
+        $destination = $order->status === SalesOrderStatus::COMPLETED
+            || ($order->origin !== null && ! $this->saleAccess->canManage($actor, $order))
             ? 'sales-orders.show'
             : 'sales-orders.edit';
 

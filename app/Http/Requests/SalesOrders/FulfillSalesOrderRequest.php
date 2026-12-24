@@ -16,7 +16,7 @@ final class FulfillSalesOrderRequest extends FormRequest
         $order = $this->route('salesOrder');
 
         return $actor !== null && $order instanceof SalesOrder
-            && app(SaleAccessService::class)->canManage($actor, $order);
+            && app(SaleAccessService::class)->canEdit($actor, $order);
     }
 
     /** @return array<string, array<int, string>> */

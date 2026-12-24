@@ -287,10 +287,10 @@ final class SalesOrderService
 
                 $total = $this->requirePositiveTotal($lockedOrder);
                 $payments = $this->posPayments($data, $total, $precision);
-                $validatedOrder = $this->validate($lockedOrder, $actor);
-                $paidOrder = $this->pay($validatedOrder, $payments, $actor, $precision);
+                $this->validateLockedDraft($lockedOrder, $actor);
+                $paidOrder = $this->recordPayments($lockedOrder, $payments, $actor, $precision, $shift);
 
-                return $this->fulfillUsingPreview($paidOrder, $preview['allocations'], $actor);
+                return $this->fulfillUsingPreview($paidOrder, $preview['allocations'], $actor, pos: true);
             });
 
             Cache::forget($this->handoverPreviewCacheKey($handoverToken));
@@ -307,7 +307,7 @@ final class SalesOrderService
             $shift = $this->requiredPosShift($actor, true);
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertPosDraft($lockedOrder, $actor, $shift);
-            $this->cancel($lockedOrder, 'Discarded at POS checkout.', $actor);
+            $this->cancelLockedOrder($lockedOrder, 'Discarded at POS checkout.', $actor);
         });
     }
 
@@ -318,7 +318,8 @@ final class SalesOrderService
             $orders = $this->ownPosDrafts($shift, $actor)->lockForUpdate()->get();
 
             foreach ($orders as $order) {
-                $this->cancel($order, 'Discarded in bulk at POS.', $actor);
+                $this->assertPosDraft($order, $actor, $shift);
+                $this->cancelLockedOrder($order, 'Discarded in bulk at POS.', $actor);
             }
 
             return $orders->count();
@@ -333,7 +334,11 @@ final class SalesOrderService
     public function update(SalesOrder $order, array $data, User $actor): SalesOrder
     {
         return DB::transaction(function () use ($order, $data, $actor): SalesOrder {
+            if ($order->origin === SalesOrderOrigin::POS && $order->cash_register_shift_id !== null) {
+                CashRegisterShift::query()->lockForUpdate()->findOrFail($order->cash_register_shift_id);
+            }
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless($this->saleAccess->canEdit($actor, $lockedOrder), 403);
             $this->updateLockedDraft($lockedOrder, $data, $actor);
 
             return $this->loadOrder($lockedOrder);
@@ -344,6 +349,7 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($order, $actor): SalesOrder {
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless($this->saleAccess->canManage($actor, $lockedOrder), 403);
             if ($lockedOrder->status !== SalesOrderStatus::VALIDATED) {
                 throw new InvalidArgumentException('Only validated orders can be reopened for editing.');
             }
@@ -371,14 +377,8 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($order, $actor): SalesOrder {
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if ($lockedOrder->status !== SalesOrderStatus::DRAFT) {
-                throw new InvalidArgumentException('Only draft orders can be validated.');
-            }
-            $this->requirePositiveTotal($lockedOrder);
-            $this->planFulfillmentAllocations($lockedOrder);
-
-            $lockedOrder->update(['status' => SalesOrderStatus::VALIDATED, 'validated_at' => now()]);
-            activity('sales_order')->performedOn($lockedOrder)->causedBy($actor)->log("Order {$lockedOrder->id} validated");
+            abort_unless($this->saleAccess->canManage($actor, $lockedOrder), 403);
+            $this->validateLockedDraft($lockedOrder, $actor);
 
             return $this->loadOrder($lockedOrder);
         });
@@ -407,11 +407,11 @@ final class SalesOrderService
             ->with(['items.productVariant.product.brand', 'items.productVariant.product.measurementUnit'])
             ->findOrFail($order->id);
 
+        abort_unless($this->saleAccess->canManage($actor, $order), 403);
         if ($order->status !== SalesOrderStatus::VALIDATED) {
             throw new InvalidArgumentException('Only validated orders can generate a handover list.');
         }
         $this->requirePaidOrNamedCustomer($order);
-        $this->requireAssignedCashier($order, $actor);
         $this->requirePositiveTotal($order);
 
         return $this->storeHandoverPreview($order, $actor, $this->planFulfillmentAllocations($order), 5);
@@ -421,10 +421,10 @@ final class SalesOrderService
     public function previewPosFulfillment(SalesOrder $order, User $actor): array
     {
         $shift = $this->requiredPosShift($actor);
-        $this->assertPosDraft($order, $actor, $shift);
         $order = SalesOrder::query()
             ->with(['items.productVariant.product.brand', 'items.productVariant.product.measurementUnit'])
             ->findOrFail($order->id);
+        $this->assertPosDraft($order, $actor, $shift);
 
         return ['customer_id' => $order->customer_id] + $this->storeHandoverPreview(
             $order,
@@ -460,15 +460,33 @@ final class SalesOrderService
     /** @param array<int, array{payment_method: string, amount: int|float|string, reference?: string|null, tendered_amount?: int|float|string|null, change_amount?: int|float|string}> $payments */
     public function pay(SalesOrder $order, array $payments, User $actor, ?int $confirmedPrecision = null): SalesOrder
     {
-        return DB::transaction(function () use ($order, $payments, $actor, $confirmedPrecision): SalesOrder {
+        return $this->recordPayments($order, $payments, $actor, $confirmedPrecision);
+    }
+
+    public function cancel(SalesOrder $order, string $reason, User $actor): void
+    {
+        DB::transaction(function () use ($order, $reason, $actor): void {
+            $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless($this->saleAccess->canAttemptCancellation($actor, $lockedOrder), 403);
+            $this->cancelLockedOrder($lockedOrder, $reason, $actor);
+        });
+    }
+
+    /** @param array<int, array{payment_method: string, amount: int|float|string, reference?: string|null, tendered_amount?: int|float|string|null, change_amount?: int|float|string}> $payments */
+    private function recordPayments(SalesOrder $order, array $payments, User $actor, ?int $confirmedPrecision, ?CashRegisterShift $checkoutShift = null): SalesOrder
+    {
+        return DB::transaction(function () use ($order, $payments, $actor, $confirmedPrecision, $checkoutShift): SalesOrder {
             $this->clock->lock();
             // As in POS completion, take any receiving shift lock before the sale lock.
             $cash = in_array(PaymentMethod::CASH->value, array_column($payments, 'payment_method'), true);
-            $shift = $cash ? CashRegisterShift::query()->with('register')->where('user_id', $actor->id)
+            $shift = $checkoutShift ?? ($cash ? CashRegisterShift::query()->with('register')->where('user_id', $actor->id)
                 ->where('status', CashRegisterShiftStatus::OPEN)
                 ->when($order->cash_register_shift_id !== null, fn (Builder $query) => $query->whereKey($order->cash_register_shift_id))
-                ->lockForUpdate()->first() : null;
+                ->lockForUpdate()->first() : null);
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
+            if ($checkoutShift === null) {
+                abort_unless($this->saleAccess->canCollect($actor, $lockedOrder), 403);
+            }
             $correctedCompletedOrder = $lockedOrder->status === SalesOrderStatus::COMPLETED
                 && $lockedOrder->outgoingReceiptReassignments()->exists();
             if (! $correctedCompletedOrder && ! in_array($lockedOrder->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)) {
@@ -496,7 +514,9 @@ final class SalesOrderService
                 $receivingShift = null;
                 $receivingStore = $lockedOrder->store_id;
                 if ($payment['payment_method'] === PaymentMethod::CASH->value) {
-                    $this->requireAssignedCashier($lockedOrder, $actor);
+                    if ($lockedOrder->user_id !== $actor->id) {
+                        throw new InvalidArgumentException('Only the assigned cashier can perform this action.');
+                    }
                     if ($shift === null || $shift->register === null
                         || ($lockedOrder->cash_register_shift_id !== null && $shift->id !== $lockedOrder->cash_register_shift_id)) {
                         throw new InvalidArgumentException('No matching open shift was found for this cash payment.');
@@ -549,29 +569,40 @@ final class SalesOrderService
         });
     }
 
-    public function cancel(SalesOrder $order, string $reason, User $actor): void
+    private function cancelLockedOrder(SalesOrder $lockedOrder, string $reason, User $actor): void
     {
-        DB::transaction(function () use ($order, $reason, $actor): void {
-            $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if (! in_array($lockedOrder->status, [SalesOrderStatus::DRAFT, SalesOrderStatus::VALIDATED], true)
-                || $lockedOrder->payment_status !== SalesOrderPaymentStatus::PENDING
-                || $lockedOrder->outgoingReceiptReassignments()->exists()) {
-                throw new InvalidArgumentException('Only unpaid draft or validated orders can be cancelled.');
-            }
-            $previousStatus = $lockedOrder->status->value;
-            $lockedOrder->update([
-                'status' => SalesOrderStatus::CANCELLED,
-                'payment_status' => SalesOrderPaymentStatus::VOIDED,
-                'cancelled_at' => now(),
-                'cancellation_reason' => $reason,
-            ]);
+        if (! in_array($lockedOrder->status, [SalesOrderStatus::DRAFT, SalesOrderStatus::VALIDATED], true)
+            || $lockedOrder->payment_status !== SalesOrderPaymentStatus::PENDING
+            || $lockedOrder->fulfilled_at !== null
+            || $lockedOrder->payments()->exists()
+            || $lockedOrder->outgoingReceiptReassignments()->exists()) {
+            throw new InvalidArgumentException('Only unpaid draft or validated orders can be cancelled.');
+        }
+        $previousStatus = $lockedOrder->status->value;
+        $lockedOrder->update([
+            'status' => SalesOrderStatus::CANCELLED,
+            'payment_status' => SalesOrderPaymentStatus::VOIDED,
+            'cancelled_at' => now(),
+            'cancellation_reason' => $reason,
+        ]);
 
-            activity('sales_order')
-                ->performedOn($lockedOrder)
-                ->causedBy($actor)
-                ->withProperties(['from' => $previousStatus, 'to' => 'cancelled', 'reason' => $reason])
-                ->log("Order {$lockedOrder->id} cancelled: {$reason}");
-        });
+        activity('sales_order')
+            ->performedOn($lockedOrder)
+            ->causedBy($actor)
+            ->withProperties(['from' => $previousStatus, 'to' => 'cancelled', 'reason' => $reason])
+            ->log("Order {$lockedOrder->id} cancelled: {$reason}");
+    }
+
+    private function validateLockedDraft(SalesOrder $order, User $actor): void
+    {
+        if ($order->status !== SalesOrderStatus::DRAFT) {
+            throw new InvalidArgumentException('Only draft orders can be validated.');
+        }
+        $this->requirePositiveTotal($order);
+        $this->planFulfillmentAllocations($order);
+
+        $order->update(['status' => SalesOrderStatus::VALIDATED, 'validated_at' => now()]);
+        activity('sales_order')->performedOn($order)->causedBy($actor)->log("Order {$order->id} validated");
     }
 
     /** @param array<string, mixed> $data */
@@ -864,17 +895,23 @@ final class SalesOrderService
     }
 
     /** @param array<int, mixed> $allocations */
-    private function fulfillUsingPreview(SalesOrder $order, array $allocations, User $actor): SalesOrder
+    private function fulfillUsingPreview(SalesOrder $order, array $allocations, User $actor, bool $pos = false): SalesOrder
     {
-        return DB::transaction(function () use ($order, $allocations, $actor): SalesOrder {
+        return DB::transaction(function () use ($order, $allocations, $actor, $pos): SalesOrder {
             $this->clock->lock();
             $today = $this->clock->localNow(locked: true)->toDateString();
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
+            if ($pos) {
+                if ($lockedOrder->payment_status !== SalesOrderPaymentStatus::PAID) {
+                    throw new InvalidArgumentException('POS orders must be paid before handover.');
+                }
+            } else {
+                abort_unless($this->saleAccess->canManage($actor, $lockedOrder), 403);
+            }
             if ($lockedOrder->status !== SalesOrderStatus::VALIDATED) {
                 throw new InvalidArgumentException('Only validated orders can be fulfilled.');
             }
             $this->requirePaidOrNamedCustomer($lockedOrder);
-            $this->requireAssignedCashier($lockedOrder, $actor);
             $this->requirePositiveTotal($lockedOrder);
             $lockedOrder->load('items');
 
@@ -1138,13 +1175,6 @@ final class SalesOrderService
         return $total;
     }
 
-    private function requireAssignedCashier(SalesOrder $order, User $actor): void
-    {
-        if ($order->user_id !== $actor->id) {
-            throw new InvalidArgumentException('Only the assigned cashier can perform this action.');
-        }
-    }
-
     private function requirePaidOrNamedCustomer(SalesOrder $order): void
     {
         if ($order->customer_id === null && $order->payment_status !== SalesOrderPaymentStatus::PAID) {
@@ -1204,8 +1234,12 @@ final class SalesOrderService
             ->where('user_id', $actor->id)
             ->where('store_id', $shift->register?->store_id)
             ->where('cash_register_shift_id', $shift->id)
+            ->where('origin', SalesOrderOrigin::POS)
             ->where('status', SalesOrderStatus::DRAFT)
-            ->where('payment_status', SalesOrderPaymentStatus::PENDING);
+            ->where('payment_status', SalesOrderPaymentStatus::PENDING)
+            ->whereNull('fulfilled_at')
+            ->whereDoesntHave('payments')
+            ->whereDoesntHave('outgoingReceiptReassignments');
     }
 
     /** @return Builder<SalesOrder> */
@@ -1297,6 +1331,7 @@ final class SalesOrderService
 
     private function requiredPosShift(User $actor, bool $lock = false): CashRegisterShift
     {
+        abort_unless($actor->can(PermissionsEnum::POS_ACCESS->value), 403);
         $query = CashRegisterShift::query()
             ->with('register')
             ->where('user_id', $actor->id)
@@ -1318,13 +1353,7 @@ final class SalesOrderService
 
     private function assertPosDraft(SalesOrder $order, User $actor, CashRegisterShift $shift): void
     {
-        $register = $shift->register;
-        if ($order->status !== SalesOrderStatus::DRAFT
-            || $order->payment_status !== SalesOrderPaymentStatus::PENDING
-            || $order->user_id !== $actor->id
-            || $order->cash_register_shift_id !== $shift->id
-            || $register === null
-            || $order->store_id !== $register->store_id) {
+        if (! $this->saleAccess->canResumePos($actor, $order, $shift)) {
             throw new InvalidArgumentException('This POS draft is not available for the current shift.');
         }
     }

@@ -19,7 +19,7 @@ final class PaySalesOrderRequest extends FormRequest
         $order = $this->route('salesOrder');
 
         return $actor !== null && $order instanceof SalesOrder
-            && app(SaleAccessService::class)->canManage($actor, $order, deliveredCollection: true);
+            && app(SaleAccessService::class)->canCollect($actor, $order);
     }
 
     /**
