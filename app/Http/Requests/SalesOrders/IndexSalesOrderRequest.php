@@ -49,6 +49,8 @@ final class IndexSalesOrderRequest extends FormRequest
             'date_basis' => ['nullable', Rule::in(['created', 'fulfilled'])],
             'report_to' => ['nullable', 'date'],
             'report_period' => ['sometimes', 'required', 'string'],
+            'order_by' => ['sometimes', 'required', 'string', Rule::in(['id', 'customer', 'store', 'created_at', 'status', 'payment_status', 'items_count', 'total'])],
+            'order_direction' => ['sometimes', 'required', 'string', Rule::in(['asc', 'desc'])],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ];

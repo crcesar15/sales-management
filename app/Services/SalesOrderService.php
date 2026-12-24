@@ -22,6 +22,7 @@ use App\Models\SalesOrderItem;
 use App\Models\SalesOrderPayment;
 use App\Models\SalesOrderStockAllocation;
 use App\Models\Setting;
+use App\Models\Store;
 use App\Models\User;
 use App\Models\VariantStoreLocation;
 use Brick\Math\BigDecimal;
@@ -65,8 +66,14 @@ final class SalesOrderService
      * @param  array<string, mixed>  $filters
      * @return LengthAwarePaginator<int, SalesOrder>
      */
-    public function list(array $filters, User $actor, int $perPage = 20, ?ReportSelection $selection = null): LengthAwarePaginator
-    {
+    public function list(
+        array $filters,
+        User $actor,
+        int $perPage = 20,
+        ?ReportSelection $selection = null,
+        string $orderBy = 'created_at',
+        string $orderDirection = 'desc',
+    ): LengthAwarePaginator {
         $storeId = $selection === null ? (isset($filters['store_id']) ? (int) $filters['store_id'] : null) : $selection->storeId();
         $query = app(ReportingScopeService::class)->sales($actor, $storeId)
             ->with([
@@ -132,9 +139,9 @@ final class SalesOrderService
             }
         }
 
-        return $query->orderBy('created_at', 'desc')
-            ->paginate($perPage)
-            ->withQueryString();
+        $this->applyWebSort($query, $orderBy, $orderDirection);
+
+        return $query->paginate($perPage)->withQueryString();
     }
 
     /**
@@ -509,6 +516,52 @@ final class SalesOrderService
 
             $this->cancelLockedOrder($lockedOrder, $reason, $currentActor, $cashierStatus);
         });
+    }
+
+    /** @param Builder<SalesOrder> $query */
+    private function applyWebSort(Builder $query, string $orderBy, string $orderDirection): void
+    {
+        if ($orderBy === 'items_count') {
+            $query->withCount('items');
+        }
+
+        $direction = $orderDirection === 'asc' ? 'asc' : 'desc';
+
+        match ($orderBy) {
+            'id' => $query->orderBy('id', $direction),
+            'customer' => $this->orderByCustomerDisplayName($query, $direction),
+            'store' => $query->orderBy(Store::withTrashed()->select('name')->whereColumn('id', $query->qualifyColumn('store_id')), $direction),
+            'status' => $query->orderByRaw(
+                "CASE status WHEN 'draft' THEN ? WHEN 'validated' THEN ? WHEN 'fulfilled' THEN ? WHEN 'completed' THEN ? WHEN 'cancelled' THEN ? END {$direction}",
+                [__('Draft'), __('Validated'), __('Fulfilled'), __('Completed'), __('Cancelled')],
+            ),
+            'payment_status' => $query->orderByRaw(
+                "CASE payment_status WHEN 'pending' THEN ? WHEN 'partially_paid' THEN ? WHEN 'paid' THEN ? WHEN 'voided' THEN ? END {$direction}",
+                [__('Pending'), __('Partially Paid'), __('Paid'), __('Voided')],
+            ),
+            'items_count' => $query->orderBy('items_count', $direction),
+            'total' => $query->orderBy('total', $direction),
+            default => $query->orderBy('created_at', $direction),
+        };
+
+        if ($orderBy !== 'id') {
+            $query->orderByDesc('id');
+        }
+    }
+
+    /**
+     * @param  Builder<SalesOrder>  $query
+     * @param  'asc'|'desc'  $direction
+     * @return Builder<SalesOrder>
+     */
+    private function orderByCustomerDisplayName(Builder $query, string $direction): Builder
+    {
+        $name = $query->getModel()->getConnection()->getDriverName() === 'sqlite'
+            ? "COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')"
+            : "CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))";
+        $customerName = "SELECT COALESCE(NULLIF(TRIM({$name}), ''), tax_id_name) FROM customers WHERE customers.id = sales_orders.customer_id";
+
+        return $query->orderByRaw("COALESCE(NULLIF(({$customerName}), ''), ?) {$direction}", [__('Walk-in')]);
     }
 
     /** @param array<int, array{payment_method: string, amount: int|float|string, reference?: string|null, tendered_amount?: int|float|string|null, change_amount?: int|float|string}> $payments */
