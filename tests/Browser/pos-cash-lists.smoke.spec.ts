@@ -111,6 +111,7 @@ for (const kind of ['opening', 'movement'] as const) {
 
 for (const [path, component] of [['/sales-orders', 'SalesOrders/Index'], ['/pos/sales', 'Pos/Sales/Index']]) {
   test(`${component} shows the exact historical total after precision changes`, async ({ page }) => {
+    if (path === '/sales-orders') await page.setViewportSize({ width: 1440, height: 960 });
     await login(page);
     await page.route('**/pos/session', route => route.fulfill({ json: session }));
     await hydrate(page, path, component, {
@@ -125,5 +126,10 @@ for (const [path, component] of [['/sales-orders', 'SalesOrders/Index'], ['/pos/
     }, 2);
     await page.goto(path);
     await expect(page.getByRole('cell', { name: 'USD 10.125', exact: true })).toBeVisible();
+    if (path === '/sales-orders') {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const record = page.getByRole('article', { name: 'Pedido 61001', exact: true });
+      await expect(record.getByText(/^Total: USD 10\.125$/)).toBeVisible();
+    }
   });
 }

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import { login } from './helpers';
 
 const path = '/sales-orders';
@@ -16,7 +16,11 @@ const draft = {
   ...completed, id: 61002, status: 'draft', payment_status: 'pending', created_at: '2025-01-01T12:00:00Z',
 };
 
-async function openSales(page: Page, viewport: typeof desktop, query = '') {
+async function openSales(page: Page, viewport: typeof desktop, query = '', options: {
+  page?: number;
+  perPage?: number;
+  beforeInertiaResponse?: (url: URL) => Promise<void>;
+} = {}) {
   await page.setViewportSize(viewport);
   await login(page);
   const origin = new URL(page.url()).origin;
@@ -35,9 +39,16 @@ async function openSales(page: Page, viewport: typeof desktop, query = '') {
 
     const search = url.searchParams.get('search') ?? '';
     const status = url.searchParams.get('status');
-    const data = [completed, draft].filter(order => String(order.id).includes(search) && (!status || order.status === status));
-    const props = { stores: [store], orders: { data, meta: { current_page: 1, last_page: 1, per_page: 20, total: data.length } } };
+    const matching = [completed, draft].filter(order => String(order.id).includes(search) && (!status || order.status === status));
+    const current = Number(url.searchParams.get('page') ?? 1);
+    const size = Number(url.searchParams.get('per_page') ?? 20);
+    const start = (current - 1) * size;
+    const props = { stores: [store], orders: {
+      data: matching.slice(start, start + size),
+      meta: { current_page: current, last_page: Math.max(1, Math.ceil(matching.length / size)), per_page: size, total: matching.length },
+    } };
     if (isInertia) {
+      await options.beforeInertiaResponse?.(url);
       const inertia = await response.json();
       return route.fulfill({ response, json: { ...inertia, props: { ...inertia.props, ...props } } });
     }
@@ -50,7 +61,12 @@ async function openSales(page: Page, viewport: typeof desktop, query = '') {
       return open + JSON.stringify({ ...inertia, props: { ...inertia.props, ...props } }).replace(/</g, '\\u003c') + close;
     }) });
   });
-  await page.goto(path + (query ? `?search=${encodeURIComponent(query)}` : ''));
+  const params = new URLSearchParams();
+  if (query) params.set('search', query);
+  if (options.page) params.set('page', String(options.page));
+  if (options.perPage) params.set('per_page', String(options.perPage));
+  const suffix = params.toString();
+  await page.goto(path + (suffix ? `?${suffix}` : ''));
   return visits;
 }
 
@@ -169,4 +185,123 @@ test('an unmatched search shows the no-match state and offers recovery', async (
   await expect(searchInput(page)).toHaveValue('');
   await expect(page).toHaveURL(url => !url.searchParams.get('search'));
   await expect(orderNumber(page.getByRole('table'), completed.id)).toBeVisible();
+});
+
+test('Apply from page two requests page one and retains the page size', async ({ page }) => {
+  await openSales(page, tablet, sharedQuery, { page: 2, perPage: 1 });
+  const results = stackedResults(page);
+  const pagination = page.getByRole('navigation', { name: 'Paginación de ventas', exact: true });
+  await expect(pagination.getByRole('button', { name: 'Página 2', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(orderNumber(results, completed.id)).toHaveCount(0);
+  await expect(orderNumber(results, draft.id)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Filtrar y ordenar', exact: true }).click();
+  const filters = page.getByRole('dialog', { name: 'Filtros de ventas', exact: true });
+  await chooseDraft(page, saleStatus(filters));
+  const [request] = await Promise.all([
+    page.waitForRequest(request => request.headers()['x-inertia'] === 'true' && new URL(request.url()).pathname === path),
+    filters.getByRole('button', { name: 'Aplicar', exact: true }).click(),
+  ]);
+  const params = new URL(request.url()).searchParams;
+  expect(params.get('status')).toBe('draft');
+  expect(params.get('search')).toBe(sharedQuery);
+  expect(params.get('per_page')).toBe('1');
+  expect(Number(params.get('page') ?? 1)).toBe(1);
+  await expect(pagination.getByRole('button', { name: 'Página 1', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(orderNumber(results, completed.id)).toHaveCount(0);
+  await expect(orderNumber(results, draft.id)).toBeVisible();
+});
+
+test('Apply preserves a newer search while its response is still in flight', async ({ page }) => {
+  const newerSearch = String(draft.id);
+  const isSearchOnly = (url: URL) => url.pathname === path && url.searchParams.get('search') === newerSearch && !url.searchParams.get('status');
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await openSales(page, tablet, sharedQuery, {
+    beforeInertiaResponse: async url => { if (isSearchOnly(url)) await gate; },
+  });
+  const search = searchInput(page);
+  const initialUrl = page.url();
+  const filters = page.getByRole('dialog', { name: 'Filtros de ventas', exact: true });
+
+  const isCombined = (url: URL) => url.searchParams.get('search') === newerSearch && url.searchParams.get('status') === 'draft';
+  let delayed: Request;
+  try {
+    [delayed] = await Promise.all([
+      page.waitForRequest(request => request.headers()['x-inertia'] === 'true' && isSearchOnly(new URL(request.url()))),
+      search.fill(newerSearch),
+    ]);
+    await expect(page).toHaveURL(initialUrl);
+    await page.getByRole('button', { name: 'Filtrar y ordenar', exact: true }).click();
+    await chooseDraft(page, saleStatus(filters));
+    const [request] = await Promise.all([
+      page.waitForRequest(request => {
+        const url = new URL(request.url());
+        return request.headers()['x-inertia'] === 'true' && url.pathname === path && url.searchParams.get('status') === 'draft';
+      }),
+      filters.getByRole('button', { name: 'Aplicar', exact: true }).click(),
+    ]);
+    expect(new URL(request.url()).searchParams.get('search')).toBe(newerSearch);
+    await expect(page).toHaveURL(isCombined);
+  } finally {
+    release();
+  }
+  await (await delayed.response())?.finished();
+  await expect(page).toHaveURL(isCombined);
+  await expect(search).toHaveValue(newerSearch);
+  await expect(orderNumber(stackedResults(page), draft.id)).toBeVisible();
+});
+
+test('an open filter draft and its focused control survive tablet-to-wide reflow', async ({ page }) => {
+  const visits = await openSales(page, tablet, sharedQuery);
+  const initialUrl = page.url();
+  const filters = page.getByRole('dialog', { name: 'Filtros de ventas', exact: true });
+  const status = saleStatus(filters);
+  const sort = filters.getByRole('combobox', { name: 'Ordenar por', exact: true });
+  await page.getByRole('button', { name: 'Filtrar y ordenar', exact: true }).click();
+  await expect(sort).toBeVisible();
+  await chooseDraft(page, status);
+  await status.focus();
+  await expect(status).toBeFocused();
+
+  await page.setViewportSize(desktop);
+  await expect(sort).toBeHidden();
+  await expect(filters).toBeVisible();
+  await expect(status).toHaveValue('draft');
+  await expect(status).toBeFocused();
+  await expect(filters.getByText(/Sin filtros aplicados.*Cambios sin aplicar/)).toBeVisible();
+  await expect(page).toHaveURL(initialUrl);
+  expect(visits).toEqual([]);
+});
+
+test('a forbidden Inertia refresh hides previously authorized sales and controls', async ({ page }) => {
+  await openSales(page, desktop, sharedQuery);
+  const search = searchInput(page);
+  const create = page.getByRole('button', { name: 'Agregar pedido de venta', exact: true });
+  const filters = page.getByRole('button', { name: 'Filtros de ventas', exact: true });
+  const retry = page.getByRole('button', { name: 'Reintentar', exact: true });
+  await expect(orderNumber(page.getByRole('table'), completed.id)).toBeVisible();
+  await expect(create).toBeVisible();
+  await expect(filters).toBeVisible();
+
+  const forbiddenSearch = String(draft.id);
+  const origin = new URL(page.url()).origin;
+  const isRefresh = (url: URL) => url.origin === origin && url.pathname === path && url.searchParams.get('search') === forbiddenSearch;
+  await page.route(isRefresh, route => {
+    if (route.request().headers()['x-inertia'] !== 'true') return route.fallback();
+    return route.fulfill({ status: 403, json: { message: 'Forbidden' } });
+  }, { times: 1 });
+  const [response] = await Promise.all([
+    page.waitForResponse(response => isRefresh(new URL(response.url())) && response.request().headers()['x-inertia'] === 'true'),
+    search.fill(forbiddenSearch),
+  ]);
+  expect(response.status()).toBe(403);
+  await expect(page.getByRole('heading', { name: /^(No tienes acceso a los pedidos de venta|Acceso denegado)$/i })).toBeVisible();
+  await expect(page.getByText('Si necesitas consultar ventas, solicita acceso a un administrador.', { exact: true })).toBeVisible();
+  await expect(page.getByText(`#${completed.id}`, { exact: true })).toBeHidden();
+  await expect(page.getByText(`#${draft.id}`, { exact: true })).toBeHidden();
+  await expect(search).toBeHidden();
+  await expect(create).toBeHidden();
+  await expect(filters).toBeHidden();
+  await expect(retry).toBeHidden();
 });
