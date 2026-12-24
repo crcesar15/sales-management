@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\BatchesController;
 use App\Http\Controllers\Api\BrandController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CustomerController as ApiCustomerController;
+use App\Http\Controllers\Api\CustomerDebtWarningController;
 use App\Http\Controllers\Api\Inventory\LocationCodeController;
 use App\Http\Controllers\Api\MeasurementUnitController;
 use App\Http\Controllers\Api\PermissionsController;
@@ -42,6 +43,7 @@ Route::group(['middleware' => ['auth:sanctum', 'account.access', 'password.chang
     Route::get('batches/available', [BatchesController::class, 'available'])->name('batches.available');
 
     // Routes for Sales Orders
+    Route::get('sales-orders/customer-debt', CustomerDebtWarningController::class)->name('sales-orders.customer-debt');
     Route::get('sales-orders/variants/search', [VariantsController::class, 'searchForSale'])
         ->name('sales-orders.variants.search');
     Route::get('sales-orders/{salesOrder}/handover-preview', [SalesOrderHandoverController::class, 'preview'])
