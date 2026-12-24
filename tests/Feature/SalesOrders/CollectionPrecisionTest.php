@@ -18,7 +18,7 @@ beforeEach(function (): void {
     $actor = User::factory()->create()->givePermissionTo(PermissionsEnum::SALES_VIEW, PermissionsEnum::SALES_MANAGE);
     $store = Store::factory()->create(['status' => 'active']);
     $actor->stores()->attach($store);
-    $this->deliveredSale = SalesOrder::factory()->for($actor)->for($store)->state(['status' => SalesOrderStatus::FULFILLED]);
+    $this->deliveredSale = SalesOrder::factory()->for($actor)->for($store)->state(['status' => SalesOrderStatus::FULFILLED, 'fulfilled_at' => now()]);
     $this->actingAs($actor);
     Setting::factory()->create(['key' => 'decimal_precision', 'value' => '2', 'group' => 'finance']);
 });

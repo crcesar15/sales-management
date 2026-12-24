@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderStatus;
 use App\Models\Batch;
 use App\Models\CashRegister;
@@ -29,7 +30,7 @@ it('persists net revenue allocations that reconcile to the saved sale at fulfill
     Setting::factory()->create(['key' => 'tax_rate', 'value' => $taxRate, 'group' => 'tax']);
 
     $store = Store::factory()->create(['status' => 'active']);
-    $actor = User::factory()->create();
+    $actor = User::factory()->create()->givePermissionTo(PermissionsEnum::SALES_VIEW, PermissionsEnum::SALES_MANAGE);
     $actor->stores()->attach($store);
     $shift = CashRegisterShift::factory()->create([
         'cash_register_id' => CashRegister::factory()->create(['store_id' => $store])->id,

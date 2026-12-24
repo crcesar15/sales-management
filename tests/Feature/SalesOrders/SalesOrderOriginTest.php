@@ -49,6 +49,35 @@ it('serves scoped historical Administration consultation without opening an edit
         ->and($order->getRawOriginal('origin'))->toBeNull();
 });
 
+it('opens the Administration editor for historical fulfilled debt only to collect', function (): void {
+    $this->withoutVite();
+    $store = Store::factory()->create(['status' => 'active']);
+    $actor = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_MANAGE);
+    $actor->stores()->attach($store);
+    $variant = ProductVariant::factory()->for(Product::factory())->create();
+    Batch::factory()->for($variant)->for($store)->create([
+        'expiry_date' => null, 'initial_quantity' => 10, 'remaining_quantity' => 10, 'sold_quantity' => 0, 'status' => 'active',
+    ]);
+    $order = SalesOrder::factory()->for($store)->for($actor)->create([
+        'status' => SalesOrderStatus::FULFILLED, 'fulfilled_at' => now(), 'total' => '25.00', 'sub_total' => '25.00',
+    ]);
+    $line = SalesOrderItem::factory()->for($order)->for($variant)->create([
+        'quantity' => 1, 'unit_price' => '25.00', 'line_total' => '25.00',
+    ]);
+
+    $this->actingAs($actor)->get(route('sales-orders.edit', $order))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('SalesOrders/Edit/Index')
+        ->where('order.id', $order->id)
+        ->where('order.exact.outstanding_balance', '25.00')
+        ->where('saleActions.edit', false)
+        ->where('saleActions.manage', false)
+        ->where('saleActions.collect', true)
+        ->has('order.items', 1)
+        ->where('order.items.0.id', $line->id)
+        ->missing('order.items.0.stock'));
+    expect($order->refresh()->getRawOriginal('origin'))->toBeNull();
+});
+
 it('refuses historical Administration operations without changing order, money or stock', function (string $operation, SalesOrderStatus $status): void {
     $store = Store::factory()->create(['status' => 'active']);
     $actor = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_MANAGE);
