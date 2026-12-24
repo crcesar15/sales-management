@@ -22,6 +22,7 @@ for (const { precision, balance, first, remainder, quickFill } of [
         const data = JSON.parse(json);
         data.component = 'SalesOrders/Edit/Index';
         data.url = orderPath;
+        data.props.saleActions = { edit: false, manage: true, collect: true };
         const settings = data.props.auth.settings;
         data.props.auth.settings = {
           ...settings,

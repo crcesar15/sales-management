@@ -67,7 +67,7 @@ test('Sales edit keeps historical amounts and permits metadata only when its rat
   await login(page);
   const update = `/sales-orders/${orderId}`;
   const path = `${update}/edit`;
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: draft(null) }, 2);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: draft(null), saleActions: { edit: true, manage: true, collect: true } }, 2);
   const writes: unknown[] = [];
   await page.route(`**${update}`, route => {
     writes.push(route.request().postDataJSON());
@@ -101,7 +101,7 @@ test('Sales edit keeps historical amounts and permits metadata only when its rat
 test('Sales keeps a fixed discount selected and refreshes its percentage after quantity changes', async ({ page }) => {
   await login(page);
   const path = `/sales-orders/${orderId}/edit`;
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: draft('0') }, 3);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: draft('0'), saleActions: { edit: true, manage: true, collect: true } }, 3);
   await page.goto(path);
   const summary = page.locator('aside');
   await summary.getByRole('button', { name: 'USD', exact: true }).click();

@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { login } from './helpers';
 import { hydrate } from './precisionFixture';
 
+const saleActions = { edit: false, manage: true, collect: true };
+
 test('Sales quotes the exact historical balance and keeps applied payments distinct from receipts', async ({ page }) => {
   await login(page);
   const path = '/sales-orders/61001/edit';
@@ -14,7 +16,7 @@ test('Sales quotes the exact historical balance and keeps applied payments disti
       exact: { unit_price: '10.125', line_total: '10.125', line_discount: '0' } }], payments: [{ id: 1, payment_method: 'transfer', amount: 5, exact: { amount: '5.00', received_amount: '5.00', settlement_rounding: '0.00', excess_amount: '0.00' } }],
     created_at: '2025-01-01T00:00:00Z',
   };
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order }, 2);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order, saleActions }, 2);
   await page.route(`**${paymentPath}`, route => route.abort());
   await page.goto(path);
   await expect(page.locator('aside').getByText('USD 10.125', { exact: true })).toHaveCount(2);
@@ -52,7 +54,7 @@ test('Sales explains an overflowing receipt and allows an exact partial amount',
       exact: { unit_price: '9999999999.999999', line_total: '9999999999.999999', line_discount: '0' } }], payments: [],
     created_at: '2025-01-01T00:00:00Z',
   };
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order }, 2);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order, saleActions }, 2);
   await page.route(`**${paymentPath}`, route => route.abort());
   await page.goto(path);
   await page.getByRole('button', { name: 'Pagos', exact: true }).click();
