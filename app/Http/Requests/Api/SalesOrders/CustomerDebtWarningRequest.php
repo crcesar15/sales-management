@@ -15,6 +15,7 @@ final class CustomerDebtWarningRequest extends FormRequest
             'channel' => ['required', 'string', 'in:administration,pos'],
             'customer_id' => ['required', 'integer', 'min:1'],
             'store_id' => ['exclude_unless:channel,administration', 'required', 'integer', 'min:1'],
+            'sales_order_id' => ['exclude_unless:channel,administration', 'sometimes', 'required', 'integer', 'min:1'],
         ];
     }
 }

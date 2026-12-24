@@ -15,11 +15,19 @@ final class CustomerDebtWarningService
 {
     public function __construct(private readonly SaleAccessService $saleAccess) {}
 
-    public function outstandingBalance(User $actor, int $customerId, ?int $sellingStoreId): string
+    public function outstandingBalance(User $actor, int $customerId, ?int $sellingStoreId, ?int $salesOrderId): string
     {
-        abort_unless($sellingStoreId === null
-            ? $this->saleAccess->canReceiveInShift($actor, $this->saleAccess->ownReceivingShift($actor), pos: true)
-            : $this->saleAccess->canCreate($actor, $sellingStoreId), 403);
+        if ($salesOrderId !== null) {
+            $draft = SalesOrder::query()
+                ->where('status', SalesOrderStatus::DRAFT)
+                ->where('store_id', $sellingStoreId)
+                ->find($salesOrderId);
+            abort_unless($draft !== null && $this->saleAccess->canEdit($actor, $draft), 403);
+        } else {
+            abort_unless($sellingStoreId === null
+                ? $this->saleAccess->canReceiveInShift($actor, $this->saleAccess->ownReceivingShift($actor), pos: true)
+                : $this->saleAccess->canCreate($actor, $sellingStoreId), 403);
+        }
 
         // The selling context is scoped; only the amount deliberately spans every store.
         return DB::transaction(function () use ($customerId): string {
