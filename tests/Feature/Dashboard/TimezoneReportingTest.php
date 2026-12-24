@@ -209,7 +209,7 @@ it('preserves existing sales and shift list inputs without a Dashboard selection
 it('counts real QR receipts on their own side of a timezone change within the same second', function (bool $elapsed): void {
     $sales = app(SalesOrderService::class);
     $storeId = $this->register->store_id;
-    $validated = SalesOrder::factory()->state(['user_id' => $this->manager->id, 'status' => 'validated']);
+    $validated = SalesOrder::factory()->state(['user_id' => $this->manager->id, 'status' => 'validated', 'origin' => 'administration']);
     $before = $validated->create(['store_id' => $storeId, 'sub_total' => '7', 'total' => '7']);
     $after = $validated->create(['store_id' => $storeId, 'sub_total' => '10', 'total' => '10']);
     $otherStore = Store::factory()->create(['status' => 'active']);

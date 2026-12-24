@@ -85,6 +85,7 @@ it('SalesAccess shows own sales and shared drafts with view-all in the active sh
 
 it('includes the current cashiers open draft count', function (): void {
     SalesOrder::factory()->count(2)->create([
+        'origin' => 'pos',
         'user_id' => $this->cashier,
         'store_id' => $this->store,
         'cash_register_shift_id' => $this->shift,
@@ -218,7 +219,7 @@ it('SalesAccess allows read-only access to own sales and view-all shared drafts'
 });
 
 it('SalesAccess hides peer drafts from POS-only lists, searches and direct IDs', function (string $surface): void {
-    $ownDraft = SalesOrder::factory()->for($this->cashier)->for($this->store)->create(['cash_register_shift_id' => $this->shift->id]);
+    $ownDraft = SalesOrder::factory()->for($this->cashier)->for($this->store)->create(['cash_register_shift_id' => $this->shift->id, 'origin' => 'pos']);
     $peerDraft = SalesOrder::factory()->for($this->otherCashier)->for($this->store)
         ->for(Customer::factory()->state(['first_name' => 'PeerDraftSaleAccess']))->create();
 
@@ -240,7 +241,7 @@ it('SalesAccess keeps a peer draft read-only even when consultation is granted',
         'user_id' => $this->otherCashier->id,
         'status' => CashRegisterShiftStatus::OPEN,
     ]);
-    $peerDraft = SalesOrder::factory()->for($this->otherCashier)->for($this->store)->create(['cash_register_shift_id' => $peerShift->id]);
+    $peerDraft = SalesOrder::factory()->for($this->otherCashier)->for($this->store)->create(['cash_register_shift_id' => $peerShift->id, 'origin' => 'pos']);
 
     $this->actingAs($this->cashier)->get(route('pos.sales.show', $peerDraft))->assertOk();
     $this->get(route('pos.sales.edit', $peerDraft))->assertRedirect(route('pos'));

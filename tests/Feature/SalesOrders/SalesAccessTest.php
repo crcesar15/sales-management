@@ -217,7 +217,7 @@ it('applies store and permission revocations and account inactivation on the nex
     $actor = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_MANAGE);
     $store = Store::factory()->create(['status' => 'active']);
     $actor->stores()->attach($store);
-    $order = SalesOrder::factory()->for($store)->for($actor)->create();
+    $order = SalesOrder::factory()->for($store)->for($actor)->create(['origin' => 'administration']);
     $this->actingAs($actor)->get(route('sales-orders.edit', $order))->assertOk();
 
     $current = User::query()->findOrFail($actor->id);
@@ -254,7 +254,7 @@ it('provides sale-only price and availability for the selected or original store
     $location = $mode === 'empty store' ? Store::factory()->create(['status' => 'active']) : $store;
     $actor->stores()->attach($location);
     $context = $mode === 'edit'
-        ? ['sales_order_id' => SalesOrder::factory()->for($actor)->for($store)->create()->id]
+        ? ['sales_order_id' => SalesOrder::factory()->for($actor)->for($store)->create(['origin' => 'administration'])->id]
         : ['store_id' => $location->id];
 
     $query = ['filter' => $identifier, ...$context];
@@ -274,7 +274,7 @@ it('fails closed for missing selector context, cross-store IDs, and conflicting 
     [$store, $otherAssigned, $foreign] = Store::factory()->count(3)->create(['status' => 'active'])->all();
     $actor = User::factory()->create()->givePermissionTo(Grant::SALES_CREATE, Grant::SALES_VIEW, Grant::SALES_MANAGE);
     $actor->stores()->attach([$store->id, $otherAssigned->id]);
-    $own = SalesOrder::factory()->for($actor)->for($store)->create();
+    $own = SalesOrder::factory()->for($actor)->for($store)->create(['origin' => 'administration']);
     $inaccessible = SalesOrder::factory()->for($actor)->for($foreign)->create();
     $peer = SalesOrder::factory()->for($store)->create();
     $identifier = 'SALE-ACCESS-VARIANT';

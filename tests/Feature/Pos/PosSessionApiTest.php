@@ -186,6 +186,7 @@ it('discards every pending draft from the cashiers current shift', function () {
         'opening_balance' => '0.00',
     ]);
     $firstDraft = SalesOrder::factory()->create([
+        'origin' => 'pos',
         'user_id' => $this->cashier->id,
         'store_id' => $store->id,
         'cash_register_shift_id' => $shift->id,
@@ -193,6 +194,7 @@ it('discards every pending draft from the cashiers current shift', function () {
         'payment_status' => SalesOrderPaymentStatus::PENDING->value,
     ]);
     $secondDraft = SalesOrder::factory()->create([
+        'origin' => 'pos',
         'user_id' => $this->cashier->id,
         'store_id' => $store->id,
         'cash_register_shift_id' => $shift->id,
