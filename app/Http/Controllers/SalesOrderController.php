@@ -117,12 +117,14 @@ final class SalesOrderController extends Controller
             'customer',
             'user' => fn ($user) => $user->withTrashed(),
             'canceller:id,first_name,last_name',
+            'fulfiller' => fn ($users) => $users->withTrashed(),
             'store' => fn ($stores) => $stores->withTrashed(),
             'cashRegisterShift.register',
             'items.productVariant.product.brand',
             'items.saleUnit',
             'items.stockAllocations.batch',
-            'payments',
+            'payments.user:id,first_name,last_name',
+            'payments.receivingStore:id,name',
         ]);
 
         return Inertia::render('SalesOrders/Show/Index', [
@@ -130,6 +132,7 @@ final class SalesOrderController extends Controller
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
             ],
+            'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
             'canExceptionallyCancel' => $this->salesOrderService->canExceptionallyCancelPosDraft($salesOrder, $actor),
             ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
         ]);
@@ -141,7 +144,6 @@ final class SalesOrderController extends Controller
         $actor = auth()->user() ?? abort(401);
         $canEdit = $this->saleAccess->canEdit($actor, $salesOrder);
         $collectionOnly = ! $canEdit
-            && $salesOrder->origin === null
             && $salesOrder->status === SalesOrderStatus::FULFILLED
             && $this->saleAccess->canCollect($actor, $salesOrder)
             && $salesOrder->exactOutstandingBalance()->isPositive();
@@ -154,8 +156,9 @@ final class SalesOrderController extends Controller
 
         $salesOrder->load([
             'customer',
-            'user',
-            'store',
+            'user' => fn ($users) => $users->withTrashed(),
+            'fulfiller' => fn ($users) => $users->withTrashed(),
+            'store' => fn ($stores) => $stores->withTrashed(),
             'items.productVariant.product.brand',
             'items.productVariant.product.measurementUnit',
             'items.productVariant.values',
@@ -165,7 +168,8 @@ final class SalesOrderController extends Controller
             ]),
             'items.saleUnit',
             'items.stockAllocations.batch',
-            'payments',
+            'payments.user:id,first_name,last_name',
+            'payments.receivingStore:id,name',
         ]);
 
         return Inertia::render('SalesOrders/Edit/Index', [
@@ -178,6 +182,7 @@ final class SalesOrderController extends Controller
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
             ],
+            'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
             ...($collectionOnly
                 ? ['reassignable_receipt_ids' => [], 'receipt_reassignment_targets' => []]
                 : $this->receiptReassignments->reassignmentOptions($actor, $salesOrder)),

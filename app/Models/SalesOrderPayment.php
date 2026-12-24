@@ -22,6 +22,8 @@ final class SalesOrderPayment extends Model
 
     use LogsActivity;
 
+    public const array COLLECTION_METHODS = [PaymentMethod::CASH->value, PaymentMethod::QR->value];
+
     protected $fillable = [
         'sales_order_id',
         'user_id',
@@ -49,7 +51,13 @@ final class SalesOrderPayment extends Model
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    /** @return BelongsTo<Store, $this> */
+    public function receivingStore(): BelongsTo
+    {
+        return $this->belongsTo(Store::class, 'receiving_store_id')->withTrashed();
     }
 
     /** @return BelongsTo<CashRegisterShift, $this> */

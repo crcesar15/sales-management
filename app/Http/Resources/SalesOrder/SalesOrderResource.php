@@ -10,6 +10,7 @@ use App\Http\Resources\SalesOrderPayment\SalesOrderPaymentResource;
 use App\Http\Resources\Store\StoreResource;
 use App\Http\Resources\User\UserResource;
 use App\Models\CashRegisterShift;
+use App\Models\SalesOrderPayment;
 use App\Models\User;
 use App\Services\ShiftAccessService;
 use Brick\Math\RoundingMode;
@@ -89,12 +90,19 @@ final class SalesOrderResource extends JsonResource
                     ? (new CashRegisterShiftResource($shift))->resolve($request)
                     : null;
             }),
-            'fulfiller' => $this->whenLoaded('fulfiller', fn () => (new UserResource($this->fulfiller))->resolve()),
+            'fulfiller' => $this->whenLoaded('fulfiller', fn (User $user): array => $user->trashed()
+                ? ['id' => $user->id, 'full_name' => $user->full_name]
+                : (new UserResource($user))->resolve()),
             'items' => $this->relationLoaded('items')
                 ? SalesOrderItemResource::collection($this->items)->resolve()
                 : [],
             'payments' => $showPayments
-                ? SalesOrderPaymentResource::collection($this->payments)->resolve()
+                ? $this->payments->map(fn (SalesOrderPayment $payment): array => [
+                    ...(new SalesOrderPaymentResource($payment))->resolve($request),
+                    'receiving_store_id' => $payment->receiving_store_id,
+                    ...($payment->relationLoaded('user') ? ['user_name' => $payment->user?->full_name] : []),
+                    ...($payment->relationLoaded('receivingStore') ? ['receiving_store_name' => $payment->receivingStore?->name] : []),
+                ])->values()->all()
                 : [],
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

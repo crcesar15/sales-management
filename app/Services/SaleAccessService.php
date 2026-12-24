@@ -111,6 +111,26 @@ final class SaleAccessService
         return $this->canManage($actor, $order);
     }
 
+    public function ownReceivingShift(User $actor, bool $lock = false): ?CashRegisterShift
+    {
+        return CashRegisterShift::query()
+            ->with('register')
+            ->where('user_id', $actor->id)
+            ->where('status', CashRegisterShiftStatus::OPEN)
+            ->latest('opened_at')
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())
+            ->first();
+    }
+
+    public function canReceiveInShift(User $actor, ?CashRegisterShift $shift, bool $pos = false): bool
+    {
+        return $shift !== null
+            && $shift->user_id === $actor->id
+            && $shift->status === CashRegisterShiftStatus::OPEN
+            && $shift->register !== null
+            && $this->activeStores($actor, pos: $pos)->whereKey($shift->register->store_id)->exists();
+    }
+
     private function isProvenDelivered(SalesOrder $order): bool
     {
         return $order->fulfilled_at !== null

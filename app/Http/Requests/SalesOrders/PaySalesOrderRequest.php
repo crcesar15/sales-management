@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Requests\SalesOrders;
 
 use App\Models\SalesOrder;
+use App\Models\SalesOrderPayment;
 use App\Services\SaleAccessService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\In;
 
 final class PaySalesOrderRequest extends FormRequest
 {
@@ -25,13 +28,13 @@ final class PaySalesOrderRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, array<int, string>>
+     * @return array<string, array<int, In|string>>
      */
     public function rules(): array
     {
         return [
             'payments' => ['required', 'array', 'min:1'],
-            'payments.*.payment_method' => ['required', 'string', 'in:cash,credit_card,qr,transfer'],
+            'payments.*.payment_method' => ['required', 'string', Rule::in(SalesOrderPayment::COLLECTION_METHODS)],
             'payments.*.amount' => ['required', 'numeric', 'min:0.000001'],
             'payments.*.reference' => ['nullable', 'string', 'max:255'],
         ];

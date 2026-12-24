@@ -184,16 +184,17 @@ final class SalesOrderService
         return $this->posVisibleOrdersQuery($actor, $shift)
             ->with([
                 'customer',
-                'user',
+                'user' => fn ($users) => $users->withTrashed(),
                 'store' => fn ($stores) => $stores->withTrashed(),
                 'cashRegisterShift.register',
-                'fulfiller',
+                'fulfiller' => fn ($users) => $users->withTrashed(),
                 'items.productVariant.product.brand',
                 'items.productVariant.product.measurementUnit',
                 'items.productVariant.values',
                 'items.saleUnit',
                 'items.stockAllocations.batch',
-                'payments.user',
+                'payments.user:id,first_name,last_name',
+                'payments.receivingStore:id,name',
                 'payments.cashRegisterShift',
             ])
             ->whereKey($order->id)
@@ -463,6 +464,14 @@ final class SalesOrderService
         return $this->recordPayments($order, $payments, $actor, $confirmedPrecision);
     }
 
+    public function canReceivePayments(SalesOrder $order, User $actor): bool
+    {
+        return $this->saleAccess->canCollect($actor, $order)
+            && $this->hasPayableStatus($order)
+            && $order->exactOutstandingBalance()->isPositive()
+            && $this->saleAccess->canReceiveInShift($actor, $this->saleAccess->ownReceivingShift($actor));
+    }
+
     public function cancel(SalesOrder $order, string $reason, User $actor): void
     {
         DB::transaction(function () use ($order, $reason, $actor): void {
@@ -506,24 +515,25 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($order, $payments, $actor, $confirmedPrecision, $checkoutShift): SalesOrder {
             $this->clock->lock();
-            // As in POS completion, take any receiving shift lock before the sale lock.
-            $cash = in_array(PaymentMethod::CASH->value, array_column($payments, 'payment_method'), true);
-            $shift = $checkoutShift ?? ($cash ? CashRegisterShift::query()->with('register')->where('user_id', $actor->id)
-                ->where('status', CashRegisterShiftStatus::OPEN)
-                ->when($order->cash_register_shift_id !== null, fn (Builder $query) => $query->whereKey($order->cash_register_shift_id))
-                ->lockForUpdate()->first() : null);
+            // POS already locked its original shift; Administration locks the collector's shift before the sale.
+            $shift = $checkoutShift ?? $this->saleAccess->ownReceivingShift($actor, lock: true);
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
             if ($checkoutShift === null) {
-                abort_unless($this->saleAccess->canCollect($actor, $lockedOrder), 403);
+                $currentActor = User::query()->find($actor->id);
+                abort_if($currentActor === null || $currentActor->status !== 'active', 401);
+                abort_unless($this->saleAccess->canCollect($currentActor, $lockedOrder), 403);
+                if ($shift !== null) {
+                    abort_unless($this->saleAccess->canReceiveInShift($currentActor, $shift), 403);
+                }
             }
-            $correctedCompletedOrder = $lockedOrder->status === SalesOrderStatus::COMPLETED
-                && $lockedOrder->outgoingReceiptReassignments()->exists();
-            if (! $correctedCompletedOrder && ! in_array($lockedOrder->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)) {
+            if (! $this->hasPayableStatus($lockedOrder)) {
                 throw new InvalidArgumentException('Only validated or fulfilled orders can receive payments.');
             }
-            if ($correctedCompletedOrder) {
-                abort_unless($actor->can(PermissionsEnum::SALES_MANAGE->value) && $actor->can(PermissionsEnum::SALES_VIEW->value), 403);
-                app(ReportingScopeService::class)->assertSale($actor, $lockedOrder);
+            if ($shift === null || $shift->register === null) {
+                throw new InvalidArgumentException('No open receiving shift was found for this cashier.');
+            }
+            if (array_diff(array_column($payments, 'payment_method'), SalesOrderPayment::COLLECTION_METHODS) !== []) {
+                throw new InvalidArgumentException('Only cash and QR payments can be collected.');
             }
             $remaining = $this->remainingBalance($lockedOrder);
             $precision = (int) Setting::get('decimal_precision', 2, locked: true);
@@ -540,26 +550,12 @@ final class SalesOrderService
                 if ($split['excess']->isPositive()) {
                     throw new InvalidArgumentException('Payments cannot exceed the remaining balance.');
                 }
-                $receivingShift = null;
-                $receivingStore = $lockedOrder->store_id;
-                if ($payment['payment_method'] === PaymentMethod::CASH->value) {
-                    if ($lockedOrder->user_id !== $actor->id) {
-                        throw new InvalidArgumentException('Only the assigned cashier can perform this action.');
-                    }
-                    if ($shift === null || $shift->register === null
-                        || ($lockedOrder->cash_register_shift_id !== null && $shift->id !== $lockedOrder->cash_register_shift_id)) {
-                        throw new InvalidArgumentException('No matching open shift was found for this cash payment.');
-                    }
-                    $receivingShift = $shift->id;
-                    $receivingStore = $shift->register->store_id;
-                    abort_unless($this->saleAccess->activeStores($actor)->whereKey($receivingStore)->exists(), 403);
-                }
                 $effectiveAt = now()->toImmutable();
                 $createdPayment = SalesOrderPayment::create([
                     'sales_order_id' => $lockedOrder->id,
                     'user_id' => $actor->id,
-                    'cash_register_shift_id' => $receivingShift,
-                    'receiving_store_id' => $receivingStore,
+                    'cash_register_shift_id' => $shift->id,
+                    'receiving_store_id' => $shift->register->store_id,
                     'effective_at' => $effectiveAt,
                     'effective_business_date' => $effectiveAt->setTimezone($timezone)->toDateString(),
                     'payment_method' => $payment['payment_method'],
@@ -572,7 +568,7 @@ final class SalesOrderService
                     'tendered_amount' => $payment['tendered_amount'] ?? null,
                     'change_amount' => $payment['change_amount'] ?? 0,
                 ]);
-                if ($lockedOrder->status === SalesOrderStatus::FULFILLED || $correctedCompletedOrder) {
+                if (in_array($lockedOrder->status, [SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED], true)) {
                     CustomerReceivableEntry::create([
                         'customer_id' => $lockedOrder->customer_id,
                         'sales_order_id' => $lockedOrder->id,
@@ -596,6 +592,12 @@ final class SalesOrderService
 
             return $this->loadOrder($lockedOrder);
         });
+    }
+
+    private function hasPayableStatus(SalesOrder $order): bool
+    {
+        return in_array($order->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)
+            || ($order->status === SalesOrderStatus::COMPLETED && $order->outgoingReceiptReassignments()->exists());
     }
 
     private function isUnpaidAndUndelivered(SalesOrder $order): bool
@@ -634,10 +636,8 @@ final class SalesOrderService
             'payment_status' => SalesOrderPaymentStatus::VOIDED,
             'cancelled_at' => now(),
             'cancellation_reason' => $reason,
-            ...($cashierStatus === null ? [] : [
-                'cancelled_by' => $actor->id,
-                'cancellation_cashier_status' => $cashierStatus,
-            ]),
+            'cancelled_by' => $actor->id,
+            ...($cashierStatus === null ? [] : ['cancellation_cashier_status' => $cashierStatus]),
         ]);
 
         activity('sales_order')
@@ -1386,19 +1386,8 @@ final class SalesOrderService
     private function requiredPosShift(User $actor, bool $lock = false): CashRegisterShift
     {
         abort_unless($actor->can(PermissionsEnum::POS_ACCESS->value), 403);
-        $query = CashRegisterShift::query()
-            ->with('register')
-            ->where('user_id', $actor->id)
-            ->where('status', CashRegisterShiftStatus::OPEN)
-            ->latest('opened_at');
-
-        if ($lock) {
-            $query->lockForUpdate();
-        }
-
-        $shift = $query->first();
-        if ($shift === null || $shift->register === null
-            || ! $this->saleAccess->activeStores($actor, pos: true)->whereKey($shift->register->store_id)->exists()) {
+        $shift = $this->saleAccess->ownReceivingShift($actor, lock: $lock);
+        if ($shift === null || ! $this->saleAccess->canReceiveInShift($actor, $shift, pos: true)) {
             throw new InvalidArgumentException('No open POS shift was found for this cashier.');
         }
 
