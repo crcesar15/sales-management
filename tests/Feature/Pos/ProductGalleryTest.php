@@ -134,11 +134,13 @@ it('filters the catalog by brand and category', function (): void {
             ->where('filters.category_id', $category->id));
 });
 
-it('uses sellable inventory across all stores for availability', function (): void {
+it('uses sellable inventory from assigned active stores for availability', function (): void {
+    $store = Store::factory()->create(['status' => 'active']);
+    $this->user->stores()->attach($store);
     $variant = ProductVariant::factory()->create(['product_id' => Product::factory()->create()->id]);
     Batch::factory()->create([
         'product_variant_id' => $variant->id,
-        'store_id' => Store::factory()->create()->id,
+        'store_id' => $store->id,
         'status' => 'active',
         'remaining_quantity' => 3,
         'expiry_date' => now()->addDay(),
@@ -146,7 +148,7 @@ it('uses sellable inventory across all stores for availability', function (): vo
     $unavailableVariant = ProductVariant::factory()->create(['product_id' => Product::factory()->create()->id]);
     Batch::factory()->create([
         'product_variant_id' => $unavailableVariant->id,
-        'store_id' => Store::factory()->create()->id,
+        'store_id' => $store->id,
         'status' => 'active',
         'remaining_quantity' => 3,
         'expiry_date' => now()->subDay(),
@@ -160,6 +162,29 @@ it('uses sellable inventory across all stores for availability', function (): vo
             ->where('variants.data.0.is_available', true)
             ->where('variants.meta.total', 1));
 });
+
+it('does not count gallery stock in unassigned, inactive or revoked stores', function (string $scope): void {
+    $store = Store::factory()->create(['status' => $scope === 'inactive' ? 'inactive' : 'active']);
+    if ($scope !== 'unassigned') {
+        $this->user->stores()->attach($store);
+    }
+    $variant = ProductVariant::factory()->for(Product::factory())->create();
+    Batch::factory()->for($variant)->for($store)->create([
+        'status' => 'active', 'remaining_quantity' => 3, 'expiry_date' => now()->addDay(),
+    ]);
+
+    actingAs($this->user);
+    $url = route('pos.product-gallery.index', ['available' => true]);
+    if ($scope === 'revoked') {
+        $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('variants.data.0.id', $variant->id)->where('variants.data.0.is_available', true));
+        User::query()->findOrFail($this->user->id)->stores()->detach($store);
+    }
+    $this->get($url)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('variants.data', 0)->where('variants.meta.total', 0));
+    $this->get(route('pos.product-gallery.index'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('variants.data.0.id', $variant->id)->where('variants.data.0.is_available', false));
+})->with(['unassigned', 'inactive', 'revoked']);
 
 it('returns a customer-safe detailed variant preview', function (): void {
     $product = Product::factory()->create(['name' => 'Ceramic mug', 'description' => 'A durable travel mug.']);

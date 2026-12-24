@@ -65,6 +65,9 @@ it('keeps inventory, Dashboard, gallery and alerts consistent when the local day
     $actor->assignRole(RolesEnum::ADMIN);
     $this->actingAs($actor);
     $store = Store::factory()->create(['status' => 'active']);
+    if ($surface === 'gallery') {
+        $actor->stores()->attach($store);
+    }
     $first = timezoneExpiryBatch($store, '2026-06-15');
     $second = timezoneExpiryBatch($store, '2026-06-16');
 

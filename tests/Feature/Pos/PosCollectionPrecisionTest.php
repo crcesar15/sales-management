@@ -18,7 +18,7 @@ use App\Models\User;
 use App\Services\SalesOrderService;
 
 it('collects the rounded quote without changing the POS sale or confusing change with rounding', function (array $payment, bool $valid, ?int $precisionAfterPreview = null): void {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $actor = User::factory()->create();
     $actor->stores()->attach($store);
     $actor->givePermissionTo(PermissionsEnum::POS_ACCESS->value);
@@ -78,7 +78,7 @@ it('collects the rounded quote without changing the POS sale or confusing change
 ]);
 
 it('requires a fresh POS confirmation when the buyer changes without changing the commercial lines', function (?int $initial, ?int $replacement): void {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
     $actor = User::factory()->create();
     $actor->stores()->attach($store);
     $actor->givePermissionTo(PermissionsEnum::POS_ACCESS->value);
@@ -127,15 +127,23 @@ it('requires a fresh POS confirmation when the buyer changes without changing th
 
     if ($replacementId !== null) {
         $actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value, PermissionsEnum::SALES_VIEW->value);
-        $this->patch(route('sales-orders.validate', $order))->assertSessionHasNoErrors();
-        $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])
+        $this->patchJson(route('sales-orders.validate', $order))->assertForbidden();
+        expect($order->refresh()->status)->toBe(SalesOrderStatus::DRAFT)
+            ->and($order->validated_at)->toBeNull();
+
+        $this->from($paymentPage)->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])
+            ->assertRedirect($paymentPage)
             ->assertSessionHasErrors(['fulfillment' => 'The handover list is no longer available. Generate a new list.']);
-        expect($order->refresh()->status)->toBe(SalesOrderStatus::VALIDATED)
+        expect($order->refresh()->status)->toBe(SalesOrderStatus::DRAFT)
+            ->and($order->validated_at)->toBeNull()
+            ->and($order->customer_id)->toBe($replacementId)
+            ->and($order->items()->sole()->id)->toBe($lineId)
+            ->and($order->total)->toBe('10.00')
             ->and($order->receivableEntries()->count())->toBe(0)
             ->and($order->payments()->count())->toBe(0)
             ->and($order->items()->sole()->stockAllocations)->toBeEmpty()
-            ->and($batch->refresh()->remaining_quantity)->toBe(10);
-        $this->patch(route('sales-orders.reopen', $order))->assertSessionHasNoErrors();
+            ->and($batch->refresh()->remaining_quantity)->toBe(10)
+            ->and($batch->sold_quantity)->toBe(0);
     }
     $newToken = $this->postJson($preview)->assertOk()->assertJsonPath('data.customer_id', $replacementId)->json('data.token');
     $this->post($complete, ['handover_token' => $newToken] + $payment)->assertRedirect(route('pos.sales.completed'));

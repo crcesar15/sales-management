@@ -31,7 +31,7 @@ use App\Services\SalesOrderService;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
-    $this->store = Store::factory()->create();
+    $this->store = Store::factory()->create(['status' => 'active']);
     $this->cashier = User::factory()->create();
     $this->cashier->stores()->attach($this->store);
     $this->cashier->givePermissionTo(PermissionsEnum::POS_ACCESS->value);

@@ -7,6 +7,7 @@ declare(strict_types=1);
  * @pest-property \App\Models\ProductVariant $variant
  */
 
+use App\Enums\PermissionsEnum;
 use App\Models\Batch;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -173,7 +174,9 @@ it('omits the thumbnail unless the include is requested', function () {
 });
 
 it('includes thumbnails alongside sale units and store-scoped stock', function () {
-    $store = Store::factory()->create();
+    $store = Store::factory()->create(['status' => 'active']);
+    $this->actor->stores()->attach($store);
+    $this->actor->givePermissionTo(PermissionsEnum::POS_ACCESS);
 
     Batch::factory()->create([
         'product_variant_id' => $this->variant->id,
@@ -206,5 +209,38 @@ it('includes thumbnails alongside sale units and store-scoped stock', function (
         ->assertJsonPath('data.0.stock', 5)
         ->assertJsonPath('data.0.sale_units.0.name', 'Box')
         ->assertJsonPath('data.0.sale_units.0.conversion_factor', 12)
-        ->assertJsonPath('data.0.thumbnail_url', $media->getUrl('thumb'));
+        ->assertJsonPath('data.0.thumbnail_url', $media->getUrl('thumb'))
+        ->assertJsonMissingPath('data.0.location_code');
 });
+
+it('rejects legacy sale-unit search without POS permission and a current active assignment even without location', function (string $context, int $status): void {
+    $store = Store::factory()->create(['status' => $context === 'inactive' ? 'inactive' : 'active']);
+    if ($context !== 'foreign') {
+        $this->actor->stores()->attach($store);
+    }
+    if ($context !== 'no POS grant') {
+        $this->actor->givePermissionTo(PermissionsEnum::POS_ACCESS);
+    }
+    $this->variant->update(['stock' => 5]);
+    Batch::factory()->for($this->variant)->for($store)->create([
+        'initial_quantity' => 5, 'remaining_quantity' => 5, 'status' => 'active', 'expiry_date' => now()->addDay(),
+    ]);
+    $query = ['filter' => 'SKU-0001', 'includes' => 'saleUnits'];
+    if ($context !== 'missing') {
+        $query['store_id'] = $store->id;
+    }
+
+    actingAs($this->actor, 'sanctum');
+    $url = route('api.v1.variants.search', $query);
+    if ($context === 'revoked') {
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.stock', 5);
+        User::query()->findOrFail($this->actor->id)->stores()->detach($store);
+    }
+    $this->getJson($url)->assertStatus($status)->assertJsonMissingPath('data');
+})->with([
+    'missing store' => ['missing', 422],
+    'foreign store' => ['foreign', 403],
+    'inactive assigned store' => ['inactive', 403],
+    'revoked assignment' => ['revoked', 403],
+    'no POS grant' => ['no POS grant', 403],
+]);
