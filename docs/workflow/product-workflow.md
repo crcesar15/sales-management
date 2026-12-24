@@ -171,6 +171,15 @@ Inspect enough output to verify the result. For commands, return the command, ex
 - For exploration, prefer scoped native commands (e.g. `git status --short --branch`, `rg` with explicit paths) and return only relevant sections from Code Mode. Expand the scope when evidence is incomplete. Prefer the narrow GitHub helper for issue intake. Use raw output for JSON, exact titles or body text, hashes, Git checkpoint diffs and verification evidence. Do not configure global rewriting or a proxy.
 - On the next real `Ready for proposal` issue, record model and variant, wall time, child sessions, repeated reads and retries. Compare independently reported token fields when available (input, output, reasoning and cache separately); they are not subscription percentages. Check that the proposal still preserves approved scope, exceptions and verifiable acceptance criteria.
 
+#### Engram Context Optimization
+
+- Prefer Code Mode for refreshing the Engram mirror of ODD task documents, following the native `orchestrator-memory.md` protocol.
+- Inspect the update response within Code Mode and return only the observation ID and confirmation status to the Orchestrator.
+- Avoid returning complete ODD documents during routine synchronization.
+- Use compact memory searches and context retrieval whenever appropriate.
+- When resuming interrupted work, follow the native ODD reconciliation procedure.
+- Never replace native reconciliation with scripted comparisons or introduce additional synchronization gates.
+
 #### Automatic session handoff
 
 Pi loads `.pi/extensions/context-handoff.js` from the current trusted worktree. Run `/reload` in idle sessions after installation. At `turn_end`, the extension checks estimated usage, skips unknown values, and records each threshold once per active branch until a successful compaction. A jump across both thresholds produces one combined alert. The model receives it on the next natural request if it survives compaction. UI notifications may not appear in GPUI. Alerts do not start turns or transfer ownership. Test with `node --test scripts/ai/context-handoff.test.mjs`.
