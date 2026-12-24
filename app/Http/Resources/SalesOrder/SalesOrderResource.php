@@ -90,9 +90,7 @@ final class SalesOrderResource extends JsonResource
                     ? (new CashRegisterShiftResource($shift))->resolve($request)
                     : null;
             }),
-            'fulfiller' => $this->whenLoaded('fulfiller', fn (User $user): array => $user->trashed()
-                ? ['id' => $user->id, 'full_name' => $user->full_name]
-                : (new UserResource($user))->resolve()),
+            'fulfiller' => $this->whenLoaded('fulfiller', fn (User $user): array => ['id' => $user->id, 'full_name' => $user->full_name]),
             'items' => $this->relationLoaded('items')
                 ? SalesOrderItemResource::collection($this->items)->resolve()
                 : [],

@@ -188,6 +188,7 @@ final class SalesOrderService
                 'store' => fn ($stores) => $stores->withTrashed(),
                 'cashRegisterShift.register',
                 'fulfiller' => fn ($users) => $users->withTrashed(),
+                'canceller:id,first_name,last_name',
                 'items.productVariant.product.brand',
                 'items.productVariant.product.measurementUnit',
                 'items.productVariant.values',
