@@ -6,6 +6,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\PermissionsEnum;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\SalesOrders\SearchSaleVariantsRequest;
+use App\Http\Requests\Api\Variants\SearchVariantsRequest;
 use App\Http\Requests\Api\Variants\UpdateVariantVendorsRequest;
 use App\Http\Resources\Catalog\VariantVendorResource;
 use App\Http\Resources\Product\ProductVariantCollection;
@@ -13,6 +15,7 @@ use App\Http\Resources\Product\VariantSearchCollection;
 use App\Models\ProductVariant;
 use App\Services\CatalogService;
 use App\Services\PurchasePriceHistoryService;
+use App\Services\SaleAccessService;
 use App\Services\VariantService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,21 +87,27 @@ final class VariantsController extends Controller
         return response()->json(['data' => $variant], 200);
     }
 
-    public function search(Request $request, VariantService $variantService): JsonResponse
+    public function search(SearchVariantsRequest $request, VariantService $variantService): JsonResponse
     {
-        $includes = array_filter(explode(',', $request->string('includes', '')->value()));
-        if (in_array('location', $includes, true)) {
-            $this->authorize(PermissionsEnum::POS_ACCESS->value, $request->user());
-            abort_unless($request->integer('store_id') > 0, 422);
-            app(\App\Services\ReportingScopeService::class)->storeIds($request->user() ?? abort(401), $request->integer('store_id'));
-        }
         $variants = $variantService->search([
             'filter' => $request->string('filter', '')->value(),
-            'includes' => $includes,
-            'store_id' => $request->integer('store_id', 0),
+            'includes' => $request->includes(),
+            'store_id' => $request->integer('store_id'),
         ]);
 
         return (new VariantSearchCollection($variants))->response()->setStatusCode(200);
+    }
+
+    public function searchForSale(SearchSaleVariantsRequest $request, SaleAccessService $access, VariantService $variants): JsonResponse
+    {
+        $storeId = $request->authorizedStore($access);
+        $includes = array_intersect(['thumbnail', 'location'], explode(',', $request->string('includes')->value()));
+
+        return (new VariantSearchCollection($variants->search([
+            'filter' => $request->string('filter')->value(),
+            'includes' => ['saleUnits', ...$includes],
+            'store_id' => $storeId,
+        ], sellableOnly: true)))->response();
     }
 
     public function purchaseUnits(ProductVariant $variant): JsonResponse

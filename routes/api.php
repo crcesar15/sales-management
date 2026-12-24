@@ -42,6 +42,8 @@ Route::group(['middleware' => ['auth:sanctum', 'account.access', 'password.chang
     Route::get('batches/available', [BatchesController::class, 'available'])->name('batches.available');
 
     // Routes for Sales Orders
+    Route::get('sales-orders/variants/search', [VariantsController::class, 'searchForSale'])
+        ->name('sales-orders.variants.search');
     Route::get('sales-orders/{salesOrder}/handover-preview', [SalesOrderHandoverController::class, 'preview'])
         ->name('sales-orders.handover-preview');
 

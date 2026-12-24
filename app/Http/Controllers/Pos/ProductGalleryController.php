@@ -26,6 +26,7 @@ final class ProductGalleryController extends Controller
 
         return Inertia::render('Pos/ProductGallery/Index', [
             'variants' => new ProductGalleryVariantCollection($this->productGalleryService->list(
+                actor: $request->user() ?? abort(401),
                 filter: $filter,
                 brandId: $brandId,
                 categoryId: $categoryId,

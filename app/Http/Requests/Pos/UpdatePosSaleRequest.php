@@ -4,20 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Pos;
 
-use App\Enums\PermissionsEnum;
 use App\Http\Requests\SalesOrders\Concerns\NormalizesSaleAmounts;
 use App\Services\SalesOrderTotalsService;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Foundation\Http\FormRequest;
 
-final class UpdatePosSaleRequest extends FormRequest
+final class UpdatePosSaleRequest extends PosSaleRequest
 {
     use NormalizesSaleAmounts;
-
-    public function authorize(): bool
-    {
-        return $this->user()?->can(PermissionsEnum::POS_ACCESS->value) ?? false;
-    }
 
     /**
      * Get the validation rules that apply to the request.

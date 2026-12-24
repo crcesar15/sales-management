@@ -57,6 +57,7 @@ final class SalesOrderService
         private readonly SalesOrderTotalsService $totalsService,
         private readonly MonetaryPrecisionService $money,
         private readonly BusinessClock $clock,
+        private readonly SaleAccessService $saleAccess,
     ) {}
 
     /**
@@ -70,7 +71,7 @@ final class SalesOrderService
             ->with([
                 'customer',
                 'user',
-                'store',
+                'store' => fn ($stores) => $stores->withTrashed(),
                 'cashRegisterShift',
                 'items.productVariant.product.brand',
                 'items.saleUnit',
@@ -145,7 +146,7 @@ final class SalesOrderService
             ->with([
                 'customer:id,first_name,last_name,tax_id,tax_id_name',
                 'user:id,first_name,last_name',
-                'store:id,name,code',
+                'store' => fn ($stores) => $stores->withTrashed()->select(['id', 'name', 'code']),
             ])
             ->withCount('items');
 
@@ -183,7 +184,7 @@ final class SalesOrderService
             ->with([
                 'customer',
                 'user',
-                'store',
+                'store' => fn ($stores) => $stores->withTrashed(),
                 'cashRegisterShift.register',
                 'fulfiller',
                 'items.productVariant.product.brand',
@@ -270,22 +271,24 @@ final class SalesOrderService
         });
     }
 
-    public function getPosDraft(SalesOrder $order, User $actor): SalesOrder
+    public function assertPosCheckout(User $actor, ?SalesOrder $order = null): void
     {
         $shift = $this->requiredPosShift($actor);
-        $this->assertPosDraft($order, $actor, $shift);
+        if ($order !== null) {
+            $this->assertPosDraft($order, $actor, $shift);
+        }
+    }
+
+    public function getPosDraft(SalesOrder $order, User $actor): SalesOrder
+    {
+        $this->assertPosCheckout($actor, $order);
 
         return $this->loadPosOrder($order);
     }
 
     public function countPosDrafts(CashRegisterShift $shift, User $actor): int
     {
-        return SalesOrder::query()
-            ->where('user_id', $actor->id)
-            ->where('cash_register_shift_id', $shift->id)
-            ->where('status', SalesOrderStatus::DRAFT)
-            ->where('payment_status', SalesOrderPaymentStatus::PENDING)
-            ->count();
+        return $this->ownPosDrafts($shift, $actor)->count();
     }
 
     /** @param array<string, mixed> $data */
@@ -348,13 +351,7 @@ final class SalesOrderService
     {
         return DB::transaction(function () use ($actor): int {
             $shift = $this->requiredPosShift($actor, true);
-            $orders = SalesOrder::query()
-                ->where('user_id', $actor->id)
-                ->where('cash_register_shift_id', $shift->id)
-                ->where('status', SalesOrderStatus::DRAFT)
-                ->where('payment_status', SalesOrderPaymentStatus::PENDING)
-                ->lockForUpdate()
-                ->get();
+            $orders = $this->ownPosDrafts($shift, $actor)->lockForUpdate()->get();
 
             foreach ($orders as $order) {
                 $this->cancel($order, 'Discarded in bulk at POS.', $actor);
@@ -542,6 +539,7 @@ final class SalesOrderService
                     }
                     $receivingShift = $shift->id;
                     $receivingStore = $shift->register->store_id;
+                    abort_unless($this->saleAccess->activeStores($actor)->whereKey($receivingStore)->exists(), 403);
                 }
                 $effectiveAt = now()->toImmutable();
                 $createdPayment = SalesOrderPayment::create([
@@ -1191,21 +1189,34 @@ final class SalesOrderService
     }
 
     /** @return Builder<SalesOrder> */
+    private function ownPosDrafts(CashRegisterShift $shift, User $actor): Builder
+    {
+        return SalesOrder::query()
+            ->where('user_id', $actor->id)
+            ->where('store_id', $shift->register?->store_id)
+            ->where('cash_register_shift_id', $shift->id)
+            ->where('status', SalesOrderStatus::DRAFT)
+            ->where('payment_status', SalesOrderPaymentStatus::PENDING);
+    }
+
+    /** @return Builder<SalesOrder> */
     private function posVisibleOrdersQuery(User $actor, ?CashRegisterShift $shift): Builder
     {
         $storeId = $shift?->register?->store_id;
-        if ($storeId !== null && $actor->stores()->whereKey($storeId)->exists()) {
+        if ($storeId !== null && $this->saleAccess->activeStores($actor, pos: true)->whereKey($storeId)->exists()) {
             return SalesOrder::query()
                 ->where('store_id', $storeId)
                 ->where(function (Builder $query) use ($actor): void {
-                    $query->where('user_id', $actor->id)
-                        ->orWhere('status', SalesOrderStatus::DRAFT);
+                    $query->where('user_id', $actor->id);
+                    if ($actor->can(PermissionsEnum::SALES_VIEW_ALL->value)) {
+                        $query->orWhere('status', SalesOrderStatus::DRAFT);
+                    }
                 });
         }
 
         return SalesOrder::query()
             ->where('user_id', $actor->id)
-            ->whereHas('store.users', fn (Builder $query) => $query->whereKey($actor->id));
+            ->whereIn('store_id', $actor->stores()->withTrashed()->select('stores.id'));
     }
 
     /**
@@ -1288,7 +1299,8 @@ final class SalesOrderService
         }
 
         $shift = $query->first();
-        if ($shift === null || $shift->register === null || ! $actor->stores()->whereKey($shift->register->store_id)->exists()) {
+        if ($shift === null || $shift->register === null
+            || ! $this->saleAccess->activeStores($actor, pos: true)->whereKey($shift->register->store_id)->exists()) {
             throw new InvalidArgumentException('No open POS shift was found for this cashier.');
         }
 

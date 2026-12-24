@@ -11,8 +11,11 @@ use App\Http\Requests\Pos\StorePosSaleRequest;
 use App\Http\Requests\Pos\UpdatePosSaleRequest;
 use App\Http\Resources\SalesOrder\PosSalesOrderCollection;
 use App\Http\Resources\SalesOrder\SalesOrderResource;
+use App\Models\CashRegisterShift;
 use App\Models\SalesOrder;
+use App\Models\User;
 use App\Services\PosSessionService;
+use App\Services\SaleAccessService;
 use App\Services\SalesOrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +29,7 @@ final class PosController extends Controller
     public function __construct(
         private readonly SalesOrderService $salesOrderService,
         private readonly PosSessionService $posSessionService,
+        private readonly SaleAccessService $saleAccess,
     ) {}
 
     public function index(): InertiaResponse
@@ -49,7 +53,7 @@ final class PosController extends Controller
         $this->authorize(PermissionsEnum::POS_ACCESS);
 
         $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
-        $shift = $this->posSessionService->currentShift($actor);
+        $shift = $this->currentSalesShift($actor);
         $orders = $this->salesOrderService->listForPos(
             filters: [
                 'search' => $request->string('search', '')->toString() ?: null,
@@ -82,7 +86,7 @@ final class PosController extends Controller
         $order = $this->salesOrderService->getPosVisibleOrder(
             $salesOrder,
             $actor,
-            $this->posSessionService->currentShift($actor),
+            $this->currentSalesShift($actor),
         );
 
         return Inertia::render('Pos/Sales/Show/Index', [
@@ -186,5 +190,15 @@ final class PosController extends Controller
         }
 
         return redirect()->route('pos')->with('success', 'Sale draft discarded.');
+    }
+
+    private function currentSalesShift(User $actor): ?CashRegisterShift
+    {
+        $shift = $this->posSessionService->currentShift($actor);
+        $storeId = $shift?->register?->store_id;
+
+        return $storeId !== null && $this->saleAccess->activeStores($actor, pos: true)->whereKey($storeId)->exists()
+            ? $shift
+            : null;
     }
 }

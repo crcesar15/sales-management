@@ -128,7 +128,7 @@ final class VariantService
      * @param  array{filter: string, includes: array<int, string>, store_id: int}  $config
      * @return EloquentCollection<int, ProductVariant>
      */
-    public function search(array $config): EloquentCollection
+    public function search(array $config, bool $sellableOnly = false): EloquentCollection
     {
         $filter = $config['filter'];
         $includes = $config['includes'];
@@ -152,6 +152,8 @@ final class VariantService
         $query = ProductVariant::query()
             ->with($relations)
             ->where('status', '!=', 'archived')
+            ->when($sellableOnly, fn ($query) => $query->where('status', 'active')
+                ->whereHas('product', fn ($products) => $products->where('status', 'active')))
             ->where(function ($query) use ($filter): void {
                 $query->whereHas('product', fn ($productQuery) => $productQuery->where('name', 'like', "%{$filter}%"))
                     ->orWhere('identifier', 'like', "%{$filter}%")

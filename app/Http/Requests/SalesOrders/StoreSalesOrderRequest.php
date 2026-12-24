@@ -6,6 +6,7 @@ namespace App\Http\Requests\SalesOrders;
 
 use App\Enums\PermissionsEnum;
 use App\Http\Requests\SalesOrders\Concerns\NormalizesSaleAmounts;
+use App\Services\SaleAccessService;
 use App\Services\SalesOrderTotalsService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,7 +17,11 @@ final class StoreSalesOrderRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::SALES_MANAGE->value) ?? false;
+        $actor = $this->user();
+        $storeId = filter_var($this->input('store_id'), FILTER_VALIDATE_INT);
+
+        return $actor !== null && $actor->can(PermissionsEnum::SALES_CREATE->value)
+            && ($storeId === false || app(SaleAccessService::class)->canCreate($actor, $storeId));
     }
 
     /**
@@ -25,7 +30,7 @@ final class StoreSalesOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'store_id' => ['required', 'integer', 'exists:stores,id'],
+            'store_id' => ['required', 'integer', 'min:1'],
             'discount_type' => ['sometimes', 'required', 'string', 'in:flat,percentage'],
             'discount_value' => ['sometimes', 'required', 'numeric', 'min:0', 'decimal:0,6', 'max:' . SalesOrderTotalsService::MAX_DISCOUNT_VALUE],
             'items' => ['required', 'array', 'min:1'],
@@ -35,25 +40,5 @@ final class StoreSalesOrderRequest extends FormRequest
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'decimal:0,6', 'max:' . SalesOrderTotalsService::MAX_AMOUNT],
             'items.*.line_discount' => ['sometimes', 'required', 'numeric', 'min:0', 'decimal:0,6', 'max:' . SalesOrderTotalsService::MAX_AMOUNT],
         ];
-    }
-
-    /**
-     * @param  \Illuminate\Validation\Validator  $validator
-     */
-    public function withValidator($validator): void
-    {
-        $validator->after(function ($validator): void {
-            // Ensure the chosen store is one the actor is assigned to.
-            $storeId = $this->integer('store_id', 0);
-            $user = $this->user();
-            if ($storeId > 0 && $user !== null && ! $user->stores()->where('stores.id', $storeId)->exists()) {
-                $validator->errors()->add(
-                    'store_id',
-                    'The selected store is not available for this user.'
-                );
-            }
-
-            $items = $this->array('items');
-        });
     }
 }

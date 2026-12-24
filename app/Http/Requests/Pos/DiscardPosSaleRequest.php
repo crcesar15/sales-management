@@ -4,17 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Pos;
 
-use App\Enums\PermissionsEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Foundation\Http\FormRequest;
 
-final class DiscardPosSaleRequest extends FormRequest
+final class DiscardPosSaleRequest extends PosSaleRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user()?->can(PermissionsEnum::POS_ACCESS->value) ?? false;
-    }
-
     /**
      * Get the validation rules that apply to the request.
      *

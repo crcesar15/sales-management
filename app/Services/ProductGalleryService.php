@@ -4,18 +4,26 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Batch;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\ProductVariant;
+use App\Models\Store;
+use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 
 final class ProductGalleryService
 {
+    public function __construct(private readonly SaleAccessService $saleAccess) {}
+
     /** @return LengthAwarePaginator<int, ProductVariant> */
-    public function list(string $filter, ?int $brandId, ?int $categoryId, bool $available): LengthAwarePaginator
+    public function list(User $actor, string $filter, ?int $brandId, ?int $categoryId, bool $available): LengthAwarePaginator
     {
-        return $this->visibleQuery()
+        $stores = $this->saleAccess->activeStores($actor, pos: true)->select('stores.id');
+
+        return $this->visibleQuery($stores)
             ->when($filter !== '', function (Builder $query) use ($filter): void {
                 $query->where(function (Builder $query) use ($filter): void {
                     $query->whereHas('product', fn (Builder $productQuery) => $productQuery->where('name', 'like', "%{$filter}%"))
@@ -29,7 +37,10 @@ final class ProductGalleryService
                 $categoryId !== null,
                 fn (Builder $query) => $query->whereHas('product.categories', fn (Builder $categoryQuery) => $categoryQuery->whereKey($categoryId)),
             )
-            ->when($available, fn (Builder $query) => $query->whereHas('batches', $this->availableBatchConstraint(...)))
+            ->when($available, fn (Builder $query) => $query->whereHas(
+                Relation::noConstraintsForRelation((new ProductVariant)->batches(...)),
+                fn (Builder $batches) => $this->availableBatchConstraint($batches, $stores),
+            ))
             ->orderBy('products.name')
             ->orderBy('product_variants.identifier')
             ->orderBy('product_variants.id')
@@ -37,9 +48,12 @@ final class ProductGalleryService
             ->withQueryString();
     }
 
-    public function find(int $variantId): ProductVariant
+    public function find(User $actor, int $variantId): ProductVariant
     {
-        return $this->visibleQuery(detail: true)
+        $stores = $this->saleAccess->activeStores($actor, pos: true)->select('stores.id');
+
+        return $this->visibleQuery($stores, detail: true)
+            ->with(['storeLocations' => fn ($locations) => $locations->whereIn('store_id', $stores)->with('store')])
             ->whereKey($variantId)
             ->firstOrFail();
     }
@@ -73,8 +87,11 @@ final class ProductGalleryService
         ];
     }
 
-    /** @return Builder<ProductVariant> */
-    private function visibleQuery(bool $detail = false): Builder
+    /**
+     * @param  Builder<Store>  $stores
+     * @return Builder<ProductVariant>
+     */
+    private function visibleQuery(Builder $stores, bool $detail = false): Builder
     {
         $relations = ['product.brand', 'product.measurementUnit', 'product.media', 'values.option', 'images'];
 
@@ -87,15 +104,18 @@ final class ProductGalleryService
             ->select('product_variants.*')
             ->join('products', 'products.id', '=', 'product_variants.product_id')
             ->with($relations)
-            ->withExists(['batches as is_available' => $this->availableBatchConstraint(...)])
+            ->withExists(['batches as is_available' => fn (Builder $batches) => $this->availableBatchConstraint($batches, $stores)])
             ->where('product_variants.status', 'active')
             ->where('products.status', 'active');
     }
 
-    /** @param Builder<\App\Models\Batch> $batchQuery */
-    private function availableBatchConstraint(Builder $batchQuery): void
+    /**
+     * @param  Builder<Batch>  $batchQuery
+     * @param  Builder<Store>  $stores
+     */
+    private function availableBatchConstraint(Builder $batchQuery, Builder $stores): void
     {
-        $batchQuery
+        $batchQuery->whereIn('store_id', $stores)
             ->active()
             ->where('remaining_quantity', '>', 0)
             ->withinExpiry();

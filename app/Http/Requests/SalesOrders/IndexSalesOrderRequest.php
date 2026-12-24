@@ -6,6 +6,7 @@ namespace App\Http\Requests\SalesOrders;
 
 use App\Enums\PermissionsEnum;
 use App\Models\User;
+use App\Services\ReportingScopeService;
 use App\Services\ReportSelection;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,7 +19,17 @@ final class IndexSalesOrderRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::SALES_VIEW->value) ?? false;
+        $actor = $this->user();
+        if ($actor === null || ! $actor->can(PermissionsEnum::SALES_VIEW->value)) {
+            return false;
+        }
+
+        $storeId = filter_var($this->input('store_id'), FILTER_VALIDATE_INT);
+        if ($storeId !== false) {
+            app(ReportingScopeService::class)->storeIds($actor, $storeId);
+        }
+
+        return true;
     }
 
     /**
@@ -29,7 +40,7 @@ final class IndexSalesOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'store_id' => ['nullable', 'integer', 'exists:stores,id'],
+            'store_id' => ['nullable', 'integer', 'min:1'],
             'search' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', Rule::in(['draft', 'validated', 'fulfilled', 'completed', 'cancelled'])],
             'payment_status' => ['nullable', Rule::in(['pending', 'partially_paid', 'paid', 'voided', 'unpaid'])],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionsEnum;
+use App\Enums\SalesOrderStatus;
 use App\Http\Requests\SalesOrders\CancelSalesOrderRequest;
 use App\Http\Requests\SalesOrders\FulfillSalesOrderRequest;
 use App\Http\Requests\SalesOrders\IndexSalesOrderRequest;
@@ -16,10 +17,11 @@ use App\Http\Requests\SalesOrders\UpdateSalesOrderRequest;
 use App\Http\Requests\SalesOrders\ValidateSalesOrderRequest;
 use App\Http\Resources\SalesOrder\SalesOrderCollection;
 use App\Http\Resources\SalesOrder\SalesOrderResource;
+use App\Models\Batch;
 use App\Models\SalesOrder;
-use App\Models\Store;
 use App\Services\ReceiptReassignmentService;
 use App\Services\ReportingScopeService;
+use App\Services\SaleAccessService;
 use App\Services\SalesOrderService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -34,6 +36,7 @@ final class SalesOrderController extends Controller
     public function __construct(
         private readonly SalesOrderService $salesOrderService,
         private readonly ReceiptReassignmentService $receiptReassignments,
+        private readonly SaleAccessService $saleAccess,
     ) {}
 
     public function index(IndexSalesOrderRequest $request): InertiaResponse
@@ -70,14 +73,10 @@ final class SalesOrderController extends Controller
 
     public function create(Request $request): InertiaResponse
     {
-        $this->authorize(PermissionsEnum::SALES_MANAGE);
+        $this->authorize(PermissionsEnum::SALES_CREATE);
 
-        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
-
-        $stores = Store::query()
-            ->where('status', 'active')
-            ->whereHas('users', fn ($q) => $q->where('users.id', $actor->id))
-            ->get(['id', 'name', 'code']);
+        $actor = $request->user() ?? abort(401);
+        $stores = $this->saleAccess->activeStores($actor)->get(['id', 'name', 'code']);
 
         return Inertia::render('SalesOrders/Create/Index', [
             'stores' => $stores,
@@ -86,33 +85,37 @@ final class SalesOrderController extends Controller
 
     public function store(StoreSalesOrderRequest $request): RedirectResponse
     {
+        $actor = $request->user() ?? abort(401);
         try {
-            $order = $this->salesOrderService->create(
-                $request->validated(),
-                $request->user() ?? throw new RuntimeException('Unauthenticated.'),
-            );
+            $order = $this->salesOrderService->create($request->validated(), $actor);
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['items' => $e->getMessage()]);
         }
 
-        return redirect()->route('sales-orders.edit', $order->id)
-            ->with('success', 'Sales order created successfully.');
+        $destination = match (true) {
+            $this->saleAccess->canManage($actor, $order) => redirect()->route('sales-orders.edit', $order),
+            $this->saleAccess->canView($actor, $order) => redirect()->route('sales-orders.show', $order),
+            default => redirect()->route('sales-orders.create'),
+        };
+
+        return $destination->with('success', 'Sales order created successfully.');
     }
 
     public function show(SalesOrder $salesOrder): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::SALES_VIEW);
         $actor = auth()->user() ?? abort(401);
-        app(ReportingScopeService::class)->assertSale($actor, $salesOrder);
+        abort_unless($this->saleAccess->canView($actor, $salesOrder), 403);
 
-        if (! in_array($salesOrder->status->value, ['fulfilled', 'completed', 'cancelled'], true)) {
+        if (in_array($salesOrder->status, [SalesOrderStatus::DRAFT, SalesOrderStatus::VALIDATED], true)
+            && $this->saleAccess->canManage($actor, $salesOrder)) {
             return redirect()->route('sales-orders.edit', $salesOrder);
         }
 
         $salesOrder->load([
             'customer',
             'user',
-            'store',
+            'store' => fn ($stores) => $stores->withTrashed(),
             'cashRegisterShift.register',
             'items.productVariant.product.brand',
             'items.saleUnit',
@@ -132,6 +135,8 @@ final class SalesOrderController extends Controller
     public function edit(SalesOrder $salesOrder): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::SALES_MANAGE);
+        $actor = auth()->user() ?? abort(401);
+        abort_unless($this->saleAccess->canManage($actor, $salesOrder), 403);
 
         if (in_array($salesOrder->status->value, ['completed', 'cancelled'], true)) {
             return redirect()->route('sales-orders.show', $salesOrder->id)
@@ -146,14 +151,11 @@ final class SalesOrderController extends Controller
             'items.productVariant.product.measurementUnit',
             'items.productVariant.values',
             'items.productVariant.batches' => fn (HasMany $query): HasMany => $query
-                ->where('status', 'active')
-                ->where('store_id', $salesOrder->store_id),
+                ->whereIn('batches.id', Batch::query()->select('id')->fulfillableAt($salesOrder->store_id)),
             'items.saleUnit',
             'items.stockAllocations.batch',
             'payments',
         ]);
-
-        $actor = auth()->user() ?? abort(401);
 
         return Inertia::render('SalesOrders/Edit/Index', [
             'order' => [
@@ -219,13 +221,18 @@ final class SalesOrderController extends Controller
 
     public function pay(PaySalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse
     {
+        $actor = $request->user() ?? abort(401);
         try {
-            $order = $this->salesOrderService->pay($salesOrder, $request->validated('payments'), $request->user() ?? throw new RuntimeException('Unauthenticated.'));
+            $order = $this->salesOrderService->pay($salesOrder, $request->validated('payments'), $actor);
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['payments' => $e->getMessage()]);
         }
 
-        return redirect()->route($order->status->value === 'completed' ? 'sales-orders.show' : 'sales-orders.edit', $order)->with('success', 'Sales order paid successfully.');
+        $destination = $order->status === SalesOrderStatus::COMPLETED || ! $this->saleAccess->canManage($actor, $order)
+            ? 'sales-orders.show'
+            : 'sales-orders.edit';
+
+        return redirect()->route($destination, $order)->with('success', 'Sales order paid successfully.');
     }
 
     public function reassignReceipt(ReassignReceiptRequest $request, SalesOrder $salesOrder, int $receipt): RedirectResponse

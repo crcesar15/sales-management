@@ -21,6 +21,7 @@ final class VariantSearchResource extends JsonResource
         $variant = $this->resource;
 
         $product = $variant->product;
+        $saleSelector = $request->routeIs('api.v1.sales-orders.variants.search');
 
         return [
             'id' => $variant->id,
@@ -36,7 +37,7 @@ final class VariantSearchResource extends JsonResource
                 ])
                 ->values()
                 ->toArray(),
-            'price' => (float) $variant->price,
+            'price' => $saleSelector ? (string) $variant->price : (float) $variant->price,
             'stock' => $this->resolveStock($variant),
             'location_code' => $this->when($variant->relationLoaded('storeLocations'), fn () => $variant->storeLocations->first()?->location_code),
             'minimum_stock_level' => $variant->minimum_stock_level,
@@ -59,7 +60,7 @@ final class VariantSearchResource extends JsonResource
                     'id' => $unit->id,
                     'name' => $unit->name,
                     'conversion_factor' => $unit->conversion_factor,
-                    'price' => (float) $unit->price,
+                    'price' => $saleSelector ? (string) $unit->price : (float) $unit->price,
                 ])->values()->toArray(),
             ),
             'purchase_units' => $this->when(

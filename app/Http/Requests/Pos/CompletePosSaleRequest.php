@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Pos;
 
-use App\Enums\PermissionsEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Illuminate\Foundation\Http\FormRequest;
 
-final class CompletePosSaleRequest extends FormRequest
+final class CompletePosSaleRequest extends PosSaleRequest
 {
-    public function authorize(): bool
-    {
-        return $this->user()?->can(PermissionsEnum::POS_ACCESS->value) ?? false;
-    }
+    protected string $checkoutErrorKey = 'payment';
 
     /**
      * Get the validation rules that apply to the request.
