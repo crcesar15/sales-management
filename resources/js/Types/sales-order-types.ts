@@ -197,6 +197,12 @@ export interface SalesOrder {
 
 export type SalesOrderResponse = SalesOrder;
 
+export interface SalesOrderActions {
+  edit: boolean;
+  manage: boolean;
+  collect: boolean;
+}
+
 export type PosSalesOrderResponse = Pick<
   SalesOrder,
   "id" | "user_id" | "store_id" | "cash_register_shift_id" | "status" | "payment_status" | "total" | "items_count" | "created_at"

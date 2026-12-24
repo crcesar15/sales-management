@@ -28,16 +28,16 @@ import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
-import type { ReceiptReassignmentOptions, SalesOrderHandoverPreview, SalesOrderResponse, SalesOrderPaymentForm } from "@/Types/sales-order-types";
+import type { ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderResponse, SalesOrderPaymentForm } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
 
 // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-const props = defineProps<{ order: SalesOrderResponse } & ReceiptReassignmentOptions>();
+const props = defineProps<{ order: SalesOrderResponse; saleActions: SalesOrderActions } & ReceiptReassignmentOptions>();
 
 const toast = useToast();
 const { t } = useI18n();
-const { canAll, getSetting } = useAuth();
+const { getSetting } = useAuth();
 const historicalSale = computed(() => savedSale(props.order));
 const { loading: handoverPreviewLoading, generateHandoverPreviewApi } = useSalesOrderClient();
 
@@ -153,18 +153,22 @@ const previewError = computed(() => preview.value.error
   ? t(commercialErrors[preview.value.error.kind]).replace(":precision", String(precision.value))
   : null);
 
-const isDraft = computed(() => props.order.status === "draft");
-const canManage = computed(() => canAll(["sales.view", "sales.manage"]));
-const canValidate = computed(() => canManage.value && isDraft.value && props.order.cash_register_shift_id === null);
-const canPay = computed(() => ["validated", "fulfilled"].includes(props.order.status) && props.order.payment_status !== "paid");
+const canEdit = computed(() => props.saleActions.edit && props.order.status === "draft");
+const canValidate = computed(() => props.saleActions.manage && canEdit.value);
+const canPay = computed(
+  () => props.saleActions.collect && ["validated", "fulfilled"].includes(props.order.status) && props.order.payment_status !== "paid",
+);
+const showHandover = computed(() => props.saleActions.manage && props.order.status === "validated");
 const canFulfill = computed(
-  () => props.order.status === "validated" && (props.order.customer_id !== null || props.order.payment_status === "paid"),
+  () => showHandover.value && (props.order.customer_id !== null || props.order.payment_status === "paid"),
 );
 const canCancel = computed(
-  () => props.order.status === "draft" || (props.order.status === "validated" && props.order.payment_status === "pending"),
+  () => props.saleActions.manage &&
+    (props.order.status === "draft" || (props.order.status === "validated" && props.order.payment_status === "pending")),
 );
 const canReopen = computed(
-  () => props.order.status === "validated" && props.order.payment_status === "pending" && (props.order.payments?.length ?? 0) === 0,
+  () => props.saleActions.manage && props.order.status === "validated" && props.order.payment_status === "pending" &&
+    (props.order.payments?.length ?? 0) === 0,
 );
 const paymentsVisible = ref(false);
 const fulfillmentVisible = ref(false);
@@ -174,6 +178,8 @@ const reopenVisible = ref(false);
 const actionProcessing = ref(false);
 
 function saveDraft(formValues: { discount_value?: string | null; notes?: string | null }, afterSave?: () => void): boolean {
+  if (!canEdit.value) return false;
+
   itemsError.value = "";
   paymentsError.value = "";
   customerError.value = "";
@@ -247,7 +253,7 @@ function saveDraft(formValues: { discount_value?: string | null; notes?: string 
 }
 
 const submit = handleSubmit((formValues) => {
-  if (canManage.value && isDraft.value) saveDraft(formValues);
+  saveDraft(formValues);
 });
 
 function goBack() {
@@ -279,10 +285,14 @@ const validateOrder = handleSubmit((formValues) => {
   }
 });
 function reopenOrder(): void {
+  if (!canReopen.value) return;
+
   reopenVisible.value = false;
   runAction("patch", "sales-orders.reopen", {}, "Sales order reopened for editing");
 }
 async function openFulfillment(): Promise<void> {
+  if (!canFulfill.value) return;
+
   try {
     handoverPreview.value = (await generateHandoverPreviewApi(props.order.id)).data.data;
     fulfillmentVisible.value = true;
@@ -291,7 +301,7 @@ async function openFulfillment(): Promise<void> {
   }
 }
 function fulfillOrder(): void {
-  if (handoverPreview.value === null) {
+  if (!canFulfill.value || handoverPreview.value === null) {
     return;
   }
 
@@ -311,6 +321,8 @@ function fulfillOrder(): void {
   });
 }
 function payOrder(): void {
+  if (!canPay.value) return;
+
   paymentsError.value = "";
   if (!paymentTotals.value.valid) {
     paymentsError.value = t("Add a valid payment");
@@ -321,6 +333,8 @@ function payOrder(): void {
   runAction("post", "sales-orders.pay", { payments: rows }, "Payment recorded successfully");
 }
 function cancelOrder(reason: string): void {
+  if (!canCancel.value) return;
+
   cancellationVisible.value = false;
   runAction("patch", "sales-orders.cancel", { reason }, "Sales order cancelled successfully");
 }
@@ -334,7 +348,7 @@ function cancelOrder(reason: string): void {
         <h2 class="text-2xl font-bold m-0">{{ t("Edit Sales Order") }} #{{ order.id }}</h2>
       </div>
       <Button
-        v-if="canManage && isDraft"
+        v-if="canEdit"
         icon="fa fa-save"
         :label="t('Save')"
         raised
@@ -347,7 +361,7 @@ function cancelOrder(reason: string): void {
 
     <SalesOrderStatusStepper :status="order.status" />
 
-    <div v-if="isDraft" class="grid grid-cols-12 gap-4">
+    <div v-if="canEdit" class="grid grid-cols-12 gap-4">
       <div class="col-span-12 flex flex-col gap-4 lg:col-span-8">
         <Card>
           <template #title>{{ t("Order Details") }}</template>
@@ -452,7 +466,7 @@ function cancelOrder(reason: string): void {
               </div>
             </template>
           </OrderTotalsCard>
-          <Card v-if="canManage" class="mt-4">
+          <Card v-if="canValidate || canCancel" class="mt-4">
             <template #title>{{ t("Next step") }}</template>
             <template #content>
               <div class="flex flex-col gap-3">
@@ -468,6 +482,7 @@ function cancelOrder(reason: string): void {
                   @click="validateOrder"
                 />
                 <Button
+                  v-if="canCancel"
                   :label="t('Cancel')"
                   icon="fa fa-ban"
                   severity="danger"
@@ -510,23 +525,23 @@ function cancelOrder(reason: string): void {
             :discount-type="order.discount_type"
             :discount-value="order.exact?.discount_value ?? String(order.discount_value ?? 0)"
           />
-          <Card v-if="canManage" class="mt-4">
+          <Card v-if="showHandover || canPay || canReopen || canCancel" class="mt-4">
             <template #title>{{ t("Next step") }}</template>
             <template #content>
               <div class="flex flex-col gap-3">
-                <p class="m-0 text-sm text-surface-500 dark:text-surface-400">
+                <p v-if="canFulfill || canPay" class="m-0 text-sm text-surface-500 dark:text-surface-400">
                   {{
                     canFulfill
                       ? t("Hand over the products when the order is ready")
                       : t("Record a payment to update the outstanding balance")
                   }}
                 </p>
-                <Message v-if="order.status === 'validated' && !canFulfill" severity="warn" :closable="false">
+                <Message v-if="showHandover && !canFulfill" severity="warn" :closable="false">
                   <template #icon><i class="fa fa-triangle-exclamation" /></template>
                   {{ t("Payment is required for walk-in customers") }}
                 </Message>
                 <Button
-                  v-if="order.status === 'validated'"
+                  v-if="showHandover"
                   :label="t('Product Handover')"
                   icon="fa fa-box"
                   outlined
@@ -572,7 +587,7 @@ function cancelOrder(reason: string): void {
       </aside>
     </div>
 
-    <Dialog v-if="canManage" v-model:visible="paymentsVisible" modal :header="t('Payments')" class="w-full max-w-3xl">
+    <Dialog v-if="canPay" v-model:visible="paymentsVisible" modal :header="t('Payments')" class="w-full max-w-3xl">
       <SOPaymentsPanel v-model="payments" :totals="paymentTotals" :error="paymentsError" @update:model-value="paymentsError = ''" />
       <template #footer>
         <Button :label="t('Close')" severity="secondary" @click="paymentsVisible = false" />
@@ -580,15 +595,15 @@ function cancelOrder(reason: string): void {
       </template>
     </Dialog>
     <FulfillmentDialog
-      v-if="canManage"
+      v-if="canFulfill"
       v-model:visible="fulfillmentVisible"
       :preview="handoverPreview"
       :processing="actionProcessing || handoverPreviewLoading"
       @confirm="fulfillOrder"
       @regenerate="openFulfillment"
     />
-    <CancellationDialog v-if="canManage" v-model:visible="cancellationVisible" :processing="actionProcessing" @confirm="cancelOrder" />
-    <Dialog v-if="canManage" v-model:visible="reopenVisible" modal :header="t('Reopen sales order')" class="w-full max-w-md">
+    <CancellationDialog v-if="canCancel" v-model:visible="cancellationVisible" :processing="actionProcessing" @confirm="cancelOrder" />
+    <Dialog v-if="canReopen" v-model:visible="reopenVisible" modal :header="t('Reopen sales order')" class="w-full max-w-md">
       <p class="m-0 text-surface-600 dark:text-surface-300">
         {{ t("Reopening allows the order to be edited. You must validate it again before generating a handover list.") }}
       </p>

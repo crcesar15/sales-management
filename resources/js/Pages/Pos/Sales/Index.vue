@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router, usePage } from "@inertiajs/vue3";
+import { router } from "@inertiajs/vue3";
 import {
   Badge,
   Button,
@@ -39,11 +39,10 @@ const props = defineProps<{
     data: PosSalesOrderResponse[];
   };
   filters: SalesOrderFilters;
-  currentShiftId: number | null;
+  resumableDraftIds: number[];
   currentShiftDraftCount: number;
 }>();
 
-const page = usePage();
 const { t } = useI18n();
 const { getSetting } = useAuth();
 const { currencyCode } = useCurrencyFormatter();
@@ -75,7 +74,6 @@ const hasActiveFilters = computed(() => status.value !== "all" || dateFrom.value
 const activeFilterCount = computed(
   () => [status.value !== "all", dateFrom.value !== null, dateTo.value !== null, search.value !== ""].filter(Boolean).length,
 );
-const currentUserId = computed(() => page.props.auth.user?.id ?? null);
 const actionsMenuItems = computed<MenuItem[]>(() => [
   {
     label: t("Discard all drafts"),
@@ -116,14 +114,7 @@ function customerName(order: PosSalesOrderResponse): string {
 }
 
 function canResume(order: PosSalesOrderResponse): boolean {
-  return (
-    order.status === "draft" &&
-    order.payment_status === "pending" &&
-    currentUserId.value !== null &&
-    order.user_id === currentUserId.value &&
-    props.currentShiftId !== null &&
-    order.cash_register_shift_id === props.currentShiftId
-  );
+  return props.resumableDraftIds.includes(order.id);
 }
 
 function openOrder(order: PosSalesOrderResponse): void {
@@ -152,7 +143,7 @@ function discardAllDrafts(): void {
           life: 3000,
           group: "pos",
         });
-        router.reload({ only: ["orders", "currentShiftDraftCount"] });
+        router.reload({ only: ["orders", "resumableDraftIds", "currentShiftDraftCount"] });
       } catch (error) {
         toast.add({ severity: "error", summary: t("Unable to discard drafts"), detail: messageFor(error), life: 4000, group: "pos" });
       } finally {
