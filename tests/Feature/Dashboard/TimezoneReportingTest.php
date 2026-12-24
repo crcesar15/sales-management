@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PermissionsEnum as Grant;
 use App\Enums\RolesEnum;
 use App\Models\CashRegister;
@@ -215,14 +216,29 @@ it('counts real QR receipts on their own side of a timezone change within the sa
     $otherStore = Store::factory()->create(['status' => 'active']);
     $outside = $validated->create(['store_id' => $otherStore->id, 'sub_total' => '100', 'total' => '100']);
 
+    $this->manager->stores()->attach([$storeId, $otherStore->id]);
+    $otherRegister = CashRegister::factory()->for($otherStore)->create();
+    $openReceivingShift = fn (CashRegister $register): CashRegisterShift => CashRegisterShift::factory()
+        ->for($register, 'register')->for($this->manager, 'cashier')->create();
+    $closeReceivingShift = fn (CashRegisterShift $shift): bool => $shift->update([
+        'status' => CashRegisterShiftStatus::CLOSED,
+        'closed_at' => now(),
+    ]);
+
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.125000Z'));
+    $beforeShift = $openReceivingShift($this->register);
     $sales->pay($before, [['payment_method' => 'qr', 'amount' => '7']], $this->manager);
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.250000Z'));
+    $closeReceivingShift($beforeShift);
     activateReportingTimezone($this->manager, 'America/Halifax');
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.750000Z'));
+    $afterShift = $openReceivingShift($this->register);
     $sales->pay($after, [['payment_method' => 'qr', 'amount' => '10']], $this->manager);
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:51:00.875000Z'));
+    $closeReceivingShift($afterShift);
+    $outsideShift = $openReceivingShift($otherRegister);
     $sales->pay($outside, [['payment_method' => 'qr', 'amount' => '100']], $this->manager);
+    $closeReceivingShift($outsideShift);
 
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:52:00Z'));
     $scope = ['store_id' => $storeId, 'comparison' => 'off'];

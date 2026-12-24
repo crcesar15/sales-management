@@ -321,7 +321,7 @@ it('records receivable charge and subsequent payment entries for an unpaid fulfi
     expect($order->refresh()->status)->toBe(SalesOrderStatus::FULFILLED)
         ->and((float) $order->receivableEntries()->where('type', 'charge')->sum('amount'))->toBe(200.0);
 
-    $this->service->pay($order, [['payment_method' => 'transfer', 'amount' => 200, 'reference' => 'REF-1']], $this->actor);
+    $this->service->pay($order, [['payment_method' => 'qr', 'amount' => 200, 'reference' => 'REF-1']], $this->actor);
 
     expect($order->refresh()->status)->toBe(SalesOrderStatus::COMPLETED)
         ->and((float) $order->receivableEntries()->where('type', 'payment')->sum('amount'))->toBe(200.0);

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
+use App\Models\CashRegister;
+use App\Models\CashRegisterShift;
 use App\Models\CustomerReceivableEntry;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
@@ -18,6 +20,7 @@ beforeEach(function (): void {
     $actor = User::factory()->create()->givePermissionTo(PermissionsEnum::SALES_VIEW, PermissionsEnum::SALES_MANAGE);
     $store = Store::factory()->create(['status' => 'active']);
     $actor->stores()->attach($store);
+    CashRegisterShift::factory()->for(CashRegister::factory()->for($store), 'register')->for($actor, 'cashier')->create();
     $this->deliveredSale = SalesOrder::factory()->for($actor)->for($store)->state(['status' => SalesOrderStatus::FULFILLED, 'fulfilled_at' => now()]);
     $this->actingAs($actor);
     Setting::factory()->create(['key' => 'decimal_precision', 'value' => '2', 'group' => 'finance']);
@@ -27,7 +30,7 @@ it('settles only the exact debt and records the receipt separately', function (s
     Setting::set('decimal_precision', (string) $precision);
     $order = $this->deliveredSale->createOne(['total' => $debt]);
     $this->post(route('sales-orders.pay', $order), ['payments' => [
-        ['payment_method' => 'transfer', 'amount' => $received],
+        ['payment_method' => 'qr', 'amount' => $received],
     ]])->assertRedirect()->assertSessionHasNoErrors();
 
     $payment = $order->payments()->sole();
@@ -52,7 +55,7 @@ it('settles only the exact debt and records the receipt separately', function (s
 it('preserves the exact partial debt until the last receipt', function (): void {
     $order = $this->deliveredSale->createOne(['total' => '10.125']);
     $url = route('sales-orders.pay', $order);
-    $this->post($url, ['payments' => [['payment_method' => 'transfer', 'amount' => '5.00']]])
+    $this->post($url, ['payments' => [['payment_method' => 'qr', 'amount' => '5.00']]])
         ->assertRedirect()->assertSessionHasNoErrors();
     $first = $order->payments()->sole();
     expect($order->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PARTIALLY_PAID)
@@ -60,7 +63,7 @@ it('preserves the exact partial debt until the last receipt', function (): void 
         ->and($first->amount)->toBe('5.00')
         ->and($first->received_amount)->toBe('5.00')
         ->and($first->settlement_rounding)->toBe('0.00');
-    $this->post($url, ['payments' => [['payment_method' => 'transfer', 'amount' => '5.13']]])
+    $this->post($url, ['payments' => [['payment_method' => 'qr', 'amount' => '5.13']]])
         ->assertRedirect()->assertSessionHasNoErrors();
     $last = $order->payments()->whereKeyNot($first->id)->sole();
     expect($last->amount)->toBe('5.125')
@@ -75,8 +78,8 @@ it('rejects excess or overprecise manual receipts without posting any part of th
     $order = $this->deliveredSale->createOne(['total' => '11.125']);
     $before = $order->refresh()->getAttributes();
     $this->post(route('sales-orders.pay', $order), ['payments' => [
-        ['payment_method' => 'transfer', 'amount' => '1.00'],
-        ['payment_method' => 'transfer', 'amount' => $amount],
+        ['payment_method' => 'qr', 'amount' => '1.00'],
+        ['payment_method' => 'qr', 'amount' => $amount],
     ]])->assertSessionHasErrors();
     expect($order->refresh()->getAttributes())->toBe($before)
         ->and(SalesOrderPayment::query()->count())->toBe(0)
@@ -89,15 +92,15 @@ it('rejects an overflowing receipt without preventing a representable split', fu
     $before = $order->refresh()->getAttributes();
     $url = route('sales-orders.pay', $order);
     $this->post($url, ['payments' => [
-        ['payment_method' => 'transfer', 'amount' => '10000000000'],
+        ['payment_method' => 'qr', 'amount' => '10000000000'],
     ]])->assertSessionHasErrors();
     expect($order->refresh()->getAttributes())->toBe($before)
         ->and($order->payments()->count())->toBe(0)
         ->and(CustomerReceivableEntry::query()->count())->toBe(0);
 
     $this->post($url, ['payments' => [
-        ['payment_method' => 'transfer', 'amount' => '1'],
-        ['payment_method' => 'transfer', 'amount' => '9999999999'],
+        ['payment_method' => 'qr', 'amount' => '1'],
+        ['payment_method' => 'qr', 'amount' => '9999999999'],
     ]])->assertRedirect()->assertSessionHasNoErrors();
     $payments = $order->payments()->orderBy('id')->get();
     expect($order->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PAID)

@@ -203,7 +203,7 @@ it('deducts stock only from the selected store batches on a paid order', functio
     ], $this->actor);
     $order->update(['cash_register_shift_id' => $this->shift->id]);
     $service->validate($order, $this->actor);
-    $service->pay($order, [['payment_method' => 'transfer', 'amount' => 300, 'reference' => null]], $this->actor);
+    $service->pay($order, [['payment_method' => 'qr', 'amount' => 300, 'reference' => null]], $this->actor);
     $preview = $service->previewFulfillment($order, $this->actor);
     $service->fulfill($order, $preview['token'], $this->actor);
 

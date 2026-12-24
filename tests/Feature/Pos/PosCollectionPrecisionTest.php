@@ -21,10 +21,10 @@ it('collects the rounded quote without changing the POS sale or confusing change
     $store = Store::factory()->create(['status' => 'active']);
     $actor = User::factory()->create();
     $actor->stores()->attach($store);
-    $actor->givePermissionTo(PermissionsEnum::POS_ACCESS->value);
-    CashRegisterShift::factory()->create([
+    $actor->givePermissionTo(PermissionsEnum::POS_ACCESS, PermissionsEnum::SHIFTS_CLOSE);
+    $shift = CashRegisterShift::factory()->create([
         'cash_register_id' => CashRegister::factory()->create(['store_id' => $store])->id,
-        'user_id' => $actor, 'status' => CashRegisterShiftStatus::OPEN,
+        'user_id' => $actor, 'status' => CashRegisterShiftStatus::OPEN, 'opening_balance' => '100.00',
     ]);
     $variant = ProductVariant::factory()->create(['product_id' => Product::factory(), 'status' => 'active']);
     $batch = Batch::factory()->create([
@@ -58,12 +58,26 @@ it('collects the rounded quote without changing the POS sale or confusing change
     $response->assertRedirect(route('pos.sales.completed'));
     $payments = $order->payments()->orderBy('id')->get();
     $split = $payment['payment_mode'] === 'split';
-    expect($payments->pluck('amount')->all())->toBe($split ? ['5.00', '5.125'] : ['10.125'])
+    expect($order->status)->toBe(SalesOrderStatus::COMPLETED)
+        ->and($order->cash_register_shift_id)->toBe($shift->id)
+        ->and($batch->refresh()->remaining_quantity)->toBe(9)
+        ->and($batch->sold_quantity)->toBe(1)
+        ->and($payments->pluck('user_id')->unique()->values()->all())->toBe([$actor->id])
+        ->and($payments->pluck('cash_register_shift_id')->unique()->values()->all())->toBe([$shift->id])
+        ->and($payments->pluck('receiving_store_id')->unique()->values()->all())->toBe([$store->id])
+        ->and($payments->pluck('amount')->all())->toBe($split ? ['5.00', '5.125'] : ['10.125'])
         ->and($payments->pluck('received_amount')->all())->toBe($split ? ['5.00', '5.13'] : ['10.13'])
         ->and($payments->pluck('settlement_rounding')->all())->toBe($split ? ['0.00', '0.005'] : ['0.005'])
         ->and($payments->pluck('excess_amount')->all())->toBe($split ? ['0.00', '0.00'] : ['0.00'])
         ->and($payments->sole(fn ($p) => $p->settlement_rounding === '0.005')->change_amount)
         ->toBe($payment['payment_mode'] === 'cash' ? '9.87' : '0.00');
+    [$counted, $cash] = match ($payment['payment_mode']) {
+        'cash' => ['110.13', '10.13'],
+        'split' => ['105.00', '5.00'],
+        default => ['100.00', '0.00'],
+    };
+    reviewShiftCount($shift, $counted, pos: true)->assertJsonPath('data.exact.expected_closing', $counted)
+        ->assertJsonPath('data.exact.cash_sales', $cash);
 })->with([
     [['payment_mode' => 'cash', 'cash_received' => 20], true],
     [['payment_mode' => 'qr', 'qr_confirmed' => true], true],
