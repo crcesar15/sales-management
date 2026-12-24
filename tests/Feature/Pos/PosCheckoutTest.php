@@ -329,7 +329,7 @@ it('completes a manually confirmed QR sale without requiring a reference', funct
     expect($payment->payment_method->value)->toBe('qr')
         ->and((float) $payment->amount)->toBe(200.0)
         ->and($payment->reference)->toBeNull()
-        ->and($payment->cash_register_shift_id)->toBeNull();
+        ->and($payment->cash_register_shift_id)->toBe($this->shift->id);
 });
 
 it('splits payment between cash and the automatically calculated QR remainder', function (): void {
