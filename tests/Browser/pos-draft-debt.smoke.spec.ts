@@ -35,7 +35,11 @@ test('Administration Edit warns about debt when the cashier selects a customer o
   });
   await page.route(url => url.pathname === '/api/v1/sales-orders/customer-debt', route => {
     expect(route.request().method()).toBe('GET');
-    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual({
+    const query: Record<string, string> = Object.create(null);
+    new URL(route.request().url()).searchParams.forEach((value, key) => {
+      query[key] = value;
+    });
+    expect(query).toEqual({
       channel: 'administration',
       customer_id: String(debtor.id),
       store_id: String(store.id),
