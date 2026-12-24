@@ -213,11 +213,14 @@ it('rejects exceptional cancellation for adverse POS draft and shift states with
         ]),
         'delivery evidence' => $this->draft->update(['fulfilled_at' => now(), 'fulfilled_by' => $this->cashier->id]),
         'closed shift' => $this->shift->update(['status' => 'closed', 'closed_at' => now()]),
-        'unknown origin' => $this->draft->update(['origin' => null]),
+        'unknown origin' => $this->draft->forceFill(['origin' => null])->save(),
         'not a draft' => $this->draft->update(['status' => 'validated']),
         default => throw new LogicException('Unexpected fixture state.'),
     };
     $draftBefore = $this->draft->refresh()->getRawOriginal();
+    if ($state === 'unknown origin') {
+        expect($draftBefore['origin'])->toBeNull();
+    }
     $shiftBefore = $this->shift->refresh()->getRawOriginal();
     $financialAndStock = exceptionalDraftFinancialAndStockState();
 
