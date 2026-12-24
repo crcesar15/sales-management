@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
+use App\Enums\UserLocale;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -33,7 +34,8 @@ it('sorts authorized Administration sales before pagination and returns the appl
         ['Alpha', '2025-01-03', SalesOrderStatus::COMPLETED, SalesOrderPaymentStatus::PARTIALLY_PAID, '100.01', 0],
         ['Bravo', '2025-01-01', SalesOrderStatus::VALIDATED, SalesOrderPaymentStatus::PAID, '9.10', 2],
     ] as $index => [$customer, $created, $status, $paymentStatus, $total, $items]) {
-        $orders[$index] = SalesOrder::factory()->for($actor)->for($stores[$index])->create([
+        $store = $stores->get($index) ?? throw new LogicException('Missing fixture store.');
+        $orders[$index] = SalesOrder::factory()->for($actor)->for($store)->create([
             'customer_id' => Customer::factory()->state(['first_name' => $customer, 'last_name' => 'Sorting']),
             'created_at' => $created,
             'status' => $status->value,
@@ -54,10 +56,13 @@ it('sorts authorized Administration sales before pagination and returns the appl
         'total' => '1.00',
         'created_at' => '2025-01-04',
     ]);
-    SalesOrder::factory()->for($stores[0])->create([
+    SalesOrder::factory()->for($stores->firstOrFail())->create([
         'total' => '2.00',
         'created_at' => '2025-01-05',
     ]);
+
+    $expectedFirst = $orders[$first] ?? throw new LogicException('Missing first expected order.');
+    $expectedSecond = $orders[$second] ?? throw new LogicException('Missing second expected order.');
 
     $this->actingAs($actor)->get(route('sales-orders', [
         'order_by' => $field,
@@ -69,8 +74,8 @@ it('sorts authorized Administration sales before pagination and returns the appl
         ->where('orders.meta.last_page', 2)
         ->where('orders.meta.per_page', 2)
         ->has('orders.data', 2)
-        ->where('orders.data.0.id', $orders[$first]->id)
-        ->where('orders.data.1.id', $orders[$second]->id)
+        ->where('orders.data.0.id', $expectedFirst->id)
+        ->where('orders.data.1.id', $expectedSecond->id)
         ->where('filters.order_by', $field)
         ->where('filters.order_direction', $direction)
     );
@@ -128,3 +133,35 @@ it('rejects an unapproved Administration sort without returning sales or changin
     'unapproved field' => ['updated_at', 'asc', 'order_by'],
     'unapproved direction' => ['created_at', 'sideways', 'order_direction'],
 ]);
+
+it('sorts visible labels in the current Administration language before pagination', function (UserLocale $locale, string $field): void {
+    $store = Store::factory()->create(['status' => 'active']);
+    $actor = User::factory()->create(['locale' => $locale->value])->givePermissionTo(PermissionsEnum::SALES_VIEW);
+    $actor->stores()->attach($store);
+    $walkInDraft = SalesOrder::factory()->for($store)->for($actor)->create([
+        'customer_id' => null,
+        'status' => SalesOrderStatus::DRAFT->value,
+        'payment_status' => SalesOrderPaymentStatus::VOIDED->value,
+    ]);
+    $namedCancelled = SalesOrder::factory()->for($store)->for($actor)->create([
+        'customer_id' => Customer::factory()->state(['first_name' => 'María', 'last_name' => 'Sorting']),
+        'status' => SalesOrderStatus::CANCELLED->value,
+        'payment_status' => SalesOrderPaymentStatus::PAID->value,
+    ]);
+    [$first, $second] = $locale === UserLocale::SPANISH ? [$walkInDraft, $namedCancelled] : [$namedCancelled, $walkInDraft];
+
+    foreach ([1 => $first, 2 => $second] as $number => $order) {
+        $this->actingAs($actor)->get(route('sales-orders', [
+            'order_by' => $field,
+            'order_direction' => 'asc',
+            'per_page' => 1,
+            'page' => $number,
+        ]))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('orders.meta.total', 2)
+            ->where('orders.meta.current_page', $number)
+            ->where('orders.data.0.id', $order->id)
+            ->where('filters.order_by', $field)
+            ->where('filters.order_direction', 'asc')
+        );
+    }
+})->with([UserLocale::SPANISH, UserLocale::ENGLISH])->with(['status', 'payment_status', 'customer']);
