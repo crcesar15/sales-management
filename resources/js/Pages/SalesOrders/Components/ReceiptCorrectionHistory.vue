@@ -8,7 +8,7 @@ import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { formatSaleAmount, salePrecision } from "@/Utils/salesOrderTotals";
 import type { ReceiptCorrection } from "@app-types/sales-order-types";
 
-defineProps<{ corrections: ReceiptCorrection[]; saleId?: number }>();
+defineProps<{ corrections: ReceiptCorrection[]; saleId?: number; labelPaymentApplication?: boolean }>();
 
 const { t } = useI18n();
 const { can, getSetting } = useAuth();
@@ -26,7 +26,7 @@ function amount(value: string | null) {
     <p class="mb-3 text-surface-600 dark:text-surface-300">{{ t("Reassignment changes the sale balance, not the original receipt or shift close.") }}</p>
     <ol class="m-0 list-none divide-y divide-surface-300 p-0 dark:divide-surface-700" role="list">
       <li v-for="entry in corrections" :key="entry.receipt_id" class="flex flex-col gap-2 py-3">
-        <h4 class="m-0 font-semibold">{{ t("Receipt #{id}", { id: entry.receipt_id }) }}</h4>
+        <h4 class="m-0 font-semibold">{{ t(labelPaymentApplication ? "Payment application #{id}" : "Receipt #{id}", { id: entry.receipt_id }) }}</h4>
         <dl class="m-0 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)] [&_dd]:m-0 [&_dd]:mb-2 [&_dd]:wrap-anywhere [&_dt]:font-medium sm:[&_dd]:mb-0">
           <dt>{{ t("Original application (annulled)") }}</dt>
           <dd>

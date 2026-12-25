@@ -571,9 +571,9 @@ final class SalesOrderService
     }
 
     /** @param array<string, mixed> $input */
-    public function recordReceipt(SalesOrder $order, CashRegisterShift $shift, User $actor, array $input): SalesReceipt
+    public function recordReceipt(SalesOrder $order, CashRegisterShift $shift, User $actor, array $input, ?string $proofFingerprint = null): SalesReceipt
     {
-        return DB::transaction(function () use ($order, $shift, $actor, $input): SalesReceipt {
+        return DB::transaction(function () use ($order, $shift, $actor, $input, $proofFingerprint): SalesReceipt {
             $this->clock->lock();
             $actor = User::query()->find($actor->id);
             abort_unless($actor !== null && $actor->status === 'active'
@@ -588,12 +588,16 @@ final class SalesOrderService
 
             $data = $this->normalizeReceiptInput($input);
             $operation = $data['operation_id'];
-            $fingerprint = hash('sha256', json_encode([
+            $operationData = [
                 $actor->id, $order->id, $shift->id, $data['payment_method']->value,
                 $data['received_amount']->strippedOfTrailingZeros()->toString(),
                 $data['tendered_amount']?->strippedOfTrailingZeros()->toString(), $data['reference'],
                 $data['effective_business_date'], $data['effective_at']?->toISOString(), $data['qr_confirmed'],
-            ], JSON_THROW_ON_ERROR));
+            ];
+            if ($proofFingerprint !== null) {
+                $operationData[] = $proofFingerprint;
+            }
+            $fingerprint = hash('sha256', json_encode($operationData, JSON_THROW_ON_ERROR));
             $original = SalesReceipt::query()->where('operation_id', $operation)->lockForUpdate()->first();
             if ($original !== null) {
                 if (! hash_equals($original->operation_fingerprint, $fingerprint)

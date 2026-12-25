@@ -95,6 +95,12 @@ final class SalesOrder extends Model
         return $this->hasMany(SalesOrderPayment::class);
     }
 
+    /** @return HasMany<SalesReceipt, $this> */
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(SalesReceipt::class);
+    }
+
     /** @return HasMany<ReceiptReassignment, $this> */
     public function incomingReceiptReassignments(): HasMany
     {

@@ -82,8 +82,42 @@ export interface SalesOrderHandoverPreview {
   allocations: SalesOrderHandoverAllocation[];
 }
 
+export interface AdminCollectionContext {
+  can_collect: boolean;
+  effective_business_date: string | null;
+  monetary_precision: number;
+  business_timezone: string;
+}
+
+export interface SalesReceipt {
+  id: number;
+  user_id: number;
+  cash_register_shift_id: number | null;
+  receiving_store_id: number | null;
+  sales_order_payment_id: number | null;
+  payment_method: PaymentMethod;
+  received_amount: string;
+  applied_amount?: string | null;
+  settlement_rounding: string;
+  excess_amount: string;
+  tendered_amount: string | null;
+  change_amount: string | null;
+  monetary_precision: number;
+  effective_business_date: string;
+  effective_at: string | null;
+  registered_at: string;
+  confirmed_at: string | null;
+  reference: string | null;
+  proof_url: string | null;
+}
+
 export interface SalesOrderPayment {
   id: number;
+  user_id?: number | null;
+  cash_register_shift_id?: number | null;
+  created_at?: string | null;
+  effective_at?: string | null;
+  effective_business_date?: string | null;
   sales_order_id: number;
   payment_method: PaymentMethod;
   amount: number;
@@ -190,6 +224,7 @@ export interface SalesOrder {
   } | null;
   items?: SalesOrderItem[];
   payments?: SalesOrderPayment[];
+  receipts?: SalesReceipt[];
   receipt_corrections?: ReceiptCorrection[];
 }
 

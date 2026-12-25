@@ -7,12 +7,23 @@ namespace App\Models;
 use App\Casts\MonetaryAmount;
 use App\Enums\PaymentMethod;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
-final class SalesReceipt extends Model
+final class SalesReceipt extends Model implements HasMedia
 {
+    use InteractsWithMedia;
     use LogsActivity;
+
+    public const string PROOF_COLLECTION = 'proof';
+
+    public const string PROOF_DISK = 'local';
+
+    public const array PROOF_MIME_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 
     public $timestamps = false;
 
@@ -41,6 +52,26 @@ final class SalesReceipt extends Model
     ];
 
     protected $hidden = ['operation_fingerprint'];
+
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection(self::PROOF_COLLECTION)
+            ->useDisk(self::PROOF_DISK)
+            ->storeConversionsOnDisk(self::PROOF_DISK)
+            ->acceptsMimeTypes(self::PROOF_MIME_TYPES)
+            ->singleFile();
+    }
+
+    public function proof(): ?Media
+    {
+        return $this->getMedia(self::PROOF_COLLECTION)->first(fn (Media $media): bool => $media->disk === self::PROOF_DISK);
+    }
+
+    /** @return BelongsTo<SalesOrderPayment, $this> */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(SalesOrderPayment::class, 'sales_order_payment_id');
+    }
 
     public function getActivitylogOptions(): LogOptions
     {

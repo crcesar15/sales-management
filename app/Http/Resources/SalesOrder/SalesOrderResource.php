@@ -92,6 +92,7 @@ final class SalesOrderResource extends JsonResource
             'payments' => $showPayments
                 ? SalesOrderPaymentResource::collection($this->payments)->resolve()
                 : [],
+            'receipts' => $this->whenLoaded('receipts', fn () => SalesReceiptResource::collection($this->receipts)->resolve($request)),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];
