@@ -105,4 +105,18 @@ test('compact Show preserves original receipts and discloses their facts indepen
   await expect(cardReference).toBeHidden();
   await expect(transferDetails).toHaveAttribute('aria-expanded', 'true');
   await expect(transferReference).toBeVisible();
+
+  const totals = page.getByRole('region', { name: 'Totales de pago' });
+  const measureTotals = () => totals.evaluate(element => {
+    const frame = element.getBoundingClientRect();
+    return Array.from(element.children, row => {
+      const bounds = row.getBoundingClientRect();
+      return { leftGap: Math.round(bounds.left - frame.left), rightGap: Math.round(frame.right - bounds.right), width: Math.round(bounds.width) };
+    });
+  });
+  await page.setViewportSize({ width: 430, height: 844 });
+  await expect.poll(async () => (await measureTotals()).map(({ leftGap, rightGap }) => [leftGap, rightGap])).toEqual([[0, 0], [0, 0]]);
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await expect.poll(async () => (await measureTotals()).map(({ rightGap, width }) => [rightGap, width])).toEqual([[0, 320], [0, 320]]);
 });

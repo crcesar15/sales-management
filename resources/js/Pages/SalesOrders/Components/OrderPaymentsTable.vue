@@ -246,7 +246,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
       </template>
     </Column>
   </DataTable>
-  <section ref="paymentTotals" tabindex="-1" :aria-label="t('Payment totals')" class="mt-3 flex flex-col items-end gap-1 tabular-nums" :class="compactReceipts && compact ? 'wrap-anywhere' : undefined">
+  <section ref="paymentTotals" tabindex="-1" :aria-label="t('Payment totals')" class="mt-3 flex flex-col items-end gap-1 tabular-nums" :class="compactReceipts && compact ? 'wrap-anywhere max-sm:[&>div]:max-w-none' : undefined">
     <div class="flex w-full max-w-xs justify-between gap-4">
       <span class="text-surface-500 dark:text-surface-400">{{ t("Applied payments") }}</span>
       <span class="font-medium">{{ money(appliedAmount) }}</span>
