@@ -1399,6 +1399,7 @@
   "Sales": "Sales",
   "Sales & Inventory Management": "Sales & Inventory Management",
   "Sales Order": "Sales Order",
+  "Sales order #{id}": "Sales order #{id}",
   "Sales Orders": "Sales Orders",
   "Sales order cancelled": "Sales order cancelled",
   "Sales order created successfully": "Sales order created successfully",

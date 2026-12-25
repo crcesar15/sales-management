@@ -1415,6 +1415,7 @@
   "Sales": "Ventas",
   "Sales & Inventory Management": "Gestion de Ventas e Inventario",
   "Sales Order": "Orden de Venta",
+  "Sales order #{id}": "Pedido de venta #{id}",
   "Sales Orders": "Órdenes de Venta",
   "Sales order cancelled": "Orden de venta cancelada",
   "Sales order created successfully": "Orden de venta creada exitosamente",

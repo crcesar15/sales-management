@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { goBack } from "@composables/goBack";
 import { Button, Card } from "primevue";
 import { shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import type { ReceiptReassignmentOptions, SalesOrderResponse } from "@/Types/sales-order-types";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
@@ -26,22 +26,16 @@ const paymentsVisible = shallowRef(false);
 
 <template>
   <div>
-    <div class="mb-3 flex items-center gap-3">
-      <Button
-        :aria-label="t('Back')"
-        icon="fa fa-arrow-left"
-        text
-        rounded
-        severity="secondary"
-        @click="goBack"
-      />
-      <h2 class="m-0 text-2xl font-bold">{{ t("Sales Order") }} #{{ order.id }}</h2>
-    </div>
+    <AdminPageHeader
+      :title="`${t('Sales Order')} #${order.id}`"
+      :compact-title="`${t('Sale')} #${order.id}`"
+      class="mb-3"
+    />
 
     <SalesOrderStatusStepper :status="order.status" />
 
-    <div class="grid grid-cols-12 gap-4">
-      <div class="col-span-12 flex flex-col gap-4 lg:col-span-8">
+    <div class="@container grid min-w-0 grid-cols-12 items-start gap-4">
+      <div class="col-span-12 flex min-w-0 flex-col gap-4 @min-[74rem]:col-span-8">
         <SalesOrderSummaryCard :order="order" />
         <Card>
           <template #title>{{ t("Items") }}</template>
@@ -57,8 +51,8 @@ const paymentsVisible = shallowRef(false);
           </template>
         </Card>
       </div>
-      <aside class="col-span-12 lg:col-span-4">
-        <div class="lg:sticky lg:top-4">
+      <aside class="col-span-12 min-w-0 @min-[74rem]:col-span-4 @min-[74rem]:self-stretch">
+        <div class="@min-[74rem]:sticky @min-[74rem]:top-4">
           <OrderTotalsCard
             :sub-total="order.exact?.sub_total ?? String(order.sub_total ?? 0)"
             :discount="order.exact?.discount ?? String(order.discount ?? 0)"

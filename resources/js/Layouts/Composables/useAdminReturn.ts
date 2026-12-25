@@ -17,7 +17,7 @@ const purchaseDetail = "PurchaseOrders/Show/Index";
 const receptions = { component: "ReceptionOrders/Index", name: "reception-orders", permission: "reception_order.view" };
 const receptionPages = { create: "ReceptionOrders/Create/Index", edit: "ReceptionOrders/Edit/Index", show: "ReceptionOrders/Show/Index" };
 const sales = { component: "SalesOrders/Index", name: "sales-orders", permission: "sales.view" };
-const salesPages = { create: "SalesOrders/Create/Index", edit: "SalesOrders/Edit/Index" };
+const salesPages = { create: "SalesOrders/Create/Index", edit: "SalesOrders/Edit/Index", show: "SalesOrders/Show/Index" };
 
 const listByPage: Record<string, typeof products> = {
   "Users/Create/Index": users,
@@ -33,6 +33,7 @@ const listByPage: Record<string, typeof products> = {
   [receptionPages.show]: receptions,
   [salesPages.create]: sales,
   [salesPages.edit]: sales,
+  [salesPages.show]: sales,
 };
 
 // Existing contextual links into the pilots, including links from nested components.
@@ -49,7 +50,7 @@ const origins: Record<string, { permission?: string; destinations: string[] }> =
   [receptions.component]: { permission: receptions.permission, destinations: ["PurchaseOrders/Show/Index", receptionPages.create, receptionPages.edit, receptionPages.show] },
   [receptionPages.show]: { permission: receptions.permission, destinations: ["PurchaseOrders/Show/Index", receptionPages.edit] },
   [receptionPages.edit]: { permission: "reception_order.edit", destinations: ["PurchaseOrders/Show/Index"] },
-  [sales.component]: { permission: sales.permission, destinations: [salesPages.create, salesPages.edit] },
+  [sales.component]: { permission: sales.permission, destinations: [salesPages.create, salesPages.edit, salesPages.show] },
 };
 
 interface ReturnOrigin {
@@ -122,6 +123,13 @@ function hasSalesReturnScope(
     return can("sales.manage") && !!order && Number.isSafeInteger(order.id) && order.id > 0 &&
       path === pageUrl(route("sales-orders.edit", order.id)).pathname &&
       (storeId === null || order.store_id === storeId);
+  }
+  if (destination.component === salesPages.show) {
+    // Show's current server-authorized record attests its own store, not the origin's scope.
+    const order = destination.props.order as SalesOrderResponse | undefined;
+    return can(sales.permission) && !!order && Number.isSafeInteger(order.id) && order.id > 0 &&
+      path === pageUrl(route("sales-orders.show", order.id)).pathname &&
+      Number.isSafeInteger(order.store_id) && order.store_id > 0 && (storeId === null || order.store_id === storeId);
   }
   return false;
 }
