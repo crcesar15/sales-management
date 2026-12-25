@@ -27,19 +27,20 @@ const paymentsVisible = shallowRef(false);
 <template>
   <div>
     <AdminPageHeader
+      stronger-list-contrast
       :title="`${t('Sales Order')} #${order.id}`"
       :compact-title="`${t('Sale')} #${order.id}`"
       class="mb-3"
     />
 
-    <SalesOrderStatusStepper :status="order.status" />
+    <SalesOrderStatusStepper read-only-progress :status="order.status" />
 
     <div class="@container grid min-w-0 grid-cols-12 items-start gap-4">
       <div class="col-span-12 flex min-w-0 flex-col gap-4 @min-[74rem]:col-span-8">
-        <SalesOrderSummaryCard :order="order" />
+        <SalesOrderSummaryCard stronger-secondary-contrast :order="order" />
         <Card>
           <template #title>{{ t("Items") }}</template>
-          <template #content><OrderItemsTable :items="order.items ?? []" /></template>
+          <template #content><OrderItemsTable stronger-secondary-contrast :items="order.items ?? []" /></template>
         </Card>
         <Card>
           <template #title>{{ t("Payments") }}</template>

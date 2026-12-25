@@ -10,6 +10,7 @@ const props = defineProps<{
   titleId?: string;
   description?: string;
   navigationDisabled?: boolean;
+  strongerListContrast?: boolean;
   mayLeave?: () => boolean;
 }>();
 
@@ -40,7 +41,7 @@ defineExpose({ focus: () => heading.value?.focus() });
     <div v-if="canGoBack || listUrl || $slots.actions" :class="{ 'compact-actions': compact }" class="flex min-w-0 flex-wrap items-center gap-2">
       <Button v-if="canGoBack" class="compact-return" type="button" severity="secondary" text icon="fa fa-arrow-left" :label="compact ? undefined : t('Go back')" :aria-label="t('Go back')" :disabled="navigationDisabled" @click="returnToOrigin(mayLeave)" />
       <Button
-        v-if="listUrl" class="compact-list" type="button" severity="secondary" outlined
+        v-if="listUrl" class="compact-list" :class="{ 'list-text-contrast': strongerListContrast }" type="button" severity="secondary" outlined
         :icon="compact ? 'fa fa-list' : undefined" :label="compact ? undefined : t('View list')" :aria-label="t('View list')" :disabled="navigationDisabled" @click="viewList" />
       <slot name="actions" />
     </div>
@@ -48,6 +49,12 @@ defineExpose({ focus: () => heading.value?.focus() });
 </template>
 
 <style scoped>
+@media (width >= 768px) {
+  .list-text-contrast:where(html:not(.app-dark) *) {
+    --p-button-outlined-secondary-color: var(--p-surface-600);
+  }
+}
+
 @media (width < 768px) {
   .compact-task {
     flex-wrap: nowrap;

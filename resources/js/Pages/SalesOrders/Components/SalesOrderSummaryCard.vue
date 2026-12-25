@@ -6,7 +6,7 @@ import type { SalesOrderResponse } from "@/Types/sales-order-types";
 import OrderStatusBadge from "./OrderStatusBadge.vue";
 import PaymentStatusBadge from "./PaymentStatusBadge.vue";
 
-const props = defineProps<{ order: SalesOrderResponse }>();
+const props = defineProps<{ order: SalesOrderResponse; strongerSecondaryContrast?: boolean }>();
 const { t } = useI18n();
 const { formatDatetime } = useDatetimeFormatter();
 
@@ -19,7 +19,7 @@ function customerName(): string {
   <Card>
     <template #title>{{ t("Order Details") }}</template>
     <template #content>
-      <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" :class="{ 'dark:[&_dt]:text-surface-400': strongerSecondaryContrast }">
         <div>
           <dt class="text-sm text-surface-500">{{ t("Status") }}</dt>
           <dd><OrderStatusBadge :status="order.status" /></dd>

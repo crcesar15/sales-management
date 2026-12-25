@@ -161,13 +161,14 @@ const submit = handleSubmit(() => {
 <template>
   <div>
     <AdminPageHeader
+      stronger-list-contrast
       :title="t('Create Sales Order')"
       :compact-title="t('Create sale')"
       :may-leave="confirmLeaving"
       :navigation-disabled="submitting"
       class="mb-3"
     />
-    <SalesOrderStatusStepper status="draft" />
+    <SalesOrderStatusStepper read-only-progress status="draft" />
 
     <div class="@container">
       <div class="grid min-w-0 grid-cols-12 items-start gap-4">

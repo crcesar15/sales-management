@@ -385,6 +385,7 @@ function cancelOrder(reason: string): void {
 <template>
   <div>
     <AdminPageHeader
+      stronger-list-contrast
       :title="`${t('Edit Sales Order')} #${order.id}`"
       :compact-title="`${t('Edit sale')} #${order.id}`"
       :may-leave="confirmLeaving"
@@ -392,7 +393,7 @@ function cancelOrder(reason: string): void {
       class="mb-3"
     />
 
-    <SalesOrderStatusStepper :status="order.status" />
+    <SalesOrderStatusStepper read-only-progress :status="order.status" />
 
     <div v-if="canEdit" :key="recordScope" class="@container">
       <div class="grid min-w-0 grid-cols-12 items-start gap-4">

@@ -120,7 +120,7 @@ function applyRemaining(index: number) {
             :model-value="payment.payment_method"
             :options="paymentMethodOptions"
             :disabled="processing"
-            :pt="{ label: { 'aria-required': true } }"
+            :pt="{ label: { 'aria-required': true, class: 'min-h-[44px]' } }"
             option-label="name"
             option-value="value"
             class="min-h-11 w-full"

@@ -6,7 +6,7 @@ import { formatSaleAmount, salePrecision } from "@/Utils/salesOrderTotals";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import type { SalesOrderItem } from "@/Types/sales-order-types";
 
-defineProps<{ items: SalesOrderItem[] }>();
+defineProps<{ items: SalesOrderItem[]; strongerSecondaryContrast?: boolean }>();
 
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
@@ -89,7 +89,7 @@ const money = (value: string) => formatSaleAmount(value, currencyCode, salePreci
       <Column :header="t('Product')" style="min-width: 200px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
         <template #body="{ data }">
           <span class="font-medium">{{ data.product_variant?.product?.name ?? "---" }}</span>
-          <div class="text-surface-500">{{ data.product_variant?.name ?? data.product_variant?.identifier ?? "---" }}</div>
+          <div class="text-surface-500" :class="{ 'dark:text-surface-400': strongerSecondaryContrast }">{{ data.product_variant?.name ?? data.product_variant?.identifier ?? "---" }}</div>
         </template>
       </Column>
       <Column :header="t('Unit')" style="min-width: 120px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
