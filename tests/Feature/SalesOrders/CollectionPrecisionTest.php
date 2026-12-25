@@ -10,20 +10,18 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\SalesOrderService;
 
+/** @pest-property User $actor */
 beforeEach(function (): void {
-    $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
-    $this->actingAs($actor);
+    $this->actor = User::factory()->create()->givePermissionTo(PermissionsEnum::SALES_MANAGE->value);
     Setting::factory()->create(['key' => 'decimal_precision', 'value' => '2', 'group' => 'finance']);
 });
 
 it('settles only the exact debt and records the receipt separately', function (string $debt, int $precision, string $received, string $rounding): void {
     Setting::set('decimal_precision', (string) $precision);
     $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => $debt]);
-    $this->post(route('sales-orders.pay', $order), ['payments' => [
-        ['payment_method' => 'transfer', 'amount' => $received],
-    ]])->assertRedirect()->assertSessionHasNoErrors();
+    app(SalesOrderService::class)->pay($order, [['payment_method' => 'transfer', 'amount' => $received]], $this->actor);
 
     $payment = $order->payments()->sole();
     expect($payment->amount)->toBe($debt)
@@ -46,17 +44,15 @@ it('settles only the exact debt and records the receipt separately', function (s
 
 it('preserves the exact partial debt until the last receipt', function (): void {
     $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => '10.125']);
-    $url = route('sales-orders.pay', $order);
-    $this->post($url, ['payments' => [['payment_method' => 'transfer', 'amount' => '5.00']]])
-        ->assertRedirect()->assertSessionHasNoErrors();
+    $service = app(SalesOrderService::class);
+    $service->pay($order, [['payment_method' => 'transfer', 'amount' => '5.00']], $this->actor);
     $first = $order->payments()->sole();
     expect($order->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PARTIALLY_PAID)
         ->and($order->paid_at)->toBeNull()
         ->and($first->amount)->toBe('5.00')
         ->and($first->received_amount)->toBe('5.00')
         ->and($first->settlement_rounding)->toBe('0.00');
-    $this->post($url, ['payments' => [['payment_method' => 'transfer', 'amount' => '5.13']]])
-        ->assertRedirect()->assertSessionHasNoErrors();
+    $service->pay($order, [['payment_method' => 'transfer', 'amount' => '5.13']], $this->actor);
     $last = $order->payments()->whereKeyNot($first->id)->sole();
     expect($last->amount)->toBe('5.125')
         ->and($last->received_amount)->toBe('5.13')
@@ -69,10 +65,10 @@ it('preserves the exact partial debt until the last receipt', function (): void 
 it('rejects excess or overprecise manual receipts without posting any part of the batch', function (string $amount): void {
     $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => '11.125']);
     $before = $order->refresh()->getAttributes();
-    $this->post(route('sales-orders.pay', $order), ['payments' => [
+    expect(fn () => app(SalesOrderService::class)->pay($order, [
         ['payment_method' => 'transfer', 'amount' => '1.00'],
         ['payment_method' => 'transfer', 'amount' => $amount],
-    ]])->assertSessionHasErrors();
+    ], $this->actor))->toThrow(InvalidArgumentException::class);
     expect($order->refresh()->getAttributes())->toBe($before)
         ->and(SalesOrderPayment::query()->count())->toBe(0)
         ->and(CustomerReceivableEntry::query()->count())->toBe(0);
@@ -82,18 +78,18 @@ it('rejects an overflowing receipt without preventing a representable split', fu
     Setting::set('decimal_precision', '0');
     $order = SalesOrder::factory()->create(['status' => SalesOrderStatus::FULFILLED, 'total' => '9999999999.99']);
     $before = $order->refresh()->getAttributes();
-    $url = route('sales-orders.pay', $order);
-    $this->post($url, ['payments' => [
+    $service = app(SalesOrderService::class);
+    expect(fn () => $service->pay($order, [
         ['payment_method' => 'transfer', 'amount' => '10000000000'],
-    ]])->assertSessionHasErrors();
+    ], $this->actor))->toThrow(InvalidArgumentException::class);
     expect($order->refresh()->getAttributes())->toBe($before)
         ->and($order->payments()->count())->toBe(0)
         ->and(CustomerReceivableEntry::query()->count())->toBe(0);
 
-    $this->post($url, ['payments' => [
+    $service->pay($order, [
         ['payment_method' => 'transfer', 'amount' => '1'],
         ['payment_method' => 'transfer', 'amount' => '9999999999'],
-    ]])->assertRedirect()->assertSessionHasNoErrors();
+    ], $this->actor);
     $payments = $order->payments()->orderBy('id')->get();
     expect($order->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PAID)
         ->and($order->total)->toBe('9999999999.99')

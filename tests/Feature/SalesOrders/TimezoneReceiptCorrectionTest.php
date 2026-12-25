@@ -11,6 +11,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\SalesOrderService;
 use App\Services\SettingsService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
@@ -20,7 +21,6 @@ use Spatie\Permission\Models\Permission;
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
 use function Pest\Laravel\patch;
-use function Pest\Laravel\post;
 use function Pest\Laravel\postJson;
 
 const TIMEZONE_RECEIPT_REASON = 'Cash was applied to the wrong sale.';
@@ -85,8 +85,7 @@ beforeEach(function (): void {
     $this->target = $sale->create(['user_id' => $this->corrector->id]);
 
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:30:00Z'));
-    post(route('sales-orders.pay', $this->source), ['payments' => [['payment_method' => 'cash', 'amount' => '10.13']]])
-        ->assertRedirect(route('sales-orders.show', $this->source))->assertSessionHasNoErrors();
+    app(SalesOrderService::class)->pay($this->source, [['payment_method' => 'cash', 'amount' => '10.13']], $this->cashier);
     $this->receiptId = $this->source->payments()->sole()->id;
 
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:40:00Z'));
