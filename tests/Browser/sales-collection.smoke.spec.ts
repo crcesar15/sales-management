@@ -4,6 +4,10 @@ import { hydrate } from './precisionFixture';
 
 const saleActions = { edit: false, manage: true, collect: true };
 const noReassignment = { reassignable_receipt_ids: [], receipt_reassignment_targets: [] };
+const businessDate = '2025-01-01';
+const collection = { can_collect: true, effective_business_date: businessDate, monetary_precision: 2, business_timezone: 'America/La_Paz' };
+const collectionName = 'Registrar pago';
+const confirmCash = 'Confirmar cobro en efectivo';
 
 const partiallyPaidOrder = {
   id: 61001, status: 'validated', customer_id: null, payment_status: 'partially_paid',
@@ -19,36 +23,42 @@ test('Sales quotes the exact historical balance and keeps applied payments disti
   await login(page);
   const path = '/sales-orders/61001/edit';
   const paymentPath = '/sales-orders/61001/pay';
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: partiallyPaidOrder, saleActions, canReceivePayments: true, ...noReassignment }, 2);
-  await page.route(`**${paymentPath}`, route => route.abort());
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: partiallyPaidOrder, saleActions, canReceivePayments: true, collection, ...noReassignment }, 2);
+  const writes: unknown[] = [];
+  await page.route(url => url.pathname === paymentPath, route => {
+    if (route.request().method() === 'POST') writes.push(route.request().postDataJSON());
+    return route.abort();
+  });
   await page.goto(path);
   await expect(page.locator('aside').getByText('USD 10.125', { exact: true })).toHaveCount(2);
   await expect(page.getByText('USD 10.125', { exact: true }).filter({ visible: true })).toHaveCount(4);
   await expect(page.getByText('USD 5.125', { exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: /Transferencia/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Pagos', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Pagos' });
-  await dialog.getByRole('combobox').click();
-  const methods = page.getByRole('listbox');
-  await expect.soft(methods.getByRole('option')).toHaveCount(2);
-  await expect(methods.getByRole('option', { name: 'QR', exact: true })).toBeVisible();
-  await methods.getByRole('option', { name: 'Efectivo', exact: true }).click();
-  const amount = dialog.locator('#payment-amount-0');
+  await page.getByRole('button', { name: collectionName, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: collectionName, exact: true });
+  const methods = dialog.getByRole('group', { name: /Método de pago/i });
+  await expect(methods.getByRole('radio')).toHaveCount(2);
+  await expect(methods.getByRole('radio', { name: 'QR', exact: true })).toBeVisible();
+  await expect(methods.getByRole('radio', { name: 'Efectivo', exact: true })).toBeChecked();
+  const amount = dialog.getByRole('textbox', { name: /^Importe a cobrar/ });
   await expect(amount).toHaveValue('5.13');
   await amount.fill('5.126');
-  await dialog.getByRole('button', { name: 'Registrar pago' }).click();
+  const confirm = dialog.getByRole('button', { name: confirmCash, exact: true });
+  await confirm.click();
   await expect(amount).toHaveValue('5.126');
   await expect(amount).toHaveAttribute('aria-invalid', 'true');
+  expect(writes).toEqual([]);
   await amount.fill('2.00');
   await expect(dialog.getByText(/Redondeo de cobro/)).toHaveCount(0);
   await expect(dialog.getByText('USD 3.125', { exact: true })).toBeVisible();
   await amount.fill('5.13');
   await expect(dialog.getByText(/USD 0\.005/)).toBeVisible();
-  const [request] = await Promise.all([
-    page.waitForRequest(r => new URL(r.url()).pathname === paymentPath && r.method() === 'POST'),
-    dialog.getByRole('button', { name: 'Registrar pago' }).click(),
-  ]);
-  expect(request.postDataJSON()).toEqual({ payments: [{ payment_method: 'cash', amount: '5.13', reference: null }] });
+  expect(writes).toEqual([]);
+  await confirm.click();
+  await expect.poll(() => writes).toEqual([{
+    operation_id: expect.stringMatching(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i),
+    payment_method: 'cash', amount: '5.13', tendered_amount: '5.13', effective_business_date: businessDate,
+  }]);
 });
 
 test('Sales explains an overflowing receipt and allows an exact partial amount', async ({ page }) => {
@@ -63,14 +73,14 @@ test('Sales explains an overflowing receipt and allows an exact partial amount',
       exact: { unit_price: '9999999999.999999', line_total: '9999999999.999999', line_discount: '0' } }], payments: [],
     created_at: '2025-01-01T00:00:00Z',
   };
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order, saleActions, canReceivePayments: true }, 2);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order, saleActions, canReceivePayments: true, collection }, 2);
   await page.route(`**${paymentPath}`, route => route.abort());
   await page.goto(path);
-  await page.getByRole('button', { name: 'Pagos', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Pagos' });
+  await page.getByRole('button', { name: collectionName, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: collectionName, exact: true });
   const warning = dialog.getByText('El importe supera el máximo por pago. Divida el cobro.', { exact: true });
   await expect(warning).toBeVisible();
-  const amount = dialog.locator('#payment-amount-0');
+  const amount = dialog.getByRole('textbox', { name: /^Importe a cobrar/ });
   await expect(amount).toHaveAttribute('aria-invalid', 'true');
   await amount.fill('1');
   await expect(warning).toHaveCount(0);
@@ -82,14 +92,17 @@ test('Sales preserves payment history but hides collection without a receiving s
   await page.setViewportSize({ width: 1920, height: 1000 });
   await login(page);
   const path = '/sales-orders/61001/edit';
-  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: partiallyPaidOrder, saleActions, canReceivePayments: false, ...noReassignment }, 2);
+  await hydrate(page, path, 'SalesOrders/Edit/Index', {
+    order: partiallyPaidOrder, saleActions, canReceivePayments: false,
+    collection: { ...collection, can_collect: false, effective_business_date: null }, ...noReassignment,
+  }, 2);
   await page.goto(path);
 
   await expect(page.getByRole('cell', { name: /Transferencia/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Pagos', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: collectionName, exact: true })).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   const compactReceipt = page.getByRole('list', { name: 'Pagos', exact: true }).getByRole('listitem');
   await expect(compactReceipt.getByText('Transferencia', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Pagos', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: collectionName, exact: true })).toHaveCount(0);
 });

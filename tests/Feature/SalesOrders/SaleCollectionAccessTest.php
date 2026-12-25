@@ -22,6 +22,7 @@ use App\Models\Store;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /** @return array<string, array<int, mixed>> */
@@ -42,6 +43,19 @@ function collectionShift(Store $store, User $actor): CashRegisterShift
     return CashRegisterShift::factory()->for(CashRegister::factory()->for($store), 'register')->for($actor, 'cashier')->create([
         'opening_balance' => '100.00',
     ]);
+}
+
+/** @return array<string, string|bool> */
+function collectionReceipt(string $method, string $amount, ?string $reference = null): array
+{
+    return [
+        'operation_id' => (string) Str::uuid(),
+        'payment_method' => $method,
+        'amount' => $amount,
+        'effective_business_date' => '2026-06-16',
+        'effective_at' => '2026-06-16T12:30:00Z',
+    ] + ($method === 'qr' ? ['qr_confirmed' => true] : [])
+        + ($reference === null ? [] : ['reference' => $reference]);
 }
 
 /** @pest-property Store $originStore
@@ -87,16 +101,20 @@ it('posts cash and QR in the actual collector shift without moving the original 
     $this->collector->givePermissionTo(Grant::SHIFTS_VIEW, Grant::SHIFTS_CLOSE);
     $receivingShift = collectionShift($this->receivingStore, $this->collector);
     $before = collectionState();
-    $this->post(route('sales-orders.pay', $this->debtSale), ['payments' => [
-        ['payment_method' => 'cash', 'amount' => '5.00'],
-        ['payment_method' => 'qr', 'amount' => '15.13', 'reference' => 'QR-44'],
-    ]])->assertRedirect(route($advance ? 'sales-orders.edit' : 'sales-orders.show', $this->debtSale))->assertSessionHasNoErrors();
+    $url = route('sales-orders.pay', $this->debtSale);
+    $this->post($url, collectionReceipt('cash', '5.00'))
+        ->assertRedirect(route('sales-orders.edit', $this->debtSale))->assertSessionHasNoErrors();
+    expect($this->debtSale->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PARTIALLY_PAID)
+        ->and($this->debtSale->payments()->sole()->amount)->toBe('5.00');
+    $this->post($url, collectionReceipt('qr', '15.13', 'QR-44'))
+        ->assertRedirect(route($advance ? 'sales-orders.edit' : 'sales-orders.show', $this->debtSale))->assertSessionHasNoErrors();
 
     $payments = $this->debtSale->payments()->orderBy('id')->get();
     expect($payments->pluck('user_id')->all())->toBe([$this->collector->id, $this->collector->id])
         ->and($payments->pluck('cash_register_shift_id')->all())->toBe([$receivingShift->id, $receivingShift->id])
         ->and($payments->pluck('receiving_store_id')->all())->toBe([$this->receivingStore->id, $this->receivingStore->id])
         ->and($payments->pluck('amount')->all())->toBe(['5.00', '15.125'])
+        ->and($payments->pluck('received_amount')->all())->toBe(['5.00', '15.13'])
         ->and($this->debtSale->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PAID)
         ->and($this->debtSale->status)->toBe($advance ? SalesOrderStatus::VALIDATED : SalesOrderStatus::COMPLETED)
         ->and($this->debtSale->user_id)->toBe($this->creator->id)
@@ -146,7 +164,9 @@ it('keeps retired origin and customer records untouched while collecting proven 
     }
     $receivingShift = collectionShift($this->receivingStore, $this->collector);
     $before = collectionState();
-    $this->post(route('sales-orders.pay', $this->debtSale), ['payments' => [['payment_method' => 'qr', 'amount' => '20.13']]])
+    $this->putJson(route('sales-orders.update', $this->debtSale))->assertForbidden();
+    expect(collectionState())->toEqual($before);
+    $this->post(route('sales-orders.pay', $this->debtSale), collectionReceipt('qr', '20.13'))
         ->assertRedirect(route('sales-orders.show', $this->debtSale))->assertSessionHasNoErrors();
     expect($this->debtSale->refresh()->origin)->toBe($origin)
         ->and($this->debtSale->customer_id)->toBe($customer->id)
@@ -189,10 +209,11 @@ it('rejects collection when the originating sale or receiving operation is not c
     };
     $before = collectionState();
     $url = route('sales-orders.pay', $this->debtSale);
-    $payload = ['payments' => [['payment_method' => $method, 'amount' => '4.00']]];
+    $payload = collectionReceipt($method, '4.00');
     if (in_array($missing, ['foreign cashier', 'closed shift'], true)) {
         $this->from(route('sales-orders.show', $this->debtSale))->post($url, $payload)
-            ->assertRedirect(route('sales-orders.show', $this->debtSale))->assertSessionHasErrors('payments');
+            ->assertRedirect(route('sales-orders.show', $this->debtSale))->assertSessionHasErrors('payments')
+            ->assertSessionDoesntHaveErrors(['payments' => 'The payments field is required.']);
     } elseif ($missing === 'inactive account') {
         $this->postJson($url, $payload)->assertUnauthorized();
     } else {
@@ -201,17 +222,15 @@ it('rejects collection when the originating sale or receiving operation is not c
     expect(collectionState())->toEqual($before);
 })->with(['consultation grant', 'colleague grant', 'management grant', 'origin assignment', 'receiving assignment', 'inactive receiving store', 'inactive account', 'foreign cashier', 'closed shift'])->with(['cash', 'qr']);
 
-it('rejects an unsupported new method in a mixed batch and preserves historical methods', function (string $method): void {
+it('rejects an unsupported new receipt and preserves historical methods', function (string $method): void {
     $original = SalesOrderPayment::factory()->for($this->debtSale)->for($this->creator, 'user')->create([
         'payment_method' => $method,
         'amount' => '3.25',
     ]);
     collectionShift($this->receivingStore, $this->collector);
     $before = collectionState();
-    $this->postJson(route('sales-orders.pay', $this->debtSale), ['payments' => [
-        ['payment_method' => 'qr', 'amount' => '1.00'],
-        ['payment_method' => $method, 'amount' => '1.00'],
-    ]])->assertUnprocessable()->assertJsonValidationErrors('payments.1.payment_method');
+    $this->postJson(route('sales-orders.pay', $this->debtSale), collectionReceipt($method, '1.00'))
+        ->assertUnprocessable()->assertJsonValidationErrors('payment_method');
     expect(collectionState())->toEqual($before);
     $this->get(route('sales-orders.show', $this->debtSale))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->has('order.payments', 1)->where('order.payments.0.id', $original->id)
@@ -223,7 +242,7 @@ it('does not accept an advance against a historical sale with unproven handover'
     $this->debtSale->forceFill(['origin' => null, 'status' => $status, 'fulfilled_at' => null])->save();
     collectionShift($this->receivingStore, $this->collector);
     $before = collectionState();
-    $this->postJson(route('sales-orders.pay', $this->debtSale), ['payments' => [['payment_method' => 'qr', 'amount' => '1.00']]])
+    $this->postJson(route('sales-orders.pay', $this->debtSale), collectionReceipt('qr', '1.00'))
         ->assertForbidden();
     expect(collectionState())->toEqual($before);
 })->with([SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED]);
