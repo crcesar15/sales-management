@@ -6,7 +6,7 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object } from "yup";
 import { route } from "ziggy-js";
-import { ref, computed, nextTick, watch } from "vue";
+import { ref, computed, nextTick, watch, useTemplateRef } from "vue";
 import AppLayout from "@layouts/admin.vue";
 import { useStockLedger } from "@composables/useStockLedger";
 import { useAuth } from "@composables/useAuth";
@@ -34,6 +34,7 @@ const selectedStoreId = ref<number | null>(props.stores.length === 1 ? props.sto
 const storeOptions = computed(() => props.stores.map((s) => ({ name: s.name, value: s.id })));
 const storeError = ref("");
 
+const lineItemsTable = useTemplateRef<InstanceType<typeof SOLineItemsTable>>("lineItemsTable");
 const lineItems = ref<LineItem[]>([]);
 const itemsError = ref("");
 const submitting = ref(false);
@@ -95,6 +96,8 @@ const submit = handleSubmit(() => {
     }, "At least one item is required");
     return;
   }
+
+  if (!lineItemsTable.value?.validateLineDrafts()) return;
 
   if (hasOversell.value) {
     failValidation(() => {
@@ -190,6 +193,7 @@ function goBack() {
             </div>
             <template v-else>
               <SOLineItemsTable
+                ref="lineItemsTable"
                 v-model="lineItems"
                 :precision="precision"
                 :line-totals="preview.lineTotals"

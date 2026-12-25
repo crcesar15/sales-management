@@ -7,7 +7,7 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
 import { route } from "ziggy-js";
-import { ref, computed, nextTick } from "vue";
+import { ref, computed, nextTick, useTemplateRef } from "vue";
 import AppLayout from "@layouts/admin.vue";
 import { useAuth } from "@composables/useAuth";
 import { useSalesOrderClient } from "@composables/useSalesOrderClient";
@@ -91,6 +91,7 @@ function clearCustomer(): void {
 }
 
 // Pre-populate line items from order
+const lineItemsTable = useTemplateRef<InstanceType<typeof SOLineItemsTable>>("lineItemsTable");
 const lineItems = ref<LineItem[]>(
   (props.order.items ?? []).map((item) => ({
     id: crypto.randomUUID(),
@@ -186,6 +187,8 @@ function saveDraft(formValues: { discount_value?: string | null; notes?: string 
     }, "At least one item is required");
     return false;
   }
+
+  if (!lineItemsTable.value?.validateLineDrafts()) return false;
 
   if (hasOversell.value) {
     failValidation(() => {
@@ -390,6 +393,7 @@ function cancelOrder(reason: string): void {
         <Card>
           <template #content>
             <SOLineItemsTable
+              ref="lineItemsTable"
               v-model="lineItems"
               :precision="precision"
               :line-totals="preview.lineTotals"
