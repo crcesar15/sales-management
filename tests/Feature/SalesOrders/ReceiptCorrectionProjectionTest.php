@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\SalesOrder;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\SalesOrderService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -49,13 +50,12 @@ beforeEach(function (): void {
         ->assertRedirect(route('shifts'))->assertSessionHasNoErrors();
     $this->shift = $register->currentShift()->firstOrFail();
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:20:00Z'));
-    $this->post(route('sales-orders.pay', $this->source), ['payments' => [['payment_method' => 'cash', 'amount' => '4.00']]])
-        ->assertRedirect(route('sales-orders.edit', $this->source))->assertSessionHasNoErrors();
+    $service = app(SalesOrderService::class);
+    $service->pay($this->source, [['payment_method' => 'cash', 'amount' => '4.00']], $this->collector);
     $this->partialReceiptId = $this->source->payments()->sole()->id;
 
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:30:00Z'));
-    $this->post(route('sales-orders.pay', $this->source), ['payments' => [['payment_method' => 'cash', 'amount' => '10.13']]])
-        ->assertRedirect(route('sales-orders.show', $this->source))->assertSessionHasNoErrors();
+    $service->pay($this->source, [['payment_method' => 'cash', 'amount' => '10.13']], $this->collector);
     $this->settlementReceiptId = $this->source->payments()->whereKeyNot($this->partialReceiptId)->sole()->id;
 
     $this->travelTo(CarbonImmutable::parse('2026-06-16T03:40:00Z'));

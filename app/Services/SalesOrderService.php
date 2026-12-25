@@ -21,6 +21,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\SalesOrderPayment;
 use App\Models\SalesOrderStockAllocation;
+use App\Models\SalesReceipt;
 use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
@@ -60,6 +61,8 @@ final class SalesOrderService
         private readonly MonetaryPrecisionService $money,
         private readonly BusinessClock $clock,
         private readonly SaleAccessService $saleAccess,
+        private readonly ReportingScopeService $receiptScope,
+        private readonly ShiftAccessService $shiftAccess,
     ) {}
 
     /**
@@ -518,6 +521,18 @@ final class SalesOrderService
         });
     }
 
+    /** @param array<string, mixed> $input */
+    public function recordReceipt(SalesOrder $order, CashRegisterShift $shift, User $actor, array $input, ?string $proofFingerprint = null): SalesReceipt
+    {
+        return $this->recordScopedReceipt($order, $shift, $actor, $input, $proofFingerprint, admin: false);
+    }
+
+    /** @param array<string, mixed> $input */
+    public function recordAdminReceipt(SalesOrder $order, CashRegisterShift $shift, User $actor, array $input, ?string $proofFingerprint): SalesReceipt
+    {
+        return $this->recordScopedReceipt($order, $shift, $actor, $input, $proofFingerprint, admin: true);
+    }
+
     /** @param Builder<SalesOrder> $query */
     private function applyWebSort(Builder $query, string $orderBy, string $orderDirection): void
     {
@@ -605,15 +620,12 @@ final class SalesOrderService
                     throw new InvalidArgumentException('Payments cannot exceed the remaining balance.');
                 }
                 $effectiveAt = now()->toImmutable();
-                $createdPayment = SalesOrderPayment::create([
-                    'sales_order_id' => $lockedOrder->id,
-                    'user_id' => $actor->id,
+                $this->postPaymentApplication($lockedOrder, $actor, $split['applied'], [
                     'cash_register_shift_id' => $shift->id,
                     'receiving_store_id' => $shift->register->store_id,
                     'effective_at' => $effectiveAt,
                     'effective_business_date' => $effectiveAt->setTimezone($timezone)->toDateString(),
                     'payment_method' => $payment['payment_method'],
-                    'amount' => $split['applied'],
                     'received_amount' => $split['received'],
                     'monetary_precision' => $precision,
                     'settlement_rounding' => $split['settlement_rounding'],
@@ -622,30 +634,168 @@ final class SalesOrderService
                     'tendered_amount' => $payment['tendered_amount'] ?? null,
                     'change_amount' => $payment['change_amount'] ?? 0,
                 ]);
-                if (in_array($lockedOrder->status, [SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED], true)) {
-                    CustomerReceivableEntry::create([
-                        'customer_id' => $lockedOrder->customer_id,
-                        'sales_order_id' => $lockedOrder->id,
-                        'sales_order_payment_id' => $createdPayment->id,
-                        'user_id' => $actor->id,
-                        'type' => 'payment',
-                        'amount' => $split['applied'],
-                    ]);
-                }
                 $remaining = $split['balance'];
             }
-            $updates = ['payment_status' => $remaining->isZero() ? SalesOrderPaymentStatus::PAID : SalesOrderPaymentStatus::PARTIALLY_PAID];
-            if ($remaining->isZero()) {
-                $updates['paid_at'] = now();
-                if ($lockedOrder->status === SalesOrderStatus::FULFILLED) {
-                    $updates += ['status' => SalesOrderStatus::COMPLETED, 'completed_at' => now()];
-                }
-            }
-            $lockedOrder->update($updates);
+            $this->savePaymentPosition($lockedOrder, $remaining);
             activity('sales_order')->performedOn($lockedOrder)->causedBy($actor)->log("Order {$lockedOrder->id} paid");
 
             return $this->loadOrder($lockedOrder);
         });
+    }
+
+    /** @param array<string, mixed> $input */
+    private function recordScopedReceipt(SalesOrder $order, CashRegisterShift $shift, User $actor, array $input, ?string $proofFingerprint, bool $admin): SalesReceipt
+    {
+        return DB::transaction(function () use ($order, $shift, $actor, $input, $proofFingerprint, $admin): SalesReceipt {
+            $this->clock->lock();
+            $actor = User::query()->find($actor->id);
+            abort_unless($actor !== null && $actor->status === 'active', $admin ? 401 : 403);
+
+            $shift = CashRegisterShift::query()->with('register')->where('user_id', $actor->id)
+                ->lockForUpdate()->find($shift->id) ?? abort(403);
+            $register = $shift->register ?? abort(403);
+
+            $stores = [];
+            if ($admin) {
+                $order = SalesOrder::query()->lockForUpdate()->find($order->id) ?? abort(403);
+                abort_unless($this->saleAccess->canCollect($actor, $order), 403);
+                $this->assertReceiptCollectionStatus($order);
+            } else {
+                // The T2 producer accepts validated synthetic sales without an Administration origin.
+                abort_unless($actor->can(PermissionsEnum::SALES_VIEW->value) && $actor->can(PermissionsEnum::SALES_MANAGE->value), 403);
+                $stores = $this->receiptScope->storeIds($actor);
+                abort_unless(in_array($register->store_id, $stores, true), 403);
+                $order = $this->receiptScope->sales($actor)->lockForUpdate()->find($order->id) ?? abort(403);
+            }
+
+            $data = $this->normalizeReceiptInput($input);
+            $operation = $data['operation_id'];
+            $operationData = [
+                $actor->id, $order->id, $shift->id, $data['payment_method']->value,
+                $data['received_amount']->strippedOfTrailingZeros()->toString(),
+                $data['tendered_amount']?->strippedOfTrailingZeros()->toString(), $data['reference'],
+                $data['effective_business_date'], $data['effective_at']?->toISOString(), $data['qr_confirmed'],
+            ];
+            if ($proofFingerprint !== null) {
+                $operationData[] = $proofFingerprint;
+            }
+            $fingerprint = hash('sha256', json_encode($operationData, JSON_THROW_ON_ERROR));
+            $original = SalesReceipt::query()->where('operation_id', $operation)->lockForUpdate()->first();
+            if ($original !== null) {
+                if (! hash_equals($original->operation_fingerprint, $fingerprint)
+                    || (! $admin && ! in_array($original->receiving_store_id, $stores, true))) {
+                    throw new InvalidArgumentException('The receipt operation does not match the submitted collection.');
+                }
+                if ($admin) {
+                    // A matching retry needs no new open shift, but neither ownership nor old store
+                    // access grants permission to recover this operation.
+                    $receivingStores = array_unique([$register->store_id, $original->receiving_store_id]);
+                    abort_unless($this->saleAccess->activeStores($actor)->whereKey($receivingStores)->count() === count($receivingStores), 403);
+                }
+
+                return $original;
+            }
+
+            if ($shift->status !== CashRegisterShiftStatus::OPEN || $shift->closed_at !== null) {
+                throw new InvalidArgumentException('An eligible open receiving shift is required.');
+            }
+            if ($admin) {
+                abort_unless($this->saleAccess->canReceiveInShift($actor, $shift), 403);
+                $currentShiftId = $this->saleAccess->ownReceivingShift($actor)?->id;
+            } else {
+                $currentShiftId = $register->store()->where('status', 'active')->exists()
+                    ? $this->shiftAccess->findOwnOpenShift($actor)?->id : null;
+            }
+            if ($currentShiftId !== $shift->id) {
+                throw new InvalidArgumentException('An eligible open receiving shift is required.');
+            }
+            if (! $admin) {
+                $this->assertReceiptCollectionStatus($order);
+            }
+
+            $registeredAt = now()->toImmutable();
+            $today = $registeredAt->setTimezone($this->clock->currentZone(locked: true))->toDateString();
+            $effectiveAt = $data['effective_at'];
+            $date = $data['effective_business_date'];
+            if ($shift->opened_at === null || $registeredAt->lt($shift->opened_at)) {
+                throw new InvalidArgumentException('The receiving shift has not opened.');
+            }
+            if ($date > $today || ($effectiveAt !== null && ($effectiveAt->gt($registeredAt)
+                || $date !== $this->clock->classifyDate($effectiveAt)['date']))) {
+                throw new InvalidArgumentException('The effective receipt date or time is invalid.');
+            }
+            $cash = $data['payment_method'] === PaymentMethod::CASH;
+            if ($cash) {
+                if ($effectiveAt === null) {
+                    $openingDate = $shift->business_date ?? ($shift->business_timezone === null
+                        ? $this->clock->classifyDate($shift->opened_at)['date']
+                        : $shift->opened_at->toImmutable()->setTimezone($shift->business_timezone)->toDateString());
+                    $outsideShift = $date < $openingDate;
+                } else {
+                    $outsideShift = $effectiveAt->lt($shift->opened_at);
+                }
+                if ($outsideShift) {
+                    throw new InvalidArgumentException('Cash must have been received within this shift.');
+                }
+            }
+
+            $received = $data['received_amount'];
+            $tendered = $cash ? ($data['tendered_amount'] ?? $received) : null;
+            $precision = (int) Setting::get('decimal_precision', 2, locked: true);
+            $this->manualReceipt($received->toString(), $precision);
+            if ($tendered !== null) {
+                $this->manualReceipt($tendered->toString(), $precision);
+                if ($tendered->isLessThan($received)) {
+                    throw new InvalidArgumentException('Cash tender must cover the amount received.');
+                }
+            }
+            $balance = $this->remainingBalance($order);
+            $split = $balance->isPositive() ? $this->money->splitCollection($balance, $received, $precision) : [
+                'applied' => BigDecimal::zero(), 'settlement_rounding' => BigDecimal::zero(), 'excess' => $received, 'balance' => $balance,
+            ];
+            if ($cash && $split['excess']->isPositive()) {
+                throw new InvalidArgumentException('Cash payments cannot exceed the amount to collect.');
+            }
+
+            $evidence = [
+                'cash_register_shift_id' => $shift->id,
+                'receiving_store_id' => $register->store_id,
+                'effective_at' => $effectiveAt?->setTimezone($registeredAt->getTimezone()),
+                'effective_business_date' => $date,
+                'payment_method' => $data['payment_method'],
+                'received_amount' => $received,
+                'monetary_precision' => $precision,
+                'settlement_rounding' => $split['settlement_rounding'],
+                'excess_amount' => $split['excess'],
+                'reference' => $data['reference'],
+                'tendered_amount' => $tendered,
+                'change_amount' => $tendered?->minus($received),
+            ];
+            $payment = null;
+            if ($split['applied']->isPositive()) {
+                $payment = $this->postPaymentApplication($order, $actor, $split['applied'], array_replace($evidence, [
+                    'change_amount' => $evidence['change_amount'] ?? 0,
+                ]));
+                $this->savePaymentPosition($order, $split['balance']);
+            }
+
+            return SalesReceipt::create($evidence + [
+                'operation_id' => $operation,
+                'operation_fingerprint' => $fingerprint,
+                'sales_order_id' => $order->id,
+                'sales_order_payment_id' => $payment?->id,
+                'user_id' => $actor->id,
+                'registered_at' => $registeredAt,
+                'confirmed_at' => $cash ? null : $registeredAt,
+            ]);
+        });
+    }
+
+    private function assertReceiptCollectionStatus(SalesOrder $order): void
+    {
+        if (! in_array($order->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED], true)) {
+            throw new InvalidArgumentException('This sale cannot receive collections.');
+        }
     }
 
     private function hasPayableStatus(SalesOrder $order): bool
@@ -659,6 +809,7 @@ final class SalesOrderService
         return $order->payment_status === SalesOrderPaymentStatus::PENDING
             && $order->fulfilled_at === null
             && ! $order->payments()->exists()
+            && ! $order->receipts()->exists()
             && ! $order->outgoingReceiptReassignments()->exists();
     }
 
@@ -756,6 +907,117 @@ final class SalesOrderService
 
             return $order->load(['customer', 'user', 'store', 'cashRegisterShift', 'items.productVariant.product.brand', 'items.saleUnit', 'payments']);
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{operation_id: string, payment_method: PaymentMethod, received_amount: BigDecimal, tendered_amount: ?BigDecimal, reference: ?string, effective_business_date: string, effective_at: ?CarbonImmutable, qr_confirmed: bool}
+     */
+    private function normalizeReceiptInput(array $input): array
+    {
+        $operation = $input['operation_id'] ?? null;
+        $method = $input['payment_method'] ?? null;
+        $received = $input['received_amount'] ?? null;
+        $tendered = $input['tendered_amount'] ?? null;
+        $reference = $input['reference'] ?? null;
+        $date = $input['effective_business_date'] ?? null;
+        $confirmed = $input['qr_confirmed'] ?? false;
+        if (array_diff(array_keys($input), [
+            'operation_id', 'payment_method', 'received_amount', 'tendered_amount', 'reference',
+            'effective_business_date', 'effective_at', 'qr_confirmed',
+        ]) !== [] || ! is_string($operation) || ! Str::isUuid($operation)) {
+            throw new InvalidArgumentException('Invalid receipt operation or fields.');
+        }
+        if (! in_array($method, [PaymentMethod::CASH->value, PaymentMethod::QR->value], true)) {
+            throw new InvalidArgumentException('Only cash and QR receipts can be recorded.');
+        }
+        $method = PaymentMethod::from($method);
+        if ($method === PaymentMethod::QR ? ($confirmed !== true || $tendered !== null) : $confirmed !== false) {
+            throw new InvalidArgumentException('QR receipts require explicit confirmation and cannot include cash tender.');
+        }
+        if ($reference !== null && (! is_string($reference) || ! mb_check_encoding($reference, 'UTF-8') || mb_strlen($reference) > 255)) {
+            throw new InvalidArgumentException('Invalid receipt reference.');
+        }
+        if (! is_string($date) || ! $this->isReceiptBusinessDate($date)) {
+            throw new InvalidArgumentException('A valid effective business date is required.');
+        }
+
+        return [
+            'operation_id' => Str::lower($operation),
+            'payment_method' => $method,
+            'received_amount' => $this->exactReceiptInputAmount($received),
+            'tendered_amount' => $tendered === null ? null : $this->exactReceiptInputAmount($tendered),
+            'reference' => $reference,
+            'effective_business_date' => $date,
+            'effective_at' => $this->parseReceiptTime($input['effective_at'] ?? null),
+            'qr_confirmed' => $confirmed,
+        ];
+    }
+
+    private function exactReceiptInputAmount(mixed $value): BigDecimal
+    {
+        if (! is_string($value) || preg_match('/\A[0-9]{1,10}(?:\.[0-9]{1,6})?\z/', $value) !== 1) {
+            throw new InvalidArgumentException('Receipt amounts must be exact decimal strings.');
+        }
+
+        return SalesOrderTotalsService::inputAmount($value);
+    }
+
+    private function isReceiptBusinessDate(string $date): bool
+    {
+        return preg_match('/\A([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})\z/', $date, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+    }
+
+    private function parseReceiptTime(mixed $time): ?CarbonImmutable
+    {
+        if ($time === null) {
+            return null;
+        }
+        if (! is_string($time) || preg_match('/\A([0-9]{4}-[0-9]{2}-[0-9]{2})T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{1,6})?(?:Z|[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))\z/', $time, $parts) !== 1
+            || ! $this->isReceiptBusinessDate($parts[1]) || str_ends_with($time, '-00:00')) {
+            throw new InvalidArgumentException('An effective time must be a valid timestamp with a known offset.');
+        }
+        $instant = CarbonImmutable::parse($time)->utc();
+        if (! $this->isReceiptBusinessDate($instant->toDateString())) {
+            throw new InvalidArgumentException('The effective time is outside the supported date range.');
+        }
+
+        return $instant;
+    }
+
+    /** @param array<string, mixed> $evidence */
+    private function postPaymentApplication(SalesOrder $order, User $actor, BigDecimal $amount, array $evidence): SalesOrderPayment
+    {
+        $payment = SalesOrderPayment::create([
+            'sales_order_id' => $order->id,
+            'user_id' => $actor->id,
+            'amount' => $amount,
+        ] + $evidence);
+        if (in_array($order->status, [SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED], true)) {
+            CustomerReceivableEntry::create([
+                'customer_id' => $order->customer_id,
+                'sales_order_id' => $order->id,
+                'sales_order_payment_id' => $payment->id,
+                'user_id' => $actor->id,
+                'type' => 'payment',
+                'amount' => $amount,
+            ]);
+        }
+
+        return $payment;
+    }
+
+    private function savePaymentPosition(SalesOrder $order, BigDecimal $remaining): void
+    {
+        $updates = ['payment_status' => $remaining->isZero() ? SalesOrderPaymentStatus::PAID : SalesOrderPaymentStatus::PARTIALLY_PAID];
+        if ($remaining->isZero()) {
+            $updates['paid_at'] = now();
+            if ($order->status === SalesOrderStatus::FULFILLED) {
+                $updates += ['status' => SalesOrderStatus::COMPLETED, 'completed_at' => now()];
+            }
+        }
+        $order->update($updates);
     }
 
     /** @param array<string, mixed> $data */

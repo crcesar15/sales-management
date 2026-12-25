@@ -102,6 +102,7 @@ final class SalesOrderResource extends JsonResource
                     ...($payment->relationLoaded('receivingStore') ? ['receiving_store_name' => $payment->receivingStore?->name] : []),
                 ])->values()->all()
                 : [],
+            'receipts' => $this->whenLoaded('receipts', fn () => SalesReceiptResource::collection($this->receipts)->resolve($request)),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

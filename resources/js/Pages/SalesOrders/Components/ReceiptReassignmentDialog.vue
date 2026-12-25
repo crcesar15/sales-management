@@ -15,6 +15,7 @@ import type { ReceiptReassignmentTarget } from "@app-types/sales-order-types";
 const props = defineProps<{
   saleId: number;
   receiptId: number;
+  labelPaymentApplication?: boolean;
   appliedAmount: string;
   targets: ReceiptReassignmentTarget[];
 }>();
@@ -85,7 +86,7 @@ const submit = handleSubmit((values) => {
 
 <template>
   <Dialog
-    v-model:visible="visible" modal :header="t('Reassign receipt #{id}', { id: receiptId })"
+    v-model:visible="visible" modal :header="t(labelPaymentApplication ? 'Reassign payment application #{id}' : 'Reassign receipt #{id}', { id: receiptId })"
     :style="{ width: 'min(30rem, 95vw)' }" :closable="!busy" :close-on-escape="!busy" @after-hide="emit('hide')">
     <form id="receipt-reassignment-form" class="flex flex-col gap-4" novalidate @submit="submit">
       <div>
@@ -119,7 +120,7 @@ const submit = handleSubmit((values) => {
       <p v-if="problem" class="m-0 text-red-700 dark:text-red-300" role="alert">{{ problem }}</p>
       <div class="flex flex-wrap justify-end gap-2">
         <Button type="button" :label="t('Cancel')" severity="secondary" outlined :disabled="busy" @click="visible = false" />
-        <Button type="submit" :label="t('Reassign receipt')" :loading="busy" :disabled="busy || !options.length" />
+        <Button type="submit" :label="t(labelPaymentApplication ? 'Reassign payment application' : 'Reassign receipt')" :loading="busy" :disabled="busy || !options.length" />
       </div>
     </form>
   </Dialog>

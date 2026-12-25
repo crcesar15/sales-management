@@ -8,7 +8,6 @@ const showPath = `/sales-orders/${saleId}`;
 const paymentPath = `${showPath}/pay`;
 const phone = { width: 390, height: 844 };
 const wide = { width: 1180, height: 820 };
-const amountName = 'Monto'; // Kept by the existing split-precision smoke contract.
 const referenceName = /^Referencia(?: del pago)?(?: \(opcional\))?$/i;
 
 async function openCollection(page: Page) {
@@ -25,6 +24,7 @@ async function openCollection(page: Page) {
     },
     canReceivePayments: true,
     canExceptionallyCancel: false,
+    collection: { can_collect: true, effective_business_date: '2025-01-01', monetary_precision: 2, business_timezone: 'America/La_Paz' },
     reassignable_receipt_ids: [],
     receipt_reassignment_targets: [],
   }, 2);
@@ -37,13 +37,13 @@ async function openCollection(page: Page) {
     return route.abort();
   });
   await page.goto(showPath);
-  const trigger = page.getByRole('button', { name: 'Pagos', exact: true });
+  const trigger = page.getByRole('button', { name: 'Registrar pago', exact: true });
   const receipt = page.getByRole('listitem').filter({
     has: page.getByRole('button', { name: new RegExp(`^Ver datos del recibo (?:#|n\\.º\\s+)${receiptId}$`, 'i') }),
   });
   await expect(receipt.getByText(/^Tarjeta de crédito$/i)).toBeVisible();
   await trigger.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Pagos', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Registrar pago', exact: true });
   await expect(dialog).toBeVisible();
 
   return { dialog, receipt, trigger, writes };
@@ -170,12 +170,12 @@ test('Administration preserves cash and QR collection details and the sale conte
 
 test('Administration explains invalid raw precision at the amount without posting or changing history', async ({ page }) => {
   const { dialog, receipt, trigger, writes } = await openCollection(page);
-  const amount = dialog.getByRole('textbox', { name: amountName, exact: true });
-  const precisionError = /Escribe un importe mayor que cero con hasta (?:dos|2) decimales\./i;
+  const amount = dialog.getByRole('textbox', { name: /^Importe a cobrar/ });
+  const precisionError = /Ingresá un importe positivo con hasta 2 decimales\./i;
   const explanation = dialog.getByText(precisionError);
   const reference = dialog.getByRole('textbox', { name: referenceName });
   await amount.fill('1.251'); // Below the collection balance; only precision is invalid.
-  await dialog.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Confirmar cobro en efectivo', exact: true }).click();
   await expect(amount).toHaveValue('1.251');
   await expect(amount).toHaveAttribute('aria-invalid', 'true');
   await Promise.all([

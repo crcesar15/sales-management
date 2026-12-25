@@ -209,7 +209,12 @@ for (const { device, width, height, hasTouch } of viewports) {
           order: draft, saleActions: { edit: true, manage: true, collect: false }, canReceivePayments: false, ...noReassignment,
         }, 2);
         await hydrate(page, showPath, 'SalesOrders/Show/Index', {
-          order: delivered, canReceivePayments: true, canExceptionallyCancel: false, ...noReassignment,
+          order: {
+            ...delivered, total: 24.125, sub_total: 24.125, outstanding_balance: 14.125,
+            exact: { ...delivered.exact, sub_total: '24.125', total: '24.125', outstanding_balance: '14.125' },
+          },
+          canReceivePayments: true, canExceptionallyCancel: false, ...noReassignment,
+          collection: { can_collect: true, effective_business_date: '2025-01-01', monetary_precision: 2, business_timezone: 'America/La_Paz' },
         }, 2);
         await hydrate(page, handoverPath, 'SalesOrders/Edit/Index', {
           order: validated, saleActions: { edit: false, manage: true, collect: false }, canReceivePayments: false, ...noReassignment,
@@ -290,36 +295,41 @@ for (const { device, width, height, hasTouch } of viewports) {
           });
         });
 
-        const collection = page.getByRole('dialog', { name: 'Pagos', exact: true });
-        const collect = button(workspace, 'Pagos');
+        const collection = page.getByRole('dialog', { name: 'Registrar pago', exact: true });
+        const collect = button(workspace, 'Registrar pago');
         await test.step('Detail with original receipt', async () => {
           await openPage(showPath, new RegExp(`^(?:Pedido de venta|Orden de venta|Venta) #${delivered.id}$`, 'i'));
           await auditSurface(page, testInfo, 'detail', {
-            touch: hasTouch, capture: device === 'tablet-landscape', targets: { Pagos: collect },
+            touch: hasTouch, capture: device === 'tablet-landscape', targets: { 'Registrar pago': collect },
             labels: { heading, 'historical payment method': workspace.getByText(/^Tarjeta de crédito$/i).filter({ visible: true }) },
           });
         });
 
         await test.step('Open collection', async () => {
           await collect.press('Enter');
-          const amount = collection.getByRole('textbox', { name: 'Monto', exact: true });
+          const amount = collection.getByRole('textbox', { name: /^Importe a cobrar/ });
+          const methods = collection.getByRole('group', { name: /Método de Pago/i });
+          const cash = methods.locator('label').filter({ has: page.getByRole('radio', { name: 'Efectivo', exact: true }) });
+          const qr = methods.locator('label').filter({ has: page.getByRole('radio', { name: 'QR', exact: true }) });
           await expect(amount).toBeVisible();
           await expect.soft(amount, 'Keyboard entry focuses the named amount').toBeFocused();
           await expect.soft(amount).toHaveAttribute('inputmode', 'decimal');
+          const amountId = await amount.getAttribute('id');
+          expect(amountId, 'The named amount has an explicit associated label').toBeTruthy();
           await auditSurface(page, testInfo, 'collection', {
             dialog: collection, touch: hasTouch, focus: amount, capture: device === 'phone',
-            targets: { Monto: amount, 'Método de Pago': collection.getByRole('combobox', { name: 'Método de Pago', exact: true }), 'Registrar pago': button(collection, 'Registrar pago') },
+            targets: { 'Importe a cobrar': amount, Efectivo: cash, QR: qr, 'Confirmar cobro en efectivo': button(collection, 'Confirmar cobro en efectivo') },
             labels: {
-              Monto: collection.locator('label[for="payment-amount-0"]'),
+              'Importe a cobrar': collection.locator(`label[for="${amountId}"]`),
               'Saldo pendiente original': collection.getByText('Saldo pendiente original', { exact: true }),
-              'Importe de cobro redondeado': collection.getByText('Importe de cobro redondeado', { exact: true }),
+              'Importe redondeado para saldar': collection.getByText('Importe redondeado para saldar', { exact: true }),
             },
           });
           await escape(collection, collect);
           if (hasTouch) {
             await collect.tap();
             // Closing is reversible and does not submit the form.
-            await button(collection.locator('.p-dialog-footer'), 'Cerrar').tap();
+            await button(collection.locator('.p-dialog-footer'), 'Cancelar').tap();
             await expect(collection).toBeHidden();
           }
         });

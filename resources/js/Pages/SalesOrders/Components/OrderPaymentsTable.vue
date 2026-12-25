@@ -7,11 +7,12 @@ import { computed, nextTick, reactive, shallowRef, useId, useTemplateRef, watch 
 import { useAuth } from "@/Composables/useAuth";
 import { formatSaleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
 import type { PaymentMethod } from "@/Types/purchase-order-types";
-import type { ReceiptReassignmentOptions, SalesOrderPayment } from "@/Types/sales-order-types";
+import type { ReceiptReassignmentOptions, SalesOrderPayment, SalesReceipt } from "@/Types/sales-order-types";
 import ReceiptReassignmentDialog from "./ReceiptReassignmentDialog.vue";
 
 const props = defineProps<{
   payments: SalesOrderPayment[];
+  receipts?: SalesReceipt[];
   appliedAmount: string;
   outstandingBalance: string;
   saleId?: number;
@@ -21,9 +22,21 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
-const { formatDatetimeWithOffset } = useDatetimeFormatter();
-const showReceiptHistory = computed(() => props.payments.some(payment =>
-  payment.user_name || payment.user_id || payment.receiving_store_name || payment.receiving_store_id || payment.effective_at || payment.created_at,
+const { formatDatetimeWithOffset, formatDateOnly, formatZonedDatetime } = useDatetimeFormatter();
+const recordedRows = computed(() => {
+  const payments = new Map(props.payments.map((payment) => [payment.id, payment]));
+  return (props.receipts ?? []).map((receipt) => ({
+    receipt,
+    payment: receipt.sales_order_payment_id === null ? undefined : payments.get(receipt.sales_order_payment_id),
+  }));
+});
+const legacyPayments = computed(() => {
+  const linked = new Set(recordedRows.value.map(({ receipt }) => receipt.sales_order_payment_id));
+  return props.payments.filter((payment) => !linked.has(payment.id));
+});
+const showReceiptHistory = computed(() => legacyPayments.value.some(payment =>
+  payment.user_name || payment.user_id || payment.receiving_store_name || payment.receiving_store_id || payment.effective_at || payment.created_at ||
+  (props.compactReceipts && (payment.cash_register_shift_id || payment.effective_business_date)),
 ));
 const { getSetting } = useAuth();
 const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
@@ -34,6 +47,32 @@ const eligibleTargets = computed(() => {
     .filter(({ receipt_id, targets }) => ids.has(receipt_id) && targets.length)
     .map(({ receipt_id, targets }) => [receipt_id, targets]));
 });
+function evidence(receipt: SalesReceipt, payment?: SalesOrderPayment) {
+  const amount = (value?: string | null) => value == null ? "—" : formatSaleAmount(value, currencyCode, receipt.monetary_precision);
+  // The civil date is independent of the instants; the resource carries UTC, not the historical offset.
+  const instant = (value?: string | null) => value ? formatZonedDatetime(value, "UTC", "YYYY-MM-DD HH:mm:ss") : "—";
+  const id = (value?: number | null) => value == null ? "—" : `#${value}`;
+
+  return [
+    ["Amount applied", amount(receipt.applied_amount ?? payment?.exact?.amount)],
+    ["Amount received", amount(receipt.received_amount)],
+    ["Collection rounding", amount(receipt.settlement_rounding)],
+    ["Excess amount", amount(receipt.excess_amount)],
+    ...(receipt.payment_method === "cash" ? [
+      ["Cash tendered", amount(receipt.tendered_amount)],
+      ["Change due", amount(receipt.change_amount)],
+    ] : []),
+    ["Effective date", formatDateOnly(receipt.effective_business_date)],
+    ["Effective time", instant(receipt.effective_at)],
+    ["Registered at", instant(receipt.registered_at)],
+    ...(receipt.confirmed_at ? [["QR confirmed at", instant(receipt.confirmed_at)]] : []),
+    ["Collector", payment?.user_name ?? id(receipt.user_id)],
+    ["Receiving shift", id(receipt.cash_register_shift_id)],
+    ["Receiving store", payment?.receiving_store_name ?? id(receipt.receiving_store_id)],
+    ["Reference", receipt.reference ?? "—"],
+  ];
+}
+
 const selectedReceipt = shallowRef<SalesOrderPayment>();
 const paymentTotals = useTemplateRef<HTMLElement>("paymentTotals");
 const compact = shallowRef(true);
@@ -42,7 +81,11 @@ const receiptIdPrefix = useId();
 const emptyMessage = computed(() => t(saleDecimal(props.appliedAmount).isZero() ? "No payments" : "No receipts recorded on this sale"));
 let opener: HTMLElement | null = null;
 
-const appliedReceiptAmount = (payment: SalesOrderPayment) => money(payment.exact?.amount ?? String(payment.amount));
+const isIncomplete = (payment: SalesOrderPayment) => !payment.cash_register_shift_id || payment.exact?.received_amount == null;
+const isLegacyCashFallback = (payment: SalesOrderPayment) => payment.payment_method === "cash" && payment.exact?.received_amount == null;
+const legacyMoney = (payment: SalesOrderPayment, value?: string | null) => value == null ? "—" :
+  formatSaleAmount(value, currencyCode, props.compactReceipts ? payment.exact?.monetary_precision ?? precision.value : precision.value);
+const appliedReceiptAmount = (payment: SalesOrderPayment) => legacyMoney(payment, payment.exact?.amount ?? String(payment.amount));
 const canReassign = (payment: SalesOrderPayment) =>
   props.saleId !== undefined && payment.application_status !== "annulled" && eligibleTargets.value.has(payment.id);
 const disclosureLabel = (id: number) => t(expandedReceipts.has(id) ? "Hide receipt #{id} details" : "View receipt #{id} details", { id });
@@ -80,7 +123,7 @@ watch(paymentTotals, (element, _, onCleanup) => {
   onCleanup(() => observer.disconnect());
 });
 
-const compactRows = computed(() => props.payments.map(payment => {
+const compactRows = computed(() => legacyPayments.value.map(payment => {
   const facts: { label: string; value: string; datetime?: string }[] = [];
   if (payment.reference) facts.push({ label: "Reference", value: payment.reference });
   if (payment.user_name || payment.user_id) {
@@ -89,6 +132,8 @@ const compactRows = computed(() => props.payments.map(payment => {
   if (payment.receiving_store_name || payment.receiving_store_id) {
     facts.push({ label: "Receiving store", value: payment.receiving_store_name || `#${payment.receiving_store_id}` });
   }
+  if (payment.cash_register_shift_id) facts.push({ label: "Receiving shift", value: `#${payment.cash_register_shift_id}` });
+  if (payment.effective_business_date) facts.push({ label: "Effective date", value: formatDateOnly(payment.effective_business_date) });
   if (payment.effective_at) {
     facts.push({ label: "Collected at", value: formatDatetimeWithOffset(payment.effective_at), datetime: payment.effective_at });
   }
@@ -99,9 +144,12 @@ const compactRows = computed(() => props.payments.map(payment => {
     ["Amount received", payment.exact?.received_amount],
     ["Collection rounding", payment.exact?.settlement_rounding],
     ["Excess amount", payment.exact?.excess_amount],
+    ["Cash tendered", payment.exact?.tendered_amount],
+    ["Change due", payment.exact?.tendered_amount != null ? payment.exact.change_amount : null],
   ] as const) {
-    if (amount != null) facts.push({ label, value: money(amount) });
+    if (amount != null) facts.push({ label, value: legacyMoney(payment, amount) });
   }
+  if (isLegacyCashFallback(payment)) facts.push({ label: "Amount received (legacy fallback)", value: appliedReceiptAmount(payment) });
   return { payment, facts };
 }));
 
@@ -132,10 +180,45 @@ function paymentMethodLabel(method: PaymentMethod): string {
 </script>
 
 <template>
+  <div v-if="recordedRows.length" class="@container">
+    <ul role="list" :aria-label="t('Payments')" class="m-0 list-none divide-y divide-surface-200 rounded-md border border-surface-200 p-0 dark:divide-surface-700 dark:border-surface-700">
+      <li v-for="{ receipt, payment } in recordedRows" :key="receipt.id" class="flex min-w-0 flex-col gap-3 p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-semibold">{{ paymentMethodLabel(receipt.payment_method) }}</span>
+            <span class="text-sm text-surface-600 dark:text-surface-300">{{ t("Registered collection #{id}", { id: receipt.id }) }}</span>
+            <span v-if="receipt.sales_order_payment_id !== null" class="text-sm text-surface-600 dark:text-surface-300">
+              {{ t("Payment application #{id}", { id: receipt.sales_order_payment_id }) }}
+            </span>
+            <Tag v-if="payment?.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" />
+            <Tag v-if="receipt.sales_order_payment_id === null" severity="secondary" :value="t('No sale application')" />
+          </div>
+          <Button
+            v-if="payment && canReassign(payment)" type="button" severity="secondary" outlined class="min-h-11 max-w-full"
+            :label="t('Reassign payment application #{id}', { id: payment.id })"
+            :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)"
+          />
+        </div>
+        <dl class="grid grid-cols-1 gap-x-8 gap-y-2 text-sm @2xl:grid-cols-2">
+          <div v-for="[label, value] in evidence(receipt, payment)" :key="label" class="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-1">
+            <dt class="text-surface-600 dark:text-surface-300">{{ t(label) }}</dt>
+            <dd class="m-0 min-w-0 text-right tabular-nums wrap-anywhere">{{ value }}</dd>
+          </div>
+        </dl>
+        <a
+          v-if="receipt.proof_url" :href="receipt.proof_url"
+          class="inline-flex min-h-11 items-center gap-2 self-start rounded text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <i class="fa fa-download" aria-hidden="true" /> {{ t("Download proof for registered collection #{id}", { id: receipt.id }) }}
+        </a>
+      </li>
+    </ul>
+  </div>
   <template v-if="compactReceipts && compact">
     <ul
-      v-if="payments.length" role="list" :aria-label="t('Payments')"
+      v-if="legacyPayments.length" role="list" :aria-label="t('Payments')"
       class="m-0 list-none divide-y divide-surface-200 rounded-md border border-surface-200 p-0 dark:divide-surface-700 dark:border-surface-700"
+      :class="{ 'mt-3': recordedRows.length }"
     >
       <li v-for="{ payment, facts } in compactRows" :key="payment.id" class="min-w-0 px-3 py-2 wrap-anywhere">
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
@@ -157,7 +240,10 @@ function paymentMethodLabel(method: PaymentMethod): string {
             :aria-expanded="expandedReceipts.has(payment.id)" :aria-controls="detailsId(payment.id)"
             data-receipt-disclosure @click="toggleReceipt(payment.id)" />
         </div>
-        <Tag v-if="payment.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" class="mt-2" />
+        <div v-if="payment.application_status === 'annulled' || isIncomplete(payment)" class="mt-2 flex flex-wrap gap-2">
+          <Tag v-if="payment.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" />
+          <Tag v-if="isIncomplete(payment)" severity="secondary" :value="t('Incomplete receipt evidence')" />
+        </div>
         <Button
           v-if="canReassign(payment)"
           type="button" severity="secondary" outlined class="mt-2 min-h-11 max-w-full"
@@ -177,12 +263,15 @@ function paymentMethodLabel(method: PaymentMethod): string {
         </div>
       </li>
     </ul>
-    <div v-else class="flex items-center justify-center gap-2 py-1 text-surface-600 dark:text-surface-300">
+    <div v-else-if="!recordedRows.length" class="flex items-center justify-center gap-2 py-1 text-surface-600 dark:text-surface-300">
       <i class="fa fa-credit-card text-3xl" aria-hidden="true"></i>
       <span>{{ emptyMessage }}</span>
     </div>
   </template>
-  <DataTable v-else :value="payments" data-key="id" striped-rows row-hover>
+  <DataTable
+    v-else-if="legacyPayments.length || !recordedRows.length" :value="legacyPayments" data-key="id" striped-rows row-hover
+    :class="{ 'mt-3': recordedRows.length }"
+  >
     <template #empty>
       <div class="flex flex-row gap-2 justify-center items-center py-1 text-surface-400">
         <i class="fa fa-credit-card text-3xl"></i>
@@ -195,6 +284,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
           <span>{{ paymentMethodLabel(data.payment_method) }}</span>
           <span class="text-sm text-surface-600 dark:text-surface-300">{{ t("Receipt #{id}", { id: data.id }) }}</span>
           <Tag v-if="data.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" />
+          <Tag v-if="compactReceipts && isIncomplete(data)" severity="secondary" :value="t('Incomplete receipt evidence')" />
           <Button
             v-if="canReassign(data)"
             type="button" severity="secondary" outlined :label="t('Reassign receipt')" :aria-label="t('Reassign receipt #{id}', { id: data.id })"
@@ -208,14 +298,20 @@ function paymentMethodLabel(method: PaymentMethod): string {
       </template>
     </Column>
     <Column :header="t('Amount received')">
-      <template #body="{ data }">{{ money(data.exact?.received_amount) }}</template>
+      <template #body="{ data }">
+        <template v-if="compactReceipts && isLegacyCashFallback(data)">
+          <span class="block text-sm text-surface-600 dark:text-surface-300">{{ t("Amount received (legacy fallback)") }}</span>
+          {{ appliedReceiptAmount(data) }}
+        </template>
+        <template v-else>{{ legacyMoney(data, data.exact?.received_amount) }}</template>
+      </template>
     </Column>
     <Column :header="t('Collection rounding')">
-      <template #body="{ data }">{{ money(data.exact?.settlement_rounding) }}</template>
+      <template #body="{ data }">{{ legacyMoney(data, data.exact?.settlement_rounding) }}</template>
     </Column>
     <Column :header="t('Excess amount')">
       <template #body="{ data }">
-        {{ money(data.exact?.excess_amount) }}
+        {{ legacyMoney(data, data.exact?.excess_amount) }}
       </template>
     </Column>
     <Column :header="t('Reference')" style="min-width: 150px" :pt="{headerCell: {class: '!bg-surface-200 dark:!bg-surface-800'}}">
@@ -234,6 +330,14 @@ function paymentMethodLabel(method: PaymentMethod): string {
             <dt>{{ t("Receiving store") }}</dt>
             <dd class="m-0">{{ data.receiving_store_name ?? "#" + data.receiving_store_id }}</dd>
           </template>
+          <template v-if="compactReceipts && data.cash_register_shift_id">
+            <dt>{{ t("Receiving shift") }}</dt>
+            <dd class="m-0">#{{ data.cash_register_shift_id }}</dd>
+          </template>
+          <template v-if="compactReceipts && data.effective_business_date">
+            <dt>{{ t("Effective date") }}</dt>
+            <dd class="m-0">{{ formatDateOnly(data.effective_business_date) }}</dd>
+          </template>
           <template v-if="data.effective_at">
             <dt>{{ t("Collected at") }}</dt>
             <dd class="m-0"><time :datetime="data.effective_at">{{ formatDatetimeWithOffset(data.effective_at) }}</time></dd>
@@ -246,7 +350,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
       </template>
     </Column>
   </DataTable>
-  <section ref="paymentTotals" tabindex="-1" :aria-label="t('Payment totals')" class="mt-3 flex flex-col items-end gap-1 tabular-nums" :class="compactReceipts && compact ? 'wrap-anywhere max-sm:[&>div]:max-w-none' : undefined">
+  <section :id="compactReceipts && saleId !== undefined ? `payment-history-${saleId}` : undefined" ref="paymentTotals" tabindex="-1" :aria-label="t('Payment totals')" class="mt-3 flex flex-col items-end gap-1 tabular-nums" :class="compactReceipts && compact ? 'wrap-anywhere max-sm:[&>div]:max-w-none' : undefined">
     <div class="flex w-full max-w-xs justify-between gap-4">
       <span class="text-surface-500 dark:text-surface-400">{{ t("Applied payments") }}</span>
       <span class="font-medium">{{ money(appliedAmount) }}</span>
@@ -258,5 +362,6 @@ function paymentMethodLabel(method: PaymentMethod): string {
   </section>
   <ReceiptReassignmentDialog
     v-if="selectedReceipt && saleId !== undefined" :sale-id="saleId" :receipt-id="selectedReceipt.id"
+    :label-payment-application="recordedRows.some(({ payment }) => payment?.id === selectedReceipt?.id)"
     :applied-amount="selectedReceipt.exact.amount" :targets="eligibleTargets.get(selectedReceipt.id) ?? []" @hide="closeReassignment" />
 </template>

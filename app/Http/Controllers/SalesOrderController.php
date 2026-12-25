@@ -20,6 +20,7 @@ use App\Http\Resources\SalesOrder\SalesOrderCollection;
 use App\Http\Resources\SalesOrder\SalesOrderResource;
 use App\Models\Batch;
 use App\Models\SalesOrder;
+use App\Services\AdminCollectionService;
 use App\Services\ReceiptReassignmentService;
 use App\Services\ReportingScopeService;
 use App\Services\SaleAccessService;
@@ -27,10 +28,12 @@ use App\Services\SalesOrderService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use InvalidArgumentException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class SalesOrderController extends Controller
 {
@@ -38,6 +41,7 @@ final class SalesOrderController extends Controller
         private readonly SalesOrderService $salesOrderService,
         private readonly ReceiptReassignmentService $receiptReassignments,
         private readonly SaleAccessService $saleAccess,
+        private readonly AdminCollectionService $adminCollections,
     ) {}
 
     public function index(IndexSalesOrderRequest $request): InertiaResponse
@@ -133,7 +137,10 @@ final class SalesOrderController extends Controller
             'payments.receivingStore:id,name',
         ]);
 
+        $collection = $this->adminCollections->pageContext($salesOrder, $actor);
+
         return Inertia::render('SalesOrders/Show/Index', [
+            'collection' => $collection,
             'order' => [
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
@@ -179,6 +186,7 @@ final class SalesOrderController extends Controller
         ]);
 
         return Inertia::render('SalesOrders/Edit/Index', [
+            'collection' => $this->adminCollections->pageContext($salesOrder, $actor),
             'saleActions' => [
                 'edit' => $canEdit && $salesOrder->status === SalesOrderStatus::DRAFT,
                 'manage' => ! $collectionOnly && $this->saleAccess->canManage($actor, $salesOrder),
@@ -251,8 +259,14 @@ final class SalesOrderController extends Controller
     public function pay(PaySalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse
     {
         $actor = $request->user() ?? abort(401);
+        $proof = $request->validated('proof');
         try {
-            $order = $this->salesOrderService->pay($salesOrder, $request->validated('payments'), $actor);
+            $order = $this->adminCollections->collect(
+                $salesOrder,
+                $actor,
+                $request->validated(),
+                $proof instanceof UploadedFile ? $proof : null,
+            );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['payments' => $e->getMessage()]);
         }
@@ -263,6 +277,13 @@ final class SalesOrderController extends Controller
             : 'sales-orders.edit';
 
         return redirect()->route($destination, $order)->with('success', 'Sales order paid successfully.');
+    }
+
+    public function downloadReceiptProof(SalesOrder $salesOrder, int $receipt): StreamedResponse
+    {
+        $this->authorize(PermissionsEnum::SALES_VIEW);
+
+        return $this->adminCollections->downloadProof($salesOrder, $receipt, auth()->user() ?? abort(401));
     }
 
     public function reassignReceipt(ReassignReceiptRequest $request, SalesOrder $salesOrder, int $receipt): RedirectResponse

@@ -16,7 +16,7 @@ import { useStockLedger } from "@composables/useStockLedger";
 import { commercialErrors, previewSale, saleAmount, salePrecision, savedOrderLine, savedSale } from "@/Utils/salesOrderTotals";
 import SOLineItemsTable from "../Components/SOLineItemsTable.vue";
 import SODiscountField from "../Components/SODiscountField.vue";
-import SaleCollectionDialog from "../Components/SaleCollectionDialog.vue";
+import SOPaymentsPanel from "../Components/SOPaymentsPanel.vue";
 import CustomerSelect from "../Components/CustomerSelect.vue";
 import CustomerDebtWarning from "../Components/CustomerDebtWarning.vue";
 import CancellationDialog from "../Components/CancellationDialog.vue";
@@ -29,12 +29,12 @@ import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
 import { useReceptionDraftGuard as useDraftGuard } from "../../ReceptionOrders/useReceptionDraftGuard";
-import type { ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderResponse } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderResponse } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
 
 // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-const props = defineProps<{ order: SalesOrderResponse; saleActions: SalesOrderActions; canReceivePayments: boolean } & ReceiptReassignmentOptions>();
+const props = defineProps<{ order: SalesOrderResponse; saleActions: SalesOrderActions; collection?: AdminCollectionContext } & ReceiptReassignmentOptions>();
 
 const toast = useToast();
 const { t } = useI18n();
@@ -114,7 +114,6 @@ const orderLines = (): LineItem[] => (props.order.items ?? []).map((item) => ({
 const lineItems = ref<LineItem[]>(canEdit.value ? orderLines() : []);
 
 const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
-const balance = computed(() => props.order.exact?.outstanding_balance ?? String(props.order.outstanding_balance));
 const itemsError = ref("");
 const submitting = ref(false);
 
@@ -148,20 +147,20 @@ const previewError = computed(() => preview.value.error
   : null);
 
 const canValidate = computed(() => props.saleActions.manage && canEdit.value);
-const canPay = computed(() => props.canReceivePayments === true);
+const canPay = computed(() => props.collection?.can_collect === true);
 const showHandover = computed(() => props.saleActions.manage && props.order.status === "validated");
 const canFulfill = computed(
   () => showHandover.value && (props.order.customer_id !== null || props.order.payment_status === "paid"),
 );
 const canCancel = computed(
-  () => props.saleActions.manage &&
-    (props.order.status === "draft" || (props.order.status === "validated" && props.order.payment_status === "pending")),
+  () => props.saleActions.manage && (props.order.status === "draft" || props.order.status === "validated") &&
+    props.order.payment_status === "pending" && !props.order.payments?.length && !props.order.receipts?.length,
 );
 const canReopen = computed(
   () => props.saleActions.manage && props.order.status === "validated" && props.order.payment_status === "pending" &&
     (props.order.payments?.length ?? 0) === 0,
 );
-const paymentsVisible = ref(false);
+const pendingCollectionSaleId = ref<number>();
 const fulfillmentVisible = ref(false);
 const handoverPreview = ref<SalesOrderHandoverPreview | null>(null);
 const handoverRejection = ref<string | null>(null);
@@ -568,9 +567,9 @@ function cancelOrder(reason: string): void {
           <template #title>{{ t("Payments") }}</template>
           <template #content>
             <OrderPaymentsTable
-              compact-receipts :payments="order.payments ?? []" :outstanding-balance="order.exact.outstanding_balance"
+              compact-receipts :payments="order.payments ?? []" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
               :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }" />
-            <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" class="mt-4" />
+            <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" label-payment-application class="mt-4" />
           </template>
         </Card>
       </div>
@@ -584,7 +583,7 @@ function cancelOrder(reason: string): void {
             :discount-type="order.discount_type"
             :discount-value="order.exact?.discount_value ?? String(order.discount_value ?? 0)"
           />
-          <Card v-if="showHandover || canPay || canReopen || canCancel" class="mt-4">
+          <Card v-show="showHandover || canPay || canReopen || canCancel || pendingCollectionSaleId === order.id" class="mt-4">
             <template #title>{{ t("Next step") }}</template>
             <template #content>
               <div class="flex flex-col gap-3">
@@ -609,15 +608,10 @@ function cancelOrder(reason: string): void {
                   :disabled="!canFulfill"
                   @click="openFulfillment"
                 />
-                <Button
-                  v-if="canPay"
-                  :label="t('Payments')"
-                  icon="fa fa-credit-card"
-                  severity="success"
-                  outlined
-                  raised
-                  :loading="actionProcessing"
-                  @click="paymentsVisible = true"
+                <SOPaymentsPanel
+                  v-if="collection" :key="order.id" :sale-id="order.id" :balance="order.exact.outstanding_balance"
+                  :collection="collection" :disabled="actionProcessing || handoverPreviewLoading"
+                  @pending-change="(id, pending) => pendingCollectionSaleId = pending ? id : undefined"
                 />
                 <Button
                   v-if="canReopen"
@@ -646,7 +640,6 @@ function cancelOrder(reason: string): void {
       </aside>
     </div>
 
-    <SaleCollectionDialog v-if="canPay" v-model:visible="paymentsVisible" :sale-id="order.id" :balance="balance" />
     <FulfillmentDialog
       v-if="canFulfill"
       v-model:visible="fulfillmentVisible"
