@@ -258,10 +258,17 @@ for (const { device, width, height, hasTouch } of viewports) {
           await add.focus();
           await page.keyboard.press('Tab');
           await expect.soft(search, 'Tab from Add reaches the named search field').toBeFocused();
+          const recordNumber = page.getByText(`#${delivered.id}`, { exact: true });
+          const record = workspace.getByRole('row').filter({ has: recordNumber })
+            .or(workspace.getByRole('listitem').filter({ has: recordNumber }));
           await auditSurface(page, testInfo, 'list', {
             touch: hasTouch, focus: search, capture: device === 'desktop',
             targets: { 'Agregar pedido de venta': add, 'Buscar ventas': search, 'Filtros de ventas': button(workspace, /^(Filtros de ventas|Filtrar y ordenar)$/), [`Abrir pedido ${delivered.id}`]: button(workspace, `Abrir pedido ${delivered.id}`) },
-            labels: { heading, 'record number': workspace.getByText(`#${delivered.id}`, { exact: true }) },
+            labels: {
+              heading, 'record number': record.getByText(`#${delivered.id}`, { exact: true }), store: record.getByText(store.name, { exact: true }),
+              'creation date and time': record.locator(`time[datetime="${delivered.created_at}"]`),
+              'payment status': record.getByText('Pagado parcialmente', { exact: true }),
+            },
           });
         });
 
