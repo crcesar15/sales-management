@@ -233,6 +233,9 @@ export interface SalesOrderListResponse {
   };
 }
 
+export type SalesOrderSortField = "id" | "customer" | "store" | "created_at" | "status" | "payment_status" | "items_count" | "total";
+export type SalesOrderSortDirection = "asc" | "desc";
+
 export interface SalesOrderFilters {
   store_id?: number | null;
   date_basis?: "created" | "fulfilled";
@@ -243,6 +246,25 @@ export interface SalesOrderFilters {
   payment_status?: SalesOrderPaymentStatus | "unpaid";
   from?: string;
   to?: string;
+}
+
+export type SalesOrderWebFilters = Omit<SalesOrderFilters, "status" | "payment_status"> & {
+  status?: SalesOrderListSettings["status"];
+  payment_status?: SalesOrderListSettings["payment_status"];
+  order_by?: SalesOrderSortField;
+  order_direction?: SalesOrderSortDirection;
+};
+
+export interface SalesOrderListSettings {
+  store_id: number | null;
+  date_basis: NonNullable<SalesOrderFilters["date_basis"]>;
+  from: string;
+  to: string;
+  status: SalesOrderStatus | "";
+  payment_status: NonNullable<SalesOrderFilters["payment_status"]> | "";
+  order_by: SalesOrderSortField;
+  order_direction: SalesOrderSortDirection;
+  per_page: number;
 }
 
 // Payload interfaces for create/update operations
