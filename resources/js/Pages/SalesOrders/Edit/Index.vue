@@ -543,7 +543,7 @@ function cancelOrder(reason: string): void {
           <template #title>{{ t("Payments") }}</template>
           <template #content>
             <OrderPaymentsTable
-              :payments="order.payments ?? []" :outstanding-balance="order.exact.outstanding_balance"
+              compact-receipts :payments="order.payments ?? []" :outstanding-balance="order.exact.outstanding_balance"
               :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }" />
             <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" class="mt-4" />
           </template>
