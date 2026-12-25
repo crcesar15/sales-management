@@ -151,7 +151,7 @@ Define the role by its task and file boundaries. A delegated planner writes only
 - Hand off pointers to exact affected requirements and evidence, not copied bodies or full transcripts. Load relevant rules and skills once per session; open additional context only to answer a named gap. Give each phase a criterion for stopping.
 - Return `COMPLETED`, `BLOCKED`, or `REQUIRES DECISION` with the checkout/revision, exact affected paths, concise acceptance evidence, commands and exit codes, and unexecuted checks. Reviewers also return a verdict. After a quota failure, preserve completed work and resume from the first unverified step; do not blindly restart the phase.
 - The parent records the phase before dispatch and tracks the resulting child session ID. Keep a single writer per checkout. For the initial pilot, launch up to two independent read-only specialist reviews on the same stable revision and working-tree state without asking again. For UI, the independent change verifier can start while the design and accessibility reviewer works; issue the final verdict only after incorporating the applicable UI evidence. Keep dependent writing phases sequential. On a child result or after a restart, reconcile the reported status, current Git state and completed checkpoints before continuing or retrying. An idle child or successful tool call does not establish a completed phase.
-- Before dispatch, check that the specialist's configured permissions cover the planned preflight and checks. Run separately permitted commands in separate calls. If a command is unavailable, use equivalent evidence from the parent where the handoff contract permits it or report the exact missing permission; do not bypass a required check or broaden shell access. Group related tasks for the same specialist when ownership and checkpoints permit it.
+- Before dispatch, confirm that the specialist can access the required files and skill paths. If the task creates or runs tests, check that the documented runner discovers the planned test path and that the specialist's permissions cover the command and its normal cache or generated files. If runner writes are outside the specialist's permissions, assign the check to the parent in the initial handoff when the parent can run it; otherwise report the missing permission. Run separately permitted commands in separate calls. If a command is unavailable, use equivalent evidence from the parent where the handoff contract permits it or report the exact missing permission; do not bypass a required check or broaden shell access. Group related tasks for the same specialist when ownership and checkpoints permit it.
 
 ### Context and tool budget
 
@@ -186,8 +186,9 @@ Inspect enough output to verify the result. For commands, return the command, ex
 Pi loads `.pi/extensions/context-handoff.js` from the current trusted worktree. Run `/reload` in idle sessions after installation. At `turn_end`, the extension checks estimated usage, skips unknown values, and records each threshold once per active branch until a successful compaction. A jump across both thresholds produces one combined alert. The model receives it on the next natural request if it survives compaction. UI notifications may not appear in GPUI. Alerts do not start turns or transfer ownership. Test with `node --test scripts/ai/context-handoff.test.mjs`.
 
 - Maintain one ODD document per requirement across sessions.
-- When context usage is observable, evaluate handoff at 70%
-  and prioritize it above 85% at the next safe checkpoint.
+- When context usage is observable, evaluate handoff at 70%.
+  Above 85%, prioritize transferring at the first safe, verified
+  checkpoint before starting the next independent work unit.
   Do not poll context usage.
 - Never interrupt active implementation solely to save tokens.
   Allow compaction when necessary to complete a work unit.
