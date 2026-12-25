@@ -164,6 +164,15 @@ const canReopen = computed(
 const paymentsVisible = ref(false);
 const fulfillmentVisible = ref(false);
 const handoverPreview = ref<SalesOrderHandoverPreview | null>(null);
+const handoverRejection = ref<string | null>(null);
+let handoverTrigger: HTMLElement | null = null;
+
+watch([recordScope, canFulfill], () => {
+  fulfillmentVisible.value = false;
+  handoverPreview.value = null;
+  handoverRejection.value = null;
+  handoverTrigger = null;
+});
 const cancellationVisible = ref(false);
 const reopenVisible = ref(false);
 const actionProcessing = ref(false);
@@ -320,26 +329,41 @@ function reopenOrder(): void {
   reopenVisible.value = false;
   runAction("patch", "sales-orders.reopen", {}, "Sales order reopened for editing");
 }
-async function openFulfillment(): Promise<void> {
-  if (!canFulfill.value) return;
+async function openFulfillment(event?: MouseEvent): Promise<void> {
+  if (!canFulfill.value || actionProcessing.value || handoverPreviewLoading.value) return;
 
+  if (event?.currentTarget instanceof HTMLElement) handoverTrigger = event.currentTarget;
+  const requestedScope = recordScope.value;
   try {
-    handoverPreview.value = (await generateHandoverPreviewApi(props.order.id)).data.data;
+    const response = await generateHandoverPreviewApi(props.order.id);
+    if (recordScope.value !== requestedScope || !canFulfill.value) return;
+    handoverRejection.value = null;
+    handoverPreview.value = response.data.data;
     fulfillmentVisible.value = true;
   } catch {
     toast.add({ severity: "error", summary: t("Error"), detail: t("Unable to generate the handover list. Please try again."), life: 3000 });
   }
 }
+function restoreHandoverFocus(): void {
+  handoverTrigger?.focus();
+  handoverTrigger = null;
+}
 function fulfillOrder(): void {
-  if (!canFulfill.value || handoverPreview.value === null) {
+  if (!canFulfill.value || handoverPreview.value === null || actionProcessing.value || handoverPreviewLoading.value) {
     return;
   }
 
+  const requestedScope = recordScope.value;
   actionProcessing.value = true;
   router.patch(route("sales-orders.fulfill", props.order.id), { handover_token: handoverPreview.value.token }, {
+    preserveScroll: true,
     onSuccess: () => toast.add({ severity: "success", summary: t("Success"), detail: t("Sales order fulfilled successfully"), life: 3000 }),
     onError: (serverErrors: Record<string, string>) => {
-      handoverPreview.value = null;
+      if (recordScope.value === requestedScope) {
+        handoverPreview.value = null;
+        // Only the handover action's business or request-validation errors establish a rejected write.
+        handoverRejection.value = serverErrors.fulfillment ?? serverErrors.handover_token ?? null;
+      }
       toast.add({
         severity: "error",
         summary: t("Error"),
@@ -625,10 +649,13 @@ function cancelOrder(reason: string): void {
     <FulfillmentDialog
       v-if="canFulfill"
       v-model:visible="fulfillmentVisible"
+      :sale-id="order.id"
       :preview="handoverPreview"
+      :rejection="handoverRejection"
       :processing="actionProcessing || handoverPreviewLoading"
       @confirm="fulfillOrder"
       @regenerate="openFulfillment"
+      @after-hide="restoreHandoverFocus"
     />
     <CancellationDialog v-if="canCancel" v-model:visible="cancellationVisible" :processing="actionProcessing" @confirm="cancelOrder" />
     <Dialog v-if="canReopen" v-model:visible="reopenVisible" modal :header="t('Reopen sales order')" class="w-full max-w-md">

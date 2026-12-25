@@ -7,6 +7,7 @@ import type { SalesOrderHandoverAllocation } from "@/Types/sales-order-types";
 defineProps<{
   allocations: SalesOrderHandoverAllocation[];
   compact?: boolean;
+  administration?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -14,7 +15,48 @@ const { formatDateOnly } = useDatetimeFormatter();
 </script>
 
 <template>
-  <div>
+  <ul
+    v-if="administration"
+    role="list"
+    class="@container m-0 list-none divide-y divide-surface-300 rounded-lg border border-surface-300 p-0 dark:divide-surface-700 dark:border-surface-700"
+  >
+    <li
+      v-for="allocation in allocations"
+      :key="`${allocation.sales_order_item_id}-${allocation.batch_id}`"
+      class="grid gap-3 px-3 py-4 @sm:px-4"
+    >
+      <div class="min-w-0 wrap-anywhere">
+        <h3 class="m-0 text-base font-semibold text-surface-900 dark:text-surface-50">{{ allocation.product }}</h3>
+        <div class="flex flex-wrap gap-x-3 text-sm text-surface-600 dark:text-surface-400">
+          <span v-if="allocation.variant">{{ allocation.variant }}</span>
+          <span v-if="allocation.brand">{{ allocation.brand }}</span>
+        </div>
+      </div>
+      <dl class="m-0 grid grid-cols-2 gap-x-3 gap-y-2 wrap-anywhere @xl:grid-cols-4">
+        <div>
+          <dt class="text-sm font-medium text-surface-600 dark:text-surface-400">{{ t("Batch Identifier") }}</dt>
+          <dd class="m-0 font-semibold">{{ allocation.batch_identifier }}</dd>
+        </div>
+        <div>
+          <dt class="text-sm font-medium text-surface-600 dark:text-surface-400">{{ t("Location") }}</dt>
+          <dd class="m-0">{{ allocation.location_code ?? t("Not assigned") }}</dd>
+        </div>
+        <div>
+          <dt class="text-sm font-medium text-surface-600 dark:text-surface-400">{{ t("Quantity") }}</dt>
+          <dd class="m-0 font-semibold tabular-nums">{{ allocation.quantity }} {{ allocation.base_unit }}</dd>
+        </div>
+        <div>
+          <dt class="text-sm font-medium text-surface-600 dark:text-surface-400">{{ t("Expiry") }}</dt>
+          <dd class="m-0 tabular-nums">
+            <time v-if="allocation.expiry_date" :datetime="allocation.expiry_date">{{ formatDateOnly(allocation.expiry_date) }}</time>
+            <span v-else>---</span>
+          </dd>
+        </div>
+      </dl>
+    </li>
+  </ul>
+
+  <div v-else>
     <div :class="{ 'xl:hidden': !compact }">
       <ul class="divide-y divide-surface-200 border-y border-surface-200 dark:divide-surface-700 dark:border-surface-700">
         <li
