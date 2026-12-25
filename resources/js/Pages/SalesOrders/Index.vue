@@ -506,8 +506,8 @@ const resultState = "grid min-h-48 content-center justify-items-center gap-2 rou
                   <template #body="{ data }">
                     <strong v-if="column.field === 'id'" class="tabular-nums">#{{ data.id }}</strong>
                     <template v-else-if="column.field === 'customer'">{{ customerName(data) }}</template>
-                    <template v-else-if="column.field === 'store'">{{ data.store?.name ?? "---" }}</template>
-                    <time v-else-if="column.field === 'created_at'" :datetime="data.created_at ?? undefined">{{ formatDatetime(data.created_at) }}</time>
+                    <span v-else-if="column.field === 'store'" class="block whitespace-normal wrap-anywhere">{{ data.store?.name ?? "---" }}</span>
+                    <time v-else-if="column.field === 'created_at'" :datetime="data.created_at ?? undefined" class="block whitespace-normal wrap-anywhere">{{ formatDatetime(data.created_at) }}</time>
                     <OrderStatusBadge v-else-if="column.field === 'status'" :status="data.status" />
                     <PaymentStatusBadge v-else-if="column.field === 'payment_status'" :status="data.payment_status" />
                     <template v-else-if="column.field === 'items_count'">{{ data.items_count }}</template>
