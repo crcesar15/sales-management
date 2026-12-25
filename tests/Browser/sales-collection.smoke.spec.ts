@@ -15,6 +15,7 @@ const partiallyPaidOrder = {
 };
 
 test('Sales quotes the exact historical balance and keeps applied payments distinct from receipts', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await login(page);
   const path = '/sales-orders/61001/edit';
   const paymentPath = '/sales-orders/61001/pay';
@@ -78,11 +79,17 @@ test('Sales explains an overflowing receipt and allows an exact partial amount',
 });
 
 test('Sales preserves payment history but hides collection without a receiving shift', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await login(page);
   const path = '/sales-orders/61001/edit';
   await hydrate(page, path, 'SalesOrders/Edit/Index', { order: partiallyPaidOrder, saleActions, canReceivePayments: false, ...noReassignment }, 2);
   await page.goto(path);
 
   await expect(page.getByRole('cell', { name: /Transferencia/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pagos', exact: true })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const compactReceipt = page.getByRole('list', { name: 'Pagos', exact: true }).getByRole('listitem');
+  await expect(compactReceipt.getByText('Transferencia', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pagos', exact: true })).toHaveCount(0);
 });
