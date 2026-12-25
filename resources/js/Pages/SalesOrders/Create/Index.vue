@@ -8,6 +8,7 @@ import { object } from "yup";
 import { route } from "ziggy-js";
 import { ref, computed, nextTick, watch, useTemplateRef } from "vue";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useStockLedger } from "@composables/useStockLedger";
 import { useAuth } from "@composables/useAuth";
 import { commercialErrors, previewSale, salePrecision } from "@/Utils/salesOrderTotals";
@@ -16,6 +17,7 @@ import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
 import type { StoreOption } from "@/Types/sales-order-types";
+import { useReceptionDraftGuard as useDraftGuard } from "../../ReceptionOrders/useReceptionDraftGuard";
 
 defineOptions({ layout: AppLayout });
 
@@ -25,7 +27,7 @@ const props = defineProps<{
 
 const toast = useToast();
 const { t } = useI18n();
-const { can, getSetting } = useAuth();
+const { can, getSetting, user } = useAuth();
 const schema = toTypedSchema(object({}));
 const { handleSubmit, setErrors } = useForm({ validationSchema: schema });
 
@@ -38,6 +40,14 @@ const lineItemsTable = useTemplateRef<InstanceType<typeof SOLineItemsTable>>("li
 const lineItems = ref<LineItem[]>([]);
 const itemsError = ref("");
 const submitting = ref(false);
+const { confirmLeaving, captureSubmission } = useDraftGuard(
+  () => [
+    selectedStoreId.value,
+    lineItems.value,
+    lineItemsTable.value?.hasUnresolvedLineDraft(lineItems.value) ?? false,
+  ],
+  () => submitting.value,
+);
 
 // Surface a client-side validation failure with the same feedback layer as
 // server errors: a warn toast + scroll/focus to the first invalid field.
@@ -60,9 +70,13 @@ function onStoreChange(value: number | null) {
   itemsError.value = "";
 }
 
-watch(() => props.stores, (stores) => {
-  if (!stores.some((store) => store.id === selectedStoreId.value)) {
-    onStoreChange(stores.length === 1 ? stores[0].id : null);
+watch([() => props.stores, () => user.value?.id, () => can("sales.create")], ([stores, actor, allowed], [, previousActor]) => {
+  // Do not retain a draft after the server removes access to its store or actor.
+  if (!allowed || actor !== previousActor || (selectedStoreId.value === null
+    ? stores.length === 1
+    : !stores.some((store) => store.id === selectedStoreId.value))) {
+    onStoreChange(allowed && stores.length === 1 ? stores[0].id : null);
+    captureSubmission()();
   }
 });
 
@@ -129,6 +143,7 @@ const submit = handleSubmit(() => {
   router.post(route("sales-orders.store"), payload, {
     onSuccess: () => {
       lineItems.value = [];
+      captureSubmission()();
       toast.add({ severity: "success", summary: t("Success"), detail: t("Sales order created successfully"), life: 3000 });
     },
     onError: (errs: Record<string, string>) => {
@@ -141,83 +156,100 @@ const submit = handleSubmit(() => {
     onFinish: () => (submitting.value = false),
   });
 });
-
-function goBack() {
-  window.history.back();
-}
 </script>
 
 <template>
   <div>
-    <div class="mb-6 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <Button v-if="can('sales.view')" :aria-label="t('Back')" icon="fa fa-arrow-left" text rounded severity="secondary" @click="goBack" />
-        <h2 class="text-2xl font-bold m-0">{{ t("Create Sales Order") }}</h2>
-      </div>
-      <Button v-can="'sales.create'" icon="fa fa-save" :label="t('Save')" raised class="uppercase" :loading="submitting" :disabled="submitting || stores.length === 0" @click="submit" />
-    </div>
+    <AdminPageHeader
+      :title="t('Create Sales Order')"
+      :compact-title="t('Create sale')"
+      :may-leave="confirmLeaving"
+      :navigation-disabled="submitting"
+      class="mb-3"
+    />
     <SalesOrderStatusStepper status="draft" />
 
-    <div class="grid grid-cols-12 gap-4">
-      <div class="col-span-12 flex flex-col gap-4 lg:col-span-8">
-        <section class="flex flex-col gap-2">
-          <label for="so-store" class="font-medium text-xl">{{ t("Store") }}</label>
-          <Select
-            id="so-store"
-            :model-value="selectedStoreId"
-            :options="storeOptions"
-            option-label="name"
-            option-value="value"
-            :placeholder="t('Select store')"
-            :class="{ 'p-invalid': !!storeError}"
-            size="large"
-            :disabled="stores.length === 1"
-            @update:model-value="onStoreChange"
-          />
-          <small v-if="storeError" class="text-red-500 dark:text-red-400">{{ storeError }}</small>
-          <small v-else-if="stores.length === 0" class="text-surface-500 dark:text-surface-400">
-            {{ t("No active stores are assigned to your account") }}
-          </small>
-        </section>
-
-        <Card class="!border !border-surface-200 !shadow-none dark:!border-surface-700">
-          <template v-if="selectedStoreId === null" #title>{{ t("Products") }}</template>
-          <template #content>
-            <div
-              v-if="selectedStoreId === null"
-              class="flex flex-col items-center justify-center py-10 text-surface-500 dark:text-surface-400"
-            >
-              <i class="fa fa-store text-4xl mb-3"></i>
-              <span class="font-medium text-lg mb-1">{{ t("Select a store to add products") }}</span>
-              <small>{{ t("Stock availability depends on the selected store") }}</small>
-            </div>
-            <template v-else>
-              <SOLineItemsTable
-                ref="lineItemsTable"
-                v-model="lineItems"
-                :precision="precision"
-                :line-totals="preview.lineTotals"
-                :get-remaining-base="getRemainingBase"
-                :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
-                :store-id="selectedStoreId"
-              />
-              <small v-if="itemsError" class="text-red-500 dark:text-red-400 mt-2 block">{{ itemsError }}</small>
+    <div class="@container">
+      <div class="grid min-w-0 grid-cols-12 items-start gap-4">
+        <div class="col-span-12 flex min-w-0 flex-col gap-4 @min-[74rem]:col-span-8">
+          <Card class="border border-surface-200 shadow-none! dark:border-surface-700">
+            <template #content>
+              <div class="flex flex-col gap-2">
+                <label for="so-store" class="font-medium text-xl">{{ t("Store") }}</label>
+                <Select
+                  id="so-store"
+                  :model-value="selectedStoreId"
+                  :options="storeOptions"
+                  option-label="name"
+                  option-value="value"
+                  :placeholder="t('Select store')"
+                  :class="{ 'p-invalid': !!storeError}"
+                  size="large"
+                  :disabled="stores.length === 1"
+                  @update:model-value="onStoreChange"
+                />
+                <small v-if="storeError" class="text-red-500 dark:text-red-400">{{ storeError }}</small>
+                <small v-else-if="stores.length === 0" class="text-surface-500 dark:text-surface-400">
+                  {{ t("No active stores are assigned to your account") }}
+                </small>
+              </div>
             </template>
-          </template>
-        </Card>
-      </div>
+          </Card>
 
-      <aside class="col-span-12 lg:col-span-4">
-        <div class="lg:sticky lg:top-4">
+          <Card class="border border-surface-200 shadow-none! dark:border-surface-700">
+            <template v-if="selectedStoreId === null" #title>{{ t("Products") }}</template>
+            <template #content>
+              <div
+                v-if="selectedStoreId === null"
+                class="flex flex-col items-center justify-center py-10 text-surface-500 dark:text-surface-400"
+              >
+                <i class="fa fa-store text-4xl mb-3"></i>
+                <span class="font-medium text-lg mb-1">{{ t("Select a store to add products") }}</span>
+                <small>{{ t("Stock availability depends on the selected store") }}</small>
+              </div>
+              <template v-else>
+                <SOLineItemsTable
+                  :key="`${user?.id}:${selectedStoreId}`"
+                  ref="lineItemsTable"
+                  v-model="lineItems"
+                  :precision="precision"
+                  :line-totals="preview.lineTotals"
+                  :get-remaining-base="getRemainingBase"
+                  :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
+                  :store-id="selectedStoreId"
+                />
+                <small v-if="itemsError" class="text-red-500 dark:text-red-400 mt-2 block">{{ itemsError }}</small>
+              </template>
+            </template>
+          </Card>
+        </div>
+
+        <aside class="col-span-12 min-w-0 @min-[74rem]:col-span-4">
           <OrderTotalsCard
+            class="border border-surface-200 shadow-none! dark:border-surface-700"
             :precision="precision"
             :sub-total="preview.totals?.subTotal ?? null"
             :total="preview.totals?.total ?? null"
             :discount="preview.totals?.discount ?? null"
             :tax-amount="preview.totals?.taxAmount ?? null"
           />
-        </div>
-      </aside>
+        </aside>
+      </div>
     </div>
+
+    <template v-if="can('sales.create')">
+      <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
+      <div class="@container flex justify-end">
+        <Button
+          type="button"
+          icon="fa fa-save"
+          :label="submitting ? t('Saving…') : t('Save')"
+          class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3"
+          :loading="submitting"
+          :disabled="submitting || stores.length === 0"
+          @click="submit"
+        />
+      </div>
+    </template>
   </div>
 </template>

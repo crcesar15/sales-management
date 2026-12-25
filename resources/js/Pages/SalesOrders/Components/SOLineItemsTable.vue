@@ -381,7 +381,20 @@ function validateLineDrafts(): boolean {
   return false;
 }
 
-defineExpose({ validateLineDrafts });
+function hasUnresolvedLineDraft(model: readonly LineItem[]): boolean {
+  // Read against the page's current model, even if a scope reset has not unmounted this editor yet.
+  return model.some((item) => {
+    const raw = drafts.get(item.id)?.values;
+    if (!raw) return false;
+    const discount = item.line_discount ?? "0";
+
+    return (raw.quantity !== String(item.quantity) && parseQuantity(raw.quantity) !== item.quantity) ||
+      (raw.price !== item.unit_price && saleAmount(raw.price)?.eq(item.unit_price) !== true) ||
+      (raw.discount !== discount && saleAmount(raw.discount || "0")?.eq(discount) !== true);
+  });
+}
+
+defineExpose({ validateLineDrafts, hasUnresolvedLineDraft });
 
 function confirmRemove(lineId: string) {
   const item = itemById(lineId);

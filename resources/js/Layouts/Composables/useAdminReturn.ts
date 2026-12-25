@@ -7,6 +7,7 @@ import type { BatchResponse } from "@app-types/batch-types";
 import type { PurchaseOrderResponse } from "@app-types/purchase-order-types";
 import type { ReceptionOrderResponse } from "@app-types/reception-order-types";
 import type { VariantLocationStore } from "@app-types/inventory-variant-types";
+import type { SalesOrderResponse, StoreOption } from "@app-types/sales-order-types";
 
 const users = { component: "Users/Index", name: "users", permission: "user.view" };
 const products = { component: "Products/Index", name: "products", permission: "product.view" };
@@ -15,6 +16,8 @@ const purchases = { component: "PurchaseOrders/Index", name: "purchase-orders", 
 const purchaseDetail = "PurchaseOrders/Show/Index";
 const receptions = { component: "ReceptionOrders/Index", name: "reception-orders", permission: "reception_order.view" };
 const receptionPages = { create: "ReceptionOrders/Create/Index", edit: "ReceptionOrders/Edit/Index", show: "ReceptionOrders/Show/Index" };
+const sales = { component: "SalesOrders/Index", name: "sales-orders", permission: "sales.view" };
+const salesPages = { create: "SalesOrders/Create/Index", edit: "SalesOrders/Edit/Index" };
 
 const listByPage: Record<string, typeof products> = {
   "Users/Create/Index": users,
@@ -28,6 +31,8 @@ const listByPage: Record<string, typeof products> = {
   [receptionPages.create]: receptions,
   [receptionPages.edit]: receptions,
   [receptionPages.show]: receptions,
+  [salesPages.create]: sales,
+  [salesPages.edit]: sales,
 };
 
 // Existing contextual links into the pilots, including links from nested components.
@@ -44,6 +49,7 @@ const origins: Record<string, { permission?: string; destinations: string[] }> =
   [receptions.component]: { permission: receptions.permission, destinations: ["PurchaseOrders/Show/Index", receptionPages.create, receptionPages.edit, receptionPages.show] },
   [receptionPages.show]: { permission: receptions.permission, destinations: ["PurchaseOrders/Show/Index", receptionPages.edit] },
   [receptionPages.edit]: { permission: "reception_order.edit", destinations: ["PurchaseOrders/Show/Index"] },
+  [sales.component]: { permission: sales.permission, destinations: [salesPages.create, salesPages.edit] },
 };
 
 interface ReturnOrigin {
@@ -53,6 +59,7 @@ interface ReturnOrigin {
   purchaseId?: number;
   destinationPath: string;
   destinationHash: string;
+  salesDestinationUrl?: string;
 }
 
 const rememberKey = "admin.contextual-return";
@@ -66,6 +73,69 @@ function normalizedVisitUrl(url: string | URL): string {
   const normalized = pageUrl(url);
   normalized.searchParams.sort();
   return normalized.href;
+}
+
+type ReturnDestination = Pick<ReturnType<typeof usePage>, "component" | "url" | "props">;
+
+function salesOriginStore(params: URLSearchParams, appliedFilters: unknown): number | null | undefined {
+  const filters = appliedFilters as { store_id?: unknown; report_period?: unknown } | undefined;
+  const stores = params.getAll("store_id");
+  const periods = params.getAll("report_period");
+  let hasArrayScope = false;
+  params.forEach((_value, key) => {
+    if (key.startsWith("store_id[") || key.startsWith("report_period[")) hasArrayScope = true;
+  });
+  if (hasArrayScope || stores.length > 1 || periods.length > 1) return undefined;
+
+  const rawStore = stores[0];
+  const urlStore = rawStore === undefined ? null : Number(rawStore);
+  if (rawStore !== undefined && (!/^[1-9]\d*$/.test(rawStore) || !Number.isSafeInteger(urlStore))) return undefined;
+
+  const period = periods[0];
+  const appliedStore = filters?.store_id;
+  if (period !== undefined) {
+    // The server projects the effective store for the opaque dashboard selection.
+    if (!period.trim() || filters?.report_period !== period ||
+      (appliedStore !== null && (typeof appliedStore !== "number" || !Number.isSafeInteger(appliedStore) || appliedStore <= 0)) ||
+      (urlStore !== null && urlStore !== appliedStore)) return undefined;
+    return appliedStore;
+  }
+
+  if (filters?.report_period !== undefined) return undefined;
+  if (urlStore !== null) return urlStore === appliedStore ? urlStore : undefined;
+  return appliedStore == null ? null : undefined;
+}
+
+function hasSalesReturnScope(
+  destination: ReturnDestination,
+  storeId: number | null,
+  can: (permission: string) => boolean,
+): boolean {
+  const path = pageUrl(destination.url).pathname;
+  if (destination.component === salesPages.create) {
+    const stores = destination.props.stores as StoreOption[] | undefined;
+    return can("sales.create") && path === pageUrl(route("sales-orders.create")).pathname &&
+      (storeId === null || (Array.isArray(stores) && stores.some((store) => store?.id === storeId)));
+  }
+  if (destination.component === salesPages.edit) {
+    const order = destination.props.order as SalesOrderResponse | undefined;
+    return can("sales.manage") && !!order && Number.isSafeInteger(order.id) && order.id > 0 &&
+      path === pageUrl(route("sales-orders.edit", order.id)).pathname &&
+      (storeId === null || order.store_id === storeId);
+  }
+  return false;
+}
+
+function matchesSalesVisit(requested: URL, destination: ReturnDestination): boolean {
+  if (normalizedVisitUrl(requested) === normalizedVisitUrl(destination.url)) return true;
+  if (destination.component !== salesPages.edit) return false;
+
+  // The list opens Show; the server may redirect to Edit for this same sale.
+  const order = destination.props.order as SalesOrderResponse | undefined;
+  if (!order) return false;
+  const showUrl = pageUrl(destination.url);
+  showUrl.pathname = pageUrl(route("sales-orders.show", order.id)).pathname;
+  return normalizedVisitUrl(requested) === normalizedVisitUrl(showUrl);
 }
 
 export function trackAdminReturn(): void {
@@ -100,11 +170,15 @@ export function trackAdminReturn(): void {
         const reception = page.component === receptionPages.show ? page.props.receptionOrder as ReceptionOrderResponse | undefined : undefined;
         const editingFromReception = reception && visit.url.pathname === pageUrl(route("reception-orders.edit", reception.id)).pathname;
         const queryStore = from.searchParams.get("store_id");
-        const storeId = batchOrigin
-          ? (page.props.batch as BatchResponse | undefined)?.store?.id
-          : editingFromReception
-            ? reception.store_id
-            : queryStore ? Number(queryStore) : null;
+        const fromSales = page.component === sales.component;
+        if (fromSales && (!can(sales.permission) || from.pathname !== pageUrl(route(sales.name)).pathname)) return;
+        const storeId = fromSales
+          ? salesOriginStore(from.searchParams, page.props.filters)
+          : batchOrigin
+            ? (page.props.batch as BatchResponse | undefined)?.store?.id
+            : editingFromReception
+              ? reception.store_id
+              : queryStore ? Number(queryStore) : null;
         if (batchOrigin || editingFromReception || storeId !== null) {
           if (typeof storeId !== "number" || !Number.isSafeInteger(storeId) || storeId <= 0) return;
         }
@@ -118,21 +192,31 @@ export function trackAdminReturn(): void {
         pending = undefined;
 
         // Only a committed push for the requested URL can establish an origin.
-        if (type === "visit" && attempt && visitId === committedId && normalizedVisitUrl(attempt.to) === normalizedVisitUrl(destination.url) &&
-          origins[attempt.from].destinations.includes(destination.component)) {
+        if (type === "visit" && attempt && visitId === committedId && origins[attempt.from].destinations.includes(destination.component)) {
+          const fromSales = attempt.from === sales.component;
+          const sameVisit = fromSales
+            ? attempt.userId === user.value?.id && can(sales.permission) && hasSalesReturnScope(destination, attempt.storeId, can) &&
+              matchesSalesVisit(attempt.to, destination)
+            : normalizedVisitUrl(attempt.to) === normalizedVisitUrl(destination.url);
+          if (!sameVisit) {
+            updateNavigation();
+            return;
+          }
           const fromPurchaseHistory = attempt.from === purchaseDetail && destination.component === receptionPages.show;
           const reception = fromPurchaseHistory ? destination.props.receptionOrder as ReceptionOrderResponse | undefined : undefined;
           const history = attempt.purchaseHistory;
           const purchaseId = reception && history && history.id === reception.purchase_order_id &&
             history.reception_orders?.some((entry) => entry.id === reception.id) ? history.id : undefined;
           if (!fromPurchaseHistory || purchaseId !== undefined) {
+            const target = fromSales ? pageUrl(destination.url) : attempt.to;
             router.remember({
               component: attempt.from,
               userId: attempt.userId,
               storeId: attempt.storeId,
               ...(purchaseId !== undefined ? { purchaseId } : {}),
-              destinationPath: attempt.to.pathname,
-              destinationHash: attempt.to.hash,
+              destinationPath: target.pathname,
+              destinationHash: target.hash,
+              ...(fromSales ? { salesDestinationUrl: normalizedVisitUrl(target) } : {}),
             } satisfies ReturnOrigin, rememberKey);
           }
         }
@@ -159,6 +243,12 @@ export function useAdminReturn() {
       remembered.destinationHash !== window.location.hash) return undefined;
     const source = origins[remembered.component];
     if (!source?.destinations.includes(page.component) || (source.permission && !can(source.permission))) return undefined;
+
+    if (remembered.component === sales.component) {
+      return remembered.salesDestinationUrl === normalizedVisitUrl(page.url) &&
+        remembered.salesDestinationUrl === normalizedVisitUrl(window.location.href) &&
+        hasSalesReturnScope(page, remembered.storeId, can) ? remembered : undefined;
+    }
 
     const reception = page.component === receptionPages.show || page.component === receptionPages.edit
       ? page.props.receptionOrder as ReceptionOrderResponse | undefined : undefined;

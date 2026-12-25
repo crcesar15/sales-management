@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Card, Dialog, InputText, Message, Select, Textarea, useToast } from "primevue";
+import { Button, Card, Dialog, InputText, Message, Textarea, useToast } from "primevue";
 import { router } from "@inertiajs/vue3";
 import type { FormDataConvertible } from "@inertiajs/core";
 import { useI18n } from "vue-i18n";
@@ -7,8 +7,9 @@ import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
 import { route } from "ziggy-js";
-import { ref, computed, nextTick, useTemplateRef } from "vue";
+import { ref, computed, nextTick, useTemplateRef, watch } from "vue";
 import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
 import { useAuth } from "@composables/useAuth";
 import { useSalesOrderClient } from "@composables/useSalesOrderClient";
 import { useStockLedger } from "@composables/useStockLedger";
@@ -27,6 +28,7 @@ import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
+import { useReceptionDraftGuard as useDraftGuard } from "../../ReceptionOrders/useReceptionDraftGuard";
 import type { ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderResponse } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
@@ -36,8 +38,10 @@ const props = defineProps<{ order: SalesOrderResponse; saleActions: SalesOrderAc
 
 const toast = useToast();
 const { t } = useI18n();
-const { getSetting } = useAuth();
+const { getSetting, user } = useAuth();
 const historicalSale = computed(() => savedSale(props.order));
+const canEdit = computed(() => props.saleActions.edit && props.order.status === "draft");
+const recordScope = computed(() => `${user.value?.id}:${props.order.id}:${props.order.store_id}`);
 const { loading: handoverPreviewLoading, generateHandoverPreviewApi } = useSalesOrderClient();
 
 const schema = toTypedSchema(
@@ -47,13 +51,15 @@ const schema = toTypedSchema(
   }),
 );
 
-const { handleSubmit, errors, values, defineField, setFieldValue, setErrors, submitCount } = useForm({
+const draftFields = () => ({
+  discount_value: historicalSale.value.inputs.discountValue,
+  notes: props.order.notes,
+});
+
+const { handleSubmit, errors, values, defineField, setFieldValue, setErrors, submitCount, resetForm } = useForm({
   validationSchema: schema,
   validateOnMount: false,
-  initialValues: {
-    discount_value: historicalSale.value.inputs.discountValue,
-    notes: props.order.notes,
-  },
+  initialValues: draftFields(),
 });
 
 const [discountValue, discountValueAttrs] = defineField("discount_value");
@@ -62,10 +68,6 @@ const [notes, notesAttrs] = defineField("notes");
 // Read-only store reference for this order. Stock on newly-added items is
 // scoped to this store via the picker; the store itself is immutable on edit.
 const orderStoreId = computed(() => props.order.store_id ?? null);
-const orderStoreName = computed(() => props.order.store?.name ?? null);
-const orderStoreOptions = computed(() =>
-  orderStoreName.value !== null ? [{ name: orderStoreName.value, value: orderStoreId.value }] : [],
-);
 
 const selectedCustomerId = ref<number | null>(props.order.customer_id);
 const customerChoiceMade = ref(props.order.customer_id !== null);
@@ -92,25 +94,24 @@ function clearCustomer(): void {
 
 // Pre-populate line items from order
 const lineItemsTable = useTemplateRef<InstanceType<typeof SOLineItemsTable>>("lineItemsTable");
-const lineItems = ref<LineItem[]>(
-  (props.order.items ?? []).map((item) => ({
-    id: crypto.randomUUID(),
-    product_variant_id: item.product_variant_id,
-    product_name: item.product_variant?.product?.name ?? "—",
-    brand_name: item.product_variant?.product?.brand?.name ?? null,
-    base_unit_name: item.product_variant?.product?.measurement_unit?.name ?? null,
-    variant_identity: item.product_variant?.option_values ?? null,
-    variant_label: item.product_variant?.option_values ?? item.sale_unit?.name ?? item.product_variant?.identifier ?? t("Unit"),
-    sale_unit_id: item.sale_unit_id,
-    quantity: item.quantity,
-    ...savedOrderLine(item),
-    conversion_factor: item.conversion_factor,
-    stock: item.stock ?? null,
-    minimum_stock_level: item.product_variant?.minimum_stock_level ?? null,
-    sale_units: [],
-    sale_unit: item.sale_unit,
-  })),
-);
+const orderLines = (): LineItem[] => (props.order.items ?? []).map((item) => ({
+  id: crypto.randomUUID(),
+  product_variant_id: item.product_variant_id,
+  product_name: item.product_variant?.product?.name ?? "—",
+  brand_name: item.product_variant?.product?.brand?.name ?? null,
+  base_unit_name: item.product_variant?.product?.measurement_unit?.name ?? null,
+  variant_identity: item.product_variant?.option_values ?? null,
+  variant_label: item.product_variant?.option_values ?? item.sale_unit?.name ?? item.product_variant?.identifier ?? t("Unit"),
+  sale_unit_id: item.sale_unit_id,
+  quantity: item.quantity,
+  ...savedOrderLine(item),
+  conversion_factor: item.conversion_factor,
+  stock: item.stock ?? null,
+  minimum_stock_level: item.product_variant?.minimum_stock_level ?? null,
+  sale_units: [],
+  sale_unit: item.sale_unit,
+}));
+const lineItems = ref<LineItem[]>(canEdit.value ? orderLines() : []);
 
 const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 const balance = computed(() => props.order.exact?.outstanding_balance ?? String(props.order.outstanding_balance));
@@ -146,7 +147,6 @@ const previewError = computed(() => preview.value.error
   ? t(commercialErrors[preview.value.error.kind]).replace(":precision", String(precision.value))
   : null);
 
-const canEdit = computed(() => props.saleActions.edit && props.order.status === "draft");
 const canValidate = computed(() => props.saleActions.manage && canEdit.value);
 const canPay = computed(() => props.canReceivePayments === true);
 const showHandover = computed(() => props.saleActions.manage && props.order.status === "validated");
@@ -167,9 +167,33 @@ const handoverPreview = ref<SalesOrderHandoverPreview | null>(null);
 const cancellationVisible = ref(false);
 const reopenVisible = ref(false);
 const actionProcessing = ref(false);
+const { confirmLeaving, captureSubmission } = useDraftGuard(
+  () => canEdit.value ? {
+    notes: values.notes,
+    discount: values.discount_value,
+    customer: selectedCustomerId.value,
+    customerChoiceMade: customerChoiceMade.value,
+    walkIn: isWalkIn.value,
+    lines: lineItems.value,
+    unresolvedLine: lineItemsTable.value?.hasUnresolvedLineDraft(lineItems.value) ?? false,
+  } : null,
+  () => submitting.value || actionProcessing.value,
+);
+
+watch([canEdit, recordScope], ([editable]) => {
+  // Leaving the editable branch or changing records must not reuse its draft.
+  resetForm({ values: draftFields() });
+  lineItems.value = editable ? orderLines() : [];
+  selectedCustomerId.value = props.order.customer_id;
+  customerChoiceMade.value = props.order.customer_id !== null;
+  isWalkIn.value = false;
+  customerError.value = "";
+  itemsError.value = "";
+  captureSubmission()();
+});
 
 function saveDraft(formValues: { discount_value?: string | null; notes?: string | null }, afterSave?: () => void): boolean {
-  if (!canEdit.value) return false;
+  if (!canEdit.value || submitting.value) return false;
 
   itemsError.value = "";
   customerError.value = "";
@@ -219,16 +243,34 @@ function saveDraft(formValues: { discount_value?: string | null; notes?: string 
     })),
   };
 
+  const submittedScope = recordScope.value;
+  const markSaved = captureSubmission();
+  const handleFailedResponse = () => {
+    submitting.value = false;
+    actionProcessing.value = false;
+    toast.add({ severity: "error", summary: t("Error"), detail: t("Unable to save draft"), life: 3000 });
+    // Keep the current draft and suppress Inertia's default error response/overlay.
+    return false;
+  };
+
   submitting.value = true;
   router.put(route("sales-orders.update", props.order.id), payload, {
     onSuccess: () => {
       submitting.value = false;
+      if (submittedScope === recordScope.value && canEdit.value) markSaved();
       if (afterSave) {
-        afterSave();
+        if (submittedScope === recordScope.value && canValidate.value) afterSave();
+        else actionProcessing.value = false;
         return;
       }
 
       toast.add({ severity: "success", summary: t("Success"), detail: t("Sales order updated successfully"), life: 3000 });
+    },
+    onHttpException: handleFailedResponse,
+    onNetworkError: handleFailedResponse,
+    onCancel: () => {
+      submitting.value = false;
+      actionProcessing.value = false;
     },
     onError: (errs: Record<string, string>) => {
       submitting.value = false;
@@ -248,10 +290,6 @@ const submit = handleSubmit((formValues) => {
   saveDraft(formValues);
 });
 
-function goBack() {
-  window.history.back();
-}
-
 function runAction(method: "patch" | "post", routeName: string, data: Record<string, FormDataConvertible>, message: string): void {
   actionProcessing.value = true;
   router[method](route(routeName, props.order.id), data, {
@@ -268,7 +306,7 @@ function runAction(method: "patch" | "post", routeName: string, data: Record<str
 }
 
 const validateOrder = handleSubmit((formValues) => {
-  if (!canValidate.value) return;
+  if (!canValidate.value || submitting.value || actionProcessing.value) return;
 
   actionProcessing.value = true;
 
@@ -322,44 +360,39 @@ function cancelOrder(reason: string): void {
 
 <template>
   <div>
-    <div class="mb-6 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <Button :aria-label="t('Back')" icon="fa fa-arrow-left" text rounded severity="secondary" @click="goBack" />
-        <h2 class="text-2xl font-bold m-0">{{ t("Edit Sales Order") }} #{{ order.id }}</h2>
-      </div>
-      <Button
-        v-if="canEdit"
-        icon="fa fa-save"
-        :label="t('Save')"
-        raised
-        class="uppercase"
-        :loading="submitting"
-        :disabled="submitting"
-        @click="submit"
-      />
-    </div>
+    <AdminPageHeader
+      :title="`${t('Edit Sales Order')} #${order.id}`"
+      :compact-title="`${t('Edit sale')} #${order.id}`"
+      :may-leave="confirmLeaving"
+      :navigation-disabled="submitting || actionProcessing"
+      class="mb-3"
+    />
 
     <SalesOrderStatusStepper :status="order.status" />
 
-    <div v-if="canEdit" class="grid grid-cols-12 gap-4">
-      <div class="col-span-12 flex flex-col gap-4 lg:col-span-8">
-        <Card>
-          <template #title>{{ t("Order Details") }}</template>
-          <template #content>
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div class="flex flex-col gap-2">
-                <label for="so-store">{{ t("Store") }}</label>
-                <Select
-                  id="so-store"
-                  size="large"
-                  :model-value="orderStoreId"
-                  :options="orderStoreOptions"
-                  option-label="name"
-                  option-value="value"
-                  disabled
-                />
-              </div>
-              <div>
+    <div v-if="canEdit" :key="recordScope" class="@container">
+      <div class="grid min-w-0 grid-cols-12 items-start gap-4">
+        <div class="col-span-12 flex min-w-0 flex-col gap-4 @min-[74rem]:col-span-8">
+          <Card class="border border-surface-200 shadow-none! dark:border-surface-700">
+            <template #title>{{ t("Order Details") }}</template>
+            <template #content>
+              <dl class="mb-4 mt-0 grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2">
+                <div>
+                  <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Original store") }}</dt>
+                  <dd class="m-0 flex items-baseline gap-2 font-medium wrap-anywhere">
+                    <i class="fa fa-lock text-sm text-surface-600 dark:text-surface-300" aria-hidden="true" />
+                    {{ order.store?.name ?? "—" }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Created By") }}</dt>
+                  <dd class="m-0 flex items-baseline gap-2 font-medium wrap-anywhere">
+                    <i class="fa fa-lock text-sm text-surface-600 dark:text-surface-300" aria-hidden="true" />
+                    {{ order.user?.full_name ?? "—" }}
+                  </dd>
+                </div>
+              </dl>
+              <div class="min-w-0">
                 <CustomerSelect
                   v-model="selectedCustomerId"
                   :initial-customer="
@@ -386,58 +419,28 @@ function cancelOrder(reason: string): void {
                   :context="{ channel: 'administration', store_id: orderStoreId, sales_order_id: order.id }"
                 />
               </div>
-            </div>
-          </template>
-        </Card>
-
-        <Card>
-          <template #content>
-            <SOLineItemsTable
-              ref="lineItemsTable"
-              v-model="lineItems"
-              :precision="precision"
-              :line-totals="preview.lineTotals"
-              :saved-lines="historicalSale.inputs.lines"
-              :get-remaining-base="getRemainingBase"
-              :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
-              :store-id="orderStoreId"
-              :sales-order-id="order.id"
-            />
-            <small v-if="itemsError" class="text-red-500 dark:text-red-400 mt-2 block">{{ itemsError }}</small>
-          </template>
-        </Card>
-      </div>
-
-      <aside class="col-span-12 lg:col-span-4">
-        <div class="lg:sticky lg:top-4">
-          <OrderTotalsCard
-            :precision="precision"
-            :sub-total="preview.totals?.subTotal ?? null"
-            :discount="preview.totals?.discount ?? null"
-            :tax-amount="preview.totals?.taxAmount ?? null"
-            :total="preview.totals?.total ?? null"
-          >
-            <template #discount>
-              <SODiscountField
-                v-if="order.discount_type === 'flat'"
-                :sub-total="preview.subTotal ?? null"
-                :precision="precision"
-                :discount-value="discountValue"
-                :discount-attrs="discountValueAttrs"
-                @update:discount-value="setFieldValue('discount_value', $event)"
-              />
-              <div v-else class="flex items-center justify-between gap-2">
-                <label for="so-order-percent">{{ t("Order discount") }} (%)</label>
-                <InputText
-                  id="so-order-percent"
-                  v-model="discountValue"
-                  v-bind="discountValueAttrs"
-                  inputmode="decimal"
-                />
-              </div>
             </template>
-            <template #notes>
-              <Message v-if="previewError" severity="warn" :closable="false">{{ previewError }}</Message>
+          </Card>
+
+          <Card class="border border-surface-200 shadow-none! dark:border-surface-700">
+            <template #content>
+              <SOLineItemsTable
+                ref="lineItemsTable"
+                v-model="lineItems"
+                :precision="precision"
+                :line-totals="preview.lineTotals"
+                :saved-lines="historicalSale.inputs.lines"
+                :get-remaining-base="getRemainingBase"
+                :get-remaining-base-excluding-line="getRemainingBaseExcludingLine"
+                :store-id="orderStoreId"
+                :sales-order-id="order.id"
+              />
+              <small v-if="itemsError" class="text-red-500 dark:text-red-400 mt-2 block">{{ itemsError }}</small>
+            </template>
+          </Card>
+
+          <Card class="border border-surface-200 shadow-none! dark:border-surface-700">
+            <template #content>
               <div class="flex flex-col gap-1">
                 <label for="so-notes">{{ t("Notes") }}</label>
                 <Textarea
@@ -451,8 +454,42 @@ function cancelOrder(reason: string): void {
                 <small v-if="submitCount > 0 && errors.notes" class="text-red-500 dark:text-red-400">{{ errors.notes }}</small>
               </div>
             </template>
+          </Card>
+        </div>
+
+        <aside class="col-span-12 flex min-w-0 flex-col gap-4 @min-[74rem]:col-span-4">
+          <OrderTotalsCard
+            class="border border-surface-200 shadow-none! dark:border-surface-700"
+            :precision="precision"
+            :sub-total="preview.totals?.subTotal ?? null"
+            :discount="preview.totals?.discount ?? null"
+            :tax-amount="preview.totals?.taxAmount ?? null"
+            :total="preview.totals?.total ?? null"
+          >
+            <template #discount>
+              <SODiscountField
+                v-if="order.discount_type === 'flat'"
+                class="flex-wrap [&>div]:flex-wrap"
+                :sub-total="preview.subTotal ?? null"
+                :precision="precision"
+                :discount-value="discountValue"
+                :discount-attrs="discountValueAttrs"
+                @update:discount-value="setFieldValue('discount_value', $event)"
+              />
+              <div v-else class="flex items-center justify-between gap-2">
+                <label for="so-order-percent">{{ t("Order discount") }} (%)</label>
+                <InputText
+                  id="so-order-percent"
+                  v-model="discountValue"
+                  v-bind="discountValueAttrs"
+                  inputmode="decimal"
+                  class="w-28 min-w-0"
+                />
+              </div>
+            </template>
           </OrderTotalsCard>
-          <Card v-if="canValidate || canCancel" class="mt-4">
+          <Message v-if="previewError" severity="warn" :closable="false">{{ previewError }}</Message>
+          <Card v-if="canValidate || canCancel" class="border border-surface-200 shadow-none! dark:border-surface-700">
             <template #title>{{ t("Next step") }}</template>
             <template #content>
               <div class="flex flex-col gap-3">
@@ -462,7 +499,6 @@ function cancelOrder(reason: string): void {
                   :label="t('Validate')"
                   icon="fa fa-check"
                   outlined
-                  raised
                   :loading="actionProcessing"
                   :disabled="submitting"
                   @click="validateOrder"
@@ -473,15 +509,27 @@ function cancelOrder(reason: string): void {
                   icon="fa fa-ban"
                   severity="danger"
                   outlined
-                  raised
                   :loading="actionProcessing"
                   @click="cancellationVisible = true"
                 />
               </div>
             </template>
           </Card>
-        </div>
-      </aside>
+        </aside>
+      </div>
+
+      <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
+      <div class="@container flex justify-end">
+        <Button
+          type="button"
+          icon="fa fa-save"
+          :label="submitting ? t('Saving…') : t('Save')"
+          class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3"
+          :loading="submitting"
+          :disabled="submitting || actionProcessing"
+          @click="submit"
+        />
+      </div>
     </div>
 
     <div v-else class="grid grid-cols-12 gap-4">
