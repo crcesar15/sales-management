@@ -186,9 +186,13 @@ Inspect enough output to verify the result. For commands, return the command, ex
 Pi loads `.pi/extensions/context-handoff.js` from the current trusted worktree. Run `/reload` in idle sessions after installation. At `turn_end`, the extension checks estimated usage, skips unknown values, and records each threshold once per active branch until a successful compaction. A jump across both thresholds produces one combined alert. The model receives it on the next natural request if it survives compaction. UI notifications may not appear in GPUI. Alerts do not start turns or transfer ownership. Test with `node --test scripts/ai/context-handoff.test.mjs`.
 
 - Maintain one ODD document per requirement across sessions.
+- At the close of an ODD task (`T#`) or a verified milestone within it,
+  check whether the next work unit can resume from the ODD document,
+  Engram, and current verification evidence without the session transcript.
+  Do not split sessions solely because the task ID changes.
 - When context usage is observable, evaluate handoff at 70%.
-  Above 85%, prioritize transferring at the first safe, verified
-  checkpoint before starting the next independent work unit.
+  Above 85%, prioritize transferring at the first safe, verified checkpoint
+  where the next independent work unit can resume without the transcript.
   Do not poll context usage.
 - Never interrupt active implementation solely to save tokens.
   Allow compaction when necessary to complete a work unit.
