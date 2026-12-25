@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CashRegisterShiftStatus;
+use App\Enums\PaymentMethod;
 use App\Enums\PermissionsEnum;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
@@ -142,7 +143,7 @@ final class ReceiptReassignmentService
 
         $receipts = $sale->payments()->whereDoesntHave('reassignment')->whereIn('receiving_store_id', $this->scope->storeIds($actor))
             ->whereIn('cash_register_shift_id', $this->shifts->visibleShifts($actor)->select('cash_register_shifts.id'))
-            ->with('cashRegisterShift')->orderBy('id')->get();
+            ->with(['cashRegisterShift.register', 'collectionReceipt'])->orderBy('id')->get();
         $evidenceByReceipt = [];
         foreach ($receipts as $receipt) {
             try {
@@ -198,20 +199,21 @@ final class ReceiptReassignmentService
      */
     private function history(Builder $query): array
     {
-        return array_values($query->with('receipt')->orderBy('id')->get()->map($this->historyEntry(...))->all());
+        return array_values($query->with('receipt.collectionReceipt')->orderBy('id')->get()->map($this->historyEntry(...))->all());
     }
 
     /** @return array<string, mixed> */
     private function historyEntry(ReceiptReassignment $correction): array
     {
         $receipt = $correction->receipt;
+        $registration = $receipt?->collectionReceipt?->registered_at;
 
         return [
             'receipt_id' => $correction->receipt_id,
             'receipt' => $receipt === null ? null : [
                 'collector_id' => $receipt->user_id,
                 'effective_business_date' => $receipt->effective_business_date,
-                'registered_at' => $receipt->created_at?->toISOString(),
+                'registered_at' => ($registration ?? $receipt->created_at)?->toISOString(),
                 'effective_at' => $receipt->effective_at?->toISOString(),
             ],
             'original' => ['sales_order_id' => $correction->source_sales_order_id, 'status' => 'annulled'],
@@ -228,10 +230,31 @@ final class ReceiptReassignmentService
         $effective = $receipt->effective_at;
         $precision = $receipt->monetary_precision;
         if ($shift === null || $shift->status === CashRegisterShiftStatus::OPEN || $shift->opened_at === null || $shift->closed_at === null
-            || $effective === null || $effective->lt($shift->opened_at) || $effective->gt($shift->closed_at)
             || $receipt->effective_business_date === null || $receipt->receiving_store_id === null
             || $precision === null || $precision < MonetaryPrecisionService::MIN_PRECISION || $precision > MonetaryPrecisionService::MAX_PRECISION
             || $receipt->amount === null || $receipt->received_amount === null || $receipt->settlement_rounding === null || $receipt->excess_amount === null) {
+            throw new InvalidArgumentException('The receipt does not have the original evidence required for reassignment.');
+        }
+        $qr = $receipt->payment_method === PaymentMethod::QR;
+        $linked = ($qr || ($receipt->payment_method === PaymentMethod::CASH && $effective === null))
+            ? $receipt->collectionReceipt : null;
+        if ($linked !== null) {
+            $registered = $linked->registered_at;
+            $confirmationValid = $qr ? $linked->confirmed_at !== null && $registered->eq($linked->confirmed_at)
+                : $linked->confirmed_at === null;
+            // The shift lock orders registration and close, but closed_at only preserves whole seconds.
+            if ($linked->payment_method !== $receipt->payment_method || $linked->sales_order_id !== $receipt->sales_order_id
+                || $linked->user_id !== $receipt->user_id || $linked->user_id !== $shift->user_id
+                || $linked->cash_register_shift_id !== $shift->id || $linked->receiving_store_id !== $receipt->receiving_store_id
+                || $linked->receiving_store_id !== $shift->register?->store_id || ! $confirmationValid
+                || $registered->lt($shift->opened_at) || $registered->startOfSecond()->gt($shift->closed_at)
+                || $effective?->toISOString() !== $linked->effective_at?->toISOString() || $effective?->gt($registered) === true
+                || $linked->effective_business_date !== $receipt->effective_business_date
+                || $linked->monetary_precision !== $precision || $linked->received_amount !== $receipt->received_amount
+                || $linked->settlement_rounding !== $receipt->settlement_rounding || $linked->excess_amount !== $receipt->excess_amount) {
+                throw new InvalidArgumentException('The receipt does not have the original evidence required for reassignment.');
+            }
+        } elseif ($effective === null || $effective->lt($shift->opened_at) || $effective->gt($shift->closed_at)) {
             throw new InvalidArgumentException('The receipt does not have the original evidence required for reassignment.');
         }
         $applied = BigDecimal::of($receipt->amount);

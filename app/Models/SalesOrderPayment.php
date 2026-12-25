@@ -58,6 +58,12 @@ final class SalesOrderPayment extends Model
         return $this->belongsTo(CashRegisterShift::class);
     }
 
+    /** @return HasOne<SalesReceipt, $this> */
+    public function collectionReceipt(): HasOne
+    {
+        return $this->hasOne(SalesReceipt::class);
+    }
+
     /** @return HasOne<ReceiptReassignment, $this> */
     public function reassignment(): HasOne
     {
