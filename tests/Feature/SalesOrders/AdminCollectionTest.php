@@ -254,10 +254,10 @@ it('keeps an advance and full prepayment separate from delivery and charges only
     ]);
     $this->post(route('sales-orders.store'), [
         'store_id' => $this->store->id,
-        'customer_id' => $this->sale->customer_id,
         'items' => [['product_variant_id' => $variant->id, 'quantity' => 1, 'unit_price' => '200.00']],
     ])->assertRedirect()->assertSessionHasNoErrors();
     $order = SalesOrder::query()->whereKeyNot($this->sale->id)->sole();
+    $order->update(['customer_id' => $this->sale->customer_id]);
     $edit = route('sales-orders.edit', $order);
     $show = route('sales-orders.show', $order);
     $url = route('sales-orders.pay', $order);
@@ -319,10 +319,11 @@ it('retains actual confirmed partial QR and independent civil and registration t
     if ($utc !== null) {
         // Arrange a closed shift for the Settings guard; QR review/close is not under test here.
         $this->shift->update(['status' => CashRegisterShiftStatus::CLOSED, 'closed_at' => now()]);
+        $settingsActor = User::factory()->create()->givePermissionTo(Grant::SETTINGS_MANAGE);
         app(SettingsService::class)->updateGroup('general', [
             'timezone' => 'America/Halifax',
             'timezone_confirmation' => ['from' => 'America/La_Paz', 'to' => 'America/Halifax', 'version' => 0],
-        ]);
+        ], $settingsActor);
         $this->get(route('sales-orders.show', $this->sale))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('order.receipts.0.effective_business_date', '2026-06-15')
             ->where('order.receipts.0.effective_at', $utc)
@@ -442,16 +443,16 @@ it('leaves the independent purchase payment methods available', function (string
 })->with(['transfer', 'credit_card']);
 
 it('does not let consultation or an unrelated sale scope authorize collection', function (): void {
+    $outsider = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_MANAGE);
+    $outsider->stores()->attach($this->store);
+    CashRegisterShift::factory()->for($outsider, 'cashier')->for(CashRegister::factory()->for($this->store), 'register')
+        ->create(['opened_at' => '2026-06-16 04:05:00']);
+
     $before = adminCollectionState($this->sale, $this->shift);
     $url = route('sales-orders.pay', $this->sale);
     $this->collector->revokePermissionTo(Grant::SALES_MANAGE);
     $this->postJson($url, adminCollectionInput())->assertForbidden();
     $this->collector->givePermissionTo(Grant::SALES_MANAGE);
-
-    $outsider = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_MANAGE);
-    $outsider->stores()->attach($this->store);
-    CashRegisterShift::factory()->for($outsider, 'cashier')->for(CashRegister::factory()->for($this->store), 'register')
-        ->create(['opened_at' => '2026-06-16 04:05:00']);
     $this->actingAs($outsider)->postJson($url, adminCollectionInput())->assertForbidden();
     $this->actingAs($this->collector);
     expect(adminCollectionState($this->sale, $this->shift))->toBe($before);
