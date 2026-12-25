@@ -64,6 +64,7 @@ test('Sales create uses precision zero and the current tax while keeping the cat
 });
 
 test('Sales edit keeps historical amounts and permits metadata only when its rate is unknown', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await login(page);
   const update = `/sales-orders/${orderId}`;
   const path = `${update}/edit`;
@@ -99,6 +100,7 @@ test('Sales edit keeps historical amounts and permits metadata only when its rat
 });
 
 test('Sales keeps a fixed discount selected and refreshes its percentage after quantity changes', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await login(page);
   const path = `/sales-orders/${orderId}/edit`;
   await hydrate(page, path, 'SalesOrders/Edit/Index', { order: draft('0'), saleActions: { edit: true, manage: true, collect: true } }, 3);
