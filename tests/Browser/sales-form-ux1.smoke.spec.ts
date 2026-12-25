@@ -32,6 +32,18 @@ const viewList = (page: Page) => page.getByRole('button', { name: 'Ver listado',
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
 const taxId = (page: Page) => page.getByRole('textbox', { name: 'Identificación tributaria del cliente', exact: true });
 const walkIn = (page: Page) => page.getByRole('button', { name: 'Vender a un cliente ocasional', exact: true });
+const unsaved = 'Tienes cambios sin guardar. ¿Salir de esta página sin guardarlos?';
+
+async function mockCreateVisit(page: Page, stores: (typeof store)[]) {
+  // Keep the real Inertia transition and supply the synthetic authorized stores only.
+  await page.route(`**${createPath}`, async route => {
+    expect(route.request().headers()['x-inertia']).toBe('true');
+    const response = await route.fetch({ maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    const inertia = await response.json();
+    return route.fulfill({ response, json: { ...inertia, props: { ...inertia.props, stores } } });
+  });
+}
 
 async function openEdit(page: Page, order: Record<string, unknown> = draft) {
   await hydrate(page, editPath, 'SalesOrders/Edit/Index', {
@@ -153,14 +165,7 @@ test('draft Edit preserves the real customer, aggregate debt warning and walk-in
 test('Back from a dirty Create can keep the draft or restore the actual filtered list', async ({ page }) => {
   const origin = `${listPath}?search=61201`;
   await hydrate(page, origin, 'SalesOrders/Index', { stores: [store], filters: { search: '61201' } }, 2);
-  // Keep the real Inertia transition and supply the missing synthetic store only.
-  await page.route(`**${createPath}`, async route => {
-    expect(route.request().headers()['x-inertia']).toBe('true');
-    const response = await route.fetch({ maxRedirects: 0 });
-    expect(response.status()).toBe(200);
-    const inertia = await response.json();
-    return route.fulfill({ response, json: { ...inertia, props: { ...inertia.props, stores: [store] } } });
-  });
+  await mockCreateVisit(page, [store]);
   await page.route('**/variants/search?**', route => route.fulfill({ json: { data: [variant] } }));
   await page.goto(origin);
   await page.getByRole('button', { name: 'Agregar pedido de venta', exact: true }).click();
@@ -189,7 +194,6 @@ test('Back from a dirty Create can keep the draft or restore the actual filtered
     if (discard) await dialog.accept();
     else await dialog.dismiss();
   });
-  const unsaved = 'Tienes cambios sin guardar. ¿Salir de esta página sin guardarlos?';
   await back(page).click();
   expect(prompts).toEqual([unsaved]);
   await expect(page).toHaveURL(createPath);
@@ -203,3 +207,105 @@ test('Back from a dirty Create can keep the draft or restore the actual filtered
   await expect(restoredSearch).toHaveValue('61201');
   expect(prompts).toEqual([unsaved, unsaved]);
 });
+
+test('Edit asks before leaving when only an unapplied invalid line quantity changed', async ({ page }) => {
+  const customer = { id: 61207, tax_id: '61207', tax_id_name: 'Cliente de prueba' };
+  await page.route('**/sales-orders/customer-debt?**', route =>
+    route.fulfill({ json: { data: { outstanding_balance: '0.00' } } }),
+  );
+  await openEdit(page, { ...draft, customer_id: customer.id, customer });
+  const pencil = page.getByRole('button', { name: `Editar ${variant.product.name}`, exact: true });
+  const line = page.getByRole('listitem').filter({ has: pencil });
+  const sheet = page.getByRole('dialog', { name: variant.product.name, exact: true });
+  const quantity = sheet.getByLabel(/^Cantidad\b/);
+  await pencil.click();
+  await expect(quantity).toHaveValue('1');
+  await quantity.fill('0');
+  await sheet.getByRole('button', { name: 'Cerrar edición del producto', exact: true }).click();
+  await expect(sheet).toBeHidden();
+  await expect(line.getByText('Cant. 1', { exact: true })).toBeVisible();
+  await expect(viewList(page)).toBeEnabled();
+
+  const prompts: string[] = [];
+  page.once('dialog', async dialog => {
+    prompts.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await viewList(page).click();
+  expect(prompts).toEqual([unsaved]);
+  await expect(page).toHaveURL(editPath);
+  await pencil.click();
+  await expect(quantity).toHaveValue('0');
+});
+
+test('Create offers only the plain list fallback when the report store is no longer authorized', async ({ page }) => {
+  const reportPeriod = 'browser-signed-report-fixture';
+  const origin = `${listPath}?report_period=${reportPeriod}`;
+  // Model the frontend view of server-resolved signed report filters; no token validation runs here.
+  await hydrate(page, origin, 'SalesOrders/Index', {
+    stores: [store], filters: { report_period: reportPeriod, store_id: store.id },
+  }, 2);
+  await mockCreateVisit(page, [{ id: 2, name: 'Otra tienda autorizada' }]);
+  await page.goto(origin);
+  await expect(page).toHaveURL(origin);
+  await expect(page.getByRole('button', { name: `Quitar filtro Tienda: ${store.name}`, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Agregar pedido de venta', exact: true }).click();
+  await expect(page).toHaveURL(createPath);
+  await expect(save(page)).toBeEnabled();
+  await expect(back(page)).toHaveCount(0);
+  await expect(viewList(page)).toBeEnabled();
+  await viewList(page).click();
+  await expect(page).toHaveURL(listPath);
+});
+
+for (const failure of ['transport failure', 'non-Inertia HTTP 500'] as const) {
+  test(`failed Edit save unlocks navigation and preserves the draft after ${failure}`, async ({ page }) => {
+    const updatePath = `${listPath}/${orderId}`;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(url => url.pathname === updatePath, async route => {
+      if (route.request().method() !== 'PUT') return route.abort();
+      await held;
+      if (failure === 'transport failure') return route.abort('failed');
+      return route.fulfill({ status: 500, contentType: 'text/html', body: '<p>Fallo de guardado simulado</p>' });
+    });
+    await openEdit(page);
+    await walkIn(page).click();
+    const selectedCustomer = page.getByText('Cliente ocasional', { exact: true });
+    const notes = page.getByRole('textbox', { name: 'Notas', exact: true });
+    const draftNotes = 'Notas de la venta sin guardar';
+    await notes.fill(draftNotes);
+    await expect(viewList(page)).toBeEnabled();
+
+    const [request] = await Promise.all([
+      page.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname === updatePath),
+      save(page).click(),
+    ]);
+    try {
+      expect(request.postDataJSON()).toMatchObject({ is_walk_in: true, notes: draftNotes });
+      await expect(viewList(page)).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Guardando…', exact: true })).toBeDisabled();
+    } finally {
+      release();
+    }
+    const response = await request.response();
+    if (failure === 'transport failure') {
+      expect(response).toBeNull();
+    } else {
+      expect(response?.status()).toBe(500);
+      // Dismiss Inertia's default error overlay if shown; restoring the form must not depend on it.
+      const errorDialog = page.getByRole('dialog');
+      await expect(errorDialog.or(save(page)).first()).toBeVisible();
+      if (await errorDialog.isVisible()) {
+        await page.keyboard.press('Escape');
+        await expect(errorDialog).toBeHidden();
+      }
+    }
+
+    await expect(viewList(page)).toBeEnabled();
+    await expect(save(page)).toBeEnabled();
+    await expect(page).toHaveURL(editPath);
+    await expect(notes).toHaveValue(draftNotes);
+    await expect(selectedCustomer).toBeVisible();
+  });
+}
