@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\PurchaseOrder;
 use App\Models\SalesOrder;
+use App\Models\SalesReceipt;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\SalesOrderService;
@@ -23,8 +24,10 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use League\Flysystem\Config;
@@ -32,6 +35,8 @@ use League\Flysystem\Filesystem as Flysystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnableToWriteFile;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\MediaLibrary\MediaCollections\Events\MediaHasBeenAddedEvent;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -68,6 +73,34 @@ function adminCollectionState(SalesOrder $sale, CashRegisterShift $shift): array
         'private_files' => Storage::disk('local')->allFiles(),
         'public_files' => Storage::disk('public')->allFiles(),
     ];
+}
+
+/** @return array<string, mixed> */
+function adminCollectionProofState(SalesOrder $sale, CashRegisterShift $shift): array
+{
+    return adminCollectionState($sale, $shift) + [
+        'media' => Media::query()->orderBy('id')->get()->toArray(),
+        'audit' => Activity::query()->orderBy('id')->get()->toArray(),
+    ];
+}
+
+/**
+ * @param  TestResponse<Response>  $response
+ * @param  array<string, mixed>  $before
+ */
+function assertAdminCollectionProofRejected(TestResponse $response, string $show, array $before, SalesOrder $sale, CashRegisterShift $shift): void
+{
+    $errors = session('errors');
+    $hasProofError = $errors instanceof ViewErrorBag && $errors->getBag('default')->has('proof');
+    $after = adminCollectionProofState($sale, $shift);
+    $effects = array_filter($after, fn ($value, string $key): bool => $value !== $before[$key], ARRAY_FILTER_USE_BOTH);
+
+    expect([
+        'status' => $response->getStatusCode(),
+        'redirect' => $response->headers->get('Location'),
+        'proof error' => $hasProofError,
+        'changed effects' => array_keys($effects),
+    ])->toBe(['status' => 302, 'redirect' => $show, 'proof error' => true, 'changed effects' => []]);
 }
 
 final class AdminCollectionProofUpload extends UploadedFile
@@ -518,6 +551,54 @@ it('rejects oversized proof, spoofed content and proof without QR confirmation w
         ->assertRedirect($show)->assertSessionHasErrors([$key]);
     expect(adminCollectionState($this->sale, $this->shift))->toBe($before);
 })->with([['oversize', 'proof'], ['spoof', 'proof'], ['unconfirmed', 'qr_confirmed']]);
+
+it('rejects MIME-recognizable incomplete proof without posting or retaining it', function (string $extension, string $mime): void {
+    $bytes = $extension === 'png' ? mb_substr(adminCollectionImage('png'), 0, 24, '8bit') : "%PDF-1.4\n";
+    $proof = adminCollectionUpload("incomplete.{$extension}", $bytes, $mime);
+    expect($proof->getMimeType())->toBe($mime);
+
+    $before = adminCollectionProofState($this->sale, $this->shift);
+    $show = route('sales-orders.show', $this->sale);
+    $response = $this->from($show)->post(route('sales-orders.pay', $this->sale), adminQrCollection(['proof' => $proof]));
+    assertAdminCollectionProofRejected($response, $show, $before, $this->sale, $this->shift);
+})->with(['truncated PNG' => ['png', 'image/png'], 'header-only PDF' => ['pdf', 'application/pdf']]);
+
+it('compensates a proof-added listener failure after writing the original bytes and permits retry', function (): void {
+    $name = 'listener-failure.pdf';
+    $bytes = adminCollectionPdf();
+    $payload = adminCollectionInput(['tendered_amount' => '100.00']);
+    $show = route('sales-orders.show', $this->sale);
+    $url = route('sales-orders.pay', $this->sale);
+    $failOnce = true;
+    $bytesAtFailure = null;
+    Event::listen(MediaHasBeenAddedEvent::class, function (MediaHasBeenAddedEvent $event) use ($name, &$failOnce, &$bytesAtFailure): void {
+        $media = $event->media;
+        if (! $failOnce || $media->collection_name !== SalesReceipt::PROOF_COLLECTION || $media->name !== $name) {
+            return;
+        }
+        $failOnce = false;
+        $bytesAtFailure = Storage::disk($media->disk)->get($media->getPathRelativeToRoot());
+
+        throw new RuntimeException('Synthetic proof-added listener failed after the file was written.');
+    });
+
+    $before = adminCollectionProofState($this->sale, $this->shift);
+    $response = $this->from($show)->post($url, $payload + ['proof' => adminCollectionUpload($name, $bytes, 'application/pdf')]);
+    expect($bytesAtFailure)->toBe($bytes);
+    assertAdminCollectionProofRejected($response, $show, $before, $this->sale, $this->shift);
+
+    $this->post($url, $payload + ['proof' => adminCollectionUpload($name, $bytes, 'application/pdf')])
+        ->assertRedirect($show)->assertSessionHasNoErrors();
+    $page = $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('order.exact.outstanding_balance', '0.00')->has('order.payments', 1)->has('order.receipts', 1))->assertInertia();
+    $proofUrl = $page->inertiaProps('order.receipts.0.proof_url');
+    expect($proofUrl)->toBeString()
+        ->and(Media::query()->count())->toBe(1)
+        ->and(Storage::disk('local')->allFiles())->toHaveCount(1)
+        ->and(Storage::disk('public')->allFiles())->toBeEmpty();
+    assertAdminCollectionDownload($this->get($proofUrl), $name, $bytes);
+    reviewShiftCount($this->shift, '140.00')->assertJsonPath('data.cash_sales_count', 1);
+});
 
 it('rolls back a real attachment write failure and accepts a retry of that same operation', function (bool $writeBeforeFailure): void {
     $before = adminCollectionState($this->sale, $this->shift);
