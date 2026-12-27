@@ -15,9 +15,15 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 /**
  * @phpstan-type ClosureTiming 'on_time'|'late'|'unknown'
+ * @phpstan-type ConfirmedQrReceipt array{
+ *     receipt_id: int, sales_order_payment_id: int|null,
+ *     received_amount: string, applied_amount: string|null, settlement_rounding: string, excess_amount: string,
+ *     monetary_precision: int, confirmed_at: string
+ * }
  * @phpstan-type ClosingSnapshot array{
  *     cash_sales_count: int, has_missing_receipt_evidence: bool, closure_timing?: ClosureTiming,
- *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string}
+ *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string},
+ *     confirmed_qr_receipts?: list<ConfirmedQrReceipt>
  * }
  *
  * @property ClosingSnapshot|null $closing_snapshot

@@ -13,6 +13,7 @@ use App\Models\CashRegister;
 use App\Models\CashRegisterMovement;
 use App\Models\CashRegisterShift;
 use App\Models\SalesOrder;
+use App\Models\SalesReceipt;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
@@ -25,6 +26,7 @@ use LogicException;
 /**
  * @phpstan-import-type ClosingSnapshot from CashRegisterShift
  * @phpstan-import-type ClosureTiming from CashRegisterShift
+ * @phpstan-import-type ConfirmedQrReceipt from CashRegisterShift
  *
  * @phpstan-type ShiftReconciliation array{
  *     opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float,
@@ -471,7 +473,44 @@ final class CashRegisterShiftService
         ];
     }
 
-    /** @return array{ShiftReconciliation, string, ClosureTiming, CarbonImmutable} */
+    /** @return list<ConfirmedQrReceipt> */
+    private function confirmedQrReceipts(CashRegisterShift $shift): array
+    {
+        $receipts = SalesReceipt::query()
+            ->where('cash_register_shift_id', $shift->id)
+            ->where('payment_method', PaymentMethod::QR->value)
+            ->whereNotNull('confirmed_at')
+            ->with('payment:id,amount')
+            ->orderBy('id')
+            ->get(['id', 'sales_order_payment_id', 'received_amount', 'settlement_rounding', 'excess_amount', 'monetary_precision', 'confirmed_at']);
+
+        $evidence = [];
+        foreach ($receipts as $receipt) {
+            $paymentId = $receipt->sales_order_payment_id;
+            $received = $receipt->received_amount;
+            $rounding = $receipt->settlement_rounding;
+            $excess = $receipt->excess_amount;
+            $confirmedAt = $receipt->confirmed_at?->toISOString();
+            if ($received === null || $rounding === null || $excess === null || $confirmedAt === null) {
+                throw new LogicException('A confirmed QR receipt must have amounts and a confirmation timestamp.');
+            }
+
+            $evidence[] = [
+                'receipt_id' => $receipt->id,
+                'sales_order_payment_id' => $paymentId,
+                'received_amount' => $received,
+                'applied_amount' => $paymentId === null ? '0.00' : $receipt->payment?->amount,
+                'settlement_rounding' => $rounding,
+                'excess_amount' => $excess,
+                'monetary_precision' => $receipt->monetary_precision,
+                'confirmed_at' => $confirmedAt,
+            ];
+        }
+
+        return $evidence;
+    }
+
+    /** @return array{ShiftReconciliation, string, ClosureTiming, CarbonImmutable, list<ConfirmedQrReceipt>} */
     private function closingReview(CashRegisterShift $shift, User $actor, BigDecimal $counted, bool $exceptional): array
     {
         $key = config()->string('app.key');
@@ -502,14 +541,16 @@ final class CashRegisterShiftService
             default => 'unknown',
         };
         hash_update($review, json_encode([$context, $localDate, $timing], JSON_THROW_ON_ERROR));
+        $qrReceipts = $this->confirmedQrReceipts($shift);
+        hash_update($review, json_encode($qrReceipts, JSON_THROW_ON_ERROR));
 
-        return [$summary, hash_final($review), $timing, $instant];
+        return [$summary, hash_final($review), $timing, $instant, $qrReceipts];
     }
 
     /** @return array{ClosingSnapshot, CarbonImmutable} */
     private function reviewedClosingSnapshot(CashRegisterShift $shift, User $actor, BigDecimal $counted, bool $exceptional, ?string $reviewToken): array
     {
-        [$summary, $expectedToken, $timing, $instant] = $this->closingReview($shift, $actor, $counted, $exceptional);
+        [$summary, $expectedToken, $timing, $instant, $qrReceipts] = $this->closingReview($shift, $actor, $counted, $exceptional);
         if ($summary['open_drafts_count'] > 0) {
             throw new InvalidArgumentException('Complete or discard the active POS sale before closing this shift.');
         }
@@ -523,6 +564,7 @@ final class CashRegisterShiftService
             'has_missing_receipt_evidence' => $summary['has_missing_receipt_evidence'],
             'closure_timing' => $timing,
             'exact' => $summary['exact'],
+            'confirmed_qr_receipts' => $qrReceipts,
         ], $instant];
     }
 
