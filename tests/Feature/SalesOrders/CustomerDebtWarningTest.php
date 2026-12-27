@@ -124,7 +124,7 @@ it('warns with exact company-wide delivered debt after receipt corrections witho
         $this->post(route('pos.sales.store'), $draft + ['intent' => 'payment'])->assertRedirect()->assertSessionHasNoErrors();
         $sale = SalesOrder::query()->whereBelongsTo($this->seller, 'user')->where('status', SalesOrderStatus::DRAFT)->sole();
         $token = $this->postJson(route('api.v1.pos.sales.handover-preview', $sale))->assertOk()->json('data.token');
-        $this->post(route('pos.sales.complete', $sale), ['handover_token' => $token, 'payment_mode' => 'qr', 'qr_confirmed' => true])
+        $this->post(route('pos.sales.complete', $sale), ['handover_token' => $token, 'payment_mode' => 'qr', 'qr_amount' => '2.00', 'qr_confirmed' => true])
             ->assertRedirect(route('pos.sales.completed'))->assertSessionHasNoErrors();
         expect($sale->refresh()->status)->toBe(SalesOrderStatus::COMPLETED)
             ->and($sale->payments()->sole()->cash_register_shift_id)->toBe($this->sellingShift->id);

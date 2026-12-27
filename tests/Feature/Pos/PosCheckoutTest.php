@@ -321,6 +321,7 @@ it('completes a manually confirmed QR sale without requiring a reference', funct
         ->post(route('pos.sales.complete', $order), [
             'handover_token' => ($this->handoverToken)($order),
             'payment_mode' => 'qr',
+            'qr_amount' => '200.00',
             'qr_confirmed' => true,
         ])
         ->assertRedirect(route('pos.sales.completed'));
@@ -332,7 +333,7 @@ it('completes a manually confirmed QR sale without requiring a reference', funct
         ->and($payment->cash_register_shift_id)->toBe($this->shift->id);
 });
 
-it('splits payment between cash and the automatically calculated QR remainder', function (): void {
+it('splits payment between cash and the confirmed QR amount', function (): void {
     $this->actingAs($this->cashier)->post(route('pos.sales.store'), ($this->draftPayload)());
     $order = SalesOrder::query()->sole();
 
@@ -341,6 +342,7 @@ it('splits payment between cash and the automatically calculated QR remainder', 
             'handover_token' => ($this->handoverToken)($order),
             'payment_mode' => 'split',
             'cash_amount' => 80,
+            'qr_amount' => '120.00',
             'qr_reference' => 'QR-123',
             'qr_confirmed' => true,
         ])
@@ -434,6 +436,7 @@ it('requires explicit QR confirmation', function (): void {
         ->post(route('pos.sales.complete', $order), [
             'handover_token' => ($this->handoverToken)($order),
             'payment_mode' => 'qr',
+            'qr_amount' => '200.00',
             'qr_confirmed' => false,
         ])
         ->assertSessionHasErrors('qr_confirmed');

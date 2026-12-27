@@ -80,15 +80,15 @@ it('collects the rounded quote without changing the POS sale or confusing change
         ->assertJsonPath('data.exact.cash_sales', $cash);
 })->with([
     [['payment_mode' => 'cash', 'cash_received' => 20], true],
-    [['payment_mode' => 'qr', 'qr_confirmed' => true], true],
-    [['payment_mode' => 'split', 'cash_amount' => 5, 'qr_confirmed' => true], true],
-    [['payment_mode' => 'qr', 'qr_confirmed' => true], false, 0],
-    [['payment_mode' => 'split', 'cash_amount' => '5', 'qr_confirmed' => true], false, 0],
+    [['payment_mode' => 'qr', 'qr_amount' => '10.13', 'qr_confirmed' => true], true],
+    [['payment_mode' => 'split', 'cash_amount' => 5, 'qr_amount' => '5.13', 'qr_confirmed' => true], true],
+    [['payment_mode' => 'qr', 'qr_amount' => '11', 'qr_confirmed' => true], false, 0],
+    [['payment_mode' => 'split', 'cash_amount' => '5', 'qr_amount' => '6', 'qr_confirmed' => true], false, 0],
     [['payment_mode' => 'cash', 'cash_received' => '20'], false, 0],
-    [['payment_mode' => 'qr', 'qr_confirmed' => true, 'collection_precision' => 3], false],
+    [['payment_mode' => 'qr', 'qr_amount' => '10.13', 'qr_confirmed' => true, 'collection_precision' => 3], false],
     [['payment_mode' => 'cash', 'cash_received' => '10.126'], false],
     [['payment_mode' => 'cash', 'cash_received' => '10.12'], false],
-    [['payment_mode' => 'split', 'cash_amount' => '5.001', 'qr_confirmed' => true], false],
+    [['payment_mode' => 'split', 'cash_amount' => '5.001', 'qr_amount' => '5.13', 'qr_confirmed' => true], false],
 ]);
 
 it('requires a fresh POS confirmation when the buyer changes without changing the commercial lines', function (?int $initial, ?int $replacement): void {
@@ -126,7 +126,7 @@ it('requires a fresh POS confirmation when the buyer changes without changing th
         ->and($order->items()->sole()->id)->toBe($lineId);
 
     $complete = route('pos.sales.complete', $order);
-    $payment = ['payment_mode' => 'qr', 'qr_confirmed' => true];
+    $payment = ['payment_mode' => 'qr', 'qr_amount' => '10.00', 'qr_confirmed' => true];
     $this->from($paymentPage)->post($complete, ['handover_token' => $token] + $payment)
         ->assertRedirect($paymentPage)
         ->assertSessionHasErrors(['payment' => 'The handover list is no longer available. Generate a new list.']);

@@ -281,7 +281,7 @@ it('cannot use another cashier or receiving shift to collect a POS checkout', fu
 
     $before = collectionState();
     $complete = $this->postJson(route('pos.sales.complete', $sale), [
-        'handover_token' => $token, 'payment_mode' => 'qr', 'qr_confirmed' => true,
+        'handover_token' => $token, 'payment_mode' => 'qr', 'qr_amount' => '2.00', 'qr_confirmed' => true,
     ]);
     if ($change === 'permission revoked') {
         $complete->assertForbidden();
