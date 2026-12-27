@@ -1898,7 +1898,6 @@
   "Agree on the split and verify the cash before confirming the QR payment.": "Agree on the split and verify the cash before confirming the QR payment.",
   "Expected QR remainder": "Expected QR remainder",
   "Expected QR amount": "Expected QR amount",
-  "Actual QR amount received": "Actual QR amount received",
   "Still to collect: {amount}. Complete the shortfall in this sale.": "Still to collect: {amount}. Complete the shortfall in this sale.",
   "QR excess received: {amount}. No automatic refund.": "QR excess received: {amount}. No automatic refund.",
   "If you cannot complete this sale, keep the proof and contact the register supervisor. Do not discard the sale.": "If you cannot complete this sale, keep the proof and contact the register supervisor. Do not discard the sale.",

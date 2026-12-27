@@ -1917,7 +1917,6 @@
   "Agree on the split and verify the cash before confirming the QR payment.": "Acuerde cómo dividir el pago y verifique el efectivo antes de confirmar el pago por QR.",
   "Expected QR remainder": "Importe restante previsto por QR",
   "Expected QR amount": "Importe previsto por QR",
-  "Actual QR amount received": "Importe real recibido por QR",
   "Still to collect: {amount}. Complete the shortfall in this sale.": "Falta cobrar {amount}. Complete el faltante en esta misma venta.",
   "QR excess received: {amount}. No automatic refund.": "Excedente recibido por QR: {amount}. No hay reembolso automático.",
   "If you cannot complete this sale, keep the proof and contact the register supervisor. Do not discard the sale.": "Si no puede completar la venta, conserve el comprobante y avise a la persona responsable de caja. No descarte la venta.",
