@@ -16,6 +16,7 @@ use App\Models\SalesOrder;
 use App\Models\User;
 use App\Services\PosSessionService;
 use App\Services\SaleAccessService;
+use App\Services\SaleActionHistoryService;
 use App\Services\SalesOrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,7 @@ final class PosController extends Controller
         private readonly SalesOrderService $salesOrderService,
         private readonly PosSessionService $posSessionService,
         private readonly SaleAccessService $saleAccess,
+        private readonly SaleActionHistoryService $saleActionHistory,
     ) {}
 
     public function index(): InertiaResponse
@@ -93,7 +95,10 @@ final class PosController extends Controller
         );
 
         return Inertia::render('Pos/Sales/Show/Index', [
-            'order' => (new SalesOrderResource($order))->resolve(),
+            'order' => [
+                ...(new SalesOrderResource($order))->resolve(),
+                'action_history' => $this->saleActionHistory->forAuthorizedSale($order),
+            ],
         ]);
     }
 

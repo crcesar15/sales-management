@@ -24,17 +24,18 @@ import FulfillmentDialog from "../Components/FulfillmentDialog.vue";
 import OrderItemsTable from "../Components/OrderItemsTable.vue";
 import OrderPaymentsTable from "../Components/OrderPaymentsTable.vue";
 import ReceiptCorrectionHistory from "../Components/ReceiptCorrectionHistory.vue";
+import SaleActionHistory from "../Components/SaleActionHistory.vue";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
 import { useReceptionDraftGuard as useDraftGuard } from "../../ReceptionOrders/useReceptionDraftGuard";
-import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderResponse } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderDetailResponse } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
 
 // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-const props = defineProps<{ order: SalesOrderResponse; saleActions: SalesOrderActions; collection?: AdminCollectionContext } & ReceiptReassignmentOptions>();
+const props = defineProps<{ order: SalesOrderDetailResponse; saleActions: SalesOrderActions; collection?: AdminCollectionContext } & ReceiptReassignmentOptions>();
 
 const toast = useToast();
 const { t } = useI18n();
@@ -542,6 +543,7 @@ function cancelOrder(reason: string): void {
         </aside>
       </div>
 
+      <SaleActionHistory :entries="order.action_history" class="mt-4" />
       <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
       <div class="@container flex justify-end">
         <Button
@@ -572,6 +574,7 @@ function cancelOrder(reason: string): void {
             <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" label-payment-application class="mt-4" />
           </template>
         </Card>
+        <SaleActionHistory :entries="order.action_history" />
       </div>
       <aside class="col-span-12 lg:col-span-4">
         <div class="lg:sticky lg:top-4">

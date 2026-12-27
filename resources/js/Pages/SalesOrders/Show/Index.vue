@@ -4,7 +4,7 @@ import { shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
-import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderResponse } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderDetailResponse } from "@/Types/sales-order-types";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
@@ -12,13 +12,14 @@ import OrderItemsTable from "../Components/OrderItemsTable.vue";
 import OrderPaymentsTable from "../Components/OrderPaymentsTable.vue";
 import ReceiptCorrectionHistory from "../Components/ReceiptCorrectionHistory.vue";
 import SOPaymentsPanel from "../Components/SOPaymentsPanel.vue";
+import SaleActionHistory from "../Components/SaleActionHistory.vue";
 import SaleCancellationHistory from "../Components/SaleCancellationHistory.vue";
 import ExceptionalCancellationDialog from "./ExceptionalCancellationDialog.vue";
 
 defineOptions({ layout: AppLayout });
 
 // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-defineProps<{ order: SalesOrderResponse; collection?: AdminCollectionContext; canExceptionallyCancel: boolean } & ReceiptReassignmentOptions>();
+defineProps<{ order: SalesOrderDetailResponse; collection?: AdminCollectionContext; canExceptionallyCancel: boolean } & ReceiptReassignmentOptions>();
 const { t } = useI18n();
 const cancellationVisible = shallowRef(false);
 const pendingCollectionSaleId = shallowRef<number>();
@@ -51,6 +52,7 @@ const pendingCollectionSaleId = shallowRef<number>();
             <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" label-payment-application class="mt-4" />
           </template>
         </Card>
+        <SaleActionHistory :entries="order.action_history" />
       </div>
       <aside class="col-span-12 min-w-0 @min-[74rem]:col-span-4 @min-[74rem]:self-stretch">
         <div class="@min-[74rem]:sticky @min-[74rem]:top-4">

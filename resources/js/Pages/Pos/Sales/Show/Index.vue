@@ -6,14 +6,15 @@ import PosLayout from "@layouts/pos.vue";
 import OrderItemsTable from "@pages/SalesOrders/Components/OrderItemsTable.vue";
 import OrderPaymentsTable from "@pages/SalesOrders/Components/OrderPaymentsTable.vue";
 import OrderTotalsCard from "@pages/SalesOrders/Components/OrderTotalsCard.vue";
+import SaleActionHistory from "@pages/SalesOrders/Components/SaleActionHistory.vue";
 import SaleCancellationHistory from "@pages/SalesOrders/Components/SaleCancellationHistory.vue";
 import SalesOrderStatusStepper from "@pages/SalesOrders/Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "@pages/SalesOrders/Components/SalesOrderSummaryCard.vue";
-import type { SalesOrderResponse } from "@/Types/sales-order-types";
+import type { SalesOrderDetailResponse } from "@/Types/sales-order-types";
 
 defineOptions({ layout: PosLayout });
 
-defineProps<{ order: SalesOrderResponse }>();
+defineProps<{ order: SalesOrderDetailResponse }>();
 
 const { t } = useI18n();
 </script>
@@ -49,6 +50,7 @@ const { t } = useI18n();
               :applied-amount="order.exact.applied_amount" />
           </template>
         </Card>
+        <SaleActionHistory :entries="order.action_history" />
       </div>
       <aside class="col-span-12 lg:col-span-4">
         <div class="lg:sticky lg:top-4">

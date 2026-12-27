@@ -239,6 +239,16 @@ export interface SalesOrder {
 
 export type SalesOrderResponse = SalesOrder;
 
+export interface SaleActionHistoryEntry {
+  action: "edited" | "validated" | "reopened";
+  actor_name: string | null;
+  recorded_at: string;
+}
+
+export interface SalesOrderDetailResponse extends SalesOrderResponse {
+  action_history: SaleActionHistoryEntry[];
+}
+
 export interface SalesOrderActions {
   edit: boolean;
   manage: boolean;

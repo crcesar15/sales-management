@@ -24,6 +24,7 @@ use App\Services\AdminCollectionService;
 use App\Services\ReceiptReassignmentService;
 use App\Services\ReportingScopeService;
 use App\Services\SaleAccessService;
+use App\Services\SaleActionHistoryService;
 use App\Services\SalesOrderService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +43,7 @@ final class SalesOrderController extends Controller
         private readonly ReceiptReassignmentService $receiptReassignments,
         private readonly SaleAccessService $saleAccess,
         private readonly AdminCollectionService $adminCollections,
+        private readonly SaleActionHistoryService $saleActionHistory,
     ) {}
 
     public function index(IndexSalesOrderRequest $request): InertiaResponse
@@ -144,6 +146,7 @@ final class SalesOrderController extends Controller
             'order' => [
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
+                'action_history' => $this->saleActionHistory->forAuthorizedSale($salesOrder),
             ],
             'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
             'canExceptionallyCancel' => $this->salesOrderService->canExceptionallyCancelPosDraft($salesOrder, $actor),
@@ -195,6 +198,7 @@ final class SalesOrderController extends Controller
             'order' => [
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
+                'action_history' => $this->saleActionHistory->forAuthorizedSale($salesOrder),
             ],
             'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
             ...($collectionOnly
