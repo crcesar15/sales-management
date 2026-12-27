@@ -24,6 +24,7 @@ use App\Models\Store;
 use App\Models\User;
 use App\Models\VariantStoreLocation;
 use App\Services\SalesOrderService;
+use Tests\TestCase;
 
 beforeEach(function (): void {
     $this->store = Store::factory()->create(['status' => 'active']);
@@ -60,6 +61,8 @@ beforeEach(function (): void {
 });
 
 it('SalesAccess previews own POS fulfillment in FEFO order without changing inventory', function (): void {
+    preparePosHandoverExpiryFixtures($this, $this->expiredBatch, $this->firstBatch, $this->secondBatch);
+
     VariantStoreLocation::factory()->create(['product_variant_id' => $this->variant->id, 'store_id' => $this->store->id, 'location_code' => 'A-03']);
     $order = createPosOrder($this->cashier, $this->variant, 7);
 
@@ -115,6 +118,8 @@ it('SalesAccess rejects a preview for a visible draft owned by another cashier a
 });
 
 it('tracks remaining stock across duplicate variant lines', function (): void {
+    preparePosHandoverExpiryFixtures($this, $this->expiredBatch, $this->firstBatch, $this->secondBatch);
+
     $order = createPosOrder($this->cashier, $this->variant, 6, true);
 
     $this->actingAs($this->cashier, 'sanctum')
@@ -124,6 +129,8 @@ it('tracks remaining stock across duplicate variant lines', function (): void {
 });
 
 it('SalesAccess reports only fulfillable stock in POS product search', function (): void {
+    preparePosHandoverExpiryFixtures($this, $this->expiredBatch, $this->firstBatch, $this->secondBatch);
+
     VariantStoreLocation::factory()->create(['product_variant_id' => $this->variant->id, 'store_id' => $this->store->id, 'location_code' => 'B-12']);
     $this->actingAs($this->cashier, 'sanctum')
         ->getJson(route('api.v1.variants.search', [
@@ -144,12 +151,24 @@ it('SalesAccess rejects unscoped POS variant searches requesting sale location',
     }
     $this->actingAs($this->cashier, 'sanctum');
     if ($context === 'revoked') {
+        preparePosHandoverExpiryFixtures($this, $this->expiredBatch, $this->firstBatch, $this->secondBatch);
+
         $this->getJson(route('api.v1.variants.search', $query))->assertOk()->assertJsonPath('data.0.stock', 10);
         $this->cashier->stores()->detach($this->store);
     }
     $this->getJson(route('api.v1.variants.search', $query))->assertStatus($context === 'missing' ? 422 : 403)
         ->assertJsonMissingPath('data');
 })->with(['missing', 'foreign', 'revoked']);
+
+function preparePosHandoverExpiryFixtures(TestCase $test, Batch $expiredBatch, Batch $firstBatch, Batch $secondBatch): void
+{
+    // UTC is already on December 27, but the La Paz business date is December 26.
+    $test->travelTo('2026-12-27T02:02:57Z');
+
+    $expiredBatch->updateQuietly(['expiry_date' => now('America/La_Paz')->subDay()->toDateString()]);
+    $firstBatch->updateQuietly(['expiry_date' => now()->addWeek()->toDateString()]);
+    $secondBatch->updateQuietly(['expiry_date' => now()->addMonth()->toDateString()]);
+}
 
 function createPosOrder(User $cashier, ProductVariant $variant, int $quantity, bool $duplicateLines = false): SalesOrder
 {

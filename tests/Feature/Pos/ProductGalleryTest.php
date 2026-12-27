@@ -135,9 +135,11 @@ it('filters the catalog by brand and category', function (): void {
 });
 
 it('uses sellable inventory from assigned active stores for availability', function (): void {
+    $this->travelTo('2026-12-27T02:02:57Z');
+
     $store = Store::factory()->create(['status' => 'active']);
     $this->user->stores()->attach($store);
-    $variant = ProductVariant::factory()->create(['product_id' => Product::factory()->create()->id]);
+    $variant = ProductVariant::factory()->for(Product::factory()->state(['name' => 'Available product']))->create();
     Batch::factory()->create([
         'product_variant_id' => $variant->id,
         'store_id' => $store->id,
@@ -145,13 +147,13 @@ it('uses sellable inventory from assigned active stores for availability', funct
         'remaining_quantity' => 3,
         'expiry_date' => now()->addDay(),
     ]);
-    $unavailableVariant = ProductVariant::factory()->create(['product_id' => Product::factory()->create()->id]);
+    $unavailableVariant = ProductVariant::factory()->for(Product::factory()->state(['name' => 'Expired product']))->create();
     Batch::factory()->create([
         'product_variant_id' => $unavailableVariant->id,
         'store_id' => $store->id,
         'status' => 'active',
         'remaining_quantity' => 3,
-        'expiry_date' => now()->subDay(),
+        'expiry_date' => now('America/La_Paz')->subDay()->toDateString(),
     ]);
 
     actingAs($this->user)

@@ -70,7 +70,7 @@ test('compact Administration Edit handover explains the preview and requires rev
   });
 
   const writes: Request[] = [];
-  let editPage: { props: Record<string, unknown> } | undefined;
+  const pageState: { editPage?: { props: Record<string, unknown> } } = {};
   // Register last so an unexpected write cannot reach the shell or go to Laravel.
   await page.route('**/*', route => {
     const request = route.request();
@@ -78,6 +78,7 @@ test('compact Administration Edit handover explains the preview and requires rev
     const path = new URL(request.url()).pathname;
     if (method === 'GET' || method === 'HEAD') return path === fulfillPath ? route.abort() : route.fallback();
     writes.push(request);
+    const { editPage } = pageState;
     if (!editPage || method !== 'PATCH' || path !== fulfillPath || request.headers()['x-inertia'] !== 'true') return route.abort();
     // Model the final Inertia page after Laravel redirects back withErrors(), not an API 422.
     return route.fulfill({ headers: { 'x-inertia': 'true' }, json: {
@@ -86,7 +87,7 @@ test('compact Administration Edit handover explains the preview and requires rev
   });
 
   await page.goto(editPath);
-  editPage = JSON.parse((await page.locator('script[data-page="app"][type="application/json"]').textContent()) ?? '');
+  pageState.editPage = JSON.parse((await page.locator('script[data-page="app"][type="application/json"]').textContent()) ?? '');
   await page.getByRole('button', { name: 'Entrega de productos', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: /^Entrega de productos(?:\s|$)/i });
   await expect(dialog).toBeVisible();
