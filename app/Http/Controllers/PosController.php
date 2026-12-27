@@ -18,12 +18,14 @@ use App\Services\PosSessionService;
 use App\Services\SaleAccessService;
 use App\Services\SaleActionHistoryService;
 use App\Services\SalesOrderService;
+use App\Services\SalesReceiptProofService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use InvalidArgumentException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class PosController extends Controller
 {
@@ -32,6 +34,7 @@ final class PosController extends Controller
         private readonly PosSessionService $posSessionService,
         private readonly SaleAccessService $saleAccess,
         private readonly SaleActionHistoryService $saleActionHistory,
+        private readonly SalesReceiptProofService $receiptProof,
     ) {}
 
     public function index(): InertiaResponse
@@ -85,21 +88,23 @@ final class PosController extends Controller
 
     public function salesShow(Request $request, SalesOrder $salesOrder): InertiaResponse
     {
-        $this->authorize(PermissionsEnum::POS_ACCESS);
-
-        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
-        $order = $this->salesOrderService->getPosVisibleOrder(
-            $salesOrder,
-            $actor,
-            $this->currentSalesShift($actor),
-        );
+        $order = $this->getVisibleSale($request, $salesOrder);
+        $order->load(['receipts' => fn ($receipts) => $receipts->orderBy('id'), 'receipts.media', 'receipts.payment']);
 
         return Inertia::render('Pos/Sales/Show/Index', [
             'order' => [
-                ...(new SalesOrderResource($order))->resolve(),
+                ...(new SalesOrderResource($order, posProof: true))->resolve($request),
                 'action_history' => $this->saleActionHistory->forAuthorizedSale($order),
             ],
         ]);
+    }
+
+    public function downloadReceiptProof(Request $request, SalesOrder $salesOrder, int $receipt): StreamedResponse
+    {
+        $order = $this->getVisibleSale($request, $salesOrder);
+        $salesReceipt = $order->receipts()->with('media')->findOrFail($receipt);
+
+        return $this->receiptProof->download($salesReceipt);
     }
 
     public function store(StorePosSaleRequest $request): RedirectResponse
@@ -198,6 +203,14 @@ final class PosController extends Controller
         }
 
         return redirect()->route('pos')->with('success', 'Sale draft discarded.');
+    }
+
+    private function getVisibleSale(Request $request, SalesOrder $salesOrder): SalesOrder
+    {
+        $this->authorize(PermissionsEnum::POS_ACCESS);
+        $actor = $request->user() ?? throw new RuntimeException('Unauthenticated.');
+
+        return $this->salesOrderService->getPosVisibleOrder($salesOrder, $actor, $this->currentSalesShift($actor));
     }
 
     private function currentSalesShift(User $actor): ?CashRegisterShift

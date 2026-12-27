@@ -11,6 +11,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin SalesReceipt */
 final class SalesReceiptResource extends JsonResource
 {
+    public function __construct($resource, private readonly bool $posProof = false)
+    {
+        parent::__construct($resource);
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
@@ -33,7 +38,9 @@ final class SalesReceiptResource extends JsonResource
             'registered_at' => $this->registered_at->toISOString(),
             'confirmed_at' => $this->confirmed_at?->toISOString(),
             'reference' => $this->reference,
-            'proof_url' => $this->proof() === null ? null : route('sales-orders.receipts.proof', [$this->sales_order_id, $this->id]),
+            'proof_url' => $this->proof() === null
+                ? null
+                : route($this->posProof ? 'pos.sales.receipts.proof' : 'sales-orders.receipts.proof', [$this->sales_order_id, $this->id]),
         ];
     }
 }

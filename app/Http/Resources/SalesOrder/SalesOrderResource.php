@@ -11,6 +11,7 @@ use App\Http\Resources\Store\StoreResource;
 use App\Http\Resources\User\UserResource;
 use App\Models\CashRegisterShift;
 use App\Models\SalesOrderPayment;
+use App\Models\SalesReceipt;
 use App\Models\User;
 use App\Services\ShiftAccessService;
 use Brick\Math\RoundingMode;
@@ -20,6 +21,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin \App\Models\SalesOrder */
 final class SalesOrderResource extends JsonResource
 {
+    public function __construct($resource, private readonly bool $posProof = false)
+    {
+        parent::__construct($resource);
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -102,7 +108,9 @@ final class SalesOrderResource extends JsonResource
                     ...($payment->relationLoaded('receivingStore') ? ['receiving_store_name' => $payment->receivingStore?->name] : []),
                 ])->values()->all()
                 : [],
-            'receipts' => $this->whenLoaded('receipts', fn () => SalesReceiptResource::collection($this->receipts)->resolve($request)),
+            'receipts' => $this->whenLoaded('receipts', fn () => $this->posProof
+                ? $this->receipts->map(fn (SalesReceipt $receipt): array => (new SalesReceiptResource($receipt, posProof: true))->resolve($request))->values()->all()
+                : SalesReceiptResource::collection($this->receipts)->resolve($request)),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];
