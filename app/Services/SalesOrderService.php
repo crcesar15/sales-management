@@ -32,11 +32,13 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * @phpstan-type HandoverAllocation array{
@@ -63,6 +65,7 @@ final class SalesOrderService
         private readonly SaleAccessService $saleAccess,
         private readonly ReportingScopeService $receiptScope,
         private readonly ShiftAccessService $shiftAccess,
+        private readonly SalesReceiptProofService $proofs,
     ) {}
 
     /**
@@ -276,34 +279,46 @@ final class SalesOrderService
             throw new InvalidArgumentException('The handover list is currently being used. Generate a new list.');
         }
 
+        $retainedProofs = [];
         try {
-            $completedOrder = DB::transaction(function () use ($order, $data, $actor, $handoverToken): SalesOrder {
-                $this->clock->lock();
-                $shift = $this->requiredPosShift($actor, true);
-                $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-                $this->assertPosDraft($lockedOrder, $actor, $shift);
-                $this->assertPosItemsAvailable($lockedOrder);
-                $lockedOrder->load('items');
+            try {
+                $completedOrder = DB::transaction(function () use ($order, $data, $actor, $handoverToken, &$retainedProofs): SalesOrder {
+                    $this->clock->lock();
+                    $shift = $this->requiredPosShift($actor, true);
+                    $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
+                    $this->assertPosDraft($lockedOrder, $actor, $shift);
+                    $this->assertPosItemsAvailable($lockedOrder);
+                    $lockedOrder->load('items');
 
-                $preview = $this->handoverPreview($handoverToken, $lockedOrder, $actor);
-                $precision = (int) Setting::get('decimal_precision', 2);
-                if (($preview['collection_precision'] ?? null) !== $precision
-                    || (isset($data['collection_precision']) && (int) $data['collection_precision'] !== $precision)) {
-                    throw new InvalidArgumentException(__('The collection precision changed. Refresh the payment and confirm it again.'));
+                    $preview = $this->handoverPreview($handoverToken, $lockedOrder, $actor);
+                    $precision = (int) Setting::get('decimal_precision', 2, locked: true);
+                    if (($preview['collection_precision'] ?? null) !== $precision
+                        || (isset($data['collection_precision']) && (int) $data['collection_precision'] !== $precision)) {
+                        throw new InvalidArgumentException(__('The collection precision changed. Refresh the payment and confirm it again.'));
+                    }
+                    if (($preview['context'] ?? null) !== 'pos'
+                        || ($preview['shift_id'] ?? null) !== $shift->id
+                        || ($preview['order_fingerprint'] ?? null) !== $this->orderFingerprint($lockedOrder)) {
+                        throw new InvalidArgumentException('The handover list is no longer available. Generate a new list.');
+                    }
+
+                    $total = $this->requirePositiveTotal($lockedOrder);
+                    if (! $this->isUnpaidAndUndelivered($lockedOrder)) {
+                        throw new InvalidArgumentException('This POS draft is not available for the current shift.');
+                    }
+                    $payments = $this->posPayments($data, $total, $precision);
+                    $this->validateLockedDraft($lockedOrder, $actor);
+                    $this->postPosReceipts($lockedOrder, $shift, $actor, $payments, $total, $precision, $data, $retainedProofs);
+
+                    return $this->fulfillUsingPreview($lockedOrder, $preview['allocations'], $actor, pos: true);
+                });
+            } catch (Throwable $exception) {
+                foreach ($retainedProofs as $path) {
+                    $this->proofs->discardRetainedPath($path);
                 }
-                if (($preview['context'] ?? null) !== 'pos'
-                    || ($preview['shift_id'] ?? null) !== $shift->id
-                    || ($preview['order_fingerprint'] ?? null) !== $this->orderFingerprint($lockedOrder)) {
-                    throw new InvalidArgumentException('The handover list is no longer available. Generate a new list.');
-                }
 
-                $total = $this->requirePositiveTotal($lockedOrder);
-                $payments = $this->posPayments($data, $total, $precision);
-                $this->validateLockedDraft($lockedOrder, $actor);
-                $paidOrder = $this->recordPayments($lockedOrder, $payments, $actor, $precision, $shift);
-
-                return $this->fulfillUsingPreview($paidOrder, $preview['allocations'], $actor, pos: true);
-            });
+                throw $exception;
+            }
 
             Cache::forget($this->handoverPreviewCacheKey($handoverToken));
 
@@ -580,20 +595,17 @@ final class SalesOrderService
     }
 
     /** @param array<int, array{payment_method: string, amount: int|float|string, reference?: string|null, tendered_amount?: int|float|string|null, change_amount?: int|float|string}> $payments */
-    private function recordPayments(SalesOrder $order, array $payments, User $actor, ?int $confirmedPrecision, ?CashRegisterShift $checkoutShift = null): SalesOrder
+    private function recordPayments(SalesOrder $order, array $payments, User $actor, ?int $confirmedPrecision): SalesOrder
     {
-        return DB::transaction(function () use ($order, $payments, $actor, $confirmedPrecision, $checkoutShift): SalesOrder {
+        return DB::transaction(function () use ($order, $payments, $actor, $confirmedPrecision): SalesOrder {
             $this->clock->lock();
-            // POS already locked its original shift; Administration locks the collector's shift before the sale.
-            $shift = $checkoutShift ?? $this->saleAccess->ownReceivingShift($actor, lock: true);
+            $shift = $this->saleAccess->ownReceivingShift($actor, lock: true);
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-            if ($checkoutShift === null) {
-                $currentActor = User::query()->find($actor->id);
-                abort_if($currentActor === null || $currentActor->status !== 'active', 401);
-                abort_unless($this->saleAccess->canCollect($currentActor, $lockedOrder), 403);
-                if ($shift !== null) {
-                    abort_unless($this->saleAccess->canReceiveInShift($currentActor, $shift), 403);
-                }
+            $currentActor = User::query()->find($actor->id);
+            abort_if($currentActor === null || $currentActor->status !== 'active', 401);
+            abort_unless($this->saleAccess->canCollect($currentActor, $lockedOrder), 403);
+            if ($shift !== null) {
+                abort_unless($this->saleAccess->canReceiveInShift($currentActor, $shift), 403);
             }
             if (! $this->hasPayableStatus($lockedOrder)) {
                 throw new InvalidArgumentException('Only validated or fulfilled orders can receive payments.');
@@ -670,16 +682,7 @@ final class SalesOrderService
 
             $data = $this->normalizeReceiptInput($input);
             $operation = $data['operation_id'];
-            $operationData = [
-                $actor->id, $order->id, $shift->id, $data['payment_method']->value,
-                $data['received_amount']->strippedOfTrailingZeros()->toString(),
-                $data['tendered_amount']?->strippedOfTrailingZeros()->toString(), $data['reference'],
-                $data['effective_business_date'], $data['effective_at']?->toISOString(), $data['qr_confirmed'],
-            ];
-            if ($proofFingerprint !== null) {
-                $operationData[] = $proofFingerprint;
-            }
-            $fingerprint = hash('sha256', json_encode($operationData, JSON_THROW_ON_ERROR));
+            $fingerprint = $this->receiptFingerprint($order, $shift, $actor, $data, $proofFingerprint);
             $original = SalesReceipt::query()->where('operation_id', $operation)->lockForUpdate()->first();
             if ($original !== null) {
                 if (! hash_equals($original->operation_fingerprint, $fingerprint)
@@ -771,24 +774,54 @@ final class SalesOrderService
                 'tendered_amount' => $tendered,
                 'change_amount' => $tendered?->minus($received),
             ];
-            $payment = null;
-            if ($split['applied']->isPositive()) {
-                $payment = $this->postPaymentApplication($order, $actor, $split['applied'], array_replace($evidence, [
-                    'change_amount' => $evidence['change_amount'] ?? 0,
-                ]));
-                $this->savePaymentPosition($order, $split['balance']);
-            }
 
-            return SalesReceipt::create($evidence + [
-                'operation_id' => $operation,
-                'operation_fingerprint' => $fingerprint,
-                'sales_order_id' => $order->id,
-                'sales_order_payment_id' => $payment?->id,
-                'user_id' => $actor->id,
-                'registered_at' => $registeredAt,
-                'confirmed_at' => $cash ? null : $registeredAt,
-            ]);
+            return $this->persistReceipt(
+                $order, $actor, $evidence, $split['applied'], $operation, $fingerprint,
+                $registeredAt, $cash ? null : $registeredAt, $split['balance'],
+            );
         });
+    }
+
+    /**
+     * @param  array{payment_method: PaymentMethod, received_amount: BigDecimal, tendered_amount: ?BigDecimal, reference: ?string, effective_business_date: string, effective_at: ?CarbonImmutable, qr_confirmed: bool}  $data
+     */
+    private function receiptFingerprint(SalesOrder $order, CashRegisterShift $shift, User $actor, array $data, ?string $proofFingerprint): string
+    {
+        $operationData = [
+            $actor->id, $order->id, $shift->id, $data['payment_method']->value,
+            $data['received_amount']->strippedOfTrailingZeros()->toString(),
+            $data['tendered_amount']?->strippedOfTrailingZeros()->toString(), $data['reference'],
+            $data['effective_business_date'], $data['effective_at']?->toISOString(), $data['qr_confirmed'],
+        ];
+        if ($proofFingerprint !== null) {
+            $operationData[] = $proofFingerprint;
+        }
+
+        return hash('sha256', json_encode($operationData, JSON_THROW_ON_ERROR));
+    }
+
+    /** @param array<string, mixed> $evidence */
+    private function persistReceipt(SalesOrder $order, User $actor, array $evidence, BigDecimal $applied, string $operation, string $fingerprint, CarbonImmutable $registeredAt, ?CarbonImmutable $confirmedAt, ?BigDecimal $balanceAfter = null): SalesReceipt
+    {
+        $payment = null;
+        if ($applied->isPositive()) {
+            $payment = $this->postPaymentApplication($order, $actor, $applied, array_replace($evidence, [
+                'change_amount' => $evidence['change_amount'] ?? 0,
+            ]));
+            if ($balanceAfter !== null) {
+                $this->savePaymentPosition($order, $balanceAfter);
+            }
+        }
+
+        return SalesReceipt::create($evidence + [
+            'operation_id' => $operation,
+            'operation_fingerprint' => $fingerprint,
+            'sales_order_id' => $order->id,
+            'sales_order_payment_id' => $payment?->id,
+            'user_id' => $actor->id,
+            'registered_at' => $registeredAt,
+            'confirmed_at' => $confirmedAt,
+        ]);
     }
 
     private function assertReceiptCollectionStatus(SalesOrder $order): void
@@ -1729,60 +1762,99 @@ final class SalesOrderService
 
     /**
      * @param  array<string, mixed>  $data
-     * @return array<int, array{payment_method: string, amount: string, reference: string|null, tendered_amount: string|null, change_amount: string}>
+     * @return list<array{payment_method: PaymentMethod, received_amount: BigDecimal, tendered_amount: ?BigDecimal, reference: ?string}>
      */
     private function posPayments(array $data, BigDecimal $balance, int $precision): array
     {
         $total = $this->money->roundForCollection($balance, $precision);
-        $reference = isset($data['qr_reference']) ? mb_trim((string) $data['qr_reference']) : null;
-        $reference = $reference === '' ? null : $reference;
+        $cashOnly = $data['payment_mode'] === PaymentMethod::CASH->value;
+        $qrOnly = $data['payment_mode'] === PaymentMethod::QR->value;
+        $cash = BigDecimal::zero();
+        $payments = [];
 
-        if ($data['payment_mode'] === PaymentMethod::CASH->value) {
-            $received = $this->manualReceipt($data['cash_received'], $precision);
-            if ($received->isLessThan($total)) {
-                throw new InvalidArgumentException('Cash received must cover the sale total.');
+        if (! $qrOnly) {
+            $cash = $cashOnly ? $total : $this->manualReceipt($data['cash_amount'], $precision);
+            if (! $cashOnly && $cash->isGreaterThanOrEqualTo($total)) {
+                throw new InvalidArgumentException('Split cash amount must be less than the sale total.');
             }
-
-            return [[
-                'payment_method' => PaymentMethod::CASH->value,
-                'amount' => (string) $total,
-                'reference' => null,
-                'tendered_amount' => (string) $received,
-                'change_amount' => (string) $received->minus($total),
-            ]];
+            $tendered = $cashOnly || isset($data['cash_received'])
+                ? $this->manualReceipt($data['cash_received'] ?? null, $precision) : $cash;
+            if ($tendered->isLessThan($cash)) {
+                throw new InvalidArgumentException($cashOnly
+                    ? 'Cash received must cover the sale total.'
+                    : __('Cash tender must cover the amount received.'));
+            }
+            $reference = mb_trim((string) ($data['cash_reference'] ?? ''));
+            $payments[] = [
+                'payment_method' => PaymentMethod::CASH,
+                'received_amount' => $cash,
+                'tendered_amount' => $tendered,
+                'reference' => $reference === '' ? null : $reference,
+            ];
         }
-
-        if ($data['payment_mode'] === PaymentMethod::QR->value) {
-            return [[
-                'payment_method' => PaymentMethod::QR->value,
-                'amount' => (string) $total,
-                'reference' => $reference,
+        if (! $cashOnly) {
+            $qr = $this->manualReceipt($this->exactReceiptInputAmount($data['qr_amount'] ?? null)->toString(), $precision);
+            if ($qr->isLessThan($total->minus($cash))) {
+                throw new InvalidArgumentException(__('The confirmed payment does not cover the sale total.'));
+            }
+            $reference = mb_trim((string) ($data['qr_reference'] ?? ''));
+            $payments[] = [
+                'payment_method' => PaymentMethod::QR,
+                'received_amount' => $qr,
                 'tendered_amount' => null,
-                'change_amount' => '0',
-            ]];
+                'reference' => $reference === '' ? null : $reference,
+            ];
         }
 
-        $cashAmount = $this->manualReceipt($data['cash_amount'], $precision);
-        if ($cashAmount->isGreaterThanOrEqualTo($total)) {
-            throw new InvalidArgumentException('Split cash amount must be less than the sale total.');
+        return $payments;
+    }
+
+    /**
+     * @param  list<array{payment_method: PaymentMethod, received_amount: BigDecimal, tendered_amount: ?BigDecimal, reference: ?string}>  $payments
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $retainedProofs
+     */
+    private function postPosReceipts(SalesOrder $order, CashRegisterShift $shift, User $actor, array $payments, BigDecimal $remaining, int $precision, array $data, array &$retainedProofs): void
+    {
+        $register = $shift->register ?? throw new InvalidArgumentException('No open receiving shift was found for this cashier.');
+        $now = now()->toImmutable();
+        $date = $now->setTimezone($this->clock->currentZone(locked: true))->toDateString();
+        foreach ($payments as $component) {
+            $method = $component['payment_method'];
+            $received = $component['received_amount'];
+            $tendered = $component['tendered_amount'];
+            $split = $this->money->splitCollection($remaining, $received, $precision);
+            $field = $method->value . '_proof';
+            $proof = $data[$field] ?? null;
+            $fingerprint = $proof instanceof UploadedFile ? $this->proofs->fingerprint($proof, $field) : null;
+            $evidence = $component + [
+                'cash_register_shift_id' => $shift->id,
+                'receiving_store_id' => $register->store_id,
+                'effective_at' => $now,
+                'effective_business_date' => $date,
+                'monetary_precision' => $precision,
+                'settlement_rounding' => $split['settlement_rounding'],
+                'excess_amount' => $split['excess'],
+                'change_amount' => $tendered?->minus($received),
+            ];
+            $confirmedAt = $method === PaymentMethod::QR ? $now : null;
+            $receipt = $this->persistReceipt(
+                $order, $actor, $evidence, $split['applied'], (string) Str::uuid(),
+                $this->receiptFingerprint($order, $shift, $actor, $component + [
+                    'effective_at' => $now,
+                    'effective_business_date' => $date,
+                    'qr_confirmed' => $confirmedAt !== null,
+                ], $fingerprint),
+                $now, $confirmedAt,
+            );
+            if ($proof instanceof UploadedFile && $fingerprint !== null) {
+                $retainedProofs[] = $this->proofs->retain($receipt, $proof, $fingerprint, $field);
+            }
+            $remaining = $split['balance'];
         }
 
-        return [
-            [
-                'payment_method' => PaymentMethod::CASH->value,
-                'amount' => (string) $cashAmount,
-                'reference' => null,
-                'tendered_amount' => (string) $cashAmount,
-                'change_amount' => '0',
-            ],
-            [
-                'payment_method' => PaymentMethod::QR->value,
-                'amount' => (string) $total->minus($cashAmount),
-                'reference' => $reference,
-                'tendered_amount' => null,
-                'change_amount' => '0',
-            ],
-        ];
+        $this->savePaymentPosition($order, $remaining);
+        activity('sales_order')->performedOn($order)->causedBy($actor)->log("Order {$order->id} paid");
     }
 
     /** @param array<string, mixed> $item */
