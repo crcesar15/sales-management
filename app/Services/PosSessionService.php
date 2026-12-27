@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\User;
+use App\Support\QrClosureReview;
 use Illuminate\Database\Eloquent\Collection;
 use InvalidArgumentException;
 
@@ -65,12 +66,13 @@ final class PosSessionService
         ?string $discrepancyReason = null,
         ?string $reviewToken = null,
         bool $exceptional = false,
+        ?QrClosureReview $qrReview = null,
     ): CashRegisterShift {
         $shift = $this->requiredCurrentShift($user);
 
         return $exceptional
-            ? $this->shiftService->forceCloseShift($shift, $user, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, pos: true)
-            : $this->shiftService->closeShift($shift, $closingBalance, $user, $closingNotes, $discrepancyReason, $reviewToken, pos: true);
+            ? $this->shiftService->forceCloseShift($shift, $user, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, pos: true, qrReview: $qrReview)
+            : $this->shiftService->closeShift($shift, $closingBalance, $user, $closingNotes, $discrepancyReason, $reviewToken, pos: true, qrReview: $qrReview);
     }
 
     public function addMovement(User $user, string $type, float|string $amount, string $reason): CashRegisterShift

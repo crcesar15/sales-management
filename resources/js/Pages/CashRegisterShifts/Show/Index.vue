@@ -13,6 +13,7 @@ import MovementList from "@pages/CashRegisterShifts/Show/Components/MovementList
 import CorrectionDialog from "@pages/CashRegisterShifts/Show/Components/CorrectionDialog.vue";
 import CorrectionHistory from "@pages/CashRegisterShifts/Show/Components/CorrectionHistory.vue";
 import ReceiptCorrectionHistory from "@pages/SalesOrders/Components/ReceiptCorrectionHistory.vue";
+import QrClosureEvidence from "@pages/CashRegisterShifts/Components/QrClosureEvidence.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useAuth } from "@composables/useAuth";
@@ -240,6 +241,8 @@ function cancelClose(): void {
         </div>
       </template>
     </Card>
+
+    <QrClosureEvidence v-if="!isOpen && reconciliation.qr_review" :review="reconciliation.qr_review" />
 
     <Card v-if="!isOpen && (comparison || hasHistoricalCorrections)" class="min-w-0">
       <template #content>

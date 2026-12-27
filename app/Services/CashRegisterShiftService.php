@@ -15,6 +15,7 @@ use App\Models\CashRegisterShift;
 use App\Models\SalesOrder;
 use App\Models\SalesReceipt;
 use App\Models\User;
+use App\Support\QrClosureReview;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use HashContext;
@@ -27,6 +28,7 @@ use LogicException;
  * @phpstan-import-type ClosingSnapshot from CashRegisterShift
  * @phpstan-import-type ClosureTiming from CashRegisterShift
  * @phpstan-import-type ConfirmedQrReceipt from CashRegisterShift
+ * @phpstan-import-type QrAttestation from QrClosureReview
  *
  * @phpstan-type ShiftReconciliation array{
  *     opening_balance: float, cash_sales: float, cash_sales_count: int, cash_in: float, cash_out: float,
@@ -165,7 +167,7 @@ final class CashRegisterShiftService
             $this->validateTransition($lockedShift->status->value, $this->closingStatus($exceptional)->value);
 
             $counted = CashRegisterPrecision::validate($closingBalance, null, movement: false);
-            [$summary, $reviewToken, $timing] = $this->closingReview($lockedShift, $currentActor, $counted, $exceptional);
+            [$summary, $reviewToken, $timing, , $qrReceipts] = $this->closingReview($lockedShift, $currentActor, $counted, $exceptional);
 
             return [
                 ...$summary,
@@ -177,6 +179,10 @@ final class CashRegisterShiftService
                     'difference' => $counted->minus($summary['exact']['expected_closing'])->toString(),
                 ],
                 'review_token' => $reviewToken,
+                ...($qrReceipts === [] ? [] : ['qr_receipts' => array_map(static fn (array $receipt): array => [
+                    'receipt_id' => $receipt['receipt_id'],
+                    'received_amount' => $receipt['received_amount'],
+                ], $qrReceipts)]),
             ];
         });
     }
@@ -189,8 +195,9 @@ final class CashRegisterShiftService
         ?string $discrepancyReason = null,
         ?string $reviewToken = null,
         bool $pos = false,
+        ?QrClosureReview $qrReview = null,
     ): CashRegisterShift {
-        return $this->confirmClosing($shift, $actor, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, false, $pos);
+        return $this->confirmClosing($shift, $actor, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, false, $pos, $qrReview);
     }
 
     public function forceCloseShift(
@@ -201,8 +208,9 @@ final class CashRegisterShiftService
         ?string $discrepancyReason = null,
         ?string $reviewToken = null,
         bool $pos = false,
+        ?QrClosureReview $qrReview = null,
     ): CashRegisterShift {
-        return $this->confirmClosing($shift, $manager, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, true, $pos);
+        return $this->confirmClosing($shift, $manager, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, true, $pos, $qrReview);
     }
 
     /**
@@ -289,15 +297,16 @@ final class CashRegisterShiftService
         ?string $reviewToken,
         bool $exceptional,
         bool $pos,
+        ?QrClosureReview $qrReview,
     ): CashRegisterShift {
-        return DB::transaction(function () use ($shift, $actor, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, $exceptional, $pos): CashRegisterShift {
+        return DB::transaction(function () use ($shift, $actor, $closingBalance, $closingNotes, $discrepancyReason, $reviewToken, $exceptional, $pos, $qrReview): CashRegisterShift {
             $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
             $currentActor = $this->authorizeLockedClose($actor, $lockedShift, $exceptional, $pos);
             $status = $this->closingStatus($exceptional);
             $this->validateTransition($lockedShift->status->value, $status->value);
 
             $counted = CashRegisterPrecision::validate($closingBalance, null, movement: false);
-            [$snapshot, $closedAt] = $this->reviewedClosingSnapshot($lockedShift, $currentActor, $counted, $exceptional, $reviewToken);
+            [$snapshot, $closedAt] = $this->reviewedClosingSnapshot($lockedShift, $currentActor, $counted, $exceptional, $reviewToken, $qrReview);
             $expected = $snapshot['exact']['expected_closing'];
             $difference = $counted->minus($expected);
 
@@ -548,8 +557,14 @@ final class CashRegisterShiftService
     }
 
     /** @return array{ClosingSnapshot, CarbonImmutable} */
-    private function reviewedClosingSnapshot(CashRegisterShift $shift, User $actor, BigDecimal $counted, bool $exceptional, ?string $reviewToken): array
-    {
+    private function reviewedClosingSnapshot(
+        CashRegisterShift $shift,
+        User $actor,
+        BigDecimal $counted,
+        bool $exceptional,
+        ?string $reviewToken,
+        ?QrClosureReview $qrReview,
+    ): array {
         [$summary, $expectedToken, $timing, $instant, $qrReceipts] = $this->closingReview($shift, $actor, $counted, $exceptional);
         if ($summary['open_drafts_count'] > 0) {
             throw new InvalidArgumentException('Complete or discard the active POS sale before closing this shift.');
@@ -559,13 +574,57 @@ final class CashRegisterShiftService
             throw new InvalidArgumentException('The cash breakdown changed or has not been reviewed. Refresh it and confirm the close again.');
         }
 
-        return [[
+        $attestation = $this->validateQrReview($qrReceipts, $qrReview, $exceptional);
+
+        $snapshot = [
             'cash_sales_count' => $summary['cash_sales_count'],
             'has_missing_receipt_evidence' => $summary['has_missing_receipt_evidence'],
             'closure_timing' => $timing,
             'exact' => $summary['exact'],
             'confirmed_qr_receipts' => $qrReceipts,
-        ], $instant];
+        ];
+        if ($attestation !== null) {
+            $snapshot['qr_review'] = $attestation;
+        }
+
+        return [$snapshot, $instant];
+    }
+
+    /**
+     * @param  list<ConfirmedQrReceipt>  $receipts
+     * @return QrAttestation|null
+     */
+    private function validateQrReview(array $receipts, ?QrClosureReview $review, bool $exceptional): ?array
+    {
+        if ($receipts === []) {
+            if ($review !== null) {
+                throw new InvalidArgumentException('There are no QR receipts to attest to in this shift.');
+            }
+
+            return null;
+        }
+
+        if ($review === null || ! $review->attested) {
+            throw new InvalidArgumentException('Attest to the reviewed QR receipts before closing.');
+        }
+
+        $reviewedIds = array_column($receipts, 'receipt_id', 'receipt_id');
+        foreach ($review->pending as $incident) {
+            $id = $incident['receipt_id'];
+            if (! isset($reviewedIds[$id])) {
+                throw new InvalidArgumentException('QR incidents must identify distinct receipts in the reviewed shift.');
+            }
+            unset($reviewedIds[$id]);
+            if (blank($incident['reason'])) {
+                throw new InvalidArgumentException('A reason is required for each unresolved QR receipt.');
+            }
+        }
+
+        if ($review->pending !== [] && ! $exceptional) {
+            throw new InvalidArgumentException('Unresolved QR receipts require exceptional closure.');
+        }
+
+        return ['attested' => true, 'pending' => $review->pending];
     }
 
     private function openPosDraftCount(CashRegisterShift $shift): int

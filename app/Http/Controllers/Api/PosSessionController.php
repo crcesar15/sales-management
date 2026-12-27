@@ -100,6 +100,7 @@ final class PosSessionController extends Controller
                 $validated['discrepancy_reason'] ?? null,
                 $validated['review_token'] ?? null,
                 $validated['exceptional'] ?? false,
+                $request->qrClosureReview(),
             );
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
@@ -113,6 +114,7 @@ final class PosSessionController extends Controller
                 ...$summary,
                 'counted_cash' => (float) $shift->closing_balance,
                 'difference' => (float) $shift->difference,
+                ...$shift->committedQrReview(),
                 'exact' => [
                     ...$summary['exact'],
                     'closing_balance' => $shift->closing_balance,

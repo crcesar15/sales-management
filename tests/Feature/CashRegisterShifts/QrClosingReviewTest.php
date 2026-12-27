@@ -98,13 +98,16 @@ it('requires a fresh close review after an actual POS QR checkout and keeps its 
         ->and($shift->closing_snapshot)->toBeNull();
 
     $fresh = reviewShiftCount($shift, '50.00', pos: true);
-    expect(Arr::except($fresh->json('data'), ['review_token']))->toEqual($publicReview)
-        ->and($fresh->json('data.review_token'))->toBeString()->not->toBeEmpty()->not->toBe($review->json('data.review_token'));
+    expect(Arr::except($fresh->json('data'), ['review_token']))->toEqual($publicReview + [
+        'qr_receipts' => [['receipt_id' => $receipt->id, 'received_amount' => '100.00']],
+    ])->and($fresh->json('data.review_token'))->toBeString()->not->toBeEmpty()->not->toBe($review->json('data.review_token'));
 
-    $closed = $this->patchJson($close, ['closing_balance' => '50.00', 'review_token' => $fresh->json('data.review_token')])
-        ->assertOk()->assertJsonPath('shift.id', $shift->id)->assertJsonPath('shift.status', 'closed')
+    $attestation = ['attested' => true, 'pending' => []];
+    $closed = $this->patchJson($close, [
+        'closing_balance' => '50.00', 'review_token' => $fresh->json('data.review_token'), 'qr_review' => $attestation,
+    ])->assertOk()->assertJsonPath('shift.id', $shift->id)->assertJsonPath('shift.status', 'closed')
         ->assertJsonMissingPaths(['shift.closing_snapshot', 'shift.confirmed_qr_receipts']);
-    expect($closed->json('summary'))->toEqual($summary + ['counted_cash' => 50, 'difference' => 0]);
+    expect($closed->json('summary'))->toEqual($summary + ['counted_cash' => 50, 'difference' => 0, 'qr_review' => $attestation]);
     expect($shift->refresh()->closing_snapshot)->toBe([
         'cash_sales_count' => 0, 'has_missing_receipt_evidence' => false, 'closure_timing' => 'on_time',
         'exact' => $expectedCash,
@@ -113,6 +116,7 @@ it('requires a fresh close review after an actual POS QR checkout and keeps its 
             'received_amount' => '100.00', 'applied_amount' => '90.00', 'settlement_rounding' => '0.00', 'excess_amount' => '10.00',
             'monetary_precision' => 2, 'confirmed_at' => '2026-06-08T12:00:00.000000Z',
         ]],
+        'qr_review' => $attestation,
     ])->and($shift->closing_balance)->toBe('50.00')
         ->and($shift->expected_closing)->toBe('50.00')
         ->and($shift->difference)->toBe('0.00')

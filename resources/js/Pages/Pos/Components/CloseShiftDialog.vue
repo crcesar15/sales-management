@@ -9,9 +9,12 @@ import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@/Composables/useCurrencyFormatter";
 import { useDatetimeFormatter } from "@/Composables/useDatetimeFormatter";
 import { getPosRequestError, usePosClient } from "@/Composables/usePosClient";
+import { useQrClosureReview } from "@composables/useQrClosureReview";
+import QrClosureEvidence from "@pages/CashRegisterShifts/Components/QrClosureEvidence.vue";
+import QrClosureReview from "@pages/CashRegisterShifts/Components/QrClosureReview.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import type { PosCloseShiftResponse } from "@/Types/pos";
-import type { ReviewedShiftClosing } from "@app-types/cash-register-types";
+import type { QrClosureAttestation, ReviewedShiftClosing } from "@app-types/cash-register-types";
 
 const props = defineProps<{
   shiftId: number;
@@ -42,10 +45,13 @@ const stepLabels = { count: "Count", review: "Review", complete: "Result" } as c
 const step = ref<(typeof steps)[number]>("count");
 const posClient = usePosClient();
 const summary = ref<ReviewedShiftClosing | null>(null);
+const { receipts: qrReceipts, attested: qrAttested, reasons: qrReasons, hasPending: hasPendingQr, ready: qrReady, payload: qrPayload }
+  = useQrClosureReview(() => summary.value);
 let ordinaryReview: ReviewedShiftClosing | null = null;
 let reviewRequest = 0;
 const reviewing = ref<"ordinary" | "exceptional" | null>(null);
 const closedShift = ref<PosCloseShiftResponse["shift"] | null>(null);
+const committedQrReview = ref<QrClosureAttestation>();
 const discardingDrafts = ref(false);
 const closing = ref(false);
 const problem = ref("");
@@ -84,7 +90,7 @@ const [discrepancyReason, discrepancyReasonAttrs] = defineField("discrepancy_rea
 const difference = computed(() => summary.value ? new Decimal(summary.value.exact.difference) : null);
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
 const timingBlocksOrdinary = computed(() => !!summary.value && summary.value.closure_timing !== "on_time");
-const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value);
+const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value || hasPendingQr.value);
 const timingGuidance = computed(() => t(summary.value?.closure_timing === "late"
   ? "The business day ended at midnight. Explain the delay even if the cash matches."
   : "Explain why you are closing without evidence of the original business day."));
@@ -95,7 +101,7 @@ const differenceSeverity = computed(() =>
   !hasDiscrepancy.value ? "secondary" : difference.value?.gt(0) ? "warn" : "danger",
 );
 const busy = computed(() => isSubmitting.value || reviewing.value !== null || closing.value || discardingDrafts.value);
-const canConfirmClose = computed(() => props.allowed && !busy.value && summary.value?.open_drafts_count === 0
+const canConfirmClose = computed(() => props.allowed && !busy.value && qrReady.value && summary.value?.open_drafts_count === 0
   && (exceptionalReview.value ? props.canReviewExceptional : !requiresExceptionalReview.value));
 
 watch([visible, () => props.shiftId, () => props.exceptional, () => props.allowed], ([isVisible]) => {
@@ -108,6 +114,7 @@ watch([visible, () => props.shiftId, () => props.exceptional, () => props.allowe
   step.value = "count";
   askingToDiscard.value = false;
   closedShift.value = null;
+  committedQrReview.value = undefined;
   problem.value = "";
   resetForm({ values: { closing_balance: "", closing_notes: null, discrepancy_reason: null } });
 });
@@ -246,9 +253,11 @@ async function confirmClose(): Promise<void> {
       closing_notes: values.closing_notes,
       discrepancy_reason: reason,
       review_token: reviewed.review_token,
+      ...(qrPayload.value ? { qr_review: qrPayload.value } : {}),
     });
     if (request !== reviewRequest) return;
     closedShift.value = result.shift;
+    committedQrReview.value = result.summary.qr_review;
     problem.value = "";
     step.value = "complete";
     await nextTick();
@@ -496,6 +505,13 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
                 : !requiresExceptionalReview ? "Closure confirmation"
                 : canReviewExceptional ? "Ordinary closure unavailable" : "You need help to close") }}
             </h3>
+            <QrClosureReview
+              v-if="qrReceipts.length" v-model:attested="qrAttested" v-model:reasons="qrReasons"
+              :receipts="qrReceipts" :disabled="busy"
+            />
+            <p v-if="hasPendingQr" role="status" class="m-0 font-medium">
+              {{ t("Unresolved QR receipts require exceptional closure.") }}
+            </p>
             <template v-if="timingBlocksOrdinary">
               <p class="m-0 font-semibold">
                 {{ t(summary.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
@@ -535,7 +551,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
               <p v-if="!canReviewExceptional || hasDiscrepancy" class="m-0 text-surface-700 dark:text-surface-300">
                 {{ t(canReviewExceptional
                   ? "Review the receipts and movements before deciding. Closing does not adjust the cash."
-                  : timingBlocksOrdinary ? "Ask an authorized person for help today. The shift remains open."
+                  : timingBlocksOrdinary || hasPendingQr ? "Ask an authorized person for help today. The shift remains open."
                   : "If the difference persists, ask an authorized person for help today. The shift remains open.") }}
               </p>
             </template>
@@ -608,6 +624,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
             <dt>{{ t("Difference") }}</dt>
             <dd class="text-right font-semibold"><ShiftAmount :amount="closedShift.exact.difference" /></dd>
           </dl>
+          <QrClosureEvidence v-if="committedQrReview" :review="committedQrReview" />
           <p v-if="closedShift.closure_timing === 'late' || (closedShift.closure_timing === 'unknown' && closedShift.business_date)" class="m-0 font-semibold">
             {{ t(closedShift.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
           </p>

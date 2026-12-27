@@ -13,6 +13,9 @@ import { useCashRegisterClient } from "@composables/useCashRegisterClient";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
+import { useQrClosureReview } from "@composables/useQrClosureReview";
+import QrClosureEvidence from "@pages/CashRegisterShifts/Components/QrClosureEvidence.vue";
+import QrClosureReview from "@pages/CashRegisterShifts/Components/QrClosureReview.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import type { CloseShiftPayload, ReviewedShiftClosing, ShiftClosureResult } from "@/Types/cash-register-types";
 
@@ -46,6 +49,8 @@ const context = computed(() => [
 ].filter(item => item.value));
 const { reviewClosing, closeShift } = useCashRegisterClient();
 const reviewed = ref<ReviewedShiftClosing | null>(null);
+const { receipts: qrReceipts, attested: qrAttested, reasons: qrReasons, hasPending: hasPendingQr, ready: qrReady, payload: qrPayload }
+  = useQrClosureReview(() => reviewed.value);
 let ordinaryReview: ReviewedShiftClosing | null = null;
 let reviewRequest = 0;
 const reviewing = ref<"ordinary" | "exceptional" | null>(null);
@@ -80,7 +85,7 @@ const busy = computed(() => isSubmitting.value || reviewing.value !== null || cl
 const difference = computed(() => reviewed.value ? new Decimal(reviewed.value.exact.difference) : null);
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
 const timingBlocksOrdinary = computed(() => !!reviewed.value && reviewed.value.closure_timing !== "on_time");
-const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value);
+const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value || hasPendingQr.value);
 const timingGuidance = computed(() => t(reviewed.value?.closure_timing === "late"
   ? "The business day ended at midnight. Explain the delay even if the cash matches."
   : "Explain why you are closing without evidence of the original business day."));
@@ -240,7 +245,7 @@ function reviewExceptional(): void {
 async function submit(): Promise<void> {
   const summary = reviewed.value;
   const exceptional = exceptionalReview.value;
-  if (busy.value || result.value || !summary || summary.open_drafts_count > 0
+  if (busy.value || result.value || !summary || !qrReady.value || summary.open_drafts_count > 0
     || (exceptional ? !props.canForceClose : requiresExceptionalReview.value)) return;
 
   confirmationAttempted.value = true;
@@ -258,6 +263,7 @@ async function submit(): Promise<void> {
     closing_notes: values.closing_notes,
     discrepancy_reason: reason,
     review_token: summary.review_token,
+    ...(qrPayload.value ? { qr_review: qrPayload.value } : {}),
   };
   try {
     const committed = await closeShift(props.shift.id, payload, exceptional);
@@ -377,6 +383,7 @@ function finish(): void {
                 <dt>{{ t("Difference") }}</dt>
                 <dd><ShiftAmount :amount="result.exact.difference" /></dd>
               </dl>
+              <QrClosureEvidence v-if="result.qr_review" :review="result.qr_review" />
               <p v-if="result.closure_timing === 'late' || (result.closure_timing === 'unknown' && result.business_date)" class="m-0 font-semibold">
                 {{ t(result.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
               </p>
@@ -521,6 +528,13 @@ function finish(): void {
                     : !requiresExceptionalReview ? "Closure confirmation"
                     : canForceClose ? "Ordinary closure unavailable" : "You need help to close") }}
                 </h2>
+                <QrClosureReview
+                  v-if="qrReceipts.length" v-model:attested="qrAttested" v-model:reasons="qrReasons"
+                  :receipts="qrReceipts" :disabled="busy"
+                />
+                <p v-if="hasPendingQr" role="status" class="m-0 font-medium">
+                  {{ t("Unresolved QR receipts require exceptional closure.") }}
+                </p>
                 <template v-if="timingBlocksOrdinary">
                   <p class="m-0 font-semibold">
                     {{ t(reviewed.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
@@ -540,7 +554,7 @@ function finish(): void {
                   <p v-if="!canForceClose || hasDiscrepancy" class="m-0 text-surface-600 dark:text-surface-300">
                     {{ t(canForceClose
                       ? "Review the receipts and movements before deciding. Closing does not adjust the cash."
-                      : timingBlocksOrdinary ? "Ask an authorized person for help today. The shift remains open."
+                      : timingBlocksOrdinary || hasPendingQr ? "Ask an authorized person for help today. The shift remains open."
                       : "If the difference persists, ask an authorized person for help today. The shift remains open.") }}
                   </p>
                 </template>
@@ -579,7 +593,7 @@ function finish(): void {
                     v-if="exceptionalReview || !requiresExceptionalReview"
                     type="button" class="min-h-11" :severity="exceptionalReview ? 'danger' : 'primary'"
                     :label="t(exceptionalReview ? 'Confirm exceptional close' : 'Confirm Close')"
-                    aria-describedby="shift-close-consequence" :disabled="busy" :loading="closing" @click="submit"
+                    aria-describedby="shift-close-consequence" :disabled="busy || !qrReady" :loading="closing" @click="submit"
                   />
                   <Button
                     v-else-if="canForceClose" type="button" class="min-h-11" :label="t('Review exceptional close')"

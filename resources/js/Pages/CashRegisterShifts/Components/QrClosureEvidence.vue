@@ -1,0 +1,24 @@
+<script setup lang="ts">
+import { useId } from "vue";
+import { useI18n } from "vue-i18n";
+import type { QrClosureAttestation } from "@app-types/cash-register-types";
+
+defineProps<{ review: QrClosureAttestation }>();
+const { t } = useI18n();
+const titleId = useId();
+</script>
+
+<template>
+  <section :aria-labelledby="titleId" class="grid min-w-0 gap-2 border-t border-surface-200 pt-3 dark:border-surface-700">
+    <h3 :id="titleId" class="m-0 font-semibold">{{ t("Recorded QR review") }}</h3>
+    <p v-if="!review.pending.length" class="m-0">{{ t("QR review confirmed with no pending receipts.") }}</p>
+    <template v-else>
+      <p class="m-0">{{ t("These QR receipts remain unresolved. Closing did not issue a refund.") }}</p>
+      <ul class="m-0 list-disc space-y-1 ps-5">
+        <li v-for="incident in review.pending" :key="incident.receipt_id" class="whitespace-pre-wrap wrap-anywhere">
+          <strong>{{ t("QR receipt #{id}", { id: incident.receipt_id }) }}:</strong> {{ incident.reason }}
+        </li>
+      </ul>
+    </template>
+  </section>
+</template>

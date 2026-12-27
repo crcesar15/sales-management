@@ -1,4 +1,4 @@
-import type { ReviewedShiftClosing, ReviewShiftClosingPayload, ShiftClosureContext } from "@/Types/cash-register-types";
+import type { QrClosureAttestation, ReviewedShiftClosing, ReviewShiftClosingPayload, ShiftClosureContext } from "@/Types/cash-register-types";
 import type { CustomerOption, SalesOrderLineItemForm, VariantSearchResult } from "@/Types/sales-order-types";
 
 // Error classes
@@ -68,12 +68,14 @@ export interface CashRegisterShift extends Partial<ShiftClosureContext> {
   } | null;
 }
 
-export interface ClosedShiftReconciliation extends Omit<ReviewedShiftClosing, "review_token" | keyof ShiftClosureContext> {
+export interface ClosedShiftReconciliation extends Omit<ReviewedShiftClosing, "review_token" | "qr_receipts" | keyof ShiftClosureContext> {
+  qr_review?: QrClosureAttestation;
   counted_cash: number;
   difference: number;
 }
 
 export interface PosCloseShiftPayload extends ReviewShiftClosingPayload {
+  qr_review?: QrClosureAttestation;
   review_token: string;
   closing_notes?: string | null;
   discrepancy_reason?: string | null;

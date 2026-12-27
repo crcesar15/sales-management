@@ -11,6 +11,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class ForceCloseShiftRequest extends FormRequest
 {
+    use ValidatesQrClosureReview;
+
     public function authorize(ShiftAccessService $shiftAccess): bool
     {
         $actor = $this->user();
@@ -29,6 +31,7 @@ final class ForceCloseShiftRequest extends FormRequest
             'closing_notes' => ['nullable', 'string'],
             'discrepancy_reason' => ['nullable', 'string', 'max:1000'],
             'review_token' => ['nullable', 'string', 'max:64'],
+            ...$this->qrClosureReviewRules(),
         ];
     }
 }

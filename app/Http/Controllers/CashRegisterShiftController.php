@@ -159,6 +159,7 @@ final class CashRegisterShiftController extends Controller
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
                 actor: $actor,
                 reviewToken: $validated['review_token'] ?? null,
+                qrReview: $request->qrClosureReview(),
             );
         } catch (InvalidArgumentException $e) {
             return $returnRepresentation
@@ -183,6 +184,7 @@ final class CashRegisterShiftController extends Controller
                 closingNotes: $validated['closing_notes'] ?? null,
                 discrepancyReason: $validated['discrepancy_reason'] ?? null,
                 reviewToken: $validated['review_token'] ?? null,
+                qrReview: $request->qrClosureReview(),
             );
         } catch (InvalidArgumentException $e) {
             return $returnRepresentation
@@ -217,6 +219,7 @@ final class CashRegisterShiftController extends Controller
             'reconciliation' => [
                 ...$reconciliation,
                 'has_frozen_breakdown' => $shift->closing_snapshot !== null,
+                ...$shift->committedQrReview(),
             ],
             'corrections' => CashRegisterCorrectionResource::collection($shift->corrections)->resolve(),
             'receipt_corrections' => $receiptReassignments->shiftHistory($actor, $shift),

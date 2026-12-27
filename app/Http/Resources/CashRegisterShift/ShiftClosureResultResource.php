@@ -34,6 +34,7 @@ final class ShiftClosureResultResource extends JsonResource
                 'difference' => $this->difference,
             ],
             'can_view_history' => $this->canViewHistory,
+            ...$this->committedQrReview(),
         ];
     }
 

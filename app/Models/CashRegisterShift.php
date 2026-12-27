@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Casts\MonetaryAmount;
 use App\Enums\CashRegisterShiftStatus;
+use App\Support\QrClosureReview;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,8 @@ use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 /**
+ * @phpstan-import-type QrAttestation from QrClosureReview
+ *
  * @phpstan-type ClosureTiming 'on_time'|'late'|'unknown'
  * @phpstan-type ConfirmedQrReceipt array{
  *     receipt_id: int, sales_order_payment_id: int|null,
@@ -23,7 +26,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @phpstan-type ClosingSnapshot array{
  *     cash_sales_count: int, has_missing_receipt_evidence: bool, closure_timing?: ClosureTiming,
  *     exact: array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string},
- *     confirmed_qr_receipts?: list<ConfirmedQrReceipt>
+ *     confirmed_qr_receipts?: list<ConfirmedQrReceipt>, qr_review?: QrAttestation
  * }
  *
  * @property ClosingSnapshot|null $closing_snapshot
@@ -112,6 +115,14 @@ final class CashRegisterShift extends Model
     public function committedClosureTiming(): string
     {
         return $this->closing_snapshot['closure_timing'] ?? 'unknown';
+    }
+
+    /** @return array{qr_review?: QrAttestation} */
+    public function committedQrReview(): array
+    {
+        $review = $this->closing_snapshot['qr_review'] ?? null;
+
+        return $review === null ? [] : ['qr_review' => $review];
     }
 
     public function getActivitylogOptions(): LogOptions
