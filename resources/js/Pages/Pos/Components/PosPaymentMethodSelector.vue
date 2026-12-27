@@ -4,6 +4,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PosPaymentMode } from "@/Types/pos";
 
+defineProps<{ cashDisabled?: boolean; disabled?: boolean }>();
 const paymentMode = defineModel<PosPaymentMode>({ required: true });
 const { t } = useI18n();
 
@@ -28,6 +29,7 @@ const options = computed(() => [
         :severity="paymentMode === option.value ? 'primary' : 'secondary'"
         class="min-h-12 justify-start gap-2 sm:min-h-16 sm:flex-col sm:justify-center"
         :aria-pressed="paymentMode === option.value"
+        :disabled="disabled || (cashDisabled && option.value === 'cash')"
         @click="paymentMode = option.value"
       />
     </div>

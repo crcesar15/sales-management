@@ -33,6 +33,11 @@ const toast = useToast();
 const discardForm = useForm({});
 const processing = ref(false);
 const paymentError = ref<string>();
+const paymentFieldErrors = ref<Record<string, string>>();
+const uncertain = ref(false);
+const qrReported = ref(false);
+const recoveryLink = useTemplateRef<HTMLAnchorElement>("recoveryLink");
+const exitLocked = computed(() => processing.value || discardForm.processing || uncertain.value || qrReported.value);
 const handoverPreview = ref<SalesOrderHandoverPreview | null>(null);
 const handoverLoading = ref(false);
 const handoverError = ref<string>();
@@ -71,6 +76,7 @@ function focusPaymentAfterDialogClose(): void {
 }
 
 async function generateHandoverPreview(): Promise<void> {
+  if (uncertain.value || handoverLoading.value) return;
   handoverLoading.value = true;
   handoverError.value = undefined;
   handoverPreview.value = null;
@@ -93,22 +99,42 @@ async function generateHandoverPreview(): Promise<void> {
   }
 }
 
+function markUncertain(): false {
+  if (!uncertain.value) {
+    uncertain.value = true;
+    void nextTick(() => recoveryLink.value?.focus());
+  }
+  return false;
+}
+
 function submitPayment(payload: PosPaymentPayload): void {
-  if (processing.value || handoverPreview.value === null) return;
+  if (processing.value || discardForm.processing || uncertain.value || handoverLoading.value || handoverPreview.value === null) return;
 
   processing.value = true;
   paymentError.value = undefined;
+  paymentFieldErrors.value = undefined;
   router.post(
     route("pos.sales.complete", props.order.id),
     { ...payload, handover_token: handoverPreview.value.token },
     {
       preserveScroll: true,
-      onSuccess: () => posStore.clearSale(),
-      onError: (errors) => {
-        paymentError.value = errors.payment ?? t("Unable to complete the payment");
-        toast.add({ severity: "error", summary: t("Payment failed"), detail: paymentError.value, life: 4000, group: "pos" });
-        void generateHandoverPreview();
+      onSuccess: (page) => {
+        if (page.component === "Pos/Completed/Index") posStore.clearSale();
+        else markUncertain();
       },
+      onError: (errors) => {
+        paymentFieldErrors.value = errors;
+        const fields = ["cash_received", "cash_amount", "cash_reference", "cash_proof", "qr_amount", "qr_reference", "qr_proof", "qr_confirmed"];
+        paymentError.value = errors.payment ?? errors.handover_token ?? errors.collection_precision ?? errors.payment_mode ??
+          (fields.some((field) => errors[field]) ? undefined : t("Unable to complete the payment"));
+        if (paymentError.value) {
+          toast.add({ severity: "error", summary: t("Payment failed"), detail: paymentError.value, life: 4000, group: "pos" });
+          void generateHandoverPreview();
+        }
+      },
+      onNetworkError: markUncertain,
+      onHttpException: markUncertain,
+      onCancel: markUncertain,
       onFinish: () => {
         processing.value = false;
       },
@@ -117,6 +143,7 @@ function submitPayment(payload: PosPaymentPayload): void {
 }
 
 function discardDraft(): void {
+  if (exitLocked.value) return;
   confirm.require({
     header: t("Discard sale"),
     message: t("Discard this sale and return to an empty cart?"),
@@ -125,6 +152,7 @@ function discardDraft(): void {
     acceptLabel: t("Discard"),
     acceptProps: { severity: "danger" },
     accept: () => {
+      if (exitLocked.value) return;
       discardForm.delete(route("pos.sales.discard", props.order.id), {
         onSuccess: () => posStore.clearSale(),
       });
@@ -148,9 +176,10 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
           :label="t('Back to sale')"
           icon="fa fa-arrow-left"
           severity="secondary"
+          :disabled="exitLocked"
           @click="router.visit(route('pos.sales.edit', order.id))"
         />
-        <Button :label="t('Discard sale')" icon="fa fa-trash-can" severity="danger" @click="discardDraft" />
+        <Button :label="t('Discard sale')" icon="fa fa-trash-can" severity="danger" :disabled="exitLocked" @click="discardDraft" />
       </header>
 
       <section
@@ -197,7 +226,7 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
           </span>
         </div>
 
-        <div class="mt-4 border-t border-surface-200 pt-4 dark:border-surface-700 xl:hidden">
+        <div v-if="!uncertain" class="mt-4 border-t border-surface-200 pt-4 dark:border-surface-700 xl:hidden">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
               <p class="m-0 font-medium">{{ t("Products to collect") }}</p>
@@ -215,6 +244,7 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
               aria-controls="pos-handover-dialog"
               aria-haspopup="dialog"
               :aria-expanded="handoverDialogVisible"
+              :disabled="processing"
               @click="handoverDialogVisible = true"
             />
           </div>
@@ -234,18 +264,31 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
           tabindex="-1"
           class="rounded-lg border border-surface-200 bg-surface-0 p-5 outline-none dark:border-surface-700 dark:bg-surface-900 xl:col-start-1 xl:row-start-1"
         >
+          <div v-if="uncertain" role="alert" class="mb-6 rounded-lg border border-surface-500 p-4">
+            <h2 class="m-0 text-lg font-semibold">{{ t("We could not confirm the payment result") }}</h2>
+            <p class="my-2">{{ t("Do not charge again. Keep the proof and check the sale detail. If the result is still unclear, contact the register supervisor.") }}</p>
+            <a
+              ref="recoveryLink" :href="route('pos.sales.show', order.id)" target="_blank" rel="noopener"
+              class="inline-flex min-h-11 items-center font-semibold text-primary-700 underline dark:text-primary-300"
+              aria-describedby="pos-recovery-new-tab"
+            >{{ t("Check sale detail") }}</a>
+            <small id="pos-recovery-new-tab" class="block text-surface-700 dark:text-surface-200">{{ t("Opens in a new tab and keeps this checkout open.") }}</small>
+          </div>
           <PosPaymentForm
             :quote="quote"
             :precision="precision"
             :processing="processing"
             :disabled="handoverPreview === null || handoverLoading"
+            :locked="uncertain || discardForm.processing"
             :server-error="paymentError"
+            :server-errors="paymentFieldErrors"
+            @qr-reported="qrReported = true"
             @submit="submitPayment"
           />
         </section>
 
         <PosHandoverPanel
-          v-if="isWideHandoverLayout"
+          v-if="isWideHandoverLayout && !uncertain"
           class="xl:col-start-2 xl:row-start-1"
           :preview="handoverPreview"
           :loading="handoverLoading"
@@ -255,6 +298,7 @@ onUnmounted(() => handoverLayoutQuery.removeEventListener("change", updateHandov
       </div>
 
       <Dialog
+        v-if="!uncertain"
         id="pos-handover-dialog"
         v-model:visible="handoverDialogVisible"
         modal

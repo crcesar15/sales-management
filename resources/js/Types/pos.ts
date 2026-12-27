@@ -149,4 +149,8 @@ export interface PosPaymentPayload {
   cash_amount: string | null;
   qr_reference: string | null;
   qr_confirmed: boolean;
+  qr_amount?: string;
+  cash_reference?: string;
+  cash_proof?: File;
+  qr_proof?: File;
 }
