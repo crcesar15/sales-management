@@ -234,7 +234,7 @@ it('recovers a lost POS completion response by scoped read only after its previe
     $detailUrl = route('pos.sales.show', $sale);
     $receipt = $sale->receipts()->first();
     // Reach the literal HTTP route on the pre-T4 baseline, where this checkout produces only an application.
-    $receiptId = $receipt?->id ?? $sale->payments()->sole()->id;
+    $receiptId = $receipt->id ?? $sale->payments()->sole()->id;
     $proofUrl = "{$detailUrl}/receipts/{$receiptId}/proof";
     $detail = $this->get($detailUrl);
     $proof = $this->get($proofUrl);
