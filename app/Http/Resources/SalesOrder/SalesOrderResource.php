@@ -10,6 +10,7 @@ use App\Http\Resources\SalesOrderPayment\SalesOrderPaymentResource;
 use App\Http\Resources\Store\StoreResource;
 use App\Http\Resources\User\UserResource;
 use App\Models\CashRegisterShift;
+use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\SalesReceipt;
 use App\Models\User;
@@ -21,9 +22,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin \App\Models\SalesOrder */
 final class SalesOrderResource extends JsonResource
 {
-    public function __construct($resource, private readonly bool $posProof = false)
+    private bool $posProof = false;
+
+    public static function forPos(SalesOrder $order): self
     {
-        parent::__construct($resource);
+        $resource = new self($order);
+        $resource->posProof = true;
+
+        return $resource;
     }
 
     /**
@@ -109,7 +115,7 @@ final class SalesOrderResource extends JsonResource
                 ])->values()->all()
                 : [],
             'receipts' => $this->whenLoaded('receipts', fn () => $this->posProof
-                ? $this->receipts->map(fn (SalesReceipt $receipt): array => (new SalesReceiptResource($receipt, posProof: true))->resolve($request))->values()->all()
+                ? $this->receipts->map(fn (SalesReceipt $receipt): array => SalesReceiptResource::forPos($receipt)->resolve($request))->values()->all()
                 : SalesReceiptResource::collection($this->receipts)->resolve($request)),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

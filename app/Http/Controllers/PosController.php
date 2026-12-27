@@ -93,7 +93,7 @@ final class PosController extends Controller
 
         return Inertia::render('Pos/Sales/Show/Index', [
             'order' => [
-                ...(new SalesOrderResource($order, posProof: true))->resolve($request),
+                ...SalesOrderResource::forPos($order)->resolve($request),
                 'action_history' => $this->saleActionHistory->forAuthorizedSale($order),
             ],
         ]);

@@ -11,9 +11,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /** @mixin SalesReceipt */
 final class SalesReceiptResource extends JsonResource
 {
-    public function __construct($resource, private readonly bool $posProof = false)
+    private bool $posProof = false;
+
+    public static function forPos(SalesReceipt $receipt): self
     {
-        parent::__construct($resource);
+        $resource = new self($receipt);
+        $resource->posProof = true;
+
+        return $resource;
     }
 
     /** @return array<string, mixed> */
