@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Button, Card } from "primevue";
-import { shallowRef } from "vue";
+import { computed, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
-import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderDetailResponse } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderDetailResponse, SalesReceiptDocumentation } from "@/Types/sales-order-types";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
@@ -15,11 +15,21 @@ import SOPaymentsPanel from "../Components/SOPaymentsPanel.vue";
 import SaleActionHistory from "../Components/SaleActionHistory.vue";
 import SaleCancellationHistory from "../Components/SaleCancellationHistory.vue";
 import ExceptionalCancellationDialog from "./ExceptionalCancellationDialog.vue";
+import QrReceiptDocumentation from "./QrReceiptDocumentation.vue";
 
 defineOptions({ layout: AppLayout });
 
-// eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-defineProps<{ order: SalesOrderDetailResponse; collection?: AdminCollectionContext; canExceptionallyCancel: boolean } & ReceiptReassignmentOptions>();
+const props = defineProps<{
+  order: SalesOrderDetailResponse;
+  collection?: AdminCollectionContext;
+  receiptDocumentation?: Partial<Record<number, SalesReceiptDocumentation>>;
+  canExceptionallyCancel: boolean;
+  // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
+} & ReceiptReassignmentOptions>();
+const documentedReceipts = computed(() => (props.order.receipts ?? []).flatMap((receipt) => {
+  const documentation = props.receiptDocumentation?.[receipt.id];
+  return documentation ? [{ receipt, documentation }] : [];
+}));
 const { t } = useI18n();
 const cancellationVisible = shallowRef(false);
 const pendingCollectionSaleId = shallowRef<number>();
@@ -49,6 +59,10 @@ const pendingCollectionSaleId = shallowRef<number>();
             <OrderPaymentsTable
               compact-receipts :payments="order.payments ?? []" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
               :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }" />
+            <QrReceiptDocumentation
+              v-for="{ receipt, documentation } in documentedReceipts" :key="receipt.id"
+              :sale-id="order.id" :receipt="receipt" :documentation="documentation"
+            />
             <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" label-payment-application class="mt-4" />
           </template>
         </Card>

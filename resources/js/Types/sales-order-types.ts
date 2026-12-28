@@ -113,6 +113,21 @@ export interface SalesReceipt {
   proof_url: string | null;
 }
 
+export interface SalesReceiptDocumentCorrection {
+  id: number;
+  version: number;
+  reference: string;
+  reason: string;
+  actor_name: string | null;
+  created_at: string;
+}
+
+export interface SalesReceiptDocumentation {
+  can_correct: boolean;
+  version: number;
+  corrections: SalesReceiptDocumentCorrection[];
+}
+
 export interface SalesOrderPayment {
   id: number;
   user_id?: number | null;
