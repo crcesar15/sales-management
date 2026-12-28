@@ -69,17 +69,17 @@ return new class extends Migration
         }
         $uniqueClauses = [];
         foreach (self::UNIQUE_KEYS as $name => $columns) {
-            $uniqueClauses[] = "UNIQUE KEY {$name} (".implode(', ', $columns).')';
+            $uniqueClauses[] = "UNIQUE KEY {$name} (" . implode(', ', $columns) . ')';
         }
 
         $engine = $this->engine($db, self::TABLE);
         if ($engine === null) {
             $definitions = [];
             foreach (self::COLUMNS as $name => $type) {
-                $definitions[] = "`{$name}` {$type} NOT NULL".($name === 'id' ? ' AUTO_INCREMENT PRIMARY KEY' : '');
+                $definitions[] = "`{$name}` {$type} NOT NULL" . ($name === 'id' ? ' AUTO_INCREMENT PRIMARY KEY' : '');
             }
-            $db->statement('CREATE TABLE '.self::TABLE.' ('.implode(', ', [...$definitions, ...$foreignClauses, ...$uniqueClauses])
-                .') ENGINE=InnoDB DEFAULT CHARACTER SET '.self::CHARSET.' COLLATE utf8mb4_unicode_ci');
+            $db->statement('CREATE TABLE ' . self::TABLE . ' (' . implode(', ', [...$definitions, ...$foreignClauses, ...$uniqueClauses])
+                . ') ENGINE=InnoDB DEFAULT CHARACTER SET ' . self::CHARSET . ' COLLATE utf8mb4_unicode_ci');
 
             return;
         }
@@ -96,11 +96,15 @@ return new class extends Migration
             }
             // A textual column can override the table's UTF-8 default.
             if ($column->character_set !== null && $column->character_set !== self::CHARSET) {
-                $this->reject("incompatible character set for {$column->name} ({$column->character_set}; expected ".self::CHARSET.')');
+                $this->reject("incompatible character set for {$column->name} ({$column->character_set}; expected " . self::CHARSET . ')');
             }
             $columns[$column->name] = $column->type;
         }
-        if ($columns != self::COLUMNS) {
+        // Compare the column map without depending on the metadata row order.
+        $expectedColumns = self::COLUMNS;
+        ksort($columns);
+        ksort($expectedColumns);
+        if ($columns !== $expectedColumns) {
             $this->reject('incompatible columns');
         }
 
@@ -149,20 +153,25 @@ return new class extends Migration
         }
 
         foreach (self::FOREIGN_KEYS as $column => [$parent]) {
-            if ($db->table(self::TABLE.' as correction')->leftJoin($parent.' as parent', 'parent.id', '=', 'correction.'.$column)
+            if ($db->table(self::TABLE . ' as correction')->leftJoin($parent . ' as parent', 'parent.id', '=', 'correction.' . $column)
                 ->whereNull('parent.id')->exists()) {
-                $this->reject('orphaned '.$column);
+                $this->reject('orphaned ' . $column);
             }
         }
         foreach (self::UNIQUE_KEYS as $keyColumns) {
             if ($db->table(self::TABLE)->select($keyColumns)->groupBy($keyColumns)->havingRaw('COUNT(*) > 1')->exists()) {
-                $this->reject('duplicate '.implode(', ', $keyColumns));
+                $this->reject('duplicate ' . implode(', ', $keyColumns));
             }
         }
 
         unset($foreignClauses['sales_receipt_id']);
         // One InnoDB DDL statement: a failure cannot leave only some of the new constraints installed.
-        $db->statement('ALTER TABLE '.self::TABLE.' ADD '.implode(', ADD ', [...$foreignClauses, ...$uniqueClauses]));
+        $db->statement('ALTER TABLE ' . self::TABLE . ' ADD ' . implode(', ADD ', [...$foreignClauses, ...$uniqueClauses]));
+    }
+
+    public function down(): void
+    {
+        throw new LogicException('Receipt documentary history is forward-only.');
     }
 
     private function engine(Connection $db, string $table): ?string
@@ -196,11 +205,6 @@ return new class extends Migration
 
     private function reject(string $reason): never
     {
-        throw new LogicException('Cannot migrate receipt document corrections: '.$reason.'.');
-    }
-
-    public function down(): void
-    {
-        throw new LogicException('Receipt documentary history is forward-only.');
+        throw new LogicException('Cannot migrate receipt document corrections: ' . $reason . '.');
     }
 };

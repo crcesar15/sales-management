@@ -6,14 +6,15 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
 
 trait UsesPrivateReceiptMigrationDatabase
 {
+    /** @return array{} */
     protected function setUpTraits(): array
     {
-        $scratch = getenv('RECEIPT_MIGRATION_MYSQL_SCRATCH');
-        if ($scratch === false) {
-            $this->markTestSkipped('Provide a private, network-disabled MySQL 8.4+ scratch instance.');
+        if (self::receiptMigrationScratch() === false) {
+            self::markTestSkipped('Provide a private, network-disabled MySQL 8.4+ scratch instance.');
         }
 
         // The global Feature hooks seed permissions on SQLite. Do not use their reset command.
@@ -27,6 +28,54 @@ trait UsesPrivateReceiptMigrationDatabase
 
         return [];
     }
+
+    private static function receiptMigrationScratch(): string|false
+    {
+        return getenv('RECEIPT_MIGRATION_MYSQL_SCRATCH');
+    }
+}
+
+abstract class SalesReceiptDocumentCorrectionsMigrationTest extends TestCase
+{
+    use UsesPrivateReceiptMigrationDatabase;
+
+    final public static function connectToPrivateDatabase(): Connection
+    {
+        $scratch = self::receiptMigrationScratch();
+        if ($scratch === false) {
+            self::fail('The private MySQL scratch directory is missing.');
+        }
+        $socket = $scratch . '/mysql.sock';
+        expect($scratch)->toMatch('#^/tmp/sales49\.[a-zA-Z0-9]+$#');
+        expect(fileperms($scratch) & 0777)->toBe(0700);
+        expect(filetype($socket))->toBe('socket');
+
+        $pdo = new PDO('mysql:unix_socket=' . $socket, 'root', '');
+        $statement = $pdo->query('SELECT VERSION() AS version, @@socket AS socket, @@datadir AS directory,
+            @@skip_networking AS networking_disabled, @@default_storage_engine AS engine');
+        if ($statement === false) {
+            self::fail('Cannot inspect the private MySQL instance.');
+        }
+        $server = $statement->fetch(PDO::FETCH_ASSOC);
+        expect($server['version'])->not->toContain('MariaDB');
+        expect(version_compare($server['version'], '8.4.0', '>='))->toBeTrue();
+        expect($server)->toMatchArray([
+            'socket' => $socket, 'directory' => $scratch . '/data/', 'networking_disabled' => 1, 'engine' => 'InnoDB',
+        ]);
+
+        $database = 'receipt_migration_' . bin2hex(random_bytes(8));
+        $pdo->exec('CREATE DATABASE ' . $database);
+        config(['database.connections.receipt_migration' => [
+            'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
+            'username' => 'root', 'password' => '', 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci',
+            'strict' => true, 'prefix' => '',
+        ]]);
+        $connection = DB::connection('receipt_migration');
+        expect((array) $connection->selectOne('SELECT DATABASE() AS db, @@socket AS socket, @@foreign_key_checks AS fk'))
+            ->toBe(['db' => $database, 'socket' => $socket, 'fk' => 1]);
+
+        return $connection;
+    }
 }
 
 uses(UsesPrivateReceiptMigrationDatabase::class);
@@ -35,37 +84,7 @@ const RECEIPT_CORRECTION_TABLE = 'sales_receipt_document_corrections';
 const RECEIPT_CORRECTION_MIGRATION = '2026_12_28_120000_create_or_complete_sales_receipt_document_corrections_table';
 const RECEIPT_CORRECTION_LEGACY_FK = 'sales_receipt_document_corrections_sales_receipt_id_foreign';
 
-function receiptMigrationDatabase(): Connection
-{
-    $scratch = getenv('RECEIPT_MIGRATION_MYSQL_SCRATCH');
-    $socket = $scratch.'/mysql.sock';
-    expect($scratch)->toMatch('#^/tmp/sales49\.[a-zA-Z0-9]+$#');
-    expect(fileperms($scratch) & 0777)->toBe(0700);
-    expect(filetype($socket))->toBe('socket');
-
-    $pdo = new PDO('mysql:unix_socket='.$socket, 'root', '');
-    $server = $pdo->query('SELECT VERSION() AS version, @@socket AS socket, @@datadir AS directory,
-        @@skip_networking AS networking_disabled, @@default_storage_engine AS engine')->fetch(PDO::FETCH_ASSOC);
-    expect($server['version'])->not->toContain('MariaDB');
-    expect(version_compare($server['version'], '8.4.0', '>='))->toBeTrue();
-    expect($server)->toMatchArray([
-        'socket' => $socket, 'directory' => $scratch.'/data/', 'networking_disabled' => 1, 'engine' => 'InnoDB',
-    ]);
-
-    $database = 'receipt_migration_'.bin2hex(random_bytes(8));
-    $pdo->exec('CREATE DATABASE '.$database);
-    config(['database.connections.receipt_migration' => [
-        'driver' => 'mysql', 'unix_socket' => $socket, 'database' => $database,
-        'username' => 'root', 'password' => '', 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci',
-        'strict' => true, 'prefix' => '',
-    ]]);
-    $connection = DB::connection('receipt_migration');
-    expect((array) $connection->selectOne('SELECT DATABASE() AS db, @@socket AS socket, @@foreign_key_checks AS fk'))
-        ->toBe(['db' => $database, 'socket' => $socket, 'fk' => 1]);
-
-    return $connection;
-}
-
+/** @param array{'--path'?: list<string>} $options */
 function migrateReceiptSchema(array $options = []): int
 {
     return Artisan::call('migrate', ['--database' => 'receipt_migration', ...$options]);
@@ -73,8 +92,11 @@ function migrateReceiptSchema(array $options = []): int
 
 function prepareReceiptMigrationParents(Connection $db): void
 {
-    $baseline = array_filter(glob('database/migrations/*.php'), fn (string $path): bool =>
-        basename($path, '.php') !== RECEIPT_CORRECTION_MIGRATION);
+    $migrations = glob('database/migrations/*.php');
+    if ($migrations === false) {
+        TestCase::fail('Cannot list the baseline receipt migrations.');
+    }
+    $baseline = array_filter($migrations, fn (string $path): bool => basename($path, '.php') !== RECEIPT_CORRECTION_MIGRATION);
     expect(migrateReceiptSchema(['--path' => array_values($baseline)]))->toBe(0);
     seedReceiptMigrationParents($db);
 }
@@ -105,7 +127,7 @@ function createReceiptCorrectionFixture(Connection $db, string $state): void
         actor_id bigint unsigned NOT NULL, version int unsigned NOT NULL, operation_id char(36) NOT NULL,
         operation_fingerprint char(64) NOT NULL, reference varchar(255) NOT NULL, reason text NOT NULL,
         proof_mime varchar(32) NOT NULL, proof_data mediumtext NOT NULL, created_at timestamp(6) NOT NULL,
-        CONSTRAINT '.RECEIPT_CORRECTION_LEGACY_FK.' FOREIGN KEY (sales_receipt_id) REFERENCES sales_receipts (id) ON DELETE RESTRICT
+        CONSTRAINT ' . RECEIPT_CORRECTION_LEGACY_FK . ' FOREIGN KEY (sales_receipt_id) REFERENCES sales_receipts (id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
     if ($state === 'complete') {
         $db->statement('ALTER TABLE sales_receipt_document_corrections
@@ -129,6 +151,7 @@ function createReceiptCorrectionFixture(Connection $db, string $state): void
     }
 }
 
+/** @return array<string, int|string> */
 function receiptCorrectionRow(): array
 {
     return [
@@ -141,11 +164,11 @@ function receiptCorrectionRow(): array
 
 function receiptCorrectionDefinition(Connection $db): string
 {
-    return ((array) $db->selectOne('SHOW CREATE TABLE '.RECEIPT_CORRECTION_TABLE))['Create Table'];
+    return ((array) $db->selectOne('SHOW CREATE TABLE ' . RECEIPT_CORRECTION_TABLE))['Create Table'];
 }
 
 it('migrates and keeps one of each required receipt correction constraint on rerun', function (string $state) {
-    $db = receiptMigrationDatabase();
+    $db = SalesReceiptDocumentCorrectionsMigrationTest::connectToPrivateDatabase();
     if ($state === 'clean') {
         expect(migrateReceiptSchema())->toBe(0);
     } else {
@@ -179,7 +202,7 @@ it('migrates and keeps one of each required receipt correction constraint on rer
     $definition = receiptCorrectionDefinition($db);
     expect($definition)->toContain('ENGINE=InnoDB');
     expect(migrateReceiptSchema())->toBe(0);
-    expect(trim(Artisan::output()))->toBe('INFO  Nothing to migrate.');
+    expect(mb_trim(Artisan::output()))->toBe('INFO  Nothing to migrate.');
     expect(receiptCorrectionDefinition($db))->toBe($definition);
     expect($db->table('migrations')->where('migration', RECEIPT_CORRECTION_MIGRATION)->count())->toBe(1);
 
@@ -191,11 +214,11 @@ it('migrates and keeps one of each required receipt correction constraint on rer
     $newRow = [...$row, 'id' => 24, 'version' => 2, 'operation_id' => '00000000-0000-4000-8000-000000000003'];
     foreach (['sales_receipt_id', 'cash_register_shift_id', 'actor_id'] as $column) {
         expect(fn () => $db->table(RECEIPT_CORRECTION_TABLE)->insert([...$newRow, $column => 999]))
-            ->toThrow(fn (QueryException $error) => expect($error->errorInfo[1])->toBe(1452));
+            ->toThrow(fn (QueryException $error) => expect($error->errorInfo[1] ?? null)->toBe(1452));
     }
     foreach (['version', 'operation_id'] as $column) {
         expect(fn () => $db->table(RECEIPT_CORRECTION_TABLE)->insert([...$newRow, $column => $row[$column]]))
-            ->toThrow(fn (QueryException $error) => expect($error->errorInfo[1])->toBe(1062));
+            ->toThrow(fn (QueryException $error) => expect($error->errorInfo[1] ?? null)->toBe(1062));
     }
     expect((array) $db->table(RECEIPT_CORRECTION_TABLE)->sole())->toMatchArray($row);
 })->with(['clean', 'partial', 'complete']);
@@ -209,7 +232,7 @@ it('preserves the normal clean SQLite migrate path used by the application test 
 });
 
 it('rejects incompatible corrections without changing schema, rows, or migration history', function (string $state, string $reason) {
-    $db = receiptMigrationDatabase();
+    $db = SalesReceiptDocumentCorrectionsMigrationTest::connectToPrivateDatabase();
     prepareReceiptMigrationParents($db);
     createReceiptCorrectionFixture($db, $state);
     $before = receiptCorrectionDefinition($db);
@@ -218,10 +241,10 @@ it('rejects incompatible corrections without changing schema, rows, or migration
     $ledger = $db->table('migrations')->orderBy('id')->get()->all();
     if ($state === 'ascii reason') {
         expect(fn () => $db->statement("UPDATE sales_receipt_document_corrections SET reason = 'corrección' WHERE id = 23"))
-            ->toThrow(fn (QueryException $error) => expect($error->errorInfo[1])->toBe(1366));
+            ->toThrow(fn (QueryException $error) => expect($error->errorInfo[1] ?? null)->toBe(1366));
     }
     expect(fn () => migrateReceiptSchema())->toThrow(function (LogicException $error) use ($reason): void {
-        expect($error->getMessage())->toBe('Cannot migrate receipt document corrections: '.$reason.'.');
+        expect($error->getMessage())->toBe('Cannot migrate receipt document corrections: ' . $reason . '.');
     });
     expect(receiptCorrectionDefinition($db))->toBe($before);
     expect($db->table(RECEIPT_CORRECTION_TABLE)->orderBy('id')->get()->all())->toEqual($rows);
