@@ -365,6 +365,24 @@ it('rejects a stale documentary version after an existing correction to the orig
         ->and($page->inertiaProps("paymentAnnulments.{$payment->id}.version"))->toBe(1);
 });
 
+it('rejects contradictory cash custody dates without changing financial history', function (string $businessDate, bool $withTimestamp): void {
+    annulmentCollect($this->sale, $withTimestamp ? ['effective_at' => '2026-12-22T13:05:00Z'] : []);
+    $payment = $this->sale->payments()->sole();
+    $payment->forceFill(['effective_business_date' => $businessDate])->save();
+    $payment->collectionReceipt()->update(['effective_business_date' => $businessDate]);
+
+    $this->actingAs($this->corrector);
+    $before = annulmentStoredState($this->sale, $this->shift);
+    $show = route('sales-orders.show', $this->sale);
+    $offer = annulmentSalePage($this->sale)->inertiaProps("paymentAnnulments.{$payment->id}");
+    $this->from($show)->post(annulmentPaymentUrl($this->sale, $payment), annulmentRequest())
+        ->assertRedirect($show)->assertSessionHasErrors('annulment');
+    expect($offer)->toBeNull()->and(annulmentStoredState($this->sale, $this->shift))->toBe($before);
+})->with([
+    'before the shift opening date' => ['2001-01-01', false],
+    'does not match the effective timestamp' => ['2026-12-23', true],
+]);
+
 it('removes nonexistent cash from the open review and requires a fresh review before closing', function (): void {
     $this->sale->update(['sub_total' => '60.00', 'total' => '60.00', 'monetary_precision' => 2]);
     $this->sale->receivableEntries()->sole()->update(['amount' => '60.00']);
