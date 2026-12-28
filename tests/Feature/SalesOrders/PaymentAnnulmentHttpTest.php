@@ -37,6 +37,7 @@ function annulmentPaymentUrl(SalesOrder $sale, SalesOrderPayment $payment): stri
     return "/sales-orders/{$sale->id}/payments/{$payment->id}/annulment";
 }
 
+/** @return array{operation_id: string, mode: string, expected_version: int, reason: string} */
 function annulmentRequest(string $mode = 'open'): array
 {
     return [
@@ -56,16 +57,19 @@ function annulmentActor(Store $store): User
     return $actor;
 }
 
+/** @return TestResponse<\Illuminate\Http\Response> */
 function annulmentSalePage(SalesOrder $sale): TestResponse
 {
     return get(route('sales-orders.show', $sale))->assertOk()->assertInertia();
 }
 
+/** @return TestResponse<\Illuminate\Http\Response> */
 function annulmentShiftPage(CashRegisterShift $shift): TestResponse
 {
     return get(route('shifts.show', $shift))->assertOk()->assertInertia();
 }
 
+/** @param array<string, mixed> $fields */
 function annulmentCollect(SalesOrder $sale, array $fields): void
 {
     post(route('sales-orders.pay', $sale), $fields + [
@@ -83,10 +87,11 @@ function annulmentClose(CashRegisterShift $shift, string $count, bool $qr = fals
     ], ['Prefer' => 'return=representation'])->assertOk()->assertJsonPath('data.status', 'closed');
 }
 
+/** @return array<string, mixed> */
 function annulmentExcludedEffects(CashRegisterShift $shift): array
 {
     // These storage effects are not fully exposed in Admin; the shift figures below are the persisted close, not a live projection.
-    $effects = ['shift' => $shift->fresh()->getRawOriginal()];
+    $effects = ['shift' => ($shift->fresh() ?? throw new LogicException('Expected the seeded shift.'))->getRawOriginal()];
     foreach (['cash_register_movements', 'batches', 'sales_order_items', 'sales_order_stock_allocations', 'stock_adjustments'] as $table) {
         $effects[$table] = DB::table($table)->orderBy('id')->get()->map(fn (object $row) => (array) $row)->all();
     }
@@ -94,18 +99,26 @@ function annulmentExcludedEffects(CashRegisterShift $shift): array
     return $effects;
 }
 
+/** @return array<string, mixed> */
 function annulmentStoredState(SalesOrder $sale, CashRegisterShift $shift): array
 {
     return annulmentExcludedEffects($shift) + [
-        'sale' => $sale->fresh()->getRawOriginal(),
+        'sale' => ($sale->fresh() ?? throw new LogicException('Expected the seeded sale.'))->getRawOriginal(),
         'payments' => $sale->payments()->orderBy('id')->get()->toArray(),
         'receipts' => $sale->receipts()->orderBy('id')->get()->toArray(),
-        'ledger' => $sale->customer->receivableEntries()->orderBy('id')->get()->toArray(),
+        'ledger' => $sale->customer()->firstOrFail()->receivableEntries()->orderBy('id')->get()->toArray(),
         'audit_count' => Activity::query()->count(),
         'proof_files' => Storage::disk('local')->allFiles(),
     ];
 }
 
+/**
+ * @pest-property Store $store
+ * @pest-property User $collector
+ * @pest-property CashRegisterShift $shift
+ * @pest-property SalesOrder $sale
+ * @pest-property User $corrector
+ */
 beforeEach(function (): void {
     config(['app.key' => 'base64:'.base64_encode(str_repeat('t', 32))]);
     $this->withoutVite();
@@ -132,7 +145,7 @@ beforeEach(function (): void {
     $item = SalesOrderItem::factory()->for($this->sale)->for(ProductVariant::factory()->for(Product::factory()))->create([
         'quantity' => 1, 'conversion_factor' => 1, 'unit_price' => '10.125', 'line_total' => '10.125',
     ]);
-    $batch = Batch::factory()->for($this->store)->for($item->productVariant)->create([
+    $batch = Batch::factory()->for($this->store)->for($item->productVariant()->firstOrFail())->create([
         'initial_quantity' => 10, 'remaining_quantity' => 9, 'sold_quantity' => 1,
     ]);
     $item->stockAllocations()->create(['batch_id' => $batch->id, 'quantity' => 1, 'unit_cost' => '2.00']);
@@ -189,7 +202,7 @@ it('annuls a nonexistent final payment once without replacement or commercial re
     $download = $this->get(route('sales-orders.receipts.proof', [$this->sale, $receipt]))->assertOk();
     expect($download->streamedContent())->toBe($proof->get());
     $settled = annulmentStoredState($this->sale, $this->shift);
-    $restoration = $this->sale->customer->receivableEntries()->orderByDesc('id')->firstOrFail();
+    $restoration = $this->sale->customer()->firstOrFail()->receivableEntries()->orderByDesc('id')->firstOrFail();
     expect($restoration->amount)->toBe('6.125')->and($restoration->type)->toBe('charge')
         ->and($restoration->sales_order_id)->toBe($this->sale->id)
         ->and(array_slice($settled['ledger'], 0, -1))->toBe($before['ledger'])
@@ -229,7 +242,7 @@ it('rejects the open request when closure wins without silently switching to his
 
 it('accepts explicit historical annulment at recorded precision and links it without changing the frozen close or making POS credit', function (): void {
     $this->sale->forceFill(['origin' => SalesOrderOrigin::POS, 'cash_register_shift_id' => $this->shift->id])->save();
-    expect($this->sale->fresh()->origin)->toBe(SalesOrderOrigin::POS);
+    expect($this->sale->refresh()->origin)->toBe(SalesOrderOrigin::POS);
     annulmentCollect($this->sale, []);
     $payment = $this->sale->payments()->sole();
     $this->travel(10)->minutes();
@@ -255,13 +268,17 @@ it('accepts explicit historical annulment at recorded precision and links it wit
         ->and($after->inertiaProps('order.fulfilled_at'))->toBe($saleBefore['fulfilled_at'])
         ->and($after->inertiaProps('order.receipts'))->toBe($saleBefore['receipts'])
         ->and(array_column($after->inertiaProps('order.payments'), 'id'))->toBe([$payment->id])
-        ->and($this->sale->fresh()->origin)->toBe(SalesOrderOrigin::POS)
-        ->and($this->sale->customer->receivableEntries()->orderByDesc('id')->firstOrFail()->amount)->toBe('10.125')
+        ->and($this->sale->refresh()->origin)->toBe(SalesOrderOrigin::POS)
+        ->and($this->sale->customer()->firstOrFail()->receivableEntries()->orderByDesc('id')->firstOrFail()->amount)->toBe('10.125')
         ->and(annulmentExcludedEffects($this->shift))->toBe($excluded);
     $shiftAfter = annulmentShiftPage($this->shift);
+    $corrections = $shiftAfter->inertiaProps('receipt_corrections');
+    if (! is_array($corrections)) {
+        throw new LogicException('Expected a list of shift corrections.');
+    }
     expect($shiftAfter->inertiaProps('shift.exact'))->toBe($shiftBefore->inertiaProps('shift.exact'))
         ->and($shiftAfter->inertiaProps('reconciliation'))->toBe($shiftBefore->inertiaProps('reconciliation'))
-        ->and(collect($shiftAfter->inertiaProps('receipt_corrections'))->firstWhere('operation_id', $input['operation_id']))
+        ->and(collect($corrections)->firstWhere('operation_id', $input['operation_id']))
         ->toMatchArray(['reason' => $input['reason'], 'actor_id' => $this->corrector->id]);
 });
 
@@ -287,6 +304,7 @@ it('rechecks permission and current sale and receiving shift scope before annull
         'colleague shift' => $corrector->revokePermissionTo(Grant::SHIFTS_VIEW_ALL),
         'store scope revoked' => $corrector->stores()->detach($this->store),
         'inactive account' => $corrector->update(['status' => 'inactive']),
+        default => throw new LogicException("Unknown authorization fixture: {$guard}"),
     };
     $payment = $this->sale->payments()->sole();
     $before = annulmentStoredState($this->sale, $this->shift);
