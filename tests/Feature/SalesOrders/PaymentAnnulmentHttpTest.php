@@ -228,7 +228,8 @@ it('rejects the open request when closure wins without silently switching to his
 });
 
 it('accepts explicit historical annulment at recorded precision and links it without changing the frozen close or making POS credit', function (): void {
-    $this->sale->update(['origin' => SalesOrderOrigin::POS, 'cash_register_shift_id' => $this->shift->id]);
+    $this->sale->forceFill(['origin' => SalesOrderOrigin::POS, 'cash_register_shift_id' => $this->shift->id])->save();
+    expect($this->sale->fresh()->origin)->toBe(SalesOrderOrigin::POS);
     annulmentCollect($this->sale, []);
     $payment = $this->sale->payments()->sole();
     $this->travel(10)->minutes();
