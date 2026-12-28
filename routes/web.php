@@ -30,6 +30,7 @@ use App\Http\Controllers\PurchaseOrdersController;
 use App\Http\Controllers\ReceptionOrderController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SalesOrderController;
+use App\Http\Controllers\SalesPaymentAnnulmentController;
 use App\Http\Controllers\SalesReceiptDocumentCorrectionController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StockAdjustmentController;
@@ -331,6 +332,8 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
             Route::get('/{documentCorrection}/proof', [SalesReceiptDocumentCorrectionController::class, 'proof'])
                 ->whereNumber('documentCorrection')->name('proof');
         });
+    Route::post('/sales-orders/{salesOrder}/payments/{payment}/annulment', [SalesPaymentAnnulmentController::class, 'store'])
+        ->whereNumber(['salesOrder', 'payment'])->name('sales-orders.payments.annulment.store');
     Route::post('/sales-orders/{salesOrder}/payments/{receipt}/reassignment', [SalesOrderController::class, 'reassignReceipt'])
         ->whereNumber('receipt')->name('sales-orders.receipts.reassign');
     Route::patch('/sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');

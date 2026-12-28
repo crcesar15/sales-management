@@ -18,6 +18,7 @@ const props = defineProps<{
   saleId?: number;
   reassignment?: ReceiptReassignmentOptions;
   compactReceipts?: boolean;
+  annulledPaymentIds?: number[];
 }>();
 
 const { t } = useI18n();
@@ -86,8 +87,10 @@ const isLegacyCashFallback = (payment: SalesOrderPayment) => payment.payment_met
 const legacyMoney = (payment: SalesOrderPayment, value?: string | null) => value == null ? "—" :
   formatSaleAmount(value, currencyCode, props.compactReceipts ? payment.exact?.monetary_precision ?? precision.value : precision.value);
 const appliedReceiptAmount = (payment: SalesOrderPayment) => legacyMoney(payment, payment.exact?.amount ?? String(payment.amount));
+const isAnnulled = (payment?: SalesOrderPayment) => payment !== undefined
+  && (payment.application_status === "annulled" || props.annulledPaymentIds?.includes(payment.id));
 const canReassign = (payment: SalesOrderPayment) =>
-  props.saleId !== undefined && payment.application_status !== "annulled" && eligibleTargets.value.has(payment.id);
+  props.saleId !== undefined && !isAnnulled(payment) && eligibleTargets.value.has(payment.id);
 const disclosureLabel = (id: number) => t(expandedReceipts.has(id) ? "Hide receipt #{id} details" : "View receipt #{id} details", { id });
 const detailsId = (id: number) => `${receiptIdPrefix}-receipt-${id}`;
 
@@ -190,7 +193,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
             <span v-if="receipt.sales_order_payment_id !== null" class="text-sm text-surface-600 dark:text-surface-300">
               {{ t("Payment application #{id}", { id: receipt.sales_order_payment_id }) }}
             </span>
-            <Tag v-if="payment?.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" />
+            <Tag v-if="isAnnulled(payment)" severity="warn" :value="t('Application annulled')" />
             <Tag v-if="receipt.sales_order_payment_id === null" severity="secondary" :value="t('No sale application')" />
           </div>
           <Button
@@ -240,8 +243,8 @@ function paymentMethodLabel(method: PaymentMethod): string {
             :aria-expanded="expandedReceipts.has(payment.id)" :aria-controls="detailsId(payment.id)"
             data-receipt-disclosure @click="toggleReceipt(payment.id)" />
         </div>
-        <div v-if="payment.application_status === 'annulled' || isIncomplete(payment)" class="mt-2 flex flex-wrap gap-2">
-          <Tag v-if="payment.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" />
+        <div v-if="isAnnulled(payment) || isIncomplete(payment)" class="mt-2 flex flex-wrap gap-2">
+          <Tag v-if="isAnnulled(payment)" severity="warn" :value="t('Application annulled')" />
           <Tag v-if="isIncomplete(payment)" severity="secondary" :value="t('Incomplete receipt evidence')" />
         </div>
         <Button
@@ -283,7 +286,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
         <div class="flex flex-col items-start gap-1">
           <span>{{ paymentMethodLabel(data.payment_method) }}</span>
           <span class="text-sm text-surface-600 dark:text-surface-300">{{ t("Receipt #{id}", { id: data.id }) }}</span>
-          <Tag v-if="data.application_status === 'annulled'" severity="warn" :value="t('Application annulled')" />
+          <Tag v-if="isAnnulled(data)" severity="warn" :value="t('Application annulled')" />
           <Tag v-if="compactReceipts && isIncomplete(data)" severity="secondary" :value="t('Incomplete receipt evidence')" />
           <Button
             v-if="canReassign(data)"

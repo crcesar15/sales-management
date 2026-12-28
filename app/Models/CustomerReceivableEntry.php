@@ -23,6 +23,7 @@ final class CustomerReceivableEntry extends Model
         'sales_order_id',
         'sales_order_payment_id',
         'receipt_reassignment_id',
+        'sales_payment_annulment_id',
         'user_id',
         'type',
         'amount',

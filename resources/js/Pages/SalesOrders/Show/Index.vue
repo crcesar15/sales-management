@@ -4,7 +4,7 @@ import { computed, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
-import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderDetailResponse, SalesReceiptDocumentation } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, PaymentAnnulmentOffer, ReceiptReassignmentOptions, SalesOrderDetailResponse, SalesReceiptDocumentation } from "@/Types/sales-order-types";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
@@ -15,6 +15,7 @@ import SOPaymentsPanel from "../Components/SOPaymentsPanel.vue";
 import SaleActionHistory from "../Components/SaleActionHistory.vue";
 import SaleCancellationHistory from "../Components/SaleCancellationHistory.vue";
 import ExceptionalCancellationDialog from "./ExceptionalCancellationDialog.vue";
+import PaymentAnnulment from "./PaymentAnnulment.vue";
 import QrReceiptDocumentation from "./QrReceiptDocumentation.vue";
 
 defineOptions({ layout: AppLayout });
@@ -22,6 +23,7 @@ defineOptions({ layout: AppLayout });
 const props = defineProps<{
   order: SalesOrderDetailResponse;
   collection?: AdminCollectionContext;
+  paymentAnnulments?: Partial<Record<number, PaymentAnnulmentOffer>>;
   receiptDocumentation?: Partial<Record<number, SalesReceiptDocumentation>>;
   canExceptionallyCancel: boolean;
   // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
@@ -29,6 +31,10 @@ const props = defineProps<{
 const documentedReceipts = computed(() => (props.order.receipts ?? []).flatMap((receipt) => {
   const documentation = props.receiptDocumentation?.[receipt.id];
   return documentation ? [{ receipt, documentation }] : [];
+}));
+const annulmentPayments = computed(() => (props.order.payments ?? []).flatMap((payment) => {
+  const offer = props.paymentAnnulments?.[payment.id];
+  return offer ? [{ payment, offer }] : [];
 }));
 const { t } = useI18n();
 const cancellationVisible = shallowRef(false);
@@ -58,7 +64,12 @@ const pendingCollectionSaleId = shallowRef<number>();
           <template #content>
             <OrderPaymentsTable
               compact-receipts :payments="order.payments ?? []" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
-              :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }" />
+              :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }"
+              :annulled-payment-ids="annulmentPayments.filter(({ offer }) => offer.annulment).map(({ payment }) => payment.id)" />
+            <PaymentAnnulment
+              v-for="{ payment, offer } in annulmentPayments" :key="payment.id"
+              :sale-id="order.id" :payment="payment" :offer="offer"
+            />
             <QrReceiptDocumentation
               v-for="{ receipt, documentation } in documentedReceipts" :key="receipt.id"
               :sale-id="order.id" :receipt="receipt" :documentation="documentation"

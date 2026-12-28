@@ -156,6 +156,22 @@ export interface SalesOrderPayment {
   receiving_store_name?: string | null;
 }
 
+export interface PaymentAnnulmentHistory {
+  kind: "annulment";
+  payment_id: number;
+  operation_id: string;
+  reason: string;
+  actor_id: number;
+  registered_at: string;
+}
+
+export interface PaymentAnnulmentOffer {
+  can_annul: boolean;
+  mode: "open" | "historical";
+  version: number;
+  annulment: PaymentAnnulmentHistory | null;
+}
+
 export interface ReceiptCorrection {
   receipt_id: number;
   original: { sales_order_id: number; status: "annulled" };

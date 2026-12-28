@@ -62,6 +62,9 @@ final class ReceiptReassignmentService
             if ($receipt->reassignment()->exists()) {
                 throw new InvalidArgumentException('This receipt has already been reassigned.');
             }
+            if ($receipt->annulment()->exists()) {
+                throw new InvalidArgumentException('This payment has already been annulled.');
+            }
             if ($original->id === $destination->id) {
                 throw ValidationException::withMessages(['target_sales_order_id' => 'Select a different sale.']);
             }
@@ -74,7 +77,7 @@ final class ReceiptReassignmentService
             if (! in_array($original->status, self::ELIGIBLE_SALES, true)) {
                 throw new InvalidArgumentException('This sale cannot have its receipt reassigned.');
             }
-            if (! in_array($destination->status, self::ELIGIBLE_SALES, true)
+            if (! in_array($destination->status, self::ELIGIBLE_SALES, true) || $destination->hasAnnulledPosPayment()
                 || ! $this->acceptsReceipt($destination->exactOutstandingBalance(), $evidence)) {
                 throw ValidationException::withMessages(['target_sales_order_id' => 'The target sale cannot receive this application.']);
             }
@@ -141,7 +144,7 @@ final class ReceiptReassignmentService
             return $options;
         }
 
-        $receipts = $sale->payments()->whereDoesntHave('reassignment')->whereIn('receiving_store_id', $this->scope->storeIds($actor))
+        $receipts = $sale->payments()->whereDoesntHave('reassignment')->whereDoesntHave('annulment')->whereIn('receiving_store_id', $this->scope->storeIds($actor))
             ->whereIn('cash_register_shift_id', $this->shifts->visibleShifts($actor)->select('cash_register_shifts.id'))
             ->with(['cashRegisterShift.register', 'collectionReceipt'])->orderBy('id')->get();
         $evidenceByReceipt = [];
@@ -159,9 +162,11 @@ final class ReceiptReassignmentService
         $balances = [];
         $candidates = $visibleSales->whereKeyNot($sale->id)->where('customer_id', $sale->customer_id)
             ->whereIn('status', self::ELIGIBLE_SALES)->orderBy('id')
-            ->with(['payments.reassignment', 'incomingReceiptReassignments.receipt'])->get(['id', 'status', 'total']);
+            ->with(['payments.reassignment', 'payments.annulment', 'incomingReceiptReassignments.receipt'])->get(['id', 'status', 'total', 'origin']);
         foreach ($candidates as $candidate) {
-            $balances[$candidate->id] = $candidate->exactOutstandingBalance();
+            if (! $candidate->hasAnnulledPosPayment()) {
+                $balances[$candidate->id] = $candidate->exactOutstandingBalance();
+            }
         }
         foreach ($evidenceByReceipt as $receiptId => $evidence) {
             $targets = [];
@@ -295,7 +300,7 @@ final class ReceiptReassignmentService
         ]);
     }
 
-    private function updateFinancialPosition(SalesOrder $sale, BigDecimal $applied): void
+    public function updateFinancialPosition(SalesOrder $sale, BigDecimal $applied): void
     {
         $status = $applied->isZero() ? SalesOrderPaymentStatus::PENDING : SalesOrderPaymentStatus::PARTIALLY_PAID;
         if ($sale->total !== null && $applied->isEqualTo($sale->total)) {

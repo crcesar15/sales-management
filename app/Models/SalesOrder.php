@@ -122,13 +122,18 @@ final class SalesOrder extends Model
         return $this->hasMany(ReceiptReassignment::class, 'source_sales_order_id');
     }
 
+    public function hasAnnulledPosPayment(): bool
+    {
+        return $this->origin === SalesOrderOrigin::POS && $this->payments()->whereHas('annulment')->exists();
+    }
+
     public function exactAppliedAmount(): BigDecimal
     {
-        $this->loadMissing(['payments.reassignment', 'incomingReceiptReassignments.receipt']);
+        $this->loadMissing(['payments.reassignment', 'payments.annulment', 'incomingReceiptReassignments.receipt']);
 
         $amount = BigDecimal::zero();
         foreach ($this->payments as $payment) {
-            if ($payment->reassignment === null) {
+            if ($payment->reassignment === null && $payment->annulment === null) {
                 $amount = $amount->plus($payment->amount ?? throw new LogicException('A payment is missing its applied amount.'));
             }
         }

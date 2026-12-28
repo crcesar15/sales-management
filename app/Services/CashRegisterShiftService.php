@@ -393,6 +393,7 @@ final class CashRegisterShiftService
         $cashSalesCount = 0;
         $hasMissingReceiptEvidence = false;
         $cashPayments = $shift->salesOrderPayments()->where('payment_method', PaymentMethod::CASH->value)
+            ->when($open, fn ($query) => $query->whereDoesntHave('annulment'))
             ->select('id', 'received_amount', 'amount')->when($review !== null, fn ($query) => $query->orderBy('id'))->cursor();
         foreach ($cashPayments as $payment) {
             $receipt = $payment->received_amount;

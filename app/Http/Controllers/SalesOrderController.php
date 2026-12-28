@@ -26,6 +26,7 @@ use App\Services\ReportingScopeService;
 use App\Services\SaleAccessService;
 use App\Services\SaleActionHistoryService;
 use App\Services\SalesOrderService;
+use App\Services\SalesPaymentAnnulmentService;
 use App\Services\SalesReceiptDocumentCorrectionService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -115,7 +116,7 @@ final class SalesOrderController extends Controller
         return $destination->with('success', 'Sales order created successfully.');
     }
 
-    public function show(SalesOrder $salesOrder, SalesReceiptDocumentCorrectionService $documentCorrections): InertiaResponse|RedirectResponse
+    public function show(SalesOrder $salesOrder, SalesReceiptDocumentCorrectionService $documentCorrections, SalesPaymentAnnulmentService $annulments): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::SALES_VIEW);
         $actor = auth()->user() ?? abort(401);
@@ -141,9 +142,11 @@ final class SalesOrderController extends Controller
         ]);
 
         $collection = $this->adminCollections->pageContext($salesOrder, $actor);
+        $collection['can_collect'] = $collection['can_collect'] && ! $salesOrder->hasAnnulledPosPayment();
 
         return Inertia::render('SalesOrders/Show/Index', [
             'collection' => $collection,
+            'paymentAnnulments' => $annulments->forSale($actor, $salesOrder),
             'receiptDocumentation' => $documentCorrections->forSaleDetail($actor, $salesOrder),
             'order' => [
                 ...(new SalesOrderResource($salesOrder))->resolve(),

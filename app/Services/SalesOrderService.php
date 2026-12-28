@@ -90,6 +90,7 @@ final class SalesOrderService
                 'items.productVariant.product.brand',
                 'items.saleUnit',
                 'payments.reassignment',
+                'payments.annulment',
                 'incomingReceiptReassignments.receipt',
             ]);
 
@@ -117,7 +118,10 @@ final class SalesOrderService
             $query
                 ->where(function (Builder $openDebt): void {
                     $openDebt->where('status', SalesOrderStatus::FULFILLED)->orWhere(function (Builder $corrected): void {
-                        $corrected->where('status', SalesOrderStatus::COMPLETED)->whereHas('outgoingReceiptReassignments');
+                        $corrected->where('status', SalesOrderStatus::COMPLETED)->where(function (Builder $history): void {
+                            $history->whereHas('outgoingReceiptReassignments')
+                                ->orWhereHas('receivableEntries', fn (Builder $entries) => $entries->whereNotNull('sales_payment_annulment_id'));
+                        });
                     });
                 })->whereIn('payment_status', [SalesOrderPaymentStatus::PENDING, SalesOrderPaymentStatus::PARTIALLY_PAID]);
         } elseif (is_string($paymentStatus) && ($paymentStatusEnum = SalesOrderPaymentStatus::tryFrom($paymentStatus)) !== null) {
@@ -699,6 +703,9 @@ final class SalesOrderService
                 return $original;
             }
 
+            if ($order->hasAnnulledPosPayment()) {
+                throw new InvalidArgumentException('An annulled POS payment cannot be collected again.');
+            }
             if ($shift->status !== CashRegisterShiftStatus::OPEN || $shift->closed_at !== null) {
                 throw new InvalidArgumentException('An eligible open receiving shift is required.');
             }
@@ -833,8 +840,8 @@ final class SalesOrderService
 
     private function hasPayableStatus(SalesOrder $order): bool
     {
-        return in_array($order->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)
-            || ($order->status === SalesOrderStatus::COMPLETED && $order->outgoingReceiptReassignments()->exists());
+        return ! $order->hasAnnulledPosPayment() && (in_array($order->status, [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED], true)
+            || ($order->status === SalesOrderStatus::COMPLETED && $order->outgoingReceiptReassignments()->exists()));
     }
 
     private function isUnpaidAndUndelivered(SalesOrder $order): bool

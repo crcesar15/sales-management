@@ -78,6 +78,12 @@ final class SalesOrderPayment extends Model
         return $this->hasOne(ReceiptReassignment::class, 'receipt_id');
     }
 
+    /** @return HasOne<SalesPaymentAnnulment, $this> */
+    public function annulment(): HasOne
+    {
+        return $this->hasOne(SalesPaymentAnnulment::class);
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

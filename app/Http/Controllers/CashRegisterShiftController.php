@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Services\CashRegisterCorrectionService;
 use App\Services\CashRegisterShiftService;
 use App\Services\ReceiptReassignmentService;
+use App\Services\SalesPaymentAnnulmentService;
 use App\Services\ReportingScopeService;
 use App\Services\ShiftAccessService;
 use Illuminate\Http\JsonResponse;
@@ -195,7 +196,7 @@ final class CashRegisterShiftController extends Controller
         return $this->closureResponse($closedShift, $actor, $returnRepresentation);
     }
 
-    public function show(CashRegisterShift $shift, ReceiptReassignmentService $receiptReassignments): InertiaResponse
+    public function show(CashRegisterShift $shift, ReceiptReassignmentService $receiptReassignments, SalesPaymentAnnulmentService $annulments): InertiaResponse
     {
         $this->authorize(PermissionsEnum::SHIFTS_VIEW);
 
@@ -222,7 +223,7 @@ final class CashRegisterShiftController extends Controller
                 ...$shift->committedQrReview(),
             ],
             'corrections' => CashRegisterCorrectionResource::collection($shift->corrections)->resolve(),
-            'receipt_corrections' => $receiptReassignments->shiftHistory($actor, $shift),
+            'receipt_corrections' => [...$receiptReassignments->shiftHistory($actor, $shift), ...$annulments->forShift($actor, $shift)],
             'comparison' => $this->shiftService->historicalComparison($shift),
             'canCorrectOpening' => $rights['opening'],
             'canCorrectMovements' => $rights['movements'],

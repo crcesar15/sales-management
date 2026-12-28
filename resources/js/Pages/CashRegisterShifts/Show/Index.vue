@@ -17,7 +17,7 @@ import QrClosureEvidence from "@pages/CashRegisterShifts/Components/QrClosureEvi
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useAuth } from "@composables/useAuth";
-import type { ReceiptCorrection } from "@app-types/sales-order-types";
+import type { PaymentAnnulmentHistory, ReceiptCorrection } from "@app-types/sales-order-types";
 import type { CashRegisterShiftResponse, ShiftComparison, ShiftCorrection, ShiftReconciliation } from "@app-types/cash-register-types";
 
 defineOptions({ layout: AppLayout });
@@ -27,7 +27,7 @@ const props = defineProps<{
   reconciliation: ShiftReconciliation;
   corrections?: ShiftCorrection[];
   // eslint-disable-next-line vue/prop-name-casing -- Matches the Inertia response key.
-  receipt_corrections: ReceiptCorrection[];
+  receipt_corrections: (ReceiptCorrection | PaymentAnnulmentHistory)[];
   comparison?: ShiftComparison | null;
   canCorrectOpening?: boolean;
   canCorrectMovements?: boolean;
@@ -36,7 +36,9 @@ const props = defineProps<{
 const { t } = useI18n();
 // Vue removes line breaks between elements; keep adjacent text from running together.
 const textSeparator = " ";
-const { formatZonedDatetime, formatDateOnly } = useDatetimeFormatter();
+const { formatZonedDatetime, formatDateOnly, formatDatetimeWithOffset } = useDatetimeFormatter();
+const paymentAnnulments = computed(() => props.receipt_corrections.filter((entry) => "kind" in entry));
+const receiptReassignments = computed(() => props.receipt_corrections.filter((entry) => "receipt_id" in entry));
 const page = usePage();
 const listUrl = route("shifts");
 // Restore a query only on the two pages that link to a shift.
@@ -273,7 +275,20 @@ function cancelClose(): void {
     </Card>
 
     <CorrectionHistory :corrections="corrections" />
-    <ReceiptCorrectionHistory :corrections="receipt_corrections" />
+    <ReceiptCorrectionHistory :corrections="receiptReassignments" />
+    <section v-if="paymentAnnulments.length" aria-labelledby="shift-payment-annulments" class="border-t border-surface-300 pt-4 dark:border-surface-700">
+      <h3 id="shift-payment-annulments" class="mb-2 text-xl font-semibold">{{ t("Payment annulments") }}</h3>
+      <ul role="list" class="m-0 list-none divide-y divide-surface-300 p-0 dark:divide-surface-700">
+        <li v-for="entry in paymentAnnulments" :key="entry.operation_id" class="py-3 wrap-anywhere">
+          <p class="m-0 font-semibold">{{ t("Payment application #{id}", { id: entry.payment_id }) }} · {{ t("Application annulled") }}</p>
+          <p class="m-0 whitespace-pre-wrap">{{ t("Reason") }}: {{ entry.reason }}</p>
+          <p class="m-0 text-sm text-surface-600 dark:text-surface-300">
+            {{ t("Corrected by") }}: {{ t("User #{id}", { id: entry.actor_id }) }} ·
+            <time :datetime="entry.registered_at">{{ formatDatetimeWithOffset(entry.registered_at) }}</time>
+          </p>
+        </li>
+      </ul>
+    </section>
 
     <div v-if="canClose || canForceClose">
       <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />

@@ -78,6 +78,9 @@ final class SalesReceiptDocumentCorrectionService
 
                     return $previous;
                 }
+                if ($original->payment?->annulment()->exists()) {
+                    throw new InvalidArgumentException('This payment has already been annulled.');
+                }
                 $latest = SalesReceiptDocumentCorrection::query()->where('sales_receipt_id', $original->id)
                     ->orderByDesc('version')->lockForUpdate()->value('version');
                 if ((int) $latest !== $expectedVersion) {
@@ -130,12 +133,13 @@ final class SalesReceiptDocumentCorrectionService
             return [];
         }
         $shifts = CashRegisterShift::query()->whereKey($receipts->pluck('cash_register_shift_id')->filter()->unique()->all())->get()->keyBy('id');
+        $receipts->loadMissing('payment.annulment');
         $visible = [];
         foreach ($receipts as $receipt) {
             try {
                 $shift = $this->authorizeHistory($current, $receipt, $shifts->get($receipt->cash_register_shift_id));
                 if ($this->isCommittedQr($receipt, $shift)) {
-                    $visible[$receipt->id] = $shift->id;
+                    $visible[$receipt->id] = ['shift_id' => $shift->id, 'annulled' => $receipt->payment?->annulment !== null];
                 }
             } catch (AuthorizationException) {
                 // Viewing a sale does not grant access to a colleague's receiving shift.
@@ -151,8 +155,8 @@ final class SalesReceiptDocumentCorrectionService
             ->get(['id', 'sales_receipt_id', 'cash_register_shift_id', 'actor_id', 'version', 'reference', 'reason', 'created_at'])
             ->groupBy('sales_receipt_id');
         $detail = [];
-        foreach ($visible as $receiptId => $shiftId) {
-            $history = $corrections->get($receiptId)?->where('cash_register_shift_id', $shiftId);
+        foreach ($visible as $receiptId => $info) {
+            $history = $corrections->get($receiptId)?->where('cash_register_shift_id', $info['shift_id']);
             $rows = [];
             $version = 0;
             foreach ($history ?? [] as $item) {
@@ -166,8 +170,9 @@ final class SalesReceiptDocumentCorrectionService
                     'created_at' => $item->created_at->format(DATE_ATOM),
                 ];
             }
-            if ($canCorrect || $rows !== []) {
-                $detail[$receiptId] = ['can_correct' => $canCorrect, 'version' => $version, 'corrections' => $rows];
+            $canCorrectReceipt = $canCorrect && ! $info['annulled'];
+            if ($canCorrectReceipt || $rows !== []) {
+                $detail[$receiptId] = ['can_correct' => $canCorrectReceipt, 'version' => $version, 'corrections' => $rows];
             }
         }
 
