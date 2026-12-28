@@ -30,6 +30,7 @@ use App\Http\Controllers\PurchaseOrdersController;
 use App\Http\Controllers\ReceptionOrderController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SalesOrderController;
+use App\Http\Controllers\SalesReceiptDocumentCorrectionController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockAlertController;
@@ -324,6 +325,12 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
     Route::post('/sales-orders/{salesOrder}/pay', [SalesOrderController::class, 'pay'])->name('sales-orders.pay');
     Route::get('/sales-orders/{salesOrder}/receipts/{receipt}/proof', [SalesOrderController::class, 'downloadReceiptProof'])
         ->whereNumber('receipt')->name('sales-orders.receipts.proof');
+    Route::scopeBindings()->prefix('sales-orders/{salesOrder}/receipts/{receipt}/document-corrections')
+        ->name('sales-orders.receipts.document-corrections.')->where(['salesOrder' => '[0-9]+', 'receipt' => '[0-9]+'])->group(function (): void {
+            Route::post('/', [SalesReceiptDocumentCorrectionController::class, 'store'])->name('store');
+            Route::get('/{documentCorrection}/proof', [SalesReceiptDocumentCorrectionController::class, 'proof'])
+                ->whereNumber('documentCorrection')->name('proof');
+        });
     Route::post('/sales-orders/{salesOrder}/payments/{receipt}/reassignment', [SalesOrderController::class, 'reassignReceipt'])
         ->whereNumber('receipt')->name('sales-orders.receipts.reassign');
     Route::patch('/sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');

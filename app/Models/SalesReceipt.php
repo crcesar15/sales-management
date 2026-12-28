@@ -8,6 +8,7 @@ use App\Casts\MonetaryAmount;
 use App\Enums\PaymentMethod;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\MediaLibrary\HasMedia;
@@ -71,6 +72,12 @@ final class SalesReceipt extends Model implements HasMedia
     public function payment(): BelongsTo
     {
         return $this->belongsTo(SalesOrderPayment::class, 'sales_order_payment_id');
+    }
+
+    /** @return HasMany<SalesReceiptDocumentCorrection, $this> */
+    public function documentCorrections(): HasMany
+    {
+        return $this->hasMany(SalesReceiptDocumentCorrection::class);
     }
 
     public function getActivitylogOptions(): LogOptions

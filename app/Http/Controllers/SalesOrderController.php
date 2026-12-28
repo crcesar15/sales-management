@@ -26,6 +26,7 @@ use App\Services\ReportingScopeService;
 use App\Services\SaleAccessService;
 use App\Services\SaleActionHistoryService;
 use App\Services\SalesOrderService;
+use App\Services\SalesReceiptDocumentCorrectionService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -114,7 +115,7 @@ final class SalesOrderController extends Controller
         return $destination->with('success', 'Sales order created successfully.');
     }
 
-    public function show(SalesOrder $salesOrder): InertiaResponse|RedirectResponse
+    public function show(SalesOrder $salesOrder, SalesReceiptDocumentCorrectionService $documentCorrections): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::SALES_VIEW);
         $actor = auth()->user() ?? abort(401);
@@ -143,6 +144,7 @@ final class SalesOrderController extends Controller
 
         return Inertia::render('SalesOrders/Show/Index', [
             'collection' => $collection,
+            'receiptDocumentation' => $documentCorrections->forSaleDetail($actor, $salesOrder),
             'order' => [
                 ...(new SalesOrderResource($salesOrder))->resolve(),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),

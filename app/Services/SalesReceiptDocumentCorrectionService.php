@@ -103,6 +103,77 @@ final class SalesReceiptDocumentCorrectionService
         }
     }
 
+    public function canCorrect(User $actor, SalesReceipt $receipt): bool
+    {
+        try {
+            $current = $this->currentActor($actor);
+            $this->authorizeCorrection($current);
+            $shift = $this->authorizeHistory($current, $receipt, CashRegisterShift::query()->find($receipt->cash_register_shift_id));
+
+            return $this->isCommittedQr($receipt, $shift);
+        } catch (AuthorizationException) {
+            return false;
+        }
+    }
+
+    /** @return array<int, array{can_correct: bool, version: int, corrections: list<array{id: int, version: int, reference: string, reason: string, actor_name: ?string, created_at: string}>}> */
+    public function forSaleDetail(User $actor, SalesOrder $sale): array
+    {
+        $receipts = $sale->receipts->filter(fn (SalesReceipt $receipt): bool => $receipt->payment_method === PaymentMethod::QR);
+        if ($receipts->isEmpty()) {
+            return [];
+        }
+
+        try {
+            $current = $this->currentActor($actor);
+        } catch (AuthorizationException) {
+            return [];
+        }
+        $shifts = CashRegisterShift::query()->whereKey($receipts->pluck('cash_register_shift_id')->filter()->unique()->all())->get()->keyBy('id');
+        $visible = [];
+        foreach ($receipts as $receipt) {
+            try {
+                $shift = $this->authorizeHistory($current, $receipt, $shifts->get($receipt->cash_register_shift_id));
+                if ($this->isCommittedQr($receipt, $shift)) {
+                    $visible[$receipt->id] = $shift->id;
+                }
+            } catch (AuthorizationException) {
+                // Viewing a sale does not grant access to a colleague's receiving shift.
+            }
+        }
+        if ($visible === []) {
+            return [];
+        }
+
+        $canCorrect = $this->hasGrant($current, PermissionsEnum::SALES_MANAGE) && $this->hasGrant($current, PermissionsEnum::SALES_CORRECT_RECEIPT);
+        $corrections = SalesReceiptDocumentCorrection::query()->whereIn('sales_receipt_id', array_keys($visible))
+            ->with('actor:id,first_name,last_name')->orderBy('version')
+            ->get(['id', 'sales_receipt_id', 'cash_register_shift_id', 'actor_id', 'version', 'reference', 'reason', 'created_at'])
+            ->groupBy('sales_receipt_id');
+        $detail = [];
+        foreach ($visible as $receiptId => $shiftId) {
+            $history = $corrections->get($receiptId)?->where('cash_register_shift_id', $shiftId);
+            $rows = [];
+            $version = 0;
+            foreach ($history ?? [] as $item) {
+                $version = $item->version;
+                $rows[] = [
+                    'id' => $item->id,
+                    'version' => $version,
+                    'reference' => $item->reference,
+                    'reason' => $item->reason,
+                    'actor_name' => $item->actor?->full_name,
+                    'created_at' => $item->created_at->format(DATE_ATOM),
+                ];
+            }
+            if ($canCorrect || $rows !== []) {
+                $detail[$receiptId] = ['can_correct' => $canCorrect, 'version' => $version, 'corrections' => $rows];
+            }
+        }
+
+        return $detail;
+    }
+
     /** @return Collection<int, SalesReceiptDocumentCorrection> */
     public function history(User $actor, SalesReceipt $receipt): Collection
     {
