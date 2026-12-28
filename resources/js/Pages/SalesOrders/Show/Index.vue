@@ -63,7 +63,7 @@ const pendingCollectionSaleId = shallowRef<number>();
           <template #title>{{ t("Payments") }}</template>
           <template #content>
             <OrderPaymentsTable
-              compact-receipts :payments="order.payments ?? []" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
+              compact-receipts collapse-recorded-receipts-on-mobile plain-payment-labels :payments="order.payments ?? []" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
               :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }"
               :annulled-payment-ids="annulmentPayments.filter(({ offer }) => offer.annulment).map(({ payment }) => payment.id)" />
             <PaymentAnnulment

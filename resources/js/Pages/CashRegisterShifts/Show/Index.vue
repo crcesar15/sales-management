@@ -280,7 +280,7 @@ function cancelClose(): void {
       <h3 id="shift-payment-annulments" class="mb-2 text-xl font-semibold">{{ t("Payment annulments") }}</h3>
       <ul role="list" class="m-0 list-none divide-y divide-surface-300 p-0 dark:divide-surface-700">
         <li v-for="entry in paymentAnnulments" :key="entry.operation_id" class="py-3 wrap-anywhere">
-          <p class="m-0 font-semibold">{{ t("Payment application #{id}", { id: entry.payment_id }) }} · {{ t("Application annulled") }}</p>
+          <p class="m-0 font-semibold">{{ t("Payment #{id}", { id: entry.payment_id }) }} · {{ t("Payment annulled") }}</p>
           <p class="m-0 whitespace-pre-wrap">{{ t("Reason") }}: {{ entry.reason }}</p>
           <p class="m-0 text-sm text-surface-600 dark:text-surface-300">
             {{ t("Corrected by") }}: {{ t("User #{id}", { id: entry.actor_id }) }} ·

@@ -2122,6 +2122,7 @@
   "Annul payment #{id}": "Annul payment #{id}",
   "Annul payment": "Annul payment",
   "Payment annulments": "Payment annulments",
+  "Payment annulled": "Payment annulled",
   "Payment annulled.": "Payment annulled.",
   "Enter a reason for annulling this payment.": "Enter a reason for annulling this payment.",
   "Use at most 2000 characters.": "Use at most 2000 characters.",

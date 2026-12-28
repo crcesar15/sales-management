@@ -18,6 +18,8 @@ const props = defineProps<{
   saleId?: number;
   reassignment?: ReceiptReassignmentOptions;
   compactReceipts?: boolean;
+  collapseRecordedReceiptsOnMobile?: boolean;
+  plainPaymentLabels?: boolean;
   annulledPaymentIds?: number[];
 }>();
 
@@ -26,10 +28,11 @@ const { currencyCode } = useCurrencyFormatter();
 const { formatDatetimeWithOffset, formatDateOnly, formatZonedDatetime } = useDatetimeFormatter();
 const recordedRows = computed(() => {
   const payments = new Map(props.payments.map((payment) => [payment.id, payment]));
-  return (props.receipts ?? []).map((receipt) => ({
-    receipt,
-    payment: receipt.sales_order_payment_id === null ? undefined : payments.get(receipt.sales_order_payment_id),
-  }));
+  return (props.receipts ?? []).map((receipt) => {
+    const payment = receipt.sales_order_payment_id === null ? undefined : payments.get(receipt.sales_order_payment_id);
+    const paymentFirst = props.plainPaymentLabels && receipt.sales_order_payment_id !== null;
+    return { receipt, payment, paymentFirst, summary: recordedSummary(receipt, payment) };
+  });
 });
 const legacyPayments = computed(() => {
   const linked = new Set(recordedRows.value.map(({ receipt }) => receipt.sales_order_payment_id));
@@ -78,6 +81,7 @@ const selectedReceipt = shallowRef<SalesOrderPayment>();
 const paymentTotals = useTemplateRef<HTMLElement>("paymentTotals");
 const compact = shallowRef(true);
 const expandedReceipts = reactive(new Set<number>());
+const expandedRecordedReceipts = reactive(new Set<number>());
 const receiptIdPrefix = useId();
 const emptyMessage = computed(() => t(saleDecimal(props.appliedAmount).isZero() ? "No payments" : "No receipts recorded on this sale"));
 let opener: HTMLElement | null = null;
@@ -89,10 +93,33 @@ const legacyMoney = (payment: SalesOrderPayment, value?: string | null) => value
 const appliedReceiptAmount = (payment: SalesOrderPayment) => legacyMoney(payment, payment.exact?.amount ?? String(payment.amount));
 const isAnnulled = (payment?: SalesOrderPayment) => payment !== undefined
   && (payment.application_status === "annulled" || props.annulledPaymentIds?.includes(payment.id));
+const annulledStatusLabel = (payment?: SalesOrderPayment) => t(payment && props.annulledPaymentIds?.includes(payment.id)
+  ? "Payment annulled" : "Application annulled");
+const paymentLabel = (id: number, payment?: SalesOrderPayment) => t(
+  props.plainPaymentLabels && payment?.application_status !== "annulled" ? "Payment #{id}" : "Payment application #{id}", { id },
+);
 const canReassign = (payment: SalesOrderPayment) =>
   props.saleId !== undefined && !isAnnulled(payment) && eligibleTargets.value.has(payment.id);
 const disclosureLabel = (id: number) => t(expandedReceipts.has(id) ? "Hide receipt #{id} details" : "View receipt #{id} details", { id });
 const detailsId = (id: number) => `${receiptIdPrefix}-receipt-${id}`;
+const recordedDetailsId = (id: number) => `${receiptIdPrefix}-recorded-${id}`;
+const recordedDisclosureLabel = (id: number) => t(expandedRecordedReceipts.has(id)
+  ? "Hide receipt #{id} details" : "View receipt #{id} details", { id });
+
+function recordedSummary(receipt: SalesReceipt, payment?: SalesOrderPayment) {
+  const applied = receipt.sales_order_payment_id !== null;
+  const amount = applied ? receipt.applied_amount ?? payment?.exact?.amount : receipt.received_amount;
+
+  return {
+    label: applied ? "Amount applied" : "Amount received",
+    amount: amount == null ? "—" : formatSaleAmount(amount, currencyCode, receipt.monetary_precision),
+  };
+}
+
+function toggleRecordedReceipt(id: number) {
+  if (expandedRecordedReceipts.has(id)) expandedRecordedReceipts.delete(id);
+  else expandedRecordedReceipts.add(id);
+}
 
 function toggleReceipt(id: number) {
   if (expandedReceipts.has(id)) expandedReceipts.delete(id);
@@ -185,15 +212,18 @@ function paymentMethodLabel(method: PaymentMethod): string {
 <template>
   <div v-if="recordedRows.length" class="@container">
     <ul role="list" :aria-label="t('Payments')" class="m-0 list-none divide-y divide-surface-200 rounded-md border border-surface-200 p-0 dark:divide-surface-700 dark:border-surface-700">
-      <li v-for="{ receipt, payment } in recordedRows" :key="receipt.id" class="flex min-w-0 flex-col gap-3 p-3">
+      <li v-for="{ receipt, payment, paymentFirst, summary } in recordedRows" :key="receipt.id" class="flex min-w-0 flex-col gap-3 p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-semibold">{{ paymentMethodLabel(receipt.payment_method) }}</span>
-            <span class="text-sm text-surface-600 dark:text-surface-300">{{ t("Registered collection #{id}", { id: receipt.id }) }}</span>
-            <span v-if="receipt.sales_order_payment_id !== null" class="text-sm text-surface-600 dark:text-surface-300">
-              {{ t("Payment application #{id}", { id: receipt.sales_order_payment_id }) }}
+            <span v-if="!paymentFirst" class="text-sm text-surface-600 dark:text-surface-300">{{ t("Registered collection #{id}", { id: receipt.id }) }}</span>
+            <span
+              v-if="receipt.sales_order_payment_id !== null" class="text-sm text-surface-600 dark:text-surface-300"
+              :class="{ 'hidden @lg:inline': collapseRecordedReceiptsOnMobile && !paymentFirst }"
+            >
+              {{ paymentLabel(receipt.sales_order_payment_id, payment) }}
             </span>
-            <Tag v-if="isAnnulled(payment)" severity="warn" :value="t('Application annulled')" />
+            <Tag v-if="isAnnulled(payment)" severity="warn" :value="annulledStatusLabel(payment)" />
             <Tag v-if="receipt.sales_order_payment_id === null" severity="secondary" :value="t('No sale application')" />
           </div>
           <Button
@@ -202,18 +232,50 @@ function paymentMethodLabel(method: PaymentMethod): string {
             :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)"
           />
         </div>
-        <dl class="grid grid-cols-1 gap-x-8 gap-y-2 text-sm @2xl:grid-cols-2">
-          <div v-for="[label, value] in evidence(receipt, payment)" :key="label" class="flex min-w-0 flex-wrap justify-between gap-x-3 gap-y-1">
-            <dt class="text-surface-600 dark:text-surface-300">{{ t(label) }}</dt>
-            <dd class="m-0 min-w-0 text-right tabular-nums wrap-anywhere">{{ value }}</dd>
+        <template v-if="collapseRecordedReceiptsOnMobile">
+          <div class="flex flex-wrap items-center justify-between gap-2 @lg:hidden">
+            <span class="text-sm text-surface-600 dark:text-surface-300">{{ t(summary.label) }}</span>
+            <div class="ml-auto flex min-w-0 items-center gap-1">
+              <strong class="min-w-0 text-right tabular-nums wrap-anywhere">{{ summary.amount }}</strong>
+              <Button
+                type="button" severity="secondary" text rounded class="min-h-11 min-w-11 shrink-0"
+                :icon="expandedRecordedReceipts.has(receipt.id) ? 'fa fa-chevron-up' : 'fa fa-chevron-down'"
+                :aria-label="recordedDisclosureLabel(receipt.id)"
+                :aria-expanded="expandedRecordedReceipts.has(receipt.id)" :aria-controls="recordedDetailsId(receipt.id)"
+                @click="toggleRecordedReceipt(receipt.id)"
+              />
+            </div>
           </div>
-        </dl>
-        <a
-          v-if="receipt.proof_url" :href="receipt.proof_url"
-          class="inline-flex min-h-11 items-center gap-2 self-start rounded text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        </template>
+        <div
+          :id="recordedDetailsId(receipt.id)" class="min-w-0 flex-col gap-3"
+          :class="collapseRecordedReceiptsOnMobile && !expandedRecordedReceipts.has(receipt.id) ? 'hidden @lg:flex' : 'flex'"
         >
-          <i class="fa fa-download" aria-hidden="true" /> {{ t("Download proof for registered collection #{id}", { id: receipt.id }) }}
-        </a>
+          <p v-if="paymentFirst" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+            {{ t("Receipt #{id}", { id: receipt.id }) }}
+          </p>
+          <p
+            v-else-if="collapseRecordedReceiptsOnMobile && receipt.sales_order_payment_id !== null"
+            class="m-0 text-sm text-surface-600 @lg:hidden dark:text-surface-300"
+          >
+            {{ paymentLabel(receipt.sales_order_payment_id, payment) }}
+          </p>
+          <dl class="grid grid-cols-1 gap-x-8 gap-y-2 text-sm @2xl:grid-cols-2">
+            <div
+              v-for="[label, value] in evidence(receipt, payment)" :key="label" class="min-w-0 flex-wrap justify-between gap-x-3 gap-y-1"
+              :class="collapseRecordedReceiptsOnMobile && label === summary.label ? 'hidden @lg:flex' : 'flex'"
+            >
+              <dt class="text-surface-600 dark:text-surface-300">{{ t(label) }}</dt>
+              <dd class="m-0 min-w-0 text-right tabular-nums wrap-anywhere">{{ value }}</dd>
+            </div>
+          </dl>
+          <a
+            v-if="receipt.proof_url" :href="receipt.proof_url"
+            class="inline-flex min-h-11 items-center gap-2 self-start rounded text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <i class="fa fa-download" aria-hidden="true" /> {{ t("Download proof for registered collection #{id}", { id: receipt.id }) }}
+          </a>
+        </div>
       </li>
     </ul>
   </div>
@@ -244,7 +306,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
             data-receipt-disclosure @click="toggleReceipt(payment.id)" />
         </div>
         <div v-if="isAnnulled(payment) || isIncomplete(payment)" class="mt-2 flex flex-wrap gap-2">
-          <Tag v-if="isAnnulled(payment)" severity="warn" :value="t('Application annulled')" />
+          <Tag v-if="isAnnulled(payment)" severity="warn" :value="annulledStatusLabel(payment)" />
           <Tag v-if="isIncomplete(payment)" severity="secondary" :value="t('Incomplete receipt evidence')" />
         </div>
         <Button
@@ -286,7 +348,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
         <div class="flex flex-col items-start gap-1">
           <span>{{ paymentMethodLabel(data.payment_method) }}</span>
           <span class="text-sm text-surface-600 dark:text-surface-300">{{ t("Receipt #{id}", { id: data.id }) }}</span>
-          <Tag v-if="isAnnulled(data)" severity="warn" :value="t('Application annulled')" />
+          <Tag v-if="isAnnulled(data)" severity="warn" :value="annulledStatusLabel(data)" />
           <Tag v-if="compactReceipts && isIncomplete(data)" severity="secondary" :value="t('Incomplete receipt evidence')" />
           <Button
             v-if="canReassign(data)"

@@ -107,10 +107,10 @@ const submit = handleSubmit(({ reason }) => {
   <section :aria-labelledby="id('heading')" class="mt-4 flex min-w-0 flex-col gap-2 border-t border-surface-200 pt-4 dark:border-surface-700">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 :id="id('heading')" ref="heading" tabindex="-1" class="m-0 text-base font-semibold">
-        {{ t("Payment application #{id}", { id: payment.id }) }} · {{ applied }}
+        {{ t("Payment #{id}", { id: payment.id }) }} · {{ applied }}
       </h3>
-      <Tag v-if="offer.annulment" severity="warn" :value="t('Application annulled')" />
-      <Button v-else-if="offer.can_annul" type="button" severity="danger" outlined :label="title" class="min-h-11 max-w-full" @click="open" />
+      <Tag v-if="offer.annulment" severity="warn" :value="t('Payment annulled')" />
+      <Button v-else-if="offer.can_annul" type="button" severity="danger" outlined :label="title" class="min-h-11 w-full max-w-full sm:w-auto" @click="open" />
     </div>
     <template v-if="offer.annulment">
       <p class="m-0 text-sm whitespace-pre-wrap wrap-anywhere"><strong>{{ t("Reason") }}:</strong> {{ offer.annulment.reason }}</p>
@@ -153,8 +153,10 @@ const submit = handleSubmit(({ reason }) => {
         </fieldset>
       </form>
       <template #footer>
-        <Button type="button" :label="t('Cancel')" severity="secondary" outlined :disabled="processing" class="min-h-11" @click="visible = false" />
-        <Button type="submit" :form="id('form')" :label="t('Annul payment')" severity="danger" :loading="processing" class="min-h-11" />
+        <div class="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+          <Button type="button" :label="t('Cancel')" severity="secondary" outlined :disabled="processing" class="min-h-11 w-full sm:w-auto" @click="visible = false" />
+          <Button type="submit" :form="id('form')" :label="t('Annul payment')" severity="danger" :loading="processing" class="min-h-11 w-full sm:w-auto" />
+        </div>
       </template>
     </Dialog>
   </section>
