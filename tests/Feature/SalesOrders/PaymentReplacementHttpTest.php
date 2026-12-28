@@ -225,6 +225,10 @@ it('replaces open cash exactly once per version and leaves only 35 active agains
     $this->travel(10)->minutes();
     $oldReview = reviewShiftCount($this->shift, '110.00')->assertJsonPath('data.exact.cash_sales', '60.00')
         ->assertJsonPath('data.cash_sales_count', 1);
+    $reportedBefore = $this->get(route('home'))->assertOk()->assertInertia()->inertiaProps('dashboard.collections');
+    expect($reportedBefore['exact']['total'])->toBe('60')
+        ->and($reportedBefore['methods'])->toHaveCount(1)
+        ->and($reportedBefore['methods'][0]['method'])->toBe('cash');
     Setting::set('decimal_precision', '4');
     $this->actingAs($this->corrector);
     expect($this->corrector->shifts()->exists())->toBeFalse();
@@ -245,6 +249,11 @@ it('replaces open cash exactly once per version and leaves only 35 active agains
     ]);
     $review40 = reviewShiftCount($this->shift, '90.00')->assertJsonPath('data.exact.expected_closing', '90.00')
         ->assertJsonPath('data.exact.cash_sales', '40.00')->assertJsonPath('data.cash_sales_count', 1);
+    $reportedAfter = $this->get(route('home'))->assertOk()->assertInertia()->inertiaProps('dashboard.collections');
+    expect($reportedAfter['exact']['total'])->toBe('40')
+        ->and($reportedAfter['methods'])->toHaveCount(1)
+        ->and($reportedAfter['methods'][0]['method'])->toBe('cash')
+        ->and($reportedAfter['methods'][0]['exact']['amount'])->toBe('40');
 
     $this->actingAs($this->corrector);
     $second = replacementInput(version: 1, amount: '35.00');
@@ -409,7 +418,7 @@ it('does not accept an amount explanation in place of missing independent receip
     $root = replacementCollect($this->sale, UploadedFile::fake()->image('a1-unverified.png', 3, 3));
     $receipt = $this->sale->receipts()->sole();
     // Represent historical evidence loss, not a client-field override of confirmation.
-    $receipt->forceFill(['confirmed_at' => null, 'confirmed_by' => null])->save();
+    $receipt->forceFill(['confirmed_at' => null])->save();
     $this->actingAs($this->corrector);
     $show = route('sales-orders.show', $this->sale);
     $before = replacementFinancialState($this->sale);
