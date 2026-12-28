@@ -254,7 +254,7 @@ final class ReceiptReassignmentService
                 || $linked->settlement_rounding !== $receipt->settlement_rounding || $linked->excess_amount !== $receipt->excess_amount) {
                 throw new InvalidArgumentException('The receipt does not have the original evidence required for reassignment.');
             }
-        } elseif ($effective === null || $effective->lt($shift->opened_at) || $effective->gt($shift->closed_at)) {
+        } elseif ($qr || $effective === null || $effective->lt($shift->opened_at) || $effective->gt($shift->closed_at)) {
             throw new InvalidArgumentException('The receipt does not have the original evidence required for reassignment.');
         }
         $applied = BigDecimal::of($receipt->amount);
