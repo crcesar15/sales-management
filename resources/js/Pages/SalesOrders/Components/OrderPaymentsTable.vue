@@ -23,6 +23,8 @@ const props = defineProps<{
   annulledPaymentIds?: number[];
 }>();
 
+defineSlots<{ "payment-action"?: (props: { payment: SalesOrderPayment }) => unknown }>();
+
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
 const { formatDatetimeWithOffset, formatDateOnly, formatZonedDatetime } = useDatetimeFormatter();
@@ -231,6 +233,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
             :label="t('Reassign payment application #{id}', { id: payment.id })"
             :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)"
           />
+          <slot v-if="payment && !isAnnulled(payment)" name="payment-action" :payment="payment" />
         </div>
         <template v-if="collapseRecordedReceiptsOnMobile">
           <div class="flex flex-wrap items-center justify-between gap-2 @lg:hidden">
@@ -314,6 +317,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
           type="button" severity="secondary" outlined class="mt-2 min-h-11 max-w-full"
           :label="t('Reassign receipt')" :aria-label="t('Reassign receipt #{id}', { id: payment.id })"
           :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)" />
+        <slot v-if="!isAnnulled(payment)" name="payment-action" :payment="payment" />
         <div v-show="expandedReceipts.has(payment.id)" :id="detailsId(payment.id)" class="mt-2 border-t border-surface-200 pt-2 dark:border-surface-700">
           <dl v-if="facts.length" class="m-0 grid gap-2">
             <div v-for="fact in facts" :key="fact.label" class="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -354,6 +358,7 @@ function paymentMethodLabel(method: PaymentMethod): string {
             v-if="canReassign(data)"
             type="button" severity="secondary" outlined :label="t('Reassign receipt')" :aria-label="t('Reassign receipt #{id}', { id: data.id })"
             :data-reassign-receipt="compactReceipts ? data.id : undefined" @click="openReassignment(data, $event)" />
+          <slot v-if="!isAnnulled(data)" name="payment-action" :payment="data" />
         </div>
       </template>
     </Column>

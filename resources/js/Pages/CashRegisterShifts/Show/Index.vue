@@ -13,11 +13,12 @@ import MovementList from "@pages/CashRegisterShifts/Show/Components/MovementList
 import CorrectionDialog from "@pages/CashRegisterShifts/Show/Components/CorrectionDialog.vue";
 import CorrectionHistory from "@pages/CashRegisterShifts/Show/Components/CorrectionHistory.vue";
 import ReceiptCorrectionHistory from "@pages/SalesOrders/Components/ReceiptCorrectionHistory.vue";
+import PaymentReplacementHistory from "@pages/SalesOrders/Components/PaymentReplacementHistory.vue";
 import QrClosureEvidence from "@pages/CashRegisterShifts/Components/QrClosureEvidence.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useAuth } from "@composables/useAuth";
-import type { PaymentAnnulmentHistory, ReceiptCorrection } from "@app-types/sales-order-types";
+import type { PaymentAnnulmentHistory, PaymentReplacementHistory as PaymentReplacementEntry, ReceiptCorrection } from "@app-types/sales-order-types";
 import type { CashRegisterShiftResponse, ShiftComparison, ShiftCorrection, ShiftReconciliation } from "@app-types/cash-register-types";
 
 defineOptions({ layout: AppLayout });
@@ -27,7 +28,7 @@ const props = defineProps<{
   reconciliation: ShiftReconciliation;
   corrections?: ShiftCorrection[];
   // eslint-disable-next-line vue/prop-name-casing -- Matches the Inertia response key.
-  receipt_corrections: (ReceiptCorrection | PaymentAnnulmentHistory)[];
+  receipt_corrections: (ReceiptCorrection | PaymentAnnulmentHistory | PaymentReplacementEntry)[];
   comparison?: ShiftComparison | null;
   canCorrectOpening?: boolean;
   canCorrectMovements?: boolean;
@@ -37,8 +38,9 @@ const { t } = useI18n();
 // Vue removes line breaks between elements; keep adjacent text from running together.
 const textSeparator = " ";
 const { formatZonedDatetime, formatDateOnly, formatDatetimeWithOffset } = useDatetimeFormatter();
-const paymentAnnulments = computed(() => props.receipt_corrections.filter((entry) => "kind" in entry));
-const receiptReassignments = computed(() => props.receipt_corrections.filter((entry) => "receipt_id" in entry));
+const paymentAnnulments = computed(() => props.receipt_corrections.filter((entry) => entry.kind === "annulment"));
+const receiptReassignments = computed(() => props.receipt_corrections.filter((entry) => entry.kind === undefined));
+const paymentReplacements = computed(() => props.receipt_corrections.filter((entry) => entry.kind === "replacement"));
 const page = usePage();
 const listUrl = route("shifts");
 // Restore a query only on the two pages that link to a shift.
@@ -289,6 +291,8 @@ function cancelClose(): void {
         </li>
       </ul>
     </section>
+
+    <PaymentReplacementHistory :corrections="paymentReplacements" />
 
     <div v-if="canClose || canForceClose">
       <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
