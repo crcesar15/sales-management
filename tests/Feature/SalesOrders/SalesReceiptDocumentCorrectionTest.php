@@ -49,7 +49,7 @@ it('corrects only the documentation of a Monday QR recorded once in a Tuesday cl
         'effective_business_date' => '2026-12-21',
         'reference' => 'Original reference',
         'proof' => $original,
-    ])->assertRedirect(route('sales-orders.edit', $sale))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('sales-orders.show', $sale))->assertSessionHasNoErrors();
     $receipt = $sale->receipts()->sole();
     expect($receipt->effective_business_date)->toBe('2026-12-21')
         ->and($receipt->registered_at->toISOString())->toBe('2026-12-22T13:30:00.000000Z')

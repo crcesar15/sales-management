@@ -66,7 +66,7 @@ function replacementCollect(SalesOrder $sale, ?UploadedFile $qrProof = null): Sa
         ...($qrProof === null ? ['tendered_amount' => '60.00'] : [
             'qr_confirmed' => true, 'reference' => 'Provider confirmation A1-QR', 'proof' => $qrProof,
         ]),
-    ])->assertRedirect(route('sales-orders.edit', $sale))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('sales-orders.show', $sale))->assertSessionHasNoErrors();
 
     $root = $sale->payments()->sole();
     $order = replacementSalePage($sale)->inertiaProps('order');
@@ -430,20 +430,22 @@ it('rechecks additional authority, active account, and receiving sale and shift 
     ['colleague shift out of scope', 403], ['store scope revoked', 403], ['inactive account', 401],
 ]);
 
-it('shows only the current application as active on the collection edit page', function (): void {
+it('keeps only the current application active in Detail when Edit redirects a delivered sale', function (): void {
     $root = replacementCollect($this->sale);
     $edit = route('sales-orders.edit', $this->sale);
-    $before = get($edit)->assertOk()->assertInertia()->inertiaProps('order');
+    $show = route('sales-orders.show', $this->sale);
+    get($edit)->assertRedirect($show)->assertSessionHasNoErrors();
+    $before = get($show)->assertOk()->assertInertia()->inertiaProps('order');
     expect(collect(replacementRows($before['payments']))->sole())->toMatchArray([
         'id' => $root->id, 'application_status' => 'active',
     ])->and($before['exact']['outstanding_balance'])->toBe('90.00');
 
-    $show = route('sales-orders.show', $this->sale);
     $this->actingAs($this->corrector)->from($show)
         ->post(replacementUrl($this->sale, $root), replacementInput())
         ->assertRedirect($show)->assertSessionHasNoErrors();
 
-    $order = $this->actingAs($this->collector)->get($edit)->assertOk()->assertInertia()->inertiaProps('order');
+    $this->actingAs($this->collector)->get($edit)->assertRedirect($show)->assertSessionHasNoErrors();
+    $order = get($show)->assertOk()->assertInertia()->inertiaProps('order');
     $payments = collect(replacementRows($order['payments']));
     expect($payments)->toHaveCount(2)
         ->and($payments->firstWhere('id', $root->id))->toMatchArray(['application_status' => 'annulled'])

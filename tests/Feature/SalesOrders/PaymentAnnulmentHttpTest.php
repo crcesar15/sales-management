@@ -161,7 +161,7 @@ it('annuls a nonexistent final payment once without replacement or commercial re
     $this->post(route('sales-orders.pay', $this->sale), [
         'operation_id' => (string) Str::uuid(), 'effective_business_date' => '2026-12-22',
         'payment_method' => 'cash', 'amount' => '4.00', 'tendered_amount' => '4.00',
-    ])->assertRedirect(route('sales-orders.edit', $this->sale))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('sales-orders.show', $this->sale))->assertSessionHasNoErrors();
     annulmentCollect($this->sale, [
         'payment_method' => 'qr', 'amount' => '6.13', 'qr_confirmed' => true, 'tendered_amount' => null,
         'reference' => 'Recorded QR', 'proof' => $proof,

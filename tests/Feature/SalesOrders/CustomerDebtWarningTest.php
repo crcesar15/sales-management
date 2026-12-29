@@ -117,7 +117,7 @@ it('warns with exact company-wide delivered debt after receipt corrections witho
         $this->patch(route('sales-orders.validate', $sale))->assertRedirect(route('sales-orders.edit', $sale))->assertSessionHasNoErrors();
         $token = $this->getJson(route('api.v1.sales-orders.handover-preview', $sale))->assertOk()->json('data.token');
         $this->patch(route('sales-orders.fulfill', $sale), ['handover_token' => $token])
-            ->assertRedirect(route('sales-orders.edit', $sale))->assertSessionHasNoErrors();
+            ->assertRedirect(route('sales-orders.show', $sale))->assertSessionHasNoErrors();
         expect($sale->refresh()->status)->toBe(SalesOrderStatus::FULFILLED)
             ->and($sale->payments()->count())->toBe(0);
     } else {

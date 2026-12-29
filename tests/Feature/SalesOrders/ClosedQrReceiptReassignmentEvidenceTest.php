@@ -82,7 +82,7 @@ beforeEach(function (): void {
         'operation_id' => (string) Str::uuid(), 'payment_method' => 'qr', 'qr_confirmed' => true,
         'amount' => '60.00', 'effective_business_date' => '2026-12-22', 'effective_at' => '2026-12-22T13:10:00Z',
         'reference' => 'Synthetic QR', 'proof' => UploadedFile::fake()->image('closed-qr.png', 2, 2),
-    ])->assertRedirect(route('sales-orders.edit', $this->source))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('sales-orders.show', $this->source))->assertSessionHasNoErrors();
     $this->receipt = $this->source->receipts()->sole();
     $this->payment = $this->source->payments()->sole();
 

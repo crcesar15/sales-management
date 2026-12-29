@@ -169,12 +169,14 @@ final class SalesOrderController extends Controller
         $this->authorize(PermissionsEnum::SALES_MANAGE);
         $actor = auth()->user() ?? abort(401);
         $canEdit = $this->saleAccess->canEdit($actor, $salesOrder);
-        $collectionOnly = ! $canEdit
-            && $salesOrder->status === SalesOrderStatus::FULFILLED
-            && $this->saleAccess->canCollect($actor, $salesOrder)
-            && $salesOrder->exactOutstandingBalance()->isPositive();
-        abort_unless($canEdit || $collectionOnly, 403);
+        if ($salesOrder->status === SalesOrderStatus::FULFILLED) {
+            abort_unless($canEdit || ($this->saleAccess->canCollect($actor, $salesOrder)
+                && $salesOrder->exactOutstandingBalance()->isPositive()), 403);
 
+            return redirect()->route('sales-orders.show', $salesOrder);
+        }
+
+        abort_unless($canEdit, 403);
         if (in_array($salesOrder->status->value, ['completed', 'cancelled'], true)) {
             return redirect()->route('sales-orders.show', $salesOrder->id)
                 ->with('error', 'Completed and cancelled orders are read-only.');
@@ -188,10 +190,8 @@ final class SalesOrderController extends Controller
             'items.productVariant.product.brand',
             'items.productVariant.product.measurementUnit',
             'items.productVariant.values',
-            ...($collectionOnly ? [] : [
-                'items.productVariant.batches' => fn (HasMany $query): HasMany => $query
-                    ->whereIn('batches.id', Batch::query()->select('id')->fulfillableAt($salesOrder->store_id)),
-            ]),
+            'items.productVariant.batches' => fn (HasMany $query): HasMany => $query
+                ->whereIn('batches.id', Batch::query()->select('id')->fulfillableAt($salesOrder->store_id)),
             'items.saleUnit',
             'items.stockAllocations.batch',
             'payments.user:id,first_name,last_name',
@@ -203,9 +203,9 @@ final class SalesOrderController extends Controller
         return Inertia::render('SalesOrders/Edit/Index', [
             'collection' => $this->adminCollections->pageContext($salesOrder, $actor),
             'saleActions' => [
-                'edit' => $canEdit && $salesOrder->status === SalesOrderStatus::DRAFT,
-                'manage' => ! $collectionOnly && $this->saleAccess->canManage($actor, $salesOrder),
-                'collect' => $collectionOnly || $this->saleAccess->canCollect($actor, $salesOrder),
+                'edit' => $salesOrder->status === SalesOrderStatus::DRAFT,
+                'manage' => $this->saleAccess->canManage($actor, $salesOrder),
+                'collect' => $this->saleAccess->canCollect($actor, $salesOrder),
             ],
             'order' => [
                 ...$order,
@@ -214,9 +214,7 @@ final class SalesOrderController extends Controller
                 'action_history' => $this->saleActionHistory->forAuthorizedSale($salesOrder),
             ],
             'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
-            ...($collectionOnly
-                ? ['reassignable_receipt_ids' => [], 'receipt_reassignment_targets' => []]
-                : $this->receiptReassignments->reassignmentOptions($actor, $salesOrder)),
+            ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
         ]);
     }
 
@@ -270,7 +268,7 @@ final class SalesOrderController extends Controller
             return redirect()->back()->withErrors(['fulfillment' => $e->getMessage()]);
         }
 
-        return redirect()->route($order->status->value === 'completed' ? 'sales-orders.show' : 'sales-orders.edit', $order)->with('success', 'Sales order fulfilled successfully.');
+        return redirect()->route('sales-orders.show', $order)->with('success', 'Sales order fulfilled successfully.');
     }
 
     public function pay(PaySalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse
@@ -288,7 +286,7 @@ final class SalesOrderController extends Controller
             return redirect()->back()->withErrors(['payments' => $e->getMessage()]);
         }
 
-        $destination = $order->status === SalesOrderStatus::COMPLETED
+        $destination = in_array($order->status, [SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED], true)
             || ($order->origin !== null && ! $this->saleAccess->canManage($actor, $order))
             ? 'sales-orders.show'
             : 'sales-orders.edit';

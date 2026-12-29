@@ -17,7 +17,7 @@ beforeEach(function (): void {
     $this->withoutVite();
 });
 
-it('exposes only the active fulfiller identity in Administration sale history', function (string $name, string $component): void {
+it('exposes only the active fulfiller identity in Administration sale history', function (bool $viaEdit): void {
     $store = Store::factory()->create(['status' => 'active']);
     $viewer = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_VIEW_ALL, Grant::SALES_MANAGE);
     $viewer->stores()->attach($store);
@@ -30,13 +30,19 @@ it('exposes only the active fulfiller identity in Administration sale history', 
     ]);
     $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())];
 
-    $this->actingAs($viewer)->get(route($name, $sale), $headers)->assertOk()
-        ->assertJsonPath('component', $component)
+    $show = route('sales-orders.show', $sale);
+    $this->actingAs($viewer);
+    if ($viaEdit) {
+        $this->get(route('sales-orders.edit', $sale), $headers)->assertRedirect($show)->assertSessionHasNoErrors();
+    }
+
+    $this->get($show, $headers)->assertOk()
+        ->assertJsonPath('component', 'SalesOrders/Show/Index')
         ->assertJsonPath('props.order.id', $sale->id)
         ->assertJsonPath('props.order.fulfiller', ['id' => $fulfiller->id, 'full_name' => $fulfiller->full_name]);
 })->with([
-    'Show' => ['sales-orders.show', 'SalesOrders/Show/Index'],
-    'Edit' => ['sales-orders.edit', 'SalesOrders/Edit/Index'],
+    'Show' => [false],
+    'Edit redirects to Show' => [true],
 ]);
 
 it('retains archived exceptional cancellation history in the original cashier POS sale detail', function (): void {

@@ -94,6 +94,35 @@ beforeEach(function (): void {
     $this->actingAs($this->collector);
 });
 
+it('redirects an authorized delivered sale editor to Detail without changing its saved state', function (): void {
+    collectionShift($this->receivingStore, $this->collector);
+    $edit = route('sales-orders.edit', $this->debtSale);
+    $show = route('sales-orders.show', $this->debtSale);
+    $before = collectionState();
+
+    $this->get($edit)->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('SalesOrders/Show/Index')
+        ->where('order.id', $this->debtSale->id)
+        ->where('order.status', 'fulfilled')
+        ->where('order.exact.outstanding_balance', '20.125')
+        ->where('collection.can_collect', true)
+        ->has('order.payments', 0)
+        ->has('order.receipts', 0)
+        ->missing('saleActions'));
+    expect(collectionState())->toEqual($before);
+
+    $reader = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_VIEW_ALL);
+    $reader->stores()->attach($this->originStore);
+    $this->actingAs($reader)->get($edit)->assertForbidden();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page->where('collection.can_collect', false));
+    $reader->givePermissionTo(Grant::SALES_MANAGE);
+    $reader->stores()->detach($this->originStore);
+    $this->get($edit)->assertForbidden();
+    $this->get($show)->assertForbidden();
+    expect(collectionState())->toEqual($before);
+});
+
 it('posts cash and QR in the actual collector shift without moving the original sale or stock', function (bool $advance): void {
     if ($advance) {
         $this->debtSale->update(['status' => SalesOrderStatus::VALIDATED, 'fulfilled_at' => null]);
@@ -103,7 +132,7 @@ it('posts cash and QR in the actual collector shift without moving the original 
     $before = collectionState();
     $url = route('sales-orders.pay', $this->debtSale);
     $this->post($url, collectionReceipt('cash', '5.00'))
-        ->assertRedirect(route('sales-orders.edit', $this->debtSale))->assertSessionHasNoErrors();
+        ->assertRedirect(route($advance ? 'sales-orders.edit' : 'sales-orders.show', $this->debtSale))->assertSessionHasNoErrors();
     expect($this->debtSale->refresh()->payment_status)->toBe(SalesOrderPaymentStatus::PARTIALLY_PAID)
         ->and($this->debtSale->payments()->sole()->amount)->toBe('5.00');
     $this->post($url, collectionReceipt('qr', '15.13', 'QR-44'))

@@ -71,7 +71,7 @@ it('preserves an administrative zero-total order without validating or handing i
     if ($action === 'fulfill') {
         expect($token)->toBeString()->not->toBeEmpty();
         $order->update(['total' => '1']);
-        $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])->assertRedirect($edit);
+        $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])->assertRedirect(route('sales-orders.show', $order));
         expect($order->refresh()->status)->toBe(SalesOrderStatus::FULFILLED)
             ->and($order->receivableEntries()->sole()->amount)->toBe('1.00')
             ->and($batch->refresh()->remaining_quantity)->toBe(9);

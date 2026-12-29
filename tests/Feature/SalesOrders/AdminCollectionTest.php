@@ -255,7 +255,7 @@ it('posts only net cash and exact change for a full or deliberately edited parti
         ->assertJsonPath('data.exact.expected_closing', $cashCount);
 })->with([
     'full' => ['90.00', '100.00', '0.00', '140.00', 'sales-orders.show'],
-    'explicit partial' => ['40.00', '50.00', '50.00', '90.00', 'sales-orders.edit'],
+    'explicit partial' => ['40.00', '50.00', '50.00', '90.00', 'sales-orders.show'],
 ]);
 
 it('keeps exact settlement rounding separate from the cash retained and the original debt', function (): void {
@@ -308,7 +308,7 @@ it('keeps an advance and full prepayment separate from delivery and charges only
     $token = $this->getJson(route('api.v1.sales-orders.handover-preview', $order))->assertOk()->json('data.token');
     $paidInAdvance = $pending === '0.00';
     $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])
-        ->assertRedirect($paidInAdvance ? $show : $edit)->assertSessionHasNoErrors();
+        ->assertRedirect($show)->assertSessionHasNoErrors();
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.status', $paidInAdvance ? 'completed' : 'fulfilled')
         ->where('order.exact.outstanding_balance', $pending));
@@ -319,7 +319,7 @@ it('keeps an advance and full prepayment separate from delivery and charges only
     }
 
     expect($order->receivableEntries()->where('type', 'charge')->sole()->amount)->toBe('150.00');
-    $this->post($url, adminCollectionInput(['amount' => '60.00']))->assertRedirect($edit)->assertSessionHasNoErrors();
+    $this->post($url, adminCollectionInput(['amount' => '60.00']))->assertRedirect($show)->assertSessionHasNoErrors();
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.status', 'fulfilled')->where('order.exact.outstanding_balance', '90.00')->has('order.receipts', 2));
     expect($order->receivableEntries()->where('type', 'payment')->sole()->amount)->toBe('60.00');
@@ -334,7 +334,7 @@ it('retains actual confirmed partial QR and independent civil and registration t
         $fields['effective_at'] = $effectiveAt;
     }
     $this->post(route('sales-orders.pay', $this->sale), adminQrCollection($fields))
-        ->assertRedirect(route('sales-orders.edit', $this->sale))->assertSessionHasNoErrors();
+        ->assertRedirect(route('sales-orders.show', $this->sale))->assertSessionHasNoErrors();
 
     $this->get(route('sales-orders.show', $this->sale))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.exact.outstanding_balance', '10.00')

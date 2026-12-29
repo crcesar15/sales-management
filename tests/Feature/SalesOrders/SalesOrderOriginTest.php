@@ -49,7 +49,7 @@ it('serves scoped historical Administration consultation without opening an edit
         ->and($order->getRawOriginal('origin'))->toBeNull();
 });
 
-it('opens the Administration editor for historical fulfilled debt only to collect', function (): void {
+it('redirects historical fulfilled debt from Edit to its collection detail', function (): void {
     $this->withoutVite();
     $store = Store::factory()->create(['status' => 'active']);
     $actor = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_MANAGE);
@@ -65,13 +65,14 @@ it('opens the Administration editor for historical fulfilled debt only to collec
         'quantity' => 1, 'unit_price' => '25.00', 'line_total' => '25.00',
     ]);
 
-    $this->actingAs($actor)->get(route('sales-orders.edit', $order))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('SalesOrders/Edit/Index')
+    $show = route('sales-orders.show', $order);
+    $this->actingAs($actor)->get(route('sales-orders.edit', $order))->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('SalesOrders/Show/Index')
         ->where('order.id', $order->id)
         ->where('order.exact.outstanding_balance', '25.00')
-        ->where('saleActions.edit', false)
-        ->where('saleActions.manage', false)
-        ->where('saleActions.collect', true)
+        ->where('collection.can_collect', false)
+        ->missing('saleActions')
         ->has('order.items', 1)
         ->where('order.items.0.id', $line->id)
         ->missing('order.items.0.stock'));

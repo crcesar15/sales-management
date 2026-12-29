@@ -53,7 +53,7 @@ it('lets an authorized Administration colleague manage and hand over or cancel w
         $preview = $this->getJson(route('api.v1.sales-orders.handover-preview', $order))->assertOk()
             ->assertJsonPath('data.allocations.0.batch_id', $batch->id)->assertJsonPath('data.allocations.0.quantity', 2);
         $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $preview->json('data.token')])
-            ->assertRedirect($edit)->assertSessionHas('success', 'Sales order fulfilled successfully.');
+            ->assertRedirect(route('sales-orders.show', $order))->assertSessionHas('success', 'Sales order fulfilled successfully.');
         expect($order->refresh()->status)->toBe(SalesOrderStatus::FULFILLED)
             ->and($order->fulfilled_by)->toBe($colleague->id)
             ->and($order->fulfilled_at)->not->toBeNull()

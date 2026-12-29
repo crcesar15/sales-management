@@ -41,7 +41,7 @@ it('records and presents closed QR documentary corrections only through authoriz
         'payment_method' => 'qr', 'qr_confirmed' => true,
         'amount' => '80.00', 'effective_business_date' => '2026-12-22',
         'reference' => 'Original QR reference', 'proof' => $originalProof,
-    ])->assertRedirect(route('sales-orders.edit', $sale))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('sales-orders.show', $sale))->assertSessionHasNoErrors();
     $receipt = $sale->receipts()->sole();
     $this->travelTo(CarbonImmutable::parse('2026-12-22T13:40:00Z'));
     $review = reviewShiftCount($shift, '50.00');
