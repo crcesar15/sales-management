@@ -70,7 +70,7 @@ final class SalesPaymentAnnulmentService
                 || (int) $receipt?->documentCorrections()->max('version') !== $version) {
                 throw new InvalidArgumentException('The payment or shift has changed. Review it before annulling.');
             }
-            $amount = $this->originalApplication($sale, $payment, $shift, $receipt);
+            $amount = $this->annullableApplication($sale, $payment, $shift, $receipt);
             $applied = $sale->exactAppliedAmount();
             if ($sale->total === null || $applied->isGreaterThan($sale->total) || $applied->isLessThan($amount)) {
                 throw new InvalidArgumentException('The recorded sale balance cannot support this annulment.');
@@ -114,10 +114,10 @@ final class SalesPaymentAnnulmentService
             if ($annulment === null && $payment->reassignment === null && $payment->supersededByReplacement === null
                 && $payment->introducedByReplacement === null && $this->canCorrect($actor)) {
                 try {
-                    $this->originalApplication($sale, $payment, $shift, $receipt);
+                    $this->annullableApplication($sale, $payment, $shift, $receipt);
                     $eligible = true;
                 } catch (InvalidArgumentException) {
-                    // Incomplete original evidence is not an offer to correct it.
+                    // Do not offer annulment for ineligible applications.
                 }
             }
             if ($eligible || $annulment?->cash_register_shift_id === $shift->id) {
@@ -261,6 +261,18 @@ final class SalesPaymentAnnulmentService
         }
 
         return true;
+    }
+
+    private function annullableApplication(SalesOrder $sale, SalesOrderPayment $payment, CashRegisterShift $shift, ?SalesReceipt $receipt): BigDecimal
+    {
+        $amount = $this->originalApplication($sale, $payment, $shift, $receipt);
+        // Original validation matches the stored excess to the exact split and verifies QR confirmation.
+        $excess = $payment->excess_amount;
+        if ($payment->payment_method === PaymentMethod::QR && $excess !== null && BigDecimal::of($excess)->isPositive()) {
+            throw new InvalidArgumentException('A confirmed QR payment with excess cannot be annulled.');
+        }
+
+        return $amount;
     }
 
     /** @return AnnulmentHistory */

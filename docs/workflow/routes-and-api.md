@@ -23,6 +23,12 @@ The actor needs `sales.view`, `sales.manage`, `sales.correct_receipt`, and curre
 
 Success redirects to `sales-orders.show` for the source with `Sales receipt reassigned.` Validation uses `reason`, `target_sales_order_id`, or `receipt`; unauthorized access is forbidden. If close wins, the OPEN action rejects and does not run the historical action. The payment identifies an identical retry (same actor, source, target, and trimmed reason); it succeeds even after closure only with current access and the recorded OPEN audit marker. No caller operation ID is required. The historical route remains separate.
 
+### Sales payment annulment
+
+`POST /sales-orders/{salesOrder}/payments/{payment}/annulment` (`sales-orders.payments.annulment.store`) does not annul the valid application of a confirmed QR payment with positive excess. In both `open` and `historical` modes, the route redirects to `sales-orders.show` with the `annulment` error `A confirmed QR payment with excess cannot be annulled.` No financial records change, and the sale does not offer annulment for that payment.
+
+The restriction does not change eligibility for zero-excess payments or replay of committed annulments. This route does not process returns of QR excess.
+
 ## API Routes (`routes/api.php`)
 
 - Inertia is the default for application UI flows. An existing API endpoint does not make it the default data source for an Inertia page, and a new Inertia screen does not by itself require a parallel API endpoint. Use a dedicated UI API call only for a focused interaction with a concrete performance benefit, such as product lookup.

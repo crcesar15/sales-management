@@ -410,6 +410,69 @@ it('removes nonexistent cash from the open review and requires a fresh review be
     expect(annulmentSalePage($this->sale)->inertiaProps('order.exact.outstanding_balance'))->toBe('60.00');
 });
 
+it('rejects generic annulment of a confirmed QR application with excess', function (string $mode): void {
+    $sale = SalesOrder::factory()->for($this->collector)->for($this->store)->create([
+        'origin' => SalesOrderOrigin::ADMINISTRATION, 'status' => SalesOrderStatus::FULFILLED,
+        'fulfilled_at' => '2026-12-21 20:00:00', 'fulfilled_by' => $this->collector->id,
+        'sub_total' => '90.00', 'total' => '90.00', 'monetary_precision' => 2,
+    ]);
+    $this->travel(5)->minutes();
+    annulmentCollect($sale, ['payment_method' => 'qr', 'amount' => '100.00', 'qr_confirmed' => true, 'tendered_amount' => null]);
+    $show = route('sales-orders.show', $sale);
+    $collected = annulmentSalePage($sale);
+    $paymentId = $collected->inertiaProps('order.payments.0.id');
+    $receiptId = $collected->inertiaProps('order.receipts.0.id');
+    $review = reviewShiftCount($this->shift, '50.00')
+        ->assertJsonPath('data.cash_sales_count', 0)
+        ->assertJsonPath('data.exact.cash_sales', '0.00')
+        ->assertJsonPath('data.exact.expected_closing', '50.00')
+        ->assertJsonPath('data.qr_receipts', [['receipt_id' => $receiptId, 'received_amount' => '100.00']]);
+    if ($mode === 'historical') {
+        annulmentClose($this->shift, '50.00', qr: true);
+    }
+
+    $this->actingAs($this->corrector);
+    $saleBefore = annulmentSalePage($sale);
+    $shiftBefore = annulmentShiftPage($this->shift);
+    $annulmentOffer = $saleBefore->inertiaProps("paymentAnnulments.{$paymentId}");
+    $this->from($show)->post(route('sales-orders.payments.annulment.store', [$sale, $paymentId]),
+        array_replace(annulmentRequest($mode), ['reason' => 'Cancel the application despite its real QR receipt.']),
+    )->assertRedirect($show);
+
+    $error = session('errors')?->first('annulment');
+    $saleAfter = annulmentSalePage($sale);
+    $shiftAfter = annulmentShiftPage($this->shift);
+    $sameReview = true;
+    if ($mode === 'open') {
+        $this->actingAs($this->collector);
+        $sameReview = Arr::except(reviewShiftCount($this->shift, '50.00')->json('data'), ['review_token'])
+            === Arr::except($review->json('data'), ['review_token']);
+    }
+    expect([
+        'annulment offer' => $annulmentOffer,
+        'rejection' => $error,
+        'same order' => $saleAfter->inertiaProps('order') === $saleBefore->inertiaProps('order'),
+        'same shift' => $shiftAfter->inertiaProps('shift') === $shiftBefore->inertiaProps('shift'),
+        'same reconciliation' => $shiftAfter->inertiaProps('reconciliation') === $shiftBefore->inertiaProps('reconciliation'),
+        'same live review' => $sameReview,
+        'outstanding' => $saleAfter->inertiaProps('order.exact.outstanding_balance'),
+        'applied' => $saleAfter->inertiaProps('order.exact.applied_amount'),
+        'excess' => $saleAfter->inertiaProps('order.receipts.0.excess_amount'),
+        'linked payment' => $saleAfter->inertiaProps('order.receipts.0.sales_order_payment_id'),
+    ])->toBe([
+        'annulment offer' => null,
+        'rejection' => 'A confirmed QR payment with excess cannot be annulled.',
+        'same order' => true,
+        'same shift' => true,
+        'same reconciliation' => true,
+        'same live review' => true,
+        'outstanding' => '0.00',
+        'applied' => '90.00',
+        'excess' => '10.00',
+        'linked payment' => $paymentId,
+    ]);
+})->with(['open', 'historical']);
+
 it('keeps a genuine drawer shortage and confirmed real payment separate through the existing count and close flow', function (): void {
     annulmentCollect($this->sale, []);
     $this->travel(10)->minutes();
