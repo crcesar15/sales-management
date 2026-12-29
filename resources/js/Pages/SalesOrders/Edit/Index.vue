@@ -30,12 +30,11 @@ import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
 import { useReceptionDraftGuard as useDraftGuard } from "../../ReceptionOrders/useReceptionDraftGuard";
-import type { AdminCollectionContext, ReceiptReassignmentOptions, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderDetailResponse } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderDetailResponse } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
 
-// eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-const props = defineProps<{ order: SalesOrderDetailResponse; saleActions: SalesOrderActions; collection?: AdminCollectionContext } & ReceiptReassignmentOptions>();
+const props = defineProps<{ order: SalesOrderDetailResponse; saleActions: SalesOrderActions; collection?: AdminCollectionContext }>();
 
 const toast = useToast();
 const { t } = useI18n();
@@ -570,7 +569,7 @@ function cancelOrder(reason: string): void {
           <template #content>
             <OrderPaymentsTable
               compact-receipts :payments="order.payments ?? []" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
-              :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }" />
+              :applied-amount="order.exact.applied_amount" :sale-id="order.id" />
             <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" label-payment-application class="mt-4" />
           </template>
         </Card>

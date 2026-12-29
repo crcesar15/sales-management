@@ -6,6 +6,7 @@ use App\Enums\PermissionsEnum as Grant;
 use App\Enums\SalesOrderStatus;
 use App\Models\CashRegister;
 use App\Models\SalesOrder;
+use App\Models\SalesReceiptDocumentCorrection;
 use App\Models\Store;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
-it('records and presents closed QR documentary corrections only through authorized Sales detail', function (): void {
+it('reads closed QR documentary correction history under the original scope and rejects new writes', function (): void {
     $this->withoutVite();
     $this->seed(SettingsSeeder::class);
     Storage::fake('local');
@@ -61,16 +62,18 @@ it('records and presents closed QR documentary corrections only through authoriz
     $detail = "receiptDocumentation.{$receipt->id}";
     $this->actingAs($corrector)->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.receipts.0.reference', 'Original QR reference')
-        ->where("{$detail}.can_correct", true)->where("{$detail}.version", 0)->has("{$detail}.corrections", 0));
+        ->where("{$detail}.version", 0)->has("{$detail}.corrections", 0));
 
-    $post = route('sales-orders.receipts.document-corrections.store', [$sale, $receipt]);
     $input = [
-        'operation_id' => (string) Str::uuid(), 'expected_version' => 0,
         'reference' => 'Corrected QR reference', 'reason' => 'Correct reference from the provider receipt.',
     ];
-    $this->from($show)->post($post, $input)->assertRedirect($show)->assertSessionHasErrors(['proof']);
     $proof = UploadedFile::fake()->image('corrected.png', 4, 4);
-    $this->from($show)->post($post, $input + ['proof' => $proof])->assertRedirect($show)->assertSessionHasNoErrors();
+    SalesReceiptDocumentCorrection::query()->create($input + [
+        'sales_receipt_id' => $receipt->id, 'cash_register_shift_id' => $shift->id,
+        'actor_id' => $corrector->id, 'version' => 1, 'operation_id' => (string) Str::uuid(),
+        'operation_fingerprint' => hash('sha256', 'legacy-qr-document'),
+        'proof_mime' => 'image/png', 'proof_data' => base64_encode($proof->get()),
+    ]);
     $page = $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.receipts.0.id', $receipt->id)
         ->where('order.receipts.0.reference', 'Original QR reference')
@@ -91,10 +94,18 @@ it('records and presents closed QR documentary corrections only through authoriz
     $this->actingAs($limited)->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.receipts.0.reference', 'Original QR reference')->missing($detail));
     $this->get($download)->assertForbidden();
-    $this->post($post, array_replace($input, ['operation_id' => (string) Str::uuid(), 'expected_version' => 1, 'proof' => $proof]))->assertForbidden();
     $otherSale = SalesOrder::factory()->for($collector)->for($store)->create();
     $this->actingAs($corrector)->get(route('sales-orders.receipts.document-corrections.proof', [$otherSale, $receipt, $row['id']]))->assertNotFound();
     $this->get($show)->assertInertia(fn (Assert $page) => $page->has("{$detail}.corrections", 1));
     expect($sale->receipts()->sole()->getRawOriginal())->toBe($original)
+        ->and($shift->refresh()->getRawOriginal('closing_snapshot'))->toBe($snapshot);
+
+    $post = "/sales-orders/{$sale->id}/receipts/{$receipt->id}/document-corrections";
+    $this->from($show)->post($post, $input + [
+        'operation_id' => (string) Str::uuid(), 'expected_version' => 1,
+        'proof' => UploadedFile::fake()->image('new.png', 3, 3),
+    ])->assertNotFound();
+    expect($this->get($show)->assertOk()->assertInertia()->inertiaProps("{$detail}.corrections"))->toHaveCount(1)
+        ->and($sale->receipts()->sole()->getRawOriginal())->toBe($original)
         ->and($shift->refresh()->getRawOriginal('closing_snapshot'))->toBe($snapshot);
 });

@@ -172,18 +172,10 @@ export interface PaymentAnnulmentOffer {
   annulment: PaymentAnnulmentHistory | null;
 }
 
-export interface PaymentReplacementTarget {
-  payment_id: number;
-  active_payment_id: number;
-  expected_version: number;
-  mode: "open" | "historical";
-  monetary_precision: number;
-}
-
 export interface PaymentReplacementHistory {
   kind: "replacement";
   operation_id: string;
-  mode: PaymentReplacementTarget["mode"];
+  mode: "open" | "historical";
   version: number;
   receipt_id: number;
   root_payment_id: number;
@@ -216,16 +208,6 @@ export interface ReceiptCorrection {
   actor_id: number;
   reason: string;
   registered_at: string;
-}
-
-export interface ReceiptReassignmentTarget {
-  id: number;
-  exact_outstanding_balance: string;
-}
-
-export interface ReceiptReassignmentOptions {
-  reassignable_receipt_ids: number[];
-  receipt_reassignment_targets: { receipt_id: number; targets: ReceiptReassignmentTarget[] }[];
 }
 
 export interface SalesOrder {
@@ -312,7 +294,6 @@ export interface SalesOrderDetailResponse extends SalesOrderResponse {
 }
 
 export interface AdminSalesOrderDetailResponse extends Omit<SalesOrderDetailResponse, "receipt_corrections"> {
-  receipt_replacement_targets: PaymentReplacementTarget[];
   receipt_corrections: (ReceiptCorrection | PaymentReplacementHistory)[];
 }
 

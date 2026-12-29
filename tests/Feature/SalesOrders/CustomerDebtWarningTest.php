@@ -13,6 +13,7 @@ use App\Models\CashRegisterShift;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\Store;
@@ -83,9 +84,11 @@ it('warns with exact company-wide delivered debt after receipt corrections witho
     $this->getJson($warning($this->buyer))->assertOk()->assertExactJson(['data' => ['outstanding_balance' => '7.123457']]);
     $this->actingAs($corrector);
     foreach ([[$source, $settlement, $advanceTarget], [$advanceSource, $plain, $deliveredTarget]] as [$from, $receipt, $to]) {
-        $this->post(route('sales-orders.receipts.reassign', [$from, $receipt]), [
-            'target_sales_order_id' => $to->id, 'reason' => 'Applied to the wrong sale.',
-        ])->assertRedirect(route('sales-orders.show', $from))->assertSessionHasNoErrors();
+        ReceiptReassignment::query()->create([
+            'receipt_id' => $receipt->id, 'source_sales_order_id' => $from->id,
+            'target_sales_order_id' => $to->id, 'actor_id' => $corrector->id,
+            'reason' => 'Applied to the wrong sale.',
+        ]);
     }
     $this->actingAs($this->seller)->getJson($warning($this->buyer))->assertOk()
         ->assertExactJson(['data' => ['outstanding_balance' => '13.248457']]);

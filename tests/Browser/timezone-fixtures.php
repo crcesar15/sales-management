@@ -3,13 +3,16 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionsEnum;
+use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\Catalog;
 use App\Models\Customer;
+use App\Models\CustomerReceivableEntry;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\Store;
 use App\Models\User;
@@ -33,7 +36,12 @@ return static function (User $admin): void {
     $admin->givePermissionTo(PermissionsEnum::SALES_CORRECT_RECEIPT->value);
     $store = Store::factory()->create(['name' => 'Browser Timezone Store', 'code' => 'TZ62', 'status' => 'active']);
     $cashier = User::factory()->create(['first_name' => 'Timezone', 'last_name' => 'Cashier']);
-    $cashier->givePermissionTo(PermissionsEnum::SALES_MANAGE->value, PermissionsEnum::SHIFTS_VIEW->value, PermissionsEnum::SHIFTS_CLOSE->value);
+    $cashier->givePermissionTo(
+        PermissionsEnum::SALES_VIEW->value,
+        PermissionsEnum::SALES_MANAGE->value,
+        PermissionsEnum::SHIFTS_VIEW->value,
+        PermissionsEnum::SHIFTS_CLOSE->value,
+    );
     $cashier->stores()->attach($store);
     $register = CashRegister::factory()->for($store)->create(['name' => 'Browser Receipt Register']);
     $outside = CashRegister::factory()->for($store)->create(['name' => 'Browser Outside Period Register']);
@@ -58,12 +66,41 @@ return static function (User $admin): void {
             'sub_total' => '10.125', 'total' => '10.125',
         ]);
         $source = $sale->create(['id' => 621, 'user_id' => $cashier->id]);
-        $sale->create(['id' => 622, 'user_id' => $admin->id]);
+        $target = $sale->create(['id' => 622, 'user_id' => $admin->id]);
 
         CarbonImmutable::setTestNow('2025-02-13T03:30:00Z');
         app(SalesOrderService::class)->pay($source, [['payment_method' => 'cash', 'amount' => '10.13']], $cashier);
         CarbonImmutable::setTestNow('2025-02-13T03:40:00Z');
         $close($shift, '110.13');
+
+        // Seed legacy history after the close, leaving the physical receipt and snapshot unchanged.
+        CarbonImmutable::setTestNow('2025-02-13T03:50:00Z');
+        $payment = $source->payments()->sole();
+        $reassignment = ReceiptReassignment::query()->create([
+            'receipt_id' => $payment->id,
+            'source_sales_order_id' => $source->id,
+            'target_sales_order_id' => $target->id,
+            'actor_id' => $admin->id,
+            'reason' => 'El recibo se aplicó a la venta equivocada del mismo cliente.',
+        ]);
+        foreach ([[$source, 'charge'], [$target, 'payment']] as [$order, $type]) {
+            CustomerReceivableEntry::query()->create([
+                'customer_id' => $order->customer_id,
+                'sales_order_id' => $order->id,
+                'sales_order_payment_id' => $payment->id,
+                'receipt_reassignment_id' => $reassignment->id,
+                'user_id' => $admin->id,
+                'type' => $type,
+                'amount' => $payment->amount,
+            ]);
+        }
+        $source->update(['payment_status' => SalesOrderPaymentStatus::PENDING]);
+        $target->update([
+            'payment_status' => SalesOrderPaymentStatus::PAID,
+            'status' => SalesOrderStatus::COMPLETED,
+            'paid_at' => now(),
+            'completed_at' => now(),
+        ]);
 
         CarbonImmutable::setTestNow('2025-02-13T04:10:00Z');
         $otherShift = $shifts->openShift($outside, $cashier, '100.00');

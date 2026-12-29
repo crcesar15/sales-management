@@ -50,7 +50,7 @@ final class SalesPaymentAnnulmentService
                 && $this->has($current, PermissionsEnum::SHIFTS_VIEW), 403);
             abort_if(($shift !== null && ! $this->canSeeShift($current, $shift, $stores))
                 || ($payment->receiving_store_id !== null && ! in_array($payment->receiving_store_id, $stores, true)), 403);
-            if ($shift?->id !== $payment->cash_register_shift_id) {
+            if ($mode !== 'open' || $shift?->id !== $payment->cash_register_shift_id) {
                 throw new InvalidArgumentException('The payment or shift has changed. Review it before annulling.');
             }
 
@@ -64,7 +64,7 @@ final class SalesPaymentAnnulmentService
 
                 return;
             }
-            if ($shift === null || $this->mode($shift) !== $mode
+            if ($shift === null || $this->mode($shift) !== 'open'
                 || $payment->annulment()->exists() || $payment->reassignment()->exists()
                 || $payment->supersededByReplacement()->exists() || $payment->introducedByReplacement()->exists()
                 || (int) $receipt?->documentCorrections()->max('version') !== $version) {
@@ -111,7 +111,7 @@ final class SalesPaymentAnnulmentService
             $annulment = $payment->annulment;
             $receipt = $payment->collectionReceipt;
             $eligible = false;
-            if ($annulment === null && $payment->reassignment === null && $payment->supersededByReplacement === null
+            if ($mode === 'open' && $annulment === null && $payment->reassignment === null && $payment->supersededByReplacement === null
                 && $payment->introducedByReplacement === null && $this->canCorrect($actor)) {
                 try {
                     $this->annullableApplication($sale, $payment, $shift, $receipt);

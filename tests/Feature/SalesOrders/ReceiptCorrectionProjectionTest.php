@@ -7,6 +7,7 @@ use App\Enums\SalesOrderStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\Customer;
+use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\Store;
 use App\Models\User;
@@ -65,56 +66,29 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-06-16T04:10:00Z'));
 });
 
-it('offers only scoped same-customer targets that accept each receipt without changing original rounding', function (): void {
-    $sale = SalesOrder::factory()->state([
-        'customer_id' => $this->source->customer_id,
-        'user_id' => $this->collector->id,
-        'store_id' => $this->source->store_id,
-        'status' => SalesOrderStatus::FULFILLED,
-    ]);
-    $small = $sale->create(['sub_total' => '4.00', 'total' => '4.00']);
-    $larger = $sale->create(['sub_total' => '12.00', 'total' => '12.00']);
-    $peer = $sale->create(['user_id' => $this->corrector->id, 'sub_total' => '10.125', 'total' => '10.125']);
-    $sale->create(['sub_total' => '3.99', 'total' => '3.99']);
-    $sale->create(['customer_id' => Customer::factory()->create()->id, 'sub_total' => '10.125', 'total' => '10.125']);
-    $sale->create(['customer_id' => null, 'sub_total' => '10.125', 'total' => '10.125']);
-    $sale->create(['store_id' => Store::factory()->create(['status' => 'active'])->id, 'sub_total' => '10.125', 'total' => '10.125']);
-    $sale->create(['status' => SalesOrderStatus::CANCELLED, 'sub_total' => '10.125', 'total' => '10.125']);
-
-    $url = route('sales-orders.show', $this->source);
-    $this->actingAs($this->corrector)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->component('SalesOrders/Show/Index')
-        ->where('receipt_reassignment_targets', [
-            ['receipt_id' => $this->partialReceiptId, 'targets' => [
-                ['id' => $this->destination->id, 'exact_outstanding_balance' => '10.125'],
-                ['id' => $small->id, 'exact_outstanding_balance' => '4.00'],
-                ['id' => $larger->id, 'exact_outstanding_balance' => '12.00'],
-                ['id' => $peer->id, 'exact_outstanding_balance' => '10.125'],
-            ]],
-            ['receipt_id' => $this->settlementReceiptId, 'targets' => [
-                ['id' => $this->destination->id, 'exact_outstanding_balance' => '10.125'],
-                ['id' => $peer->id, 'exact_outstanding_balance' => '10.125'],
-            ]],
-        ]));
-    $this->actingAs($this->collector)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('receipt_reassignment_targets', [
-            ['receipt_id' => $this->partialReceiptId, 'targets' => [
-                ['id' => $this->destination->id, 'exact_outstanding_balance' => '10.125'],
-                ['id' => $small->id, 'exact_outstanding_balance' => '4.00'],
-                ['id' => $larger->id, 'exact_outstanding_balance' => '12.00'],
-            ]],
-            ['receipt_id' => $this->settlementReceiptId, 'targets' => [
-                ['id' => $this->destination->id, 'exact_outstanding_balance' => '10.125'],
-            ]],
-        ]));
+it('presents the original rounded receipt and same-customer sale without offering a dedicated historical correction', function (): void {
+    $offers = [];
+    foreach ([$this->corrector, $this->collector] as $reader) {
+        $this->actingAs($reader);
+        $source = $this->get(route('sales-orders.show', $this->source))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('SalesOrders/Show/Index')->where('order.exact.outstanding_balance', '0.00'));
+        $payment = collect($source->inertiaProps('order.payments'))->firstWhere('id', $this->settlementReceiptId);
+        expect($payment['exact'])->toMatchArray([
+            'amount' => '10.125', 'received_amount' => '10.13', 'settlement_rounding' => '0.005', 'monetary_precision' => 2,
+        ]);
+        $offers[] = [$source->inertiaProps('reassignable_receipt_ids') ?? [], $source->inertiaProps('receipt_reassignment_targets') ?? []];
+        $this->get(route('sales-orders.show', $this->destination))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('order.exact.outstanding_balance', '10.125')->has('order.payments', 0));
+    }
+    expect($offers)->toBe([[[], []], [[], []]]);
 });
 
 it('does not disclose correction options without the correction grant or receipt scope', function (Grant $withheld): void {
     $this->corrector->revokePermissionTo($withheld);
 
-    $this->actingAs($this->corrector)->get(route('sales-orders.show', $this->source))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('reassignable_receipt_ids', [])
-        ->where('receipt_reassignment_targets', []));
+    $page = $this->actingAs($this->corrector)->get(route('sales-orders.show', $this->source))->assertOk()->assertInertia();
+    expect($page->inertiaProps('reassignable_receipt_ids') ?? [])->toBe([])
+        ->and($page->inertiaProps('receipt_reassignment_targets') ?? [])->toBe([]);
 })->with([Grant::SALES_CORRECT_RECEIPT, Grant::SHIFTS_VIEW_ALL]);
 
 it('does not return sale or target options to an actor without source access', function (): void {
@@ -124,11 +98,17 @@ it('does not return sale or target options to an actor without source access', f
     $this->getJson(route('sales-orders.show', $this->source))->assertForbidden();
 });
 
+function seedHistoricalProjectionReassignment(SalesOrder $source, SalesOrder $destination, int $paymentId, User $corrector): void
+{
+    ReceiptReassignment::query()->create([
+        'receipt_id' => $paymentId, 'source_sales_order_id' => $source->id,
+        'target_sales_order_id' => $destination->id, 'actor_id' => $corrector->id,
+        'reason' => 'Applied to the wrong sale.',
+    ]);
+}
+
 it('reports the exact active application total on POS sale detail after reassignment', function (bool $incoming, int $receiptCount, string $outstanding, string $applied): void {
-    $sourceDetail = route('sales-orders.show', $this->source);
-    $this->actingAs($this->corrector)->from($sourceDetail)->post(route('sales-orders.receipts.reassign', [$this->source, $this->settlementReceiptId]), [
-        'target_sales_order_id' => $this->destination->id, 'reason' => 'Applied to the wrong sale.',
-    ])->assertRedirect($sourceDetail)->assertSessionHasNoErrors();
+    seedHistoricalProjectionReassignment($this->source, $this->destination, $this->settlementReceiptId, $this->corrector);
 
     $url = route('pos.sales.show', $incoming ? $this->destination : $this->source);
     $this->actingAs($this->collector)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -140,10 +120,8 @@ it('reports the exact active application total on POS sale detail after reassign
 ]);
 
 it('carries original receipt context in the linked correction history', function (bool $shift): void {
-    $sourceDetail = route('sales-orders.show', $this->source);
-    $this->actingAs($this->corrector)->from($sourceDetail)->post(route('sales-orders.receipts.reassign', [$this->source, $this->settlementReceiptId]), [
-        'target_sales_order_id' => $this->destination->id, 'reason' => 'Applied to the wrong sale.',
-    ])->assertRedirect($sourceDetail)->assertSessionHasNoErrors();
+    seedHistoricalProjectionReassignment($this->source, $this->destination, $this->settlementReceiptId, $this->corrector);
+    $this->actingAs($this->corrector);
 
     $history = fn (Assert $entry) => $entry
         ->where('receipt_id', $this->settlementReceiptId)

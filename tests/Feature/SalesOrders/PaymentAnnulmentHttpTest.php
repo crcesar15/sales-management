@@ -14,6 +14,7 @@ use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\SalesOrderPayment;
+use App\Models\SalesReceiptDocumentCorrection;
 use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
@@ -237,10 +238,10 @@ it('rejects the open request when closure wins without silently switching to his
         ->assertRedirect($show)->assertSessionHasErrors('annulment');
     expect($openPage->inertiaProps("paymentAnnulments.{$payment->id}.mode"))->toBe('open');
     expect(annulmentStoredState($this->sale, $this->shift))->toBe($before);
-    expect(annulmentSalePage($this->sale)->inertiaProps("paymentAnnulments.{$payment->id}.mode"))->toBe('historical');
+    expect(annulmentSalePage($this->sale)->inertiaProps("paymentAnnulments.{$payment->id}.can_annul"))->not->toBeTrue();
 });
 
-it('accepts explicit historical annulment at recorded precision and links it without changing the frozen close or making POS credit', function (): void {
+it('denies explicit historical annulment without changing the original sale or frozen close', function (): void {
     $this->sale->forceFill(['origin' => SalesOrderOrigin::POS, 'cash_register_shift_id' => $this->shift->id])->save();
     expect($this->sale->refresh()->origin)->toBe(SalesOrderOrigin::POS);
     annulmentCollect($this->sale, []);
@@ -251,35 +252,22 @@ it('accepts explicit historical annulment at recorded precision and links it wit
     $this->actingAs($this->corrector);
     $saleBefore = annulmentSalePage($this->sale)->inertiaProps('order');
     $shiftBefore = annulmentShiftPage($this->shift);
-    $excluded = annulmentExcludedEffects($this->shift);
+    $before = annulmentStoredState($this->sale, $this->shift);
     expect($saleBefore['receipts'][0])->toMatchArray([
         'received_amount' => '10.13', 'applied_amount' => '10.125', 'settlement_rounding' => '0.005',
         'monetary_precision' => 2, 'change_amount' => '9.87', 'excess_amount' => '0.00',
     ])->and($shiftBefore->inertiaProps('reconciliation.has_frozen_breakdown'))->toBeTrue();
     $show = route('sales-orders.show', $this->sale);
-    $input = annulmentRequest('historical');
-    $this->from($show)->post(annulmentPaymentUrl($this->sale, $payment), $input)
-        ->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->from($show)->post(annulmentPaymentUrl($this->sale, $payment), annulmentRequest('historical'))
+        ->assertRedirect($show)->assertSessionHasErrors('annulment')->assertSessionMissing('success');
     $after = annulmentSalePage($this->sale);
-    expect($after->inertiaProps('order.exact.outstanding_balance'))->toBe('10.125')
-        ->and($after->inertiaProps('order.payment_status'))->toBe('pending')
-        ->and($after->inertiaProps('order.status'))->toBe('completed')
-        ->and($after->inertiaProps('order.completed_at'))->toBe($saleBefore['completed_at'])
-        ->and($after->inertiaProps('order.fulfilled_at'))->toBe($saleBefore['fulfilled_at'])
-        ->and($after->inertiaProps('order.receipts'))->toBe($saleBefore['receipts'])
-        ->and(array_column($after->inertiaProps('order.payments'), 'id'))->toBe([$payment->id])
-        ->and($this->sale->refresh()->origin)->toBe(SalesOrderOrigin::POS)
-        ->and($this->sale->customer()->firstOrFail()->receivableEntries()->orderByDesc('id')->firstOrFail()->amount)->toBe('10.125')
-        ->and(annulmentExcludedEffects($this->shift))->toBe($excluded);
     $shiftAfter = annulmentShiftPage($this->shift);
-    $corrections = $shiftAfter->inertiaProps('receipt_corrections');
-    if (! is_array($corrections)) {
-        throw new LogicException('Expected a list of shift corrections.');
-    }
-    expect($shiftAfter->inertiaProps('shift.exact'))->toBe($shiftBefore->inertiaProps('shift.exact'))
+    expect($after->inertiaProps('order'))->toBe($saleBefore)
+        ->and($after->inertiaProps("paymentAnnulments.{$payment->id}.can_annul"))->not->toBeTrue()
+        ->and(annulmentStoredState($this->sale, $this->shift))->toBe($before)
+        ->and($shiftAfter->inertiaProps('shift.exact'))->toBe($shiftBefore->inertiaProps('shift.exact'))
         ->and($shiftAfter->inertiaProps('reconciliation'))->toBe($shiftBefore->inertiaProps('reconciliation'))
-        ->and(collect($corrections)->firstWhere('operation_id', $input['operation_id']))
-        ->toMatchArray(['reason' => $input['reason'], 'actor_id' => $this->corrector->id]);
+        ->and($shiftAfter->inertiaProps('receipt_corrections'))->toBe($shiftBefore->inertiaProps('receipt_corrections'));
 });
 
 it('rejects a blank reason without touching the recorded payment or its effects', function (): void {
@@ -341,7 +329,7 @@ it('does not bind a payment to another sale or infer missing historical amount o
     expect(annulmentStoredState($this->sale, $this->shift))->toBe($before);
 })->with(['amount', 'custody']);
 
-it('rejects a stale documentary version after an existing correction to the original QR evidence', function (): void {
+it('retains the legacy documentary version when a closed QR annulment is denied', function (): void {
     annulmentCollect($this->sale, [
         'payment_method' => 'qr', 'qr_confirmed' => true, 'tendered_amount' => null,
         'reference' => 'Original QR', 'proof' => UploadedFile::fake()->image('before.png', 2, 2),
@@ -350,11 +338,20 @@ it('rejects a stale documentary version after an existing correction to the orig
     $this->travel(10)->minutes();
     annulmentClose($this->shift, '50.00', qr: true);
     $show = route('sales-orders.show', $this->sale);
-    $this->actingAs($this->corrector)->from($show)->post(route('sales-orders.receipts.document-corrections.store', [$this->sale, $receipt]), [
-        'operation_id' => (string) Str::uuid(), 'expected_version' => 0,
-        'reference' => 'Verified reference', 'reason' => 'Correct the provider reference.',
-        'proof' => UploadedFile::fake()->image('after.png', 4, 4),
-    ])->assertRedirect($show)->assertSessionHasNoErrors();
+    $proof = UploadedFile::fake()->image('after.png', 4, 4);
+    SalesReceiptDocumentCorrection::query()->create([
+        'sales_receipt_id' => $receipt->id,
+        'cash_register_shift_id' => $this->shift->id,
+        'actor_id' => $this->corrector->id,
+        'version' => 1,
+        'operation_id' => (string) Str::uuid(),
+        'operation_fingerprint' => hash('sha256', 'legacy-document-version'),
+        'reference' => 'Verified reference',
+        'reason' => 'Correct the provider reference.',
+        'proof_mime' => 'image/png',
+        'proof_data' => base64_encode($proof->get()),
+    ]);
+    $this->actingAs($this->corrector);
     $page = annulmentSalePage($this->sale);
     expect($page->inertiaProps("receiptDocumentation.{$receipt->id}.version"))->toBe(1);
     $before = annulmentStoredState($this->sale, $this->shift);
@@ -362,7 +359,8 @@ it('rejects a stale documentary version after an existing correction to the orig
     $this->post(annulmentPaymentUrl($this->sale, $payment), annulmentRequest('historical'))
         ->assertRedirect($show)->assertSessionHasErrors('annulment');
     expect(annulmentStoredState($this->sale, $this->shift))->toBe($before)
-        ->and($page->inertiaProps("paymentAnnulments.{$payment->id}.version"))->toBe(1);
+        ->and(annulmentSalePage($this->sale)->inertiaProps("receiptDocumentation.{$receipt->id}"))
+        ->toBe($page->inertiaProps("receiptDocumentation.{$receipt->id}"));
 });
 
 it('rejects contradictory cash custody dates without changing financial history', function (string $businessDate, bool $withTimestamp): void {
@@ -450,7 +448,7 @@ it('rejects generic annulment of a confirmed QR application with excess', functi
     }
     expect([
         'annulment offer' => $annulmentOffer,
-        'rejection' => $error,
+        'rejection' => $mode === 'open' ? $error : is_string($error) && $error !== '',
         'same order' => $saleAfter->inertiaProps('order') === $saleBefore->inertiaProps('order'),
         'same shift' => $shiftAfter->inertiaProps('shift') === $shiftBefore->inertiaProps('shift'),
         'same reconciliation' => $shiftAfter->inertiaProps('reconciliation') === $shiftBefore->inertiaProps('reconciliation'),
@@ -461,7 +459,7 @@ it('rejects generic annulment of a confirmed QR application with excess', functi
         'linked payment' => $saleAfter->inertiaProps('order.receipts.0.sales_order_payment_id'),
     ])->toBe([
         'annulment offer' => null,
-        'rejection' => 'A confirmed QR payment with excess cannot be annulled.',
+        'rejection' => $mode === 'open' ? 'A confirmed QR payment with excess cannot be annulled.' : true,
         'same order' => true,
         'same shift' => true,
         'same reconciliation' => true,

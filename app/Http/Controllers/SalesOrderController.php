@@ -11,7 +11,6 @@ use App\Http\Requests\SalesOrders\ExceptionalCancelSalesOrderRequest;
 use App\Http\Requests\SalesOrders\FulfillSalesOrderRequest;
 use App\Http\Requests\SalesOrders\IndexSalesOrderRequest;
 use App\Http\Requests\SalesOrders\PaySalesOrderRequest;
-use App\Http\Requests\SalesOrders\ReassignReceiptRequest;
 use App\Http\Requests\SalesOrders\ReopenSalesOrderRequest;
 use App\Http\Requests\SalesOrders\StoreSalesOrderRequest;
 use App\Http\Requests\SalesOrders\UpdateSalesOrderRequest;
@@ -150,17 +149,18 @@ final class SalesOrderController extends Controller
         return Inertia::render('SalesOrders/Show/Index', [
             'collection' => $collection,
             'paymentAnnulments' => $annulments->forSale($actor, $salesOrder),
-            'receiptDocumentation' => $documentCorrections->forSaleDetail($actor, $salesOrder),
+            'receiptDocumentation' => array_map(
+                static fn (array $history): array => [...$history, 'can_correct' => false],
+                $documentCorrections->forSaleDetail($actor, $salesOrder),
+            ),
             'order' => [
                 ...$order,
                 'payments' => $replacements->markSupersededPayments($salesOrder, $order['payments']),
-                'receipt_replacement_targets' => $replacements->targets($actor, $salesOrder),
                 'receipt_corrections' => [...$this->receiptReassignments->saleHistory($actor, $salesOrder), ...$replacements->forSale($actor, $salesOrder)],
                 'action_history' => $this->saleActionHistory->forAuthorizedSale($salesOrder),
             ],
             'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
             'canExceptionallyCancel' => $this->salesOrderService->canExceptionallyCancelPosDraft($salesOrder, $actor),
-            ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
         ]);
     }
 
@@ -214,7 +214,6 @@ final class SalesOrderController extends Controller
                 'action_history' => $this->saleActionHistory->forAuthorizedSale($salesOrder),
             ],
             'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
-            ...$this->receiptReassignments->reassignmentOptions($actor, $salesOrder),
         ]);
     }
 
@@ -299,42 +298,6 @@ final class SalesOrderController extends Controller
         $this->authorize(PermissionsEnum::SALES_VIEW);
 
         return $this->adminCollections->downloadProof($salesOrder, $receipt, auth()->user() ?? abort(401));
-    }
-
-    public function reassignReceipt(ReassignReceiptRequest $request, SalesOrder $salesOrder, int $receipt): RedirectResponse
-    {
-        try {
-            $this->receiptReassignments->reassign(
-                $request->user() ?? abort(401),
-                $salesOrder,
-                $receipt,
-                $request->integer('target_sales_order_id'),
-                $request->string('reason')->toString(),
-            );
-        } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors(['receipt' => $e->getMessage()]);
-        }
-
-        return redirect()->route('sales-orders.show', $salesOrder)->with('success', 'Sales receipt reassigned.');
-    }
-
-    public function reassignOpenReceipt(ReassignReceiptRequest $request, SalesOrder $salesOrder, int $receipt): RedirectResponse
-    {
-        $this->authorize(PermissionsEnum::SALES_CORRECT_RECEIPT);
-
-        try {
-            $this->receiptReassignments->reassignOpen(
-                $request->user() ?? abort(401),
-                $salesOrder,
-                $receipt,
-                $request->integer('target_sales_order_id'),
-                $request->string('reason')->toString(),
-            );
-        } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors(['receipt' => $e->getMessage()]);
-        }
-
-        return redirect()->route('sales-orders.show', $salesOrder)->with('success', 'Sales receipt reassigned.');
     }
 
     public function exceptionalCancel(ExceptionalCancelSalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse

@@ -15,19 +15,13 @@
 - Restore routes for soft-deleted models: `Route::put('/users/{user}/restore', ...)->withTrashed()`
 - Nested resources use `Route::scopeBindings()->group(...)` for implicit route model binding
 
-### Open receiving-shift receipt reassignment
+### Sales collection adjustments
 
-`POST /sales-orders/{salesOrder}/payments/{receipt}/reassignment/open` (`sales-orders.payments.reassignment.open`) takes a positive integer `target_sales_order_id` and a nonblank `reason` (max 1,000 characters). The path identifies the source sale and its original payment application, not the physical receipt row.
+An authorized administrator can annul a payment with a reason using `POST /sales-orders/{salesOrder}/payments/{payment}/annulment`. A new annulment requires the payment's original receiving shift to be open. A `historical` request or a new request after close redirects to the sale with an `annulment` error. An identical retry of an already committed open-shift annulment does not create another record. A confirmed QR payment with positive excess is not eligible for annulment; the error is `A confirmed QR payment with excess cannot be annulled.` Annulment does not process a refund.
 
-The actor needs `sales.view`, `sales.manage`, `sales.correct_receipt`, and current access to both sales, the original receipt's store, and its receiving shift. The actor does not need a personal open shift. The destination must be a different sale of the same identified customer and accept the full application without changing its original monetary classification. The operation creates no physical receipt or movement and invalidates the receiving shift's reviewed close without changing its totals.
+For eligible administrative sales, the original cashier records the correct amount through the existing `POST /sales-orders/{salesOrder}/pay` while their original shift is still open. This is a separate ordinary collection using the cashier's own eligible shift and existing permissions. If close occurs between the two actions, the annulment remains committed; the cashier must not repost the same money in a later shift. The payment endpoint does not link the two actions or enforce that internal instruction. Ordinary collection of a POS-originated sale with an annulled payment remains blocked.
 
-Success redirects to `sales-orders.show` for the source with `Sales receipt reassigned.` Validation uses `reason`, `target_sales_order_id`, or `receipt`; unauthorized access is forbidden. If close wins, the OPEN action rejects and does not run the historical action. The payment identifies an identical retry (same actor, source, target, and trimmed reason); it succeeds even after closure only with current access and the recorded OPEN audit marker. No caller operation ID is required. The historical route remains separate.
-
-### Sales payment annulment
-
-`POST /sales-orders/{salesOrder}/payments/{payment}/annulment` (`sales-orders.payments.annulment.store`) does not annul the valid application of a confirmed QR payment with positive excess. In both `open` and `historical` modes, the route redirects to `sales-orders.show` with the `annulment` error `A confirmed QR payment with excess cannot be annulled.` No financial records change, and the sale does not offer annulment for that payment.
-
-The restriction does not change eligibility for zero-excess payments or replay of committed annulments. This route does not process returns of QR excess.
+The dedicated replacement, open and historical reassignment, and QR documentary correction POST routes are retired. Existing corrections, frozen closes and authorized proof GETs remain readable. The active Admin/POS closing review excludes confirmed QR receipts linked directly to a regularly annulled payment. It still includes independent confirmed receipts and preserves existing replacement and reassignment history. A change in the reviewed QR set invalidates the previous review token; existing closed snapshots do not change.
 
 ## API Routes (`routes/api.php`)
 

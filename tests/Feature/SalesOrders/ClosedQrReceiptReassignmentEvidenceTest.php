@@ -7,6 +7,7 @@ use App\Enums\SalesOrderStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\Customer;
+use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\SalesReceipt;
@@ -37,8 +38,8 @@ function closedQrReassignmentState(SalesOrder $source, SalesOrder $destination, 
 
     return [
         'orders' => array_column($sales, 'order'),
-        'options' => array_column($sales, 'reassignable_receipt_ids'),
-        'targets' => array_column($sales, 'receipt_reassignment_targets'),
+        'options' => array_map(static fn (array $sale): array => $sale['reassignable_receipt_ids'] ?? [], $sales),
+        'targets' => array_map(static fn (array $sale): array => $sale['receipt_reassignment_targets'] ?? [], $sales),
         'shift' => $close['shift'],
         'reconciliation' => $close['reconciliation'],
         'shift_corrections' => $close['receipt_corrections'],
@@ -97,7 +98,7 @@ beforeEach(function (): void {
     $this->actingAs($this->corrector);
 });
 
-it('rejects a closed-shift QR without a linked receipt even when its effective time is within the shift', function (): void {
+it('keeps unlinked physical QR in its original frozen close without offering historical reassignment', function (): void {
     // Keep the physical QR and its frozen close, but remove the link that proves this payment's custody.
     $this->assertSame(1, DB::table('sales_receipts')->where('id', $this->receipt->id)
         ->where('sales_order_payment_id', $this->payment->id)->update(['sales_order_payment_id' => null]));
@@ -110,24 +111,17 @@ it('rejects a closed-shift QR without a linked receipt even when its effective t
         ->and($before['rows']['sales_order_payments'])->toHaveCount(1)
         ->and($before['rows']['receipt_reassignments'])->toBeEmpty();
 
-    $sourceUrl = route('sales-orders.show', $this->source);
-    $this->from($sourceUrl)->post(route('sales-orders.receipts.reassign', [$this->source, $this->payment->id]), [
-        'target_sales_order_id' => $this->destination->id, 'reason' => 'The receipt belongs to the second sale.',
-    ])->assertFound()->assertRedirect($sourceUrl)
-        ->assertSessionHasErrors(['receipt' => 'The receipt does not have the original evidence required for reassignment.'])
-        ->assertSessionMissing('success');
-
     expect($before['options'])->toBe([[], []])->and($before['targets'])->toBe([[], []]);
     expect(closedQrReassignmentState($this->source, $this->destination, $this->shift))->toBe($before);
 });
 
-it('reassigns an eligible closed-shift QR with a linked receipt without collecting it again', function (): void {
+it('presents an existing closed-shift QR reassignment without collecting it again', function (): void {
     $before = closedQrReassignmentState($this->source, $this->destination, $this->shift);
-    expect($before['options'])->toBe([[$this->payment->id], []]);
-    $sourceUrl = route('sales-orders.show', $this->source);
-    $this->from($sourceUrl)->post(route('sales-orders.receipts.reassign', [$this->source, $this->payment->id]), [
-        'target_sales_order_id' => $this->destination->id, 'reason' => 'The receipt belongs to the second sale.',
-    ])->assertFound()->assertRedirect($sourceUrl)->assertSessionHasNoErrors();
+    ReceiptReassignment::query()->create([
+        'receipt_id' => $this->payment->id, 'source_sales_order_id' => $this->source->id,
+        'target_sales_order_id' => $this->destination->id, 'actor_id' => $this->corrector->id,
+        'reason' => 'The receipt belongs to the second sale.',
+    ]);
 
     $after = closedQrReassignmentState($this->source, $this->destination, $this->shift);
     expect(data_get($after, 'orders.0.exact.outstanding_balance'))->toBe('150.00')
@@ -136,5 +130,7 @@ it('reassigns an eligible closed-shift QR with a linked receipt without collecti
     foreach (['sales_order_payments', 'sales_receipts', 'cash_register_shifts', 'media'] as $table) {
         expect($after['rows'][$table])->toBe($before['rows'][$table]);
     }
-    expect($after['reconciliation'])->toBe($before['reconciliation']);
+    expect($after['reconciliation'])->toBe($before['reconciliation'])
+        ->and($before['options'])->toBe([[], []])->and($before['targets'])->toBe([[], []])
+        ->and($after['options'])->toBe([[], []])->and($after['targets'])->toBe([[], []]);
 });

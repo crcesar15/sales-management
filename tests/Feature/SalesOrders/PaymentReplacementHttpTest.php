@@ -13,6 +13,7 @@ use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\SalesOrderPayment;
+use App\Models\SalesPaymentReplacement;
 use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
@@ -78,6 +79,32 @@ function replacementCollect(SalesOrder $sale, ?UploadedFile $qrProof = null): Sa
         ]);
 
     return $root;
+}
+
+/** @param array{operation_id: string, expected_version: int, mode: string, reason: string, received_amount: string, evidence: string} $input */
+function seedLegacyReplacement(SalesOrder $sale, SalesOrderPayment $root, User $actor, array $input, ?SalesOrderPayment $predecessor = null): void
+{
+    $predecessor ??= $root;
+    $receipt = $root->collectionReceipt()->sole();
+    $replacement = $sale->payments()->create(Arr::only($root->getAttributes(), [
+        'user_id', 'cash_register_shift_id', 'receiving_store_id', 'payment_method',
+        'effective_business_date', 'effective_at', 'reference', 'monetary_precision',
+    ]) + [
+        'amount' => $input['received_amount'], 'received_amount' => $input['received_amount'],
+        'settlement_rounding' => '0.00', 'excess_amount' => '0.00', 'change_amount' => '0.00',
+    ]);
+    $link = SalesPaymentReplacement::query()->create([
+        'root_payment_id' => $root->id, 'predecessor_payment_id' => $predecessor->id, 'replacement_payment_id' => $replacement->id,
+        'sales_receipt_id' => $receipt->id, 'cash_register_shift_id' => $receipt->cash_register_shift_id,
+        'actor_id' => $actor->id, 'version' => $input['expected_version'] + 1,
+        ...Arr::only($input, ['operation_id', 'mode', 'reason', 'evidence']),
+    ]);
+    foreach (['charge' => $predecessor, 'payment' => $replacement] as $type => $payment) {
+        $sale->receivableEntries()->create([
+            'customer_id' => $sale->customer_id, 'user_id' => $actor->id, 'type' => $type,
+            'amount' => $payment->amount, 'sales_order_payment_id' => $payment->id, 'sales_payment_replacement_id' => $link->id,
+        ]);
+    }
 }
 
 /** @return array<string, mixed> */
@@ -233,11 +260,21 @@ beforeEach(function (): void {
     ]);
 });
 
-it('replaces open cash exactly once per version and leaves only 35 active against debt of 150', function (): void {
+it('does not expose the dedicated amount replacement write to an authorized corrector', function (): void {
+    $root = replacementCollect($this->sale);
+    $show = route('sales-orders.show', $this->sale);
+    $this->actingAs($this->corrector);
+    $before = replacementFinancialState($this->sale);
+    $public = replacementPublicState($this->sale, $this->shift);
+
+    $this->from($show)->post(replacementUrl($this->sale, $root), replacementInput())->assertNotFound();
+    expect(replacementFinancialState($this->sale))->toBe($before)
+        ->and(replacementPublicState($this->sale, $this->shift))->toBe($public);
+});
+
+it('reads every legacy cash replacement version with exact historical amounts and review totals', function (): void {
     $sale = $this->sale;
     $root = replacementCollect($sale);
-    $show = route('sales-orders.show', $sale);
-    $url = replacementUrl($sale, $root);
     $this->travel(10)->minutes();
     $oldReview = reviewShiftCount($this->shift, '110.00')->assertJsonPath('data.exact.cash_sales', '60.00')
         ->assertJsonPath('data.cash_sales_count', 1);
@@ -252,7 +289,7 @@ it('replaces open cash exactly once per version and leaves only 35 active agains
     $physical = replacementPhysicalState();
     $first = replacementInput();
 
-    $firstResponse = $this->from($show)->post($url, $first)->assertRedirect($show)->assertSessionHasNoErrors();
+    seedLegacyReplacement($sale, $root, $this->corrector, $first);
     $forty = assertReplacementSale($sale, $before, ['60.00', '40.00'], '110.00');
     assertReplacementLink(replacementSalePage($sale)->inertiaProps('order.receipt_corrections'), $first, $root->id, $forty, $this->corrector);
     expect(replacementPhysicalState())->toBe($physical);
@@ -273,29 +310,17 @@ it('replaces open cash exactly once per version and leaves only 35 active agains
 
     $this->actingAs($this->corrector);
     $second = replacementInput(version: 1, amount: '35.00');
-    $this->from($show)->post($url, $second)->assertRedirect($show)->assertSessionHasNoErrors();
+    seedLegacyReplacement($sale, $root, $this->corrector, $second, $sale->payments()->whereKey($forty)->sole());
     $thirtyFive = assertReplacementSale($sale, $before, ['60.00', '40.00', '35.00'], '115.00');
     assertReplacementLink(replacementSalePage($sale)->inertiaProps('order.receipt_corrections'), $second, $forty, $thirtyFive, $this->corrector);
     expect(replacementPhysicalState())->toBe($physical);
-    $settled = replacementFinancialState($sale);
-    $public = replacementPublicState($sale, $this->shift);
-    $replay = $this->from($show)->post($url, $first)->assertRedirect($show)->assertSessionHasNoErrors();
-    expect($replay->getContent())->toBe($firstResponse->getContent())
-        ->and(replacementFinancialState($sale))->toBe($settled)
-        ->and(replacementPublicState($sale, $this->shift))->toBe($public);
-
-    foreach ([array_replace($first, ['received_amount' => '41.00']), replacementInput(amount: '30.00')] as $rejected) {
-        $this->from($show)->post($url, $rejected)->assertRedirect($show)->assertSessionHasErrors('replacement');
-        expect(replacementFinancialState($sale))->toBe($settled)
-            ->and(replacementPublicState($sale, $this->shift))->toBe($public);
-    }
     $this->actingAs($this->collector);
     $fresh = reviewShiftCount($this->shift, '85.00')->assertJsonPath('data.exact.expected_closing', '85.00')
         ->assertJsonPath('data.exact.cash_sales', '35.00')->assertJsonPath('data.cash_sales_count', 1);
     expect($fresh->json('data.review_token'))->not->toBe($review40->json('data.review_token'));
 });
 
-it('replaces confirmed QR in its own open review set without adding cash or losing protected proof', function (): void {
+it('reads a legacy QR replacement in its original review without cash or proof changes', function (): void {
     $proof = UploadedFile::fake()->image('a1-confirmed-qr.png', 3, 3);
     $root = replacementCollect($this->sale, $proof);
     $receipt = $this->sale->receipts()->sole();
@@ -306,12 +331,11 @@ it('replaces confirmed QR in its own open review set without adding cash or losi
         ->assertJsonPath('data.qr_receipts', [['receipt_id' => $receipt->id, 'received_amount' => '60.00']]);
     $before = replacementSalePage($this->sale)->inertiaProps('order');
     $physical = replacementPhysicalState();
-    $show = route('sales-orders.show', $this->sale);
     $this->collector->givePermissionTo(Grant::SALES_CORRECT_RECEIPT); // Own sale and own receiving shift; no colleague grants.
     $this->travel(10)->minutes();
     $input = array_replace(replacementInput(), ['evidence' => 'Verified 40.00 against the provider transaction statement for confirmation A1-QR.']);
 
-    $this->from($show)->post(replacementUrl($this->sale, $root), $input)->assertRedirect($show)->assertSessionHasNoErrors();
+    seedLegacyReplacement($this->sale, $root, $this->collector, $input);
     assertReplacementSale($this->sale, $before, ['60.00', '40.00'], '110.00');
     expect($this->get(route('sales-orders.receipts.proof', [$this->sale, $receipt]))->assertOk()->streamedContent())->toBe($proof->get());
     $this->patchJson(route('shifts.close', $this->shift), [
@@ -327,12 +351,9 @@ it('replaces confirmed QR in its own open review set without adding cash or losi
         ->and(replacementPhysicalState())->toBe($physical);
 });
 
-it('rejects stale open mode after closure, then links an explicit historical replacement without changing either shift', function (): void {
+it('reads an existing historical replacement without changing either shift', function (): void {
     $sale = $this->sale;
     $root = replacementCollect($sale);
-    $show = route('sales-orders.show', $sale);
-    $url = replacementUrl($sale, $root);
-    $openInput = replacementInput();
     $this->travel(10)->minutes();
     $review = reviewShiftCount($this->shift, '110.00')->assertJsonPath('data.exact.expected_closing', '110.00');
     $this->patchJson(route('shifts.close', $this->shift), [
@@ -351,12 +372,8 @@ it('rejects stale open mode after closure, then links an explicit historical rep
         ->and($public['reconciliation']['exact']['cash_sales'])->toBe('60.00');
     $before = replacementFinancialState($sale);
 
-    // Sequential cutoff check only; an actual close/write race needs MySQL verification.
-    $this->from($show)->post($url, $openInput)->assertRedirect($show)->assertSessionHasErrors('replacement');
-    expect(replacementFinancialState($sale))->toBe($before)->and(replacementPublicState($sale, $this->shift))->toBe($public);
-
     $historical = replacementInput('historical');
-    $this->from($show)->post($url, $historical)->assertRedirect($show)->assertSessionHasNoErrors();
+    seedLegacyReplacement($sale, $root, $this->corrector, $historical);
     $forty = assertReplacementSale($sale, $public['order'], ['60.00', '40.00'], '110.00');
     $frozen = replacementShiftPage($this->shift);
     expect($frozen->inertiaProps('shift'))->toBe($public['shift'])
@@ -369,67 +386,6 @@ it('rejects stale open mode after closure, then links an explicit historical rep
     reviewShiftCount($current, '25.00')->assertJsonPath('data.exact.expected_closing', '25.00')->assertJsonPath('data.cash_sales_count', 0);
 });
 
-it('rejects invalid replacement input without changing the sale, review, or receipts', function (string $field, mixed $value, bool $omit = false): void {
-    $root = replacementCollect($this->sale);
-    $this->actingAs($this->corrector);
-    $show = route('sales-orders.show', $this->sale);
-    $input = array_replace(replacementInput(), [$field => $value]);
-    if ($omit) {
-        unset($input[$field]);
-    }
-    $before = replacementFinancialState($this->sale);
-    $public = replacementPublicState($this->sale, $this->shift);
-    $this->from($show)->post(replacementUrl($this->sale, $root), $input)
-        ->assertRedirect($show)->assertSessionHasErrors($field);
-    expect(replacementFinancialState($this->sale))->toBe($before)
-        ->and(replacementPublicState($this->sale, $this->shift))->toBe($public);
-})->with([
-    'blank reason' => ['reason', " \t "], 'missing evidence' => ['evidence', null, true],
-    'blank evidence' => ['evidence', " \t "], 'numeric rather than exact string' => ['received_amount', 40],
-    'not positive' => ['received_amount', '0.00'], 'not exact decimal' => ['received_amount', '4e1'],
-    'not a UUID' => ['operation_id', 'A1'], 'invalid mode' => ['mode', 'auto'], 'invalid version' => ['expected_version', -1],
-]);
-
-it('rejects amounts that cannot produce a valid no-excess replacement without annulling the original', function (): void {
-    $root = replacementCollect($this->sale);
-    $this->actingAs($this->corrector);
-    $show = route('sales-orders.show', $this->sale);
-    $before = replacementFinancialState($this->sale);
-    $public = replacementPublicState($this->sale, $this->shift);
-    $this->from($show)->post(replacementUrl($this->sale, $root), replacementInput(amount: '151.00'))
-        ->assertRedirect($show)->assertSessionHasErrors('replacement');
-    expect(replacementFinancialState($this->sale))->toBe($before)
-        ->and(replacementPublicState($this->sale, $this->shift))->toBe($public);
-});
-
-it('rechecks additional authority, active account, and receiving sale and shift access before replacing', function (string $guard, int $status): void {
-    $root = replacementCollect($this->sale);
-    $corrector = $this->corrector;
-    $this->actingAs($this->collector);
-    $public = replacementPublicState($this->sale, $this->shift);
-    match ($guard) {
-        'ordinary collector' => $corrector = $this->collector,
-        'management revoked' => $corrector->revokePermissionTo(Grant::SALES_MANAGE),
-        'sale consultation revoked' => $corrector->revokePermissionTo(Grant::SALES_VIEW),
-        'colleague sale out of scope' => $corrector->revokePermissionTo(Grant::SALES_VIEW_ALL),
-        'shift consultation revoked' => $corrector->revokePermissionTo(Grant::SHIFTS_VIEW),
-        'colleague shift out of scope' => $corrector->revokePermissionTo(Grant::SHIFTS_VIEW_ALL),
-        'store scope revoked' => $corrector->stores()->detach($this->store),
-        'inactive account' => $corrector->update(['status' => 'inactive']),
-        default => throw new LogicException("Unknown authorization fixture: {$guard}"),
-    };
-    $before = replacementFinancialState($this->sale);
-    $this->actingAs($corrector)->postJson(replacementUrl($this->sale, $root), replacementInput())
-        ->assertStatus($status)->assertJsonMissingPaths(['data', 'evidence', 'receipt_corrections']);
-    $this->actingAs($this->collector);
-    expect(replacementFinancialState($this->sale))->toBe($before)
-        ->and(replacementPublicState($this->sale, $this->shift))->toBe($public);
-})->with([
-    ['ordinary collector', 403], ['management revoked', 403], ['sale consultation revoked', 403],
-    ['colleague sale out of scope', 403], ['shift consultation revoked', 403],
-    ['colleague shift out of scope', 403], ['store scope revoked', 403], ['inactive account', 401],
-]);
-
 it('keeps only the current application active in Detail when Edit redirects a delivered sale', function (): void {
     $root = replacementCollect($this->sale);
     $edit = route('sales-orders.edit', $this->sale);
@@ -440,9 +396,7 @@ it('keeps only the current application active in Detail when Edit redirects a de
         'id' => $root->id, 'application_status' => 'active',
     ])->and($before['exact']['outstanding_balance'])->toBe('90.00');
 
-    $this->actingAs($this->corrector)->from($show)
-        ->post(replacementUrl($this->sale, $root), replacementInput())
-        ->assertRedirect($show)->assertSessionHasNoErrors();
+    seedLegacyReplacement($this->sale, $root, $this->corrector, replacementInput());
 
     $this->actingAs($this->collector)->get($edit)->assertRedirect($show)->assertSessionHasNoErrors();
     $order = get($show)->assertOk()->assertInertia()->inertiaProps('order');
@@ -453,17 +407,21 @@ it('keeps only the current application active in Detail when Edit redirects a de
         ->and($order['exact']['outstanding_balance'])->toBe('110.00');
 });
 
-it('does not accept an amount explanation in place of missing independent receipt confirmation', function (): void {
-    $root = replacementCollect($this->sale, UploadedFile::fake()->image('a1-unverified.png', 3, 3));
+it('preserves proof and amount for an unconfirmed legacy QR without adding it to close review', function (): void {
+    $proof = UploadedFile::fake()->image('a1-unverified.png', 3, 3);
+    $root = replacementCollect($this->sale, $proof);
     $receipt = $this->sale->receipts()->sole();
-    // Represent historical evidence loss, not a client-field override of confirmation.
     $receipt->forceFill(['confirmed_at' => null])->save();
-    $this->actingAs($this->corrector);
-    $show = route('sales-orders.show', $this->sale);
     $before = replacementFinancialState($this->sale);
-    $public = replacementPublicState($this->sale, $this->shift);
-    $this->from($show)->post(replacementUrl($this->sale, $root), replacementInput())
-        ->assertRedirect($show)->assertSessionHasErrors('replacement');
-    expect(replacementFinancialState($this->sale))->toBe($before)
-        ->and(replacementPublicState($this->sale, $this->shift))->toBe($public);
+    $this->actingAs($this->corrector);
+    $page = replacementSalePage($this->sale);
+    expect($page->inertiaProps('order.receipts.0'))->toMatchArray([
+        'id' => $receipt->id, 'sales_order_payment_id' => $root->id,
+        'received_amount' => '60.00', 'confirmed_at' => null,
+    ])->and($page->inertiaProps('order.exact.outstanding_balance'))->toBe('90.00');
+    expect($this->get(route('sales-orders.receipts.proof', [$this->sale, $receipt]))->assertOk()->streamedContent())->toBe($proof->get());
+    $this->actingAs($this->collector);
+    $review = reviewShiftCount($this->shift, '50.00');
+    expect($review->json('data.qr_receipts') ?? [])->toBe([])
+        ->and(replacementFinancialState($this->sale))->toBe($before);
 });

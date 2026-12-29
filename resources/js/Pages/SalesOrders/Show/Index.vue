@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Button, Card } from "primevue";
-import { computed, nextTick, shallowRef, useTemplateRef } from "vue";
+import { Card } from "primevue";
+import { computed, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
-import type { AdminCollectionContext, AdminSalesOrderDetailResponse, PaymentAnnulmentOffer, PaymentReplacementHistory as ReplacementEntry, PaymentReplacementTarget, ReceiptReassignmentOptions, SalesOrderPayment, SalesReceiptDocumentation } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, AdminSalesOrderDetailResponse, PaymentAnnulmentOffer, PaymentReplacementHistory as ReplacementEntry, SalesOrderPayment, SalesReceiptDocumentation } from "@/Types/sales-order-types";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
@@ -18,7 +18,6 @@ import SaleCancellationHistory from "../Components/SaleCancellationHistory.vue";
 import SaleReceiptCard from "./SaleReceiptCard.vue";
 import ExceptionalCancellationDialog from "./ExceptionalCancellationDialog.vue";
 import PaymentAnnulment from "./PaymentAnnulment.vue";
-import PaymentReplacement from "./PaymentReplacement.vue";
 import QrReceiptDocumentation from "./QrReceiptDocumentation.vue";
 
 defineOptions({ layout: AppLayout });
@@ -29,11 +28,10 @@ const props = defineProps<{
   paymentAnnulments?: Partial<Record<number, PaymentAnnulmentOffer>>;
   receiptDocumentation?: Partial<Record<number, SalesReceiptDocumentation>>;
   canExceptionallyCancel: boolean;
-  // eslint-disable-next-line vue/prop-name-casing -- Keep the Inertia response keys.
-} & ReceiptReassignmentOptions>();
+}>();
 const documentedReceipts = computed(() => (props.order.receipts ?? []).flatMap((receipt) => {
   const documentation = props.receiptDocumentation?.[receipt.id];
-  return documentation ? [{ receipt, documentation }] : [];
+  return documentation?.corrections.length ? [{ receipt, documentation }] : [];
 }));
 const annulmentPayments = computed(() => (props.order.payments ?? []).flatMap((payment) => {
   const offer = props.paymentAnnulments?.[payment.id];
@@ -46,9 +44,6 @@ const standaloneAnnulments = computed(() => {
 const { t } = useI18n();
 const cancellationVisible = shallowRef(false);
 const pendingCollectionSaleId = shallowRef<number>();
-const paymentsHeading = useTemplateRef<HTMLElement>("paymentsHeading");
-const replacementTargets = computed(() => new Map((props.order.receipt_replacement_targets ?? [])
-  .map((target) => [target.active_payment_id, target])));
 const receiptReassignments = computed(() => (props.order.receipt_corrections ?? []).filter((entry) => entry.kind === undefined));
 const paymentDisplay = computed(() => {
   const payments = props.order.payments ?? [];
@@ -93,53 +88,6 @@ const paymentDisplay = computed(() => {
   };
 });
 const orderForSharedCards = computed(() => ({ ...props.order, receipt_corrections: receiptReassignments.value }));
-const replacement = shallowRef<{
-  target: PaymentReplacementTarget;
-  collectionNumber: number | undefined;
-  received: string;
-  applied: string;
-  balance: string;
-  opener: HTMLElement | null;
-  resolveOpener?: () => HTMLElement | null;
-}>();
-const replacementIsStale = computed(() => {
-  if (!replacement.value) return false;
-  const selected = replacement.value.target;
-  const current = replacementTargets.value.get(selected.active_payment_id);
-  return current?.payment_id !== selected.payment_id || current.expected_version !== selected.expected_version || current.mode !== selected.mode;
-});
-
-function openReplacement(payment: SalesOrderPayment, opener: HTMLElement | null, resolveOpener?: () => HTMLElement | null) {
-  const target = replacementTargets.value.get(payment.id);
-  if (replacement.value || !target || payment.exact.received_amount == null) return;
-  replacement.value = {
-    target,
-    collectionNumber: paymentDisplay.value.paymentNumbers.get(payment.id),
-    received: payment.exact.received_amount,
-    applied: payment.exact.amount,
-    balance: props.order.exact.outstanding_balance,
-    opener,
-    resolveOpener,
-  };
-}
-
-function openLegacyReplacement(payment: SalesOrderPayment, event: MouseEvent) {
-  openReplacement(payment, event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
-}
-
-async function closeReplacement(saved: boolean) {
-  const selection = replacement.value;
-  replacement.value = undefined;
-  await nextTick();
-  if (selection?.resolveOpener) {
-    const trigger = selection.opener?.getClientRects().length ? selection.opener : selection.resolveOpener();
-    (trigger ?? paymentsHeading.value)?.focus();
-  } else {
-    const equivalent = selection && document.getElementById(`replace-payment-${selection.target.active_payment_id}`);
-    const trigger = selection?.opener?.isConnected ? selection.opener : equivalent;
-    (saved ? paymentsHeading.value : trigger || paymentsHeading.value)?.focus();
-  }
-}
 </script>
 
 <template>
@@ -161,35 +109,21 @@ async function closeReplacement(saved: boolean) {
           <template #content><OrderItemsTable stronger-secondary-contrast :items="order.items ?? []" /></template>
         </Card>
         <Card>
-          <template #title><h2 ref="paymentsHeading" tabindex="-1" class="m-0 text-inherit">{{ t("Payments") }}</h2></template>
+          <template #title><h2 class="m-0 text-inherit">{{ t("Payments") }}</h2></template>
           <template #content>
             <OrderPaymentsTable
               compact-receipts :payments="paymentDisplay.payments" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
-              :applied-amount="order.exact.applied_amount" :sale-id="order.id" :reassignment="{ reassignable_receipt_ids, receipt_reassignment_targets }"
+              :applied-amount="order.exact.applied_amount" :sale-id="order.id"
               :annulled-payment-ids="annulmentPayments.filter(({ offer }) => offer.annulment).map(({ payment }) => payment.id)"
             >
-              <template #recorded-receipt="{ receipt, payment, annulledLabel, canReassign, reassignFrom }">
+              <template #recorded-receipt="{ receipt, payment, annulledLabel }">
                 <SaleReceiptCard
                   :sale-id="order.id" :receipt="receipt" :collection-number="paymentDisplay.receiptNumbers.get(receipt.id)"
                   :original-payment="payment" :correction="paymentDisplay.corrected.get(receipt.id)"
                   :annulled-label="annulledLabel" :annulment-offer="payment ? paymentAnnulments?.[payment.id] : undefined"
-                  :targets="replacementTargets" :reassign="canReassign ? reassignFrom : undefined" @correct="openReplacement"
-                />
-              </template>
-              <template #payment-action="{ payment }">
-                <Button
-                  v-if="replacementTargets.has(payment.id) && payment.exact.received_amount !== null"
-                  :id="`replace-payment-${payment.id}`" type="button" severity="secondary" outlined
-                  :label="t('Correct amount for payment #{id}', { id: payment.id })" class="min-h-11 max-w-full text-start wrap-anywhere"
-                  @click="openLegacyReplacement(payment, $event)"
                 />
               </template>
             </OrderPaymentsTable>
-            <PaymentReplacement
-              v-if="replacement" :sale-id="order.id" :target="replacement.target" :received="replacement.received"
-              :collection-number="replacement.collectionNumber"
-              :applied="replacement.applied" :balance="replacement.balance" :stale="replacementIsStale" @closed="closeReplacement"
-            />
             <PaymentAnnulment
               v-for="{ payment, offer } in standaloneAnnulments" :key="payment.id"
               :sale-id="order.id" :payment="payment" :offer="offer" :collection-number="paymentDisplay.paymentNumbers.get(payment.id)"

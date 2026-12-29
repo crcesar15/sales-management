@@ -37,14 +37,14 @@ const visible = shallowRef(false);
 const processing = shallowRef(false);
 const uncertain = shallowRef(false);
 const formError = shallowRef("");
-const selection = shallowRef<{ mode: PaymentAnnulmentOffer["mode"]; version: number; operationId: string }>();
+const selection = shallowRef<{ version: number; operationId: string }>();
 let opener: HTMLElement | null = null;
 let resolveOpener: (() => HTMLElement | null) | undefined;
 
 const { defineField, errors, resetForm, setErrors, handleSubmit, submitCount } = useForm({
   validationSchema: toTypedSchema(object({
     reason: string().trim().required(() => t("Enter a reason for annulling this payment.")).max(2000, () => t("Use at most 2000 characters.")),
-    confirmed: boolean().required().oneOf([true], () => t("Confirm the annulment mode.")),
+    confirmed: boolean().required().oneOf([true], () => t("Confirm this annulment.")),
   })),
 });
 const [reason, reasonAttrs] = defineField("reason", { validateOnModelUpdate: false });
@@ -53,10 +53,11 @@ const reasonError = computed(() => submitCount.value > 0 ? errors.value.reason :
 const confirmationError = computed(() => submitCount.value > 0 ? errors.value.confirmed : undefined);
 
 function open(trigger: HTMLElement | null, fallback?: () => HTMLElement | null) {
+  if (!props.offer.can_annul || props.offer.mode !== "open" || props.offer.annulment) return;
   opener = trigger;
   resolveOpener = fallback;
   resetForm({ values: { reason: "", confirmed: false } });
-  selection.value = { mode: props.offer.mode, version: props.offer.version, operationId: crypto.randomUUID() };
+  selection.value = { version: props.offer.version, operationId: crypto.randomUUID() };
   formError.value = "";
   uncertain.value = false;
   visible.value = true;
@@ -97,11 +98,11 @@ function unknownOutcome() {
 
 const submit = handleSubmit(({ reason }) => {
   if (processing.value || !selection.value) return;
-  const { version, operationId, mode } = selection.value;
+  const { version, operationId } = selection.value;
   processing.value = true;
   formError.value = "";
   router.post(route("sales-orders.payments.annulment.store", [props.saleId, props.payment.id]), {
-    reason, mode, expected_version: version, operation_id: operationId,
+    reason, mode: "open", expected_version: version, operation_id: operationId,
   }, {
     preserveScroll: true,
     onSuccess: () => { visible.value = false; },
@@ -151,10 +152,7 @@ const submit = handleSubmit(({ reason }) => {
     >
       <form :id="id('form')" novalidate class="flex flex-col gap-4" @submit.prevent="submit">
         <p class="m-0">{{ t("This removes {amount} from the sale's applied payments. It does not refund money or change delivery.", { amount: applied }) }}</p>
-        <p class="m-0 text-sm">
-          {{ t(selection?.mode === 'historical' ? 'The receiving shift is closed. Its saved close will not change.'
-            : 'The receiving shift is open. Only a nonexistent cash payment is removed from expected cash.') }}
-        </p>
+        <p class="m-0 text-sm">{{ t("The original receiving shift must still be open. The annulled payment stays in the sale history.") }}</p>
         <p v-if="formError" role="alert" class="m-0 text-sm text-red-700 dark:text-red-300">{{ formError }}</p>
         <fieldset :disabled="processing || uncertain" class="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           <div class="flex flex-col gap-1">
@@ -171,7 +169,7 @@ const submit = handleSubmit(({ reason }) => {
                 :input-id="id('confirmed')" v-model="confirmed" v-bind="confirmedAttrs" binary required :invalid="!!confirmationError"
                 :pt="{ input: { 'aria-describedby': confirmationError ? id('confirmed-error') : undefined } }"
               />
-              {{ t(selection?.mode === 'historical' ? 'Confirm historical annulment without replacement' : 'Confirm open-shift annulment without replacement') }} *
+              {{ t("Confirm this annulment.") }} *
             </label>
             <small v-if="confirmationError" :id="id('confirmed-error')" class="text-red-700 dark:text-red-300">{{ confirmationError }}</small>
           </div>

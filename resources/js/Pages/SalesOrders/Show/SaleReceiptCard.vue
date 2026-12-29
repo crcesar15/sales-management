@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, useId, useTemplateRef } from "vue";
-import { Button, Drawer, Tag } from "primevue";
+import { computed, useTemplateRef } from "vue";
+import { Button, Tag } from "primevue";
 import { useI18n } from "vue-i18n";
 import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { formatSaleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
-import type { PaymentAnnulmentOffer, PaymentReplacementHistory as ReplacementEntry, PaymentReplacementTarget, SalesOrderPayment, SalesReceipt } from "@app-types/sales-order-types";
+import type { PaymentAnnulmentOffer, PaymentReplacementHistory as ReplacementEntry, SalesOrderPayment, SalesReceipt } from "@app-types/sales-order-types";
 import PaymentReplacementHistory from "../Components/PaymentReplacementHistory.vue";
 import PaymentAnnulment from "./PaymentAnnulment.vue";
 
-type Action = "correct" | "reassign" | "annul";
-type ResolveOpener = () => HTMLElement | null;
-const { saleId, receipt, collectionNumber, originalPayment, correction, annulledLabel, annulmentOffer, targets, reassign } = defineProps<{
+const { saleId, receipt, collectionNumber, originalPayment, correction, annulledLabel, annulmentOffer } = defineProps<{
   saleId: number;
   receipt: SalesReceipt;
   collectionNumber?: number;
@@ -19,16 +17,9 @@ const { saleId, receipt, collectionNumber, originalPayment, correction, annulled
   correction?: { currentPayment: SalesOrderPayment; entries: ReplacementEntry[] };
   annulledLabel?: string;
   annulmentOffer?: PaymentAnnulmentOffer;
-  targets: ReadonlyMap<number, PaymentReplacementTarget>;
-  reassign?: (trigger: HTMLElement | null, fallback: ResolveOpener) => void;
 }>();
-const emit = defineEmits<{ correct: [payment: SalesOrderPayment, trigger: HTMLElement | null, fallback: ResolveOpener] }>();
-const card = useTemplateRef<HTMLElement>("card");
 const details = useTemplateRef<HTMLElement>("details");
 const annulment = useTemplateRef<InstanceType<typeof PaymentAnnulment>>("annulment");
-const drawerId = useId();
-const drawerVisible = shallowRef(false);
-let pendingAction: Action | undefined;
 const { t } = useI18n();
 const collectionLabel = computed(() => collectionNumber === undefined
   ? t('Receipt #{id}', { id: receipt.id })
@@ -45,59 +36,13 @@ const method = computed(() => {
 const payment = computed(() => correction?.currentPayment ?? originalPayment);
 const received = computed(() => correction ? correction.currentPayment.exact.received_amount : receipt.received_amount);
 const applied = computed(() => correction ? correction.currentPayment.exact.amount : receipt.applied_amount ?? originalPayment?.exact.amount);
-const canCorrect = computed(() => (correction || !annulledLabel) && payment.value
-  && targets.has(payment.value.id) && payment.value.exact.received_amount != null);
-const actionsLabel = computed(() => t('Actions for {receipt}', { receipt: collectionLabel.value }));
-const actions = computed(() => {
-  const items: { action: Action; label: string; name: string; severity: "secondary" | "danger" }[] = [];
-  if (canCorrect.value && payment.value) items.push({
-    action: "correct", label: t('Correct amount'), severity: "secondary",
-    name: collectionNumber === undefined ? t('Correct amount for payment #{id}', { id: payment.value.id }) : t('Correct amount for collection {number}', { number: collectionNumber }),
-  });
-  if (reassign && originalPayment) {
-    const name = collectionNumber === undefined ? t('Reassign receipt #{id}', { id: originalPayment.id }) : t('Reassign collection {number}', { number: collectionNumber });
-    items.push({ action: "reassign", label: name, name, severity: "secondary" });
-  }
-  if (originalPayment && annulmentOffer?.can_annul && !annulmentOffer.annulment) items.push({
-    action: "annul", label: t('Annul'), severity: "danger",
-    name: collectionNumber === undefined ? t('Annul payment #{id}', { id: originalPayment.id }) : t('Annul collection {number}', { number: collectionNumber }),
-  });
-  return items;
-});
+const annulLabel = computed(() => collectionNumber === undefined
+  ? t('Annul payment #{id}', { id: originalPayment?.id })
+  : t('Annul collection {number}', { number: collectionNumber }));
 
-function receiptControl(action?: Action) {
-  const overflow = card.value?.querySelector<HTMLElement>("[data-receipt-overflow]");
-  if (overflow?.getClientRects().length) return overflow;
-  const direct = card.value?.querySelector<HTMLElement>(action ? `[data-receipt-action="${action}"]` : "[data-receipt-action]");
-  return direct?.getClientRects().length ? direct : details.value;
-}
-
-function launchAction(action: Action, trigger: HTMLElement | null) {
-  if (!actions.value.some((item) => item.action === action)) return;
-  const fallback = () => receiptControl(action);
-  if (action === "correct" && payment.value) emit("correct", payment.value, trigger, fallback);
-  else if (action === "reassign") reassign?.(trigger, fallback);
-  else if (action === "annul") annulment.value?.open(trigger, fallback);
-}
-
-function launchDirectAction(action: Action, event: MouseEvent) {
-  launchAction(action, event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
-}
-
-function chooseAction(action: Action) {
-  pendingAction = action;
-  drawerVisible.value = false;
-}
-
-async function afterDrawerHide() {
-  const action = pendingAction;
-  pendingAction = undefined;
-  // Let PrimeVue remove the Drawer mask and release its focus trap before opening another modal.
-  await nextTick();
-  if (drawerVisible.value) return;
-  const trigger = receiptControl(action);
-  trigger?.focus();
-  if (action) launchAction(action, trigger);
+function openAnnulment(event: MouseEvent) {
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  annulment.value?.open(trigger, () => details.value);
 }
 
 const showApplied = computed(() => (correction || !annulledLabel) && applied.value != null
@@ -120,7 +65,7 @@ const originalFacts = computed(() => [
 </script>
 
 <template>
-  <article ref="card" :aria-label="collectionLabel" class="@container min-w-0">
+  <article :aria-label="collectionLabel" class="@container min-w-0">
     <div class="flex min-w-0 items-start gap-2">
       <div class="grid min-w-0 flex-1 gap-2 @sm:grid-cols-[minmax(0,1fr)_auto] @sm:items-start">
         <div class="flex min-w-0 flex-wrap items-center gap-2 wrap-anywhere">
@@ -139,24 +84,12 @@ const originalFacts = computed(() => [
           </p>
         </div>
       </div>
-      <div v-if="actions.length" class="@lg:hidden">
-        <Button
-          type="button" severity="secondary" text rounded icon="fa fa-ellipsis"
-          class="min-h-11 min-w-11" data-receipt-overflow
-          :aria-label="actionsLabel" :title="actionsLabel" aria-haspopup="dialog" :aria-expanded="drawerVisible"
-          :aria-controls="drawerVisible ? drawerId : undefined" @click="drawerVisible = true"
-        />
-      </div>
     </div>
-    <div v-if="actions.length" class="mt-2 hidden flex-wrap items-center gap-2 @lg:flex">
-      <Button
-        v-for="{ action, label, name, severity } in actions" :key="action"
-        :id="action === 'correct' ? `replace-payment-${payment?.id}` : undefined"
-        type="button" :severity="severity" outlined class="min-h-11 max-w-full wrap-anywhere"
-        :label="label" :aria-label="name" :data-receipt-action="action"
-        @click="launchDirectAction(action, $event)"
-      />
-    </div>
+    <Button
+      v-if="originalPayment && annulmentOffer?.can_annul && !annulmentOffer.annulment"
+      type="button" severity="danger" outlined class="mt-2 min-h-11 max-w-full wrap-anywhere"
+      :label="t('Annul')" :aria-label="annulLabel" @click="openAnnulment"
+    />
     <PaymentAnnulment
       v-if="originalPayment && annulmentOffer" ref="annulment" embedded
       :sale-id="saleId" :payment="originalPayment" :offer="annulmentOffer" :collection-number="collectionNumber"
@@ -190,25 +123,5 @@ const originalFacts = computed(() => [
         <PaymentReplacementHistory v-if="correction" :corrections="correction.entries" />
       </div>
     </details>
-    <Drawer
-      v-model:visible="drawerVisible" :header="collectionLabel" position="bottom" modal block-scroll :dismissable="false"
-      :close-button-props="{ 'aria-label': t('Close'), severity: 'secondary', text: true, rounded: true, class: 'min-h-11 min-w-11 shrink-0' }"
-      :pt="{
-        root: { id: drawerId, 'aria-label': actionsLabel, class: 'h-auto! max-h-[calc(100dvh-max(1rem,env(safe-area-inset-top)))] motion-reduce:transition-none!' },
-        header: { class: 'pb-0!' },
-        title: { class: 'min-w-0 wrap-anywhere' },
-        mask: { class: 'motion-reduce:animate-none! motion-reduce:transition-none!' },
-        content: { class: 'overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]!' },
-      }"
-      @after-hide="afterDrawerHide"
-    >
-      <div class="mt-4 flex flex-col gap-2 border-t border-surface-200 pt-4 dark:border-surface-700">
-        <Button
-          v-for="{ action, label, name, severity } in actions" :key="action"
-          type="button" :severity="severity" outlined class="min-h-12 w-full wrap-anywhere"
-          :label="label" :aria-label="name" @click="chooseAction(action)"
-        />
-      </div>
-    </Drawer>
   </article>
 </template>

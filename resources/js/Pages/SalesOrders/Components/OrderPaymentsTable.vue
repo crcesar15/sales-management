@@ -7,8 +7,7 @@ import { computed, nextTick, reactive, shallowRef, useId, useTemplateRef, watch 
 import { useAuth } from "@/Composables/useAuth";
 import { formatSaleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
 import type { PaymentMethod } from "@/Types/purchase-order-types";
-import type { ReceiptReassignmentOptions, SalesOrderPayment, SalesReceipt } from "@/Types/sales-order-types";
-import ReceiptReassignmentDialog from "./ReceiptReassignmentDialog.vue";
+import type { SalesOrderPayment, SalesReceipt } from "@/Types/sales-order-types";
 
 const props = defineProps<{
   payments: SalesOrderPayment[];
@@ -16,7 +15,6 @@ const props = defineProps<{
   appliedAmount: string;
   outstandingBalance: string;
   saleId?: number;
-  reassignment?: ReceiptReassignmentOptions;
   compactReceipts?: boolean;
   collapseRecordedReceiptsOnMobile?: boolean;
   plainPaymentLabels?: boolean;
@@ -24,14 +22,10 @@ const props = defineProps<{
 }>();
 
 defineSlots<{
-  "payment-action"?: (props: { payment: SalesOrderPayment }) => unknown;
   "recorded-receipt"?: (props: {
     receipt: SalesReceipt;
     payment?: SalesOrderPayment;
     annulledLabel?: string;
-    canReassign: boolean;
-    reassign: (event: MouseEvent) => void;
-    reassignFrom: (trigger: HTMLElement | null, fallback: () => HTMLElement | null) => void;
   }) => unknown;
 }>();
 
@@ -57,12 +51,6 @@ const showReceiptHistory = computed(() => legacyPayments.value.some(payment =>
 const { getSetting } = useAuth();
 const precision = computed(() => salePrecision(getSetting("finance", "decimal_precision")));
 const money = (value?: string | null) => value == null ? "—" : formatSaleAmount(value, currencyCode, precision.value);
-const eligibleTargets = computed(() => {
-  const ids = new Set(props.reassignment?.reassignable_receipt_ids);
-  return new Map(props.reassignment?.receipt_reassignment_targets
-    .filter(({ receipt_id, targets }) => ids.has(receipt_id) && targets.length)
-    .map(({ receipt_id, targets }) => [receipt_id, targets]));
-});
 function evidence(receipt: SalesReceipt, payment?: SalesOrderPayment) {
   const amount = (value?: string | null) => value == null ? "—" : formatSaleAmount(value, currencyCode, receipt.monetary_precision);
   // The civil date is independent of the instants; the resource carries UTC, not the historical offset.
@@ -89,15 +77,12 @@ function evidence(receipt: SalesReceipt, payment?: SalesOrderPayment) {
   ];
 }
 
-const selectedReceipt = shallowRef<SalesOrderPayment>();
 const paymentTotals = useTemplateRef<HTMLElement>("paymentTotals");
 const compact = shallowRef(true);
 const expandedReceipts = reactive(new Set<number>());
 const expandedRecordedReceipts = reactive(new Set<number>());
 const receiptIdPrefix = useId();
 const emptyMessage = computed(() => t(saleDecimal(props.appliedAmount).isZero() ? "No payments" : "No receipts recorded on this sale"));
-let opener: HTMLElement | null = null;
-let resolveOpener: (() => HTMLElement | null) | undefined;
 
 const isIncomplete = (payment: SalesOrderPayment) => !payment.cash_register_shift_id || payment.exact?.received_amount == null;
 const isLegacyCashFallback = (payment: SalesOrderPayment) => payment.payment_method === "cash" && payment.exact?.received_amount == null;
@@ -111,8 +96,6 @@ const annulledStatusLabel = (payment?: SalesOrderPayment) => t(payment && props.
 const paymentLabel = (id: number, payment?: SalesOrderPayment) => t(
   props.plainPaymentLabels && payment?.application_status !== "annulled" ? "Payment #{id}" : "Payment application #{id}", { id },
 );
-const canReassign = (payment: SalesOrderPayment) =>
-  props.saleId !== undefined && !isAnnulled(payment) && eligibleTargets.value.has(payment.id);
 const disclosureLabel = (id: number) => t(expandedReceipts.has(id) ? "Hide receipt #{id} details" : "View receipt #{id} details", { id });
 const detailsId = (id: number) => `${receiptIdPrefix}-receipt-${id}`;
 const recordedDetailsId = (id: number) => `${receiptIdPrefix}-recorded-${id}`;
@@ -139,11 +122,6 @@ function toggleReceipt(id: number) {
   else expandedReceipts.add(id);
 }
 
-function focusReceiptAction(id?: string) {
-  const action = id ? paymentTotals.value?.parentElement?.querySelector<HTMLButtonElement>(`[data-reassign-receipt="${id}"]`) : null;
-  (action ?? paymentTotals.value)?.focus();
-}
-
 watch(paymentTotals, (element, _, onCleanup) => {
   if (!element || !props.compactReceipts) return;
   // The totals section spans the same content width as either receipt layout.
@@ -152,12 +130,12 @@ watch(paymentTotals, (element, _, onCleanup) => {
     if (compact.value === nextCompact) return;
     const active = document.activeElement;
     const focusedControl = active instanceof HTMLElement && element.parentElement?.contains(active)
-      && active.matches("[data-reassign-receipt], [data-receipt-disclosure]") ? active : null;
+      && active.matches("[data-receipt-disclosure]") ? active : null;
     compact.value = nextCompact;
     if (focusedControl) {
       await nextTick();
       if (!focusedControl.isConnected && document.activeElement === document.body) {
-        focusReceiptAction(focusedControl.dataset.reassignReceipt);
+        paymentTotals.value?.focus();
       }
     }
   };
@@ -196,38 +174,6 @@ const compactRows = computed(() => legacyPayments.value.map(payment => {
   return { payment, facts };
 }));
 
-function reassignRecordedPayment(payment: SalesOrderPayment | undefined, event: MouseEvent) {
-  if (payment && canReassign(payment)) openReassignment(payment, event);
-}
-
-function reassignRecordedFrom(payment: SalesOrderPayment | undefined, trigger: HTMLElement | null, fallback: () => HTMLElement | null) {
-  if (payment && canReassign(payment)) selectReassignment(payment, trigger, fallback);
-}
-
-function openReassignment(payment: SalesOrderPayment, event: MouseEvent) {
-  selectReassignment(payment, event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
-}
-
-function selectReassignment(payment: SalesOrderPayment, trigger: HTMLElement | null, fallback?: () => HTMLElement | null) {
-  opener = trigger;
-  resolveOpener = fallback;
-  selectedReceipt.value = payment;
-}
-
-async function closeReassignment() {
-  const receiptId = selectedReceipt.value?.id;
-  selectedReceipt.value = undefined;
-  const trigger = opener;
-  const fallback = resolveOpener;
-  opener = null;
-  resolveOpener = undefined;
-  await nextTick();
-  if (fallback) {
-    (trigger?.getClientRects().length ? trigger : fallback() ?? paymentTotals.value)?.focus();
-  } else if (trigger?.isConnected) trigger.focus();
-  else focusReceiptAction(props.compactReceipts && receiptId !== undefined ? String(receiptId) : undefined);
-}
-
 function paymentMethodLabel(method: PaymentMethod): string {
   const labels: Record<string, string> = {
     cash: t("Cash"),
@@ -246,9 +192,6 @@ function paymentMethodLabel(method: PaymentMethod): string {
         <slot
           name="recorded-receipt" :receipt="receipt" :payment="payment"
           :annulled-label="isAnnulled(payment) ? annulledStatusLabel(payment) : undefined"
-          :can-reassign="Boolean(payment && canReassign(payment))"
-          :reassign="(event: MouseEvent) => reassignRecordedPayment(payment, event)"
-          :reassign-from="(trigger: HTMLElement | null, fallback: () => HTMLElement | null) => reassignRecordedFrom(payment, trigger, fallback)"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
@@ -263,12 +206,6 @@ function paymentMethodLabel(method: PaymentMethod): string {
               <Tag v-if="isAnnulled(payment)" severity="warn" :value="annulledStatusLabel(payment)" />
               <Tag v-if="receipt.sales_order_payment_id === null" severity="secondary" :value="t('No sale application')" />
             </div>
-            <Button
-              v-if="payment && canReassign(payment)" type="button" severity="secondary" outlined class="min-h-11 max-w-full"
-              :label="t('Reassign payment application #{id}', { id: payment.id })"
-              :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)"
-            />
-            <slot v-if="payment && !isAnnulled(payment)" name="payment-action" :payment="payment" />
           </div>
           <template v-if="collapseRecordedReceiptsOnMobile">
             <div class="flex flex-wrap items-center justify-between gap-2 @lg:hidden">
@@ -348,12 +285,6 @@ function paymentMethodLabel(method: PaymentMethod): string {
           <Tag v-if="isAnnulled(payment)" severity="warn" :value="annulledStatusLabel(payment)" />
           <Tag v-if="isIncomplete(payment)" severity="secondary" :value="t('Incomplete receipt evidence')" />
         </div>
-        <Button
-          v-if="canReassign(payment)"
-          type="button" severity="secondary" outlined class="mt-2 min-h-11 max-w-full"
-          :label="t('Reassign receipt')" :aria-label="t('Reassign receipt #{id}', { id: payment.id })"
-          :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)" />
-        <slot v-if="!isAnnulled(payment)" name="payment-action" :payment="payment" />
         <div v-show="expandedReceipts.has(payment.id)" :id="detailsId(payment.id)" class="mt-2 border-t border-surface-200 pt-2 dark:border-surface-700">
           <dl v-if="facts.length" class="m-0 grid gap-2">
             <div v-for="fact in facts" :key="fact.label" class="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -390,11 +321,6 @@ function paymentMethodLabel(method: PaymentMethod): string {
           <span class="text-sm text-surface-600 dark:text-surface-300">{{ t("Receipt #{id}", { id: data.id }) }}</span>
           <Tag v-if="isAnnulled(data)" severity="warn" :value="annulledStatusLabel(data)" />
           <Tag v-if="compactReceipts && isIncomplete(data)" severity="secondary" :value="t('Incomplete receipt evidence')" />
-          <Button
-            v-if="canReassign(data)"
-            type="button" severity="secondary" outlined :label="t('Reassign receipt')" :aria-label="t('Reassign receipt #{id}', { id: data.id })"
-            :data-reassign-receipt="compactReceipts ? data.id : undefined" @click="openReassignment(data, $event)" />
-          <slot v-if="!isAnnulled(data)" name="payment-action" :payment="data" />
         </div>
       </template>
     </Column>
@@ -466,8 +392,4 @@ function paymentMethodLabel(method: PaymentMethod): string {
       <span class="font-semibold">{{ money(outstandingBalance) }}</span>
     </div>
   </section>
-  <ReceiptReassignmentDialog
-    v-if="selectedReceipt && saleId !== undefined" :sale-id="saleId" :receipt-id="selectedReceipt.id"
-    :label-payment-application="recordedRows.some(({ payment }) => payment?.id === selectedReceipt?.id)"
-    :applied-amount="selectedReceipt.exact.amount" :targets="eligibleTargets.get(selectedReceipt.id) ?? []" @hide="closeReassignment" />
 </template>

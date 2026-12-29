@@ -47,12 +47,11 @@ test('sale counters keep corrected and annulled receipts in their original posit
   const ordinary = cards.nth(0);
   const card = cards.nth(2);
   await expect(cards.nth(1).getByText('Aplicación anulada', { exact: true })).toBeVisible();
-  for (const [item, amount, id] of [[ordinary, 'USD 10.00', 1], [card, 'USD 35.00', 3]] as const) {
+  for (const [item, amount] of [[ordinary, 'USD 10.00'], [card, 'USD 35.00']] as const) {
     await expect(item.getByText('Importe vigente', { exact: true })).toBeVisible();
     const summaryAmount = item.getByText(amount, { exact: true }).filter({ visible: true });
     await expect(summaryAmount).toHaveCount(1);
     await expect(summaryAmount).toBeVisible();
-    await expect(item.getByRole('button', { name: `Corregir importe del cobro ${id}` })).toHaveText('Corregir importe');
     await expect(item.getByText('Ver detalles', { exact: true })).toBeVisible();
     await expect(item.locator('details')).toHaveJSProperty('open', false);
   }
@@ -72,18 +71,20 @@ test('sale counters keep corrected and annulled receipts in their original posit
   await expect(card.getByText('Motivo 1', { exact: true })).toBeVisible();
   await expect(card.getByText('Respaldo 2', { exact: true })).toBeVisible();
   await expect(card.getByText('Operadora de prueba', { exact: true })).toHaveCount(2);
-  const correct = card.getByRole('button', { name: 'Corregir importe del cobro 3' });
-  await correct.click();
-  await expect(page.getByRole('dialog', { name: 'Corregir importe del cobro 3' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(correct).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Anular cobro 3' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Anular cobro 1' }).click();
-  await expect(page.getByRole('dialog', { name: 'Anular cobro 1' })).toBeVisible();
+  const correctionAction = page.getByRole('button', { name: /Corregir importe/ });
+  await expect(correctionAction).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: /Corregir importe/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Anular cobro 3', exact: true })).toHaveCount(0);
+  const annul = page.getByRole('button', { name: 'Anular cobro 1', exact: true });
+  await annul.click();
+  await expect(page.getByRole('dialog', { name: 'Anular cobro 1', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(annul).toBeFocused();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(correct).toBeVisible();
+  await expect(annul).toBeVisible();
+  await expect(correctionAction).toHaveCount(0);
+  await expect(card.getByText('Respaldo 2', { exact: true })).toBeVisible();
   await expect.poll(() => card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });

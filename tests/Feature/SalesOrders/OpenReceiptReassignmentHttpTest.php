@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 use App\Enums\PermissionsEnum as Grant;
 use App\Enums\SalesOrderOrigin;
+use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterShift;
 use App\Models\Customer;
+use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
+use App\Models\SalesPaymentReplacement;
 use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
@@ -112,6 +115,29 @@ function openReassignmentDigest(): string
     return hash('sha256', serialize($state));
 }
 
+/** @param array<string, int|string> $balances */
+function seedLegacyOpenReassignment(SalesOrder $source, SalesOrder $target, SalesOrderPayment $payment, User $actor, array $balances, SalesOrderPaymentStatus $targetStatus): void
+{
+    $receipt = $payment->collectionReceipt()->sole();
+    $entry = new ReceiptReassignment([
+        'receipt_id' => $payment->id, 'source_sales_order_id' => $source->id,
+        'target_sales_order_id' => $target->id, 'actor_id' => $actor->id,
+        'reason' => openReassignmentInput($target)['reason'],
+    ]);
+    $entry->recordOpenContext([
+        'cash_register_shift_id' => $receipt->cash_register_shift_id, 'sales_receipt_id' => $receipt->id,
+        ...$balances,
+    ]);
+    $entry->save();
+    foreach ([[$source, 'charge', SalesOrderPaymentStatus::PENDING], [$target, 'payment', $targetStatus]] as [$sale, $type, $status]) {
+        $sale->receivableEntries()->create([
+            'customer_id' => $sale->customer_id, 'user_id' => $actor->id, 'type' => $type,
+            'amount' => $payment->amount, 'sales_order_payment_id' => $payment->id, 'receipt_reassignment_id' => $entry->id,
+        ]);
+        $sale->refresh()->update(['payment_status' => $status]);
+    }
+}
+
 /** @return array{target_sales_order_id: int, reason: string} */
 function openReassignmentInput(SalesOrder $target): array
 {
@@ -152,7 +178,7 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-12-22T13:20:00Z'));
 });
 
-it('moves the whole application while preserving its physical receipt and requiring a fresh same-total close review', function (string $medium): void {
+it('reads a legacy open reassignment with its physical receipt and requires a fresh same-total close review', function (string $medium): void {
     $qr = $medium === 'qr';
     $proof = $qr ? UploadedFile::fake()->image('reassignment-qr.png', 2, 2) : null;
     $payment = collectForOpenReassignment($this->source, proof: $proof);
@@ -180,9 +206,10 @@ it('moves the whole application while preserving its physical receipt and requir
             'effective_at' => '2026-12-22T13:10:00.000000Z', 'registered_at' => '2026-12-22T13:20:00.000000Z',
             'confirmed_at' => $qr ? '2026-12-22T13:20:00.000000Z' : null,
         ]);
-    $show = route('sales-orders.show', $this->source);
-    $this->from($show)->post(openReassignmentUrl($this->source, $payment), openReassignmentInput($this->target))
-        ->assertFound()->assertRedirect($show)->assertSessionHasNoErrors()->assertSessionHas('success');
+    seedLegacyOpenReassignment($this->source, $this->target, $payment, $this->corrector, [
+        'source_balance_before' => '90.00', 'source_balance_after' => '150.00',
+        'target_balance_before' => '100.00', 'target_balance_after' => '40.00',
+    ], SalesOrderPaymentStatus::PARTIALLY_PAID);
 
     $after = openReassignmentPublicState($this->source, $this->target, $this->shift);
     expect($after['source']['exact'])->toMatchArray(['applied_amount' => '0', 'outstanding_balance' => '150.00'])
@@ -246,23 +273,17 @@ it('moves the whole application while preserving its physical receipt and requir
         ->and($closed['reconciliation']['has_frozen_breakdown'])->toBeTrue();
 })->with(['cash', 'qr']);
 
-it('uses the original precision and never reclassifies original rounding', function (): void {
+it('reads the original precision and rounding of a legacy reassignment', function (): void {
     $source = openReassignmentSale($this->collector, $this->store, $this->customer, '60.125');
     $target = openReassignmentSale($this->collector, $this->store, $this->customer, '60.125');
     $payment = collectForOpenReassignment($source, '60.13');
     Setting::set('decimal_precision', '4');
     $this->actingAs($this->corrector);
-    $show = route('sales-orders.show', $source);
-    $url = openReassignmentUrl($source, $payment);
     $before = openReassignmentPublicState($source, $target, $this->shift);
-    $digest = openReassignmentDigest();
-    $this->from($show)->post($url, openReassignmentInput($this->target))->assertFound()->assertRedirect($show)
-        ->assertSessionHasErrors('target_sales_order_id')->assertSessionMissing('success');
-    expect(openReassignmentDigest())->toBe($digest)
-        ->and(openReassignmentPublicState($source, $target, $this->shift))->toBe($before);
-
-    $this->from($show)->post($url, openReassignmentInput($target))->assertFound()->assertRedirect($show)
-        ->assertSessionHasNoErrors()->assertSessionHas('success');
+    seedLegacyOpenReassignment($source, $target, $payment, $this->corrector, [
+        'source_balance_before' => '0.00', 'source_balance_after' => '60.125',
+        'target_balance_before' => '60.125', 'target_balance_after' => '0.00',
+    ], SalesOrderPaymentStatus::PAID);
     $after = openReassignmentPublicState($source, $target, $this->shift);
     expect($after['source']['exact']['outstanding_balance'])->toBe('60.125')
         ->and($after['target']['exact']['outstanding_balance'])->toBe('0.00')
@@ -277,124 +298,51 @@ it('uses the original precision and never reclassifies original rounding', funct
         ]);
 });
 
-it('rejects invalid application or original evidence without side effects', function (string $scenario, string $field): void {
-    $qr = str_ends_with($scenario, 'QR');
-    $payment = collectForOpenReassignment($this->source, proof: $qr ? UploadedFile::fake()->image('evidence.png', 2, 2) : null);
+it('keeps the predecessor and successor auditable in a legacy amount replacement chain', function (): void {
+    $payment = collectForOpenReassignment($this->source);
     $receipt = $payment->collectionReceipt()->sole();
-    $target = $this->target;
-    $input = openReassignmentInput($target);
-    $show = route('sales-orders.show', $this->source);
-    switch ($scenario) {
-        case 'another customer':
-            $target->update(['customer_id' => Customer::factory()->create()->id]);
-            break;
-        case 'partial fit':
-            $target = openReassignmentSale($this->collector, $this->store, $this->customer, '59.999999');
-            $input = openReassignmentInput($target);
-            break;
-        case 'same sale':
-            $target = $this->source;
-            $input = openReassignmentInput($target);
-            break;
-        case 'blank reason':
-            $input['reason'] = " \t ";
-            break;
-        case 'unlinked QR':
-        case 'unlinked cash':
-            $receipt->update(['sales_order_payment_id' => null]);
-            break;
-        case 'contradictory QR':
-            $receipt->update(['confirmed_at' => null]);
-            break;
-        case 'contradictory cash':
-            $receipt->update(['received_amount' => '59.99']);
-            break;
-        case 'A1 predecessor':
-        case 'A1 replacement':
-            $this->actingAs($this->corrector)->from($show)->post(route('sales-orders.payments.replacement.store', [$this->source, $payment]), [
-                'operation_id' => (string) Str::uuid(), 'expected_version' => 0, 'mode' => 'open',
-                'reason' => 'Original amount was entered incorrectly.', 'received_amount' => '40.00',
-                'evidence' => 'Verified 40.00 against the signed receiving record.',
-            ])->assertRedirect($show)->assertSessionHasNoErrors();
-            if ($scenario === 'A1 replacement') {
-                $payment = $this->source->payments()->whereKeyNot($payment->id)->sole();
-            }
-            break;
+    $successor = $this->source->payments()->create(Arr::only($payment->getAttributes(), [
+        'user_id', 'cash_register_shift_id', 'receiving_store_id', 'payment_method',
+        'effective_business_date', 'effective_at', 'reference', 'monetary_precision',
+    ]) + [
+        'amount' => '40.00', 'received_amount' => '40.00', 'settlement_rounding' => '0.00',
+        'excess_amount' => '0.00', 'change_amount' => '0.00',
+    ]);
+    $link = SalesPaymentReplacement::query()->create([
+        'root_payment_id' => $payment->id, 'predecessor_payment_id' => $payment->id,
+        'replacement_payment_id' => $successor->id, 'sales_receipt_id' => $receipt->id,
+        'cash_register_shift_id' => $this->shift->id, 'actor_id' => $this->corrector->id,
+        'operation_id' => (string) Str::uuid(), 'version' => 1, 'mode' => 'open',
+        'reason' => 'Original amount was entered incorrectly.',
+        'evidence' => 'Verified 40.00 against the signed receiving record.',
+    ]);
+    foreach (['charge' => $payment, 'payment' => $successor] as $type => $application) {
+        $this->source->receivableEntries()->create([
+            'customer_id' => $this->source->customer_id, 'user_id' => $this->corrector->id,
+            'type' => $type, 'amount' => $application->amount,
+            'sales_order_payment_id' => $application->id, 'sales_payment_replacement_id' => $link->id,
+        ]);
     }
+    $digest = openReassignmentDigest();
     $this->actingAs($this->corrector);
-    $before = openReassignmentPublicState($this->source, $target, $this->shift);
-    $digest = openReassignmentDigest();
-    $this->from($show)->post(openReassignmentUrl($this->source, $payment), $input)->assertFound()->assertRedirect($show)
-        ->assertSessionHasErrors($field)->assertSessionMissing('success');
-    expect(openReassignmentDigest())->toBe($digest)
-        ->and(openReassignmentPublicState($this->source, $target, $this->shift))->toBe($before);
-})->with([
-    ['another customer', 'target_sales_order_id'], ['partial fit', 'target_sales_order_id'],
-    ['same sale', 'target_sales_order_id'], ['blank reason', 'reason'],
-    ['unlinked QR', 'receipt'], ['unlinked cash', 'receipt'], ['contradictory QR', 'receipt'], ['contradictory cash', 'receipt'],
-    ['A1 predecessor', 'receipt'], ['A1 replacement', 'receipt'],
-]);
-
-it('denies missing current authority without changing either sale or the receiving shift', function (string $guard): void {
-    $payment = collectForOpenReassignment($this->source);
-    $observer = openReassignmentCorrector($this->store);
-    match ($guard) {
-        'grant' => $this->corrector->revokePermissionTo(Grant::SALES_CORRECT_RECEIPT),
-        'source sale' => $this->target->update(['user_id' => $this->corrector->id]),
-        'target sale' => $this->source->update(['user_id' => $this->corrector->id]),
-        'receiving shift' => $this->corrector->revokePermissionTo(Grant::SHIFTS_VIEW_ALL),
-        default => throw new LogicException('Unknown authority fixture.'),
-    };
-    if (in_array($guard, ['source sale', 'target sale'], true)) {
-        $this->corrector->revokePermissionTo(Grant::SALES_VIEW_ALL);
-    }
-    $this->actingAs($observer);
-    $before = openReassignmentPublicState($this->source, $this->target, $this->shift);
-    $digest = openReassignmentDigest();
-    $this->actingAs($this->corrector)->post(openReassignmentUrl($this->source, $payment), openReassignmentInput($this->target))
-        ->assertForbidden()->assertSessionMissing('success');
-    $this->actingAs($observer);
-    expect(openReassignmentDigest())->toBe($digest)
-        ->and(openReassignmentPublicState($this->source, $this->target, $this->shift))->toBe($before);
-})->with(['grant', 'source sale', 'target sale', 'receiving shift']);
-
-it('replays only the same actor, target and trimmed reason without duplicating committed effects', function (): void {
-    $payment = collectForOpenReassignment($this->source);
-    $otherTarget = openReassignmentSale($this->collector, $this->store, $this->customer, '100.00');
-    $otherActor = openReassignmentCorrector($this->store);
-    $this->actingAs($this->corrector);
-    $show = route('sales-orders.show', $this->source);
-    $url = openReassignmentUrl($this->source, $payment);
-    $input = openReassignmentInput($this->target);
-    $this->from($show)->post($url, array_replace($input, ['reason' => '  ' . $input['reason'] . '  ']))
-        ->assertFound()->assertRedirect($show)->assertSessionHasNoErrors()->assertSessionHas('success');
-    $success = session('success');
-    expect($success)->toBeString()->not->toBeEmpty();
-    $committed = openReassignmentPublicState($this->source, $this->target, $this->shift);
-    expect($committed['receipt_corrections'])->toHaveCount(1)
-        ->and($committed['receipt_corrections'][0]['reason'])->toBe($input['reason']);
-    $digest = openReassignmentDigest();
-    $this->travel(1)->minute();
-    $this->from($show)->post($url, $input)->assertFound()->assertRedirect($show)
-        ->assertSessionHasNoErrors()->assertSessionHas('success', $success);
-    expect(openReassignmentDigest())->toBe($digest);
-    foreach ([
-        [$this->corrector, array_replace($input, ['reason' => 'A different reason.'])],
-        [$this->corrector, openReassignmentInput($otherTarget)],
-        [$otherActor, $input],
-    ] as [$actor, $changed]) {
-        $this->actingAs($actor)->from($show)->post($url, $changed)->assertFound()->assertRedirect($show)
-            ->assertSessionHasErrors('receipt')->assertSessionMissing('success');
-        expect(openReassignmentDigest())->toBe($digest);
-    }
-    $this->corrector->revokePermissionTo(Grant::SALES_CORRECT_RECEIPT);
-    $this->actingAs($this->corrector)->from($show)->post($url, $input)->assertForbidden()->assertSessionMissing('success');
-    $this->actingAs($otherActor);
-    expect(openReassignmentDigest())->toBe($digest)
-        ->and(openReassignmentPublicState($this->source, $this->target, $this->shift))->toBe($committed);
+    $history = openReassignmentPublicState($this->source, $this->target, $this->shift);
+    $predecessor = collect($history['source']['payments'])->firstWhere('id', $payment->id);
+    $replacement = collect($history['source']['payments'])->firstWhere('id', $successor->id);
+    expect($history['source']['exact']['outstanding_balance'])->toBe('110.00')
+        ->and($history['target']['exact']['outstanding_balance'])->toBe('100.00')
+        ->and($history['source']['receipts'])->toHaveCount(1)
+        ->and($history['source']['receipts'][0]['id'])->toBe($receipt->id)
+        ->and($history['source']['payments'])->toHaveCount(2)
+        ->and($predecessor['application_status'])->toBe('annulled')
+        ->and($predecessor['exact']['amount'])->toBe('60.00')
+        ->and($replacement['application_status'])->toBe('active')
+        ->and($replacement['exact']['amount'])->toBe('40.00')
+        ->and(collect($history['source']['receipt_corrections'])->firstWhere('operation_id', $link->operation_id))
+        ->toMatchArray(['actor_id' => $this->corrector->id, 'payment_id' => $payment->id, 'replacement_payment_id' => $successor->id])
+        ->and(openReassignmentDigest())->toBe($digest);
 });
 
-it('rejects a stale open submission after the receiving shift has actually closed', function (): void {
+it('rejects retired open and historical reassignment writes after closing without changing the frozen close', function (bool $historical): void {
     $payment = collectForOpenReassignment($this->source);
     $this->travel(10)->minutes();
     $review = reviewShiftCount($this->shift, '110.00')->assertJsonPath('data.exact.expected_closing', '110.00');
@@ -410,8 +358,11 @@ it('rejects a stale open submission after the receiving shift has actually close
         ->and($before['receipt_corrections'])->toBeEmpty();
     $digest = openReassignmentDigest();
     $show = route('sales-orders.show', $this->source);
-    $this->from($show)->post(openReassignmentUrl($this->source, $payment), openReassignmentInput($this->target))
-        ->assertFound()->assertRedirect($show)->assertSessionHasErrors('receipt')->assertSessionMissing('success');
+    $path = $historical
+        ? "/sales-orders/{$this->source->id}/payments/{$payment->id}/reassignment"
+        : openReassignmentUrl($this->source, $payment);
+    $this->from($show)->post($path, openReassignmentInput($this->target))
+        ->assertNotFound()->assertSessionMissing('success');
     expect(openReassignmentDigest())->toBe($digest)
         ->and(openReassignmentPublicState($this->source, $this->target, $this->shift))->toBe($before);
-});
+})->with(['open' => [false], 'historical' => [true]]);

@@ -12,6 +12,7 @@ use App\Models\CashRegisterShift;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\PurchaseOrder;
+use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
 use App\Models\SalesReceipt;
@@ -680,9 +681,11 @@ it('retains original proof after an eligible documentary annulment and reassignm
     ]);
     $this->collector->givePermissionTo(Grant::SALES_CORRECT_RECEIPT);
     $paymentId = $this->get($show)->assertInertia()->inertiaProps('order.payments.0.id');
-    $this->from($show)->post(route('sales-orders.receipts.reassign', [$this->sale, $paymentId]), [
-        'target_sales_order_id' => $destination->id, 'reason' => 'Applied to the wrong sale.',
-    ])->assertRedirect($show)->assertSessionHasNoErrors();
+    ReceiptReassignment::query()->create([
+        'receipt_id' => $paymentId, 'source_sales_order_id' => $this->sale->id,
+        'target_sales_order_id' => $destination->id, 'actor_id' => $this->collector->id,
+        'reason' => 'Applied to the wrong sale.',
+    ]);
 
     $reader = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_VIEW_ALL);
     $reader->stores()->attach($this->store);

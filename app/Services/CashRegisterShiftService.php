@@ -493,6 +493,7 @@ final class CashRegisterShiftService
             ->where('cash_register_shift_id', $shift->id)
             ->where('payment_method', PaymentMethod::QR->value)
             ->whereNotNull('confirmed_at')
+            ->whereDoesntHave('payment.annulment')
             ->with(['payment:id,amount', 'payment.latestAmountReplacement.replacementPayment'])
             ->orderBy('id')
             ->get(['id', 'sales_order_payment_id', 'received_amount', 'settlement_rounding', 'excess_amount', 'monetary_precision', 'confirmed_at']);
@@ -500,7 +501,7 @@ final class CashRegisterShiftService
         $evidence = [];
         foreach ($receipts as $receipt) {
             $paymentId = $receipt->sales_order_payment_id;
-            // Keep the physical receipt and original confirmation in the reviewed set, including terminal A3.
+            // Legacy replacement changes the applied version, not the confirmed physical receipt.
             $active = $receipt->payment?->latestAmountReplacement?->replacementPayment;
             $received = $active->received_amount ?? $receipt->received_amount;
             $rounding = $active->settlement_rounding ?? $receipt->settlement_rounding;

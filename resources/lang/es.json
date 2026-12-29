@@ -2145,6 +2145,8 @@
   "Payment annulled.": "Se anuló el pago.",
   "Enter a reason for annulling this payment.": "Ingresá el motivo de la anulación.",
   "Use at most 2000 characters.": "Usá hasta 2000 caracteres.",
+  "Confirm this annulment.": "Confirmá esta anulación.",
+  "The original receiving shift must still be open. The annulled payment stays in the sale history.": "El turno receptor original debe seguir abierto. El pago anulado queda en el historial de la venta.",
   "Confirm the annulment mode.": "Confirmá el modo de anulación.",
   "This annulment is no longer available. Close and refresh the sale.": "La anulación ya no está disponible. Cerrá el formulario y actualizá la venta.",
   "This removes {amount} from the sale's applied payments. It does not refund money or change delivery.": "Se restará {amount} de los pagos aplicados a la venta. No se devuelve dinero ni se modifica la entrega.",

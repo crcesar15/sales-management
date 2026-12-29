@@ -31,7 +31,6 @@ use App\Http\Controllers\ReceptionOrderController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SalesOrderController;
 use App\Http\Controllers\SalesPaymentAnnulmentController;
-use App\Http\Controllers\SalesPaymentReplacementController;
 use App\Http\Controllers\SalesReceiptDocumentCorrectionController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StockAdjustmentController;
@@ -329,18 +328,11 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
         ->whereNumber('receipt')->name('sales-orders.receipts.proof');
     Route::scopeBindings()->prefix('sales-orders/{salesOrder}/receipts/{receipt}/document-corrections')
         ->name('sales-orders.receipts.document-corrections.')->where(['salesOrder' => '[0-9]+', 'receipt' => '[0-9]+'])->group(function (): void {
-            Route::post('/', [SalesReceiptDocumentCorrectionController::class, 'store'])->name('store');
             Route::get('/{documentCorrection}/proof', [SalesReceiptDocumentCorrectionController::class, 'proof'])
                 ->whereNumber('documentCorrection')->name('proof');
         });
     Route::post('/sales-orders/{salesOrder}/payments/{payment}/annulment', [SalesPaymentAnnulmentController::class, 'store'])
         ->whereNumber(['salesOrder', 'payment'])->name('sales-orders.payments.annulment.store');
-    Route::post('/sales-orders/{salesOrder}/payments/{payment}/replacement', [SalesPaymentReplacementController::class, 'store'])
-        ->scopeBindings()->whereNumber(['salesOrder', 'payment'])->name('sales-orders.payments.replacement.store');
-    Route::post('/sales-orders/{salesOrder}/payments/{receipt}/reassignment', [SalesOrderController::class, 'reassignReceipt'])
-        ->whereNumber('receipt')->name('sales-orders.receipts.reassign');
-    Route::post('/sales-orders/{salesOrder}/payments/{receipt}/reassignment/open', [SalesOrderController::class, 'reassignOpenReceipt'])
-        ->whereNumber(['salesOrder', 'receipt'])->name('sales-orders.payments.reassignment.open');
     Route::patch('/sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');
     Route::patch('/sales-orders/{salesOrder}/exceptional-cancel', [SalesOrderController::class, 'exceptionalCancel'])->name('sales-orders.exceptional-cancel');
     Route::get('/sales-orders/{salesOrder}', [SalesOrderController::class, 'show'])->name('sales-orders.show');

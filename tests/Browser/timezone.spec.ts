@@ -176,7 +176,7 @@ test('Dashboard opens the closed-shift detail with its original reporting period
   await expect(page.getByRole('button', { name: /Ver turno de Browser Outside Period Register/ })).toHaveCount(0);
 });
 
-test('a documented reassignment moves the application, not the closed-shift receipt', async ({ page }) => {
+test('a historical reassignment preserves the original receipt and frozen close', async ({ page }) => {
   await signIn(page);
   const source = '/sales-orders/621';
   const target = '/sales-orders/622';
@@ -188,65 +188,62 @@ test('a documented reassignment moves the application, not the closed-shift rece
   const fact = (scope: ReturnType<typeof page.locator>, label: string) => scope.getByText(label, { exact: true }).locator('xpath=following-sibling::dd[1]');
 
   await page.goto(source);
-  await expect(applied).toHaveText('USD 10.125');
-  await expect(outstanding).toHaveText('USD 0.00');
-  const reassign = page.getByRole('button', { name: /^Reasignar recibo #\d+$/ });
-  const receiptId = (await reassign.getAttribute('aria-label'))?.match(/\d+$/)?.[0];
-  if (!receiptId) throw new Error('The reassignment action does not identify its receipt.');
-  const receipt = `Recibo #${receiptId}`;
-  const correctionPath = `${source}/payments/${receiptId}/reassignment`;
-  const isCorrection = (request: Request) => request.method() === 'POST' && new URL(request.url()).pathname === correctionPath;
-  const corrections: Request[] = [];
-  page.on('request', request => { if (isCorrection(request)) corrections.push(request); });
-  await reassign.click();
-
-  const dialog = page.getByRole('dialog', { name: `Reasignar recibo #${receiptId}` });
-  const submit = dialog.getByRole('button', { name: 'Reasignar recibo', exact: true });
-  await dialog.getByRole('combobox', { name: 'Venta de destino' }).click();
-  await page.getByRole('option', { name: 'Venta #622 · Saldo: USD 10.125', exact: true }).click();
-  await submit.click();
-  await expect(dialog.getByText('El motivo es requerido', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('textbox', { name: 'Motivo' })).toBeFocused();
-  expect(corrections).toHaveLength(0);
-
-  await dialog.getByRole('textbox', { name: 'Motivo' }).fill(reason);
-  const [updated] = await Promise.all([
-    page.waitForResponse(response => isCorrection(response.request())),
-    submit.click(),
-  ]);
-  expect(updated.status()).toBe(302);
-  expect(updated.request().postDataJSON()).toMatchObject({ target_sales_order_id: 622, reason });
-  await expect(dialog).toBeHidden();
+  const reassign = page.getByRole('button', { name: /Reasignar recibo/ });
+  await expect(reassign).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: /Reasignar recibo/ })).toHaveCount(0);
   await expect(page.getByText('Aplicación anulada', { exact: true })).toBeVisible();
   await expect(applied).toHaveText('USD 0.00');
   await expect(outstanding).toHaveText('USD 10.125');
-  await expect(history.getByRole('heading', { name: receipt, exact: true })).toBeVisible();
+  const original = page.getByRole('row').filter({ has: page.getByText(/^Recibo #\d+$/) });
+  await expect(original.getByText(/^Recibo #\d+$/)).toBeVisible();
+  for (const amount of ['USD 10.125', 'USD 10.13', 'USD 0.005']) {
+    await expect(original.getByRole('cell', { name: amount, exact: true })).toBeVisible();
+  }
+  await expect(fact(original, 'Cobrado por')).toHaveText('Timezone Cashier');
+  await expect(fact(original, 'Tienda receptora')).toHaveText('Browser Timezone Store');
+  const receivingShift = fact(original, 'Turno receptor');
+  await expect(receivingShift).toHaveText(/^#\d+$/);
+  const shiftId = (await receivingShift.innerText()).slice(1);
+
+  const originalApplication = history.getByRole('heading', { name: /^Aplicación de pago #\d+$/ });
+  await expect(originalApplication).toBeVisible();
+  const applicationLabel = await originalApplication.innerText();
+  const paymentId = applicationLabel.match(/\d+$/)?.[0];
+  if (!paymentId) throw new Error('The history does not identify the original payment application.');
   await expect(fact(history, 'Aplicación original (anulada)')).toHaveText('Venta #621');
   await expect(fact(history, 'Motivo')).toHaveText(reason);
   await expect(fact(history, 'Fecha de negocio del cobro')).toHaveText('12/02/2025');
   const originalInstant = '2025-02-13T03:30:00.000000Z';
-  await expect(fact(history, 'Fecha y hora efectiva del cobro').locator('time')).toHaveAttribute('datetime', originalInstant);
-  await expect(fact(history, 'Fecha y hora de registro del recibo').locator('time')).toHaveAttribute('datetime', originalInstant);
+  for (const label of ['Fecha y hora efectiva del cobro', 'Fecha y hora de registro del recibo']) {
+    const time = fact(history, label).locator('time');
+    await expect(time).toHaveAttribute('datetime', originalInstant);
+    await expect(time).toHaveText('12/02/2025 23:30 UTC-04:00');
+  }
   const correctionTime = fact(history, 'Fecha y hora de registro de la corrección').locator('time');
-  const correctedAt = await correctionTime.getAttribute('datetime');
-  if (!correctedAt) throw new Error('The correction history does not expose its registration time.');
+  const correctedAt = '2025-02-13T03:50:00.000000Z';
+  await expect(correctionTime).toHaveAttribute('datetime', correctedAt);
+  const collector = fact(history, 'Cobrador original');
+  await expect(collector).toHaveText(/^Usuario #\d+$/);
+  await expect(fact(history, 'Corregido por')).not.toHaveText(await collector.innerText());
 
   await history.getByRole('link', { name: 'Venta #622', exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname === target);
   await expect(applied).toHaveText('USD 10.125');
   await expect(outstanding).toHaveText('USD 0.00');
   await expect(page.getByText('No se registraron recibos en esta venta', { exact: true })).toBeVisible();
-  await expect(history.getByRole('heading', { name: receipt, exact: true })).toBeVisible();
+  await expect(reassign).toHaveCount(0);
+  await expect(history.getByRole('heading', { name: applicationLabel, exact: true })).toBeVisible();
   await expect(history.getByRole('link', { name: 'Venta #621', exact: true })).toHaveAttribute('href', new RegExp(`${source}$`));
   await expect(fact(history, 'Motivo')).toHaveText(reason);
 
   await page.goto('/shifts');
   await page.getByRole('button', { name: /Ver turno de Browser Receipt Register/ }).click();
+  await expect(page).toHaveURL(url => url.pathname === `/shifts/${shiftId}`);
   await expect(page.getByText('12/02/2025 23:40 America/La_Paz', { exact: true })).toBeVisible();
   const shift = page.locator('main');
   await expect(fact(shift, 'Saldo de Cierre')).toHaveText('$110.13');
   await expect(fact(shift, 'Cobros en efectivo')).toHaveText('$10.13');
-  await expect(history.getByRole('heading', { name: receipt, exact: true })).toBeVisible();
+  await expect(history.getByRole('heading', { name: `Recibo #${paymentId}`, exact: true })).toBeVisible();
 
   await page.goto('/activity-logs?filter=sales_receipt_correction');
   const auditTime = page.locator('main time');
@@ -258,7 +255,7 @@ test('a documented reassignment moves the application, not the closed-shift rece
   await expect(auditTime).toHaveText(`${displayed} UTC-04:00`);
   await page.getByRole('button', { name: 'Ver cambios', exact: true }).click();
   const audit = page.getByRole('dialog', { name: 'Cambios', exact: true });
-  await expect(fact(audit, 'Recibo original')).toHaveText(receiptId);
+  await expect(fact(audit, 'Recibo original')).toHaveText(paymentId);
   await expect(fact(audit, 'Venta original')).toHaveText('621');
   await expect(fact(audit, 'Venta de destino')).toHaveText('622');
 });
