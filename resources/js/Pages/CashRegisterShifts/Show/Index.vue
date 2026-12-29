@@ -13,7 +13,7 @@ import MovementList from "@pages/CashRegisterShifts/Show/Components/MovementList
 import CorrectionDialog from "@pages/CashRegisterShifts/Show/Components/CorrectionDialog.vue";
 import CorrectionHistory from "@pages/CashRegisterShifts/Show/Components/CorrectionHistory.vue";
 import ReceiptCorrectionHistory from "@pages/SalesOrders/Components/ReceiptCorrectionHistory.vue";
-import PaymentReplacementHistory from "@pages/SalesOrders/Components/PaymentReplacementHistory.vue";
+import PaymentCorrectionDisclosure from "@pages/CashRegisterShifts/Show/Components/PaymentCorrectionDisclosure.vue";
 import QrClosureEvidence from "@pages/CashRegisterShifts/Components/QrClosureEvidence.vue";
 import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
@@ -28,7 +28,7 @@ const props = defineProps<{
   reconciliation: ShiftReconciliation;
   corrections?: ShiftCorrection[];
   // eslint-disable-next-line vue/prop-name-casing -- Matches the Inertia response key.
-  receipt_corrections: (ReceiptCorrection | PaymentAnnulmentHistory | PaymentReplacementEntry)[];
+  receipt_corrections?: (ReceiptCorrection | PaymentAnnulmentHistory | PaymentReplacementEntry)[];
   comparison?: ShiftComparison | null;
   canCorrectOpening?: boolean;
   canCorrectMovements?: boolean;
@@ -38,9 +38,12 @@ const { t } = useI18n();
 // Vue removes line breaks between elements; keep adjacent text from running together.
 const textSeparator = " ";
 const { formatZonedDatetime, formatDateOnly, formatDatetimeWithOffset } = useDatetimeFormatter();
-const paymentAnnulments = computed(() => props.receipt_corrections.filter((entry) => entry.kind === "annulment"));
-const receiptReassignments = computed(() => props.receipt_corrections.filter((entry) => entry.kind === undefined));
-const paymentReplacements = computed(() => props.receipt_corrections.filter((entry) => entry.kind === "replacement"));
+const receiptCorrections = computed(() => props.receipt_corrections ?? []);
+const paymentAnnulments = computed(() => receiptCorrections.value.filter((entry) => entry.kind === "annulment"));
+const receiptReassignments = computed(() => receiptCorrections.value.filter((entry) => entry.kind === undefined));
+const paymentReplacements = computed(() => receiptCorrections.value.filter((entry) => entry.kind === "replacement"));
+const correctionsBeforeClose = computed(() => paymentReplacements.value.filter(entry => entry.mode === "open"));
+const correctionsAfterClose = computed(() => paymentReplacements.value.filter(entry => entry.mode === "historical"));
 const page = usePage();
 const listUrl = route("shifts");
 // Restore a query only on the two pages that link to a shift.
@@ -226,15 +229,24 @@ function cancelClose(): void {
                   <dd class="m-0 text-end font-medium">
                     {{ amount.outgoing ? '−' : '' }}<ShiftAmount :amount="amount.value" />
                   </dd>{{ textSeparator }}
+                  <template v-if="amount.label === 'Cash Receipts' && correctionsBeforeClose.length">
+                    <dt class="sr-only">{{ t('Payment amount corrections') }}</dt>
+                    <dd class="col-span-2 m-0">
+                      <PaymentCorrectionDisclosure :entries="correctionsBeforeClose" />
+                    </dd>
+                  </template>
                 </template>
                 <div v-if="shift.exact.difference !== null" class="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-surface-300 pt-2 dark:border-surface-700">
                   <dt class="font-semibold">{{ t("Difference") }}</dt>{{ textSeparator }}
                   <dd class="m-0 min-w-0 text-end"><Tag :severity="differenceSeverity"><ShiftAmount :amount="shift.exact.difference" /></Tag></dd>{{ textSeparator }}
                 </div>
               </dl>
-              <p v-if="!isOpen && reconciliation.has_frozen_breakdown !== true" class="mb-0 mt-3 text-sm text-surface-600 dark:text-surface-300">
-                {{ t('The original cash breakdown was not retained. Only the recorded closing figures are shown.') }}
-              </p>
+              <template v-if="!isOpen && reconciliation.has_frozen_breakdown !== true">
+                <p class="mb-0 mt-3 text-sm text-surface-600 dark:text-surface-300">
+                  {{ t('The original cash breakdown was not retained. Only the recorded closing figures are shown.') }}
+                </p>
+                <PaymentCorrectionDisclosure :entries="correctionsBeforeClose" />
+              </template>
               <p v-if="reconciliation.has_missing_receipt_evidence" class="mb-0 mt-3 text-sm text-surface-600 dark:text-surface-300">
                 {{ t(!isOpen && reconciliation.has_frozen_breakdown !== true
                   ? 'Some historical cash payments have no receipt evidence.'
@@ -243,6 +255,12 @@ function cancelClose(): void {
             </section>
           </div>
         </div>
+      </template>
+    </Card>
+
+    <Card v-if="!isOpen && correctionsAfterClose.length" class="min-w-0">
+      <template #content>
+        <PaymentCorrectionDisclosure :entries="correctionsAfterClose" after-close />
       </template>
     </Card>
 
@@ -291,8 +309,6 @@ function cancelClose(): void {
         </li>
       </ul>
     </section>
-
-    <PaymentReplacementHistory :corrections="paymentReplacements" />
 
     <div v-if="canClose || canForceClose">
       <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
