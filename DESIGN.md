@@ -270,6 +270,8 @@ Apply this convention as each dedicated form is updated. Dialogs, filters and co
 
 ## 10. Data presentation
 
+**Record identifiers:** Use `#` directly before the number in visible labels and accessible names, for example **Venta #42** and **Recibo #8**. Do not use `nº`, `n.º`, or `N°`.
+
 Prioritize data over labels at every width. Use short, unambiguous labels such as **Unidad** and **SKU** with full accessible names. In stacked facts, align labels left and values right, let values use the remaining space and wrap long content without clipping. Avoid fixed column ratios. Align the record title with the facts and center it vertically with the adjacent actions.
 
 Use aligned columns when comparison depends on them. On list pages, place the DataTable in the Card’s `#content` slot. Use a primary Badge for active filter counts and a secondary Tag for informational counts. Align text left and numbers right. Frame operational tables with a single 1 px semantic border on all four sides. Count existing cell edges toward the frame; do not double them. Separate rows horizontally without default gridlines or stripes. Keep the list on one flat surface. Use compact, moderately rounded status labels with visible text, including cancelled states. Show workflow stages only when useful and distinguish them from interactive steps.

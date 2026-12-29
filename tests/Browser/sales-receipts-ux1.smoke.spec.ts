@@ -88,9 +88,9 @@ test('compact Show preserves original receipts and discloses their facts indepen
   await expect(transfer.getByText(/^(?:Cobrado por|Registrado por|Tienda receptora|Turno receptor|Fecha de cobro|Fecha efectiva|Fecha de registro|Registrado)$/i).filter({ visible: true })).toHaveCount(0);
 
   // Existing controls: target without flag, flag without target, and annulled despite both.
-  const reassign = page.getByRole('button', { name: /^Reasignar recibo n\.º \d+$/ });
+  const reassign = page.getByRole('button', { name: /^Reasignar recibo #\d+$/ });
   await expect(reassign).toHaveCount(1);
-  await expect(reassign).toHaveAccessibleName(`Reasignar recibo n.º ${cardId}`);
+  await expect(reassign).toHaveAccessibleName(`Reasignar recibo #${cardId}`);
   await expect(reassign).toBeEnabled();
   await expect(page.getByText('Aplicación anulada', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^(?:Pagos|Registrar pago)$/i })).toHaveCount(0);
