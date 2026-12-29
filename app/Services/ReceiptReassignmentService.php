@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionsEnum;
+use App\Enums\SalesOrderOrigin;
 use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\CashRegisterShift;
@@ -14,8 +15,11 @@ use App\Models\CustomerReceivableEntry;
 use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderPayment;
+use App\Models\SalesReceipt;
 use App\Models\User;
 use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +29,8 @@ use InvalidArgumentException;
 final class ReceiptReassignmentService
 {
     private const ELIGIBLE_SALES = [SalesOrderStatus::VALIDATED, SalesOrderStatus::FULFILLED, SalesOrderStatus::COMPLETED];
+
+    private const MISSING_EVIDENCE = 'The receipt does not have the original evidence required for reassignment.';
 
     public function __construct(
         private readonly BusinessClock $clock,
@@ -62,21 +68,10 @@ final class ReceiptReassignmentService
             if ($receipt->reassignment()->exists()) {
                 throw new InvalidArgumentException('This receipt has already been reassigned.');
             }
-            if ($receipt->annulment()->exists()) {
-                throw new InvalidArgumentException('This payment has already been annulled.');
-            }
-            if ($receipt->supersededByReplacement()->exists() || $receipt->introducedByReplacement()->exists()) {
-                throw new InvalidArgumentException('A payment in an amount replacement chain cannot be reassigned.');
-            }
-            if ($original->id === $destination->id) {
-                throw ValidationException::withMessages(['target_sales_order_id' => 'Select a different sale.']);
-            }
-            if ($original->customer_id === null || $original->customer_id !== $destination->customer_id) {
-                throw ValidationException::withMessages(['target_sales_order_id' => 'Both sales must belong to the same identified customer.']);
-            }
+            $this->assertUncorrectedPayment($receipt);
+            $this->assertSameCustomer($original, $destination);
 
             $evidence = $this->originalAmountEvidence($receipt, $shift);
-            $applied = $evidence['applied'];
             if (! in_array($original->status, self::ELIGIBLE_SALES, true)) {
                 throw new InvalidArgumentException('This sale cannot have its receipt reassigned.');
             }
@@ -84,23 +79,70 @@ final class ReceiptReassignmentService
                 || ! $this->acceptsReceipt($destination->exactOutstandingBalance(), $evidence)) {
                 throw ValidationException::withMessages(['target_sales_order_id' => 'The target sale cannot receive this application.']);
             }
-            $sourceApplied = $original->exactAppliedAmount()->minus($applied);
-            $targetApplied = $destination->exactAppliedAmount()->plus($applied);
-
-            $correction = ReceiptReassignment::create([
-                'receipt_id' => $receipt->id,
-                'source_sales_order_id' => $original->id,
-                'target_sales_order_id' => $destination->id,
-                'actor_id' => $actor->id,
-                'reason' => $reason,
-            ]);
-
-            // A pre-handover balance is not a delivered receivable. Only add ledger entries for delivered sales.
-            $this->postReceivable($original, $correction, $applied, 'charge');
-            $this->postReceivable($destination, $correction, $applied, 'payment');
-            $this->updateFinancialPosition($original, $sourceApplied);
-            $this->updateFinancialPosition($destination, $targetApplied);
+            $this->applyReassignment($actor, $original, $destination, $receipt, $reason, $evidence['applied']);
         });
+    }
+
+    public function reassignOpen(User $actor, SalesOrder $source, int $receiptId, int $targetId, string $reason): void
+    {
+        // Discover only the lock coordinates outside the transaction; never authorize or post from this read.
+        $coordinates = $source->payments()->findOrFail($receiptId);
+        $reason = mb_trim($reason);
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'The reason field is required.']);
+        }
+
+        DB::transaction(function () use ($actor, $source, $coordinates, $targetId, $reason): void {
+            $this->clock->lock();
+            $shift = $coordinates->cash_register_shift_id === null ? null
+                : CashRegisterShift::query()->lockForUpdate()->find($coordinates->cash_register_shift_id);
+            $sales = SalesOrder::query()->whereKey([$source->id, $targetId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $original = $sales->get($source->id) ?? abort(404);
+            $destination = $sales->get($targetId) ?? abort(403);
+            $payment = $original->payments()->lockForUpdate()->findOrFail($coordinates->id);
+            $physical = $payment->collectionReceipt()->lockForUpdate()->first();
+
+            $current = User::query()->find($actor->id);
+            abort_unless($current !== null && $current->status === 'active'
+                && $current->admin_password_generation === $actor->admin_password_generation, 401);
+            $this->assertOpenAccess($current, $original, $destination, $shift, $payment, $physical);
+            if ($shift === null || $physical === null || $payment->cash_register_shift_id !== $shift->id
+                || $physical->cash_register_shift_id !== $shift->id || $physical->sales_order_id !== $original->id
+                || $physical->receiving_store_id !== $payment->receiving_store_id || $payment->receiving_store_id !== $shift->register?->store_id
+                || $physical->user_id !== $payment->user_id || $payment->user_id !== $shift->user_id
+                || $physical->payment_method !== $payment->payment_method) {
+                throw new InvalidArgumentException(self::MISSING_EVIDENCE);
+            }
+
+            $prior = $payment->reassignment()->first();
+            if ($prior !== null) {
+                if ($prior->actor_id === $current->id && $prior->source_sales_order_id === $original->id
+                    && $prior->target_sales_order_id === $destination->id && $prior->reason === $reason
+                    && $prior->hasOpenMarker($shift->id, $physical->id)) {
+                    return;
+                }
+
+                throw new InvalidArgumentException('This receipt has already been reassigned.');
+            }
+            if ($shift->status !== CashRegisterShiftStatus::OPEN || $shift->closed_at !== null) {
+                throw new InvalidArgumentException('The receiving shift is no longer open. Review the receipt before resubmitting.');
+            }
+
+            $this->assertUncorrectedPayment($payment);
+            $this->assertSameCustomer($original, $destination);
+            $evidence = $this->openAmountEvidence($payment, $physical, $shift);
+            if (! in_array($original->status, self::ELIGIBLE_SALES, true) || $original->origin === SalesOrderOrigin::POS
+                || $original->total === null || ($sourceApplied = $original->exactAppliedAmount())->isLessThan($evidence['applied'])
+                || $sourceApplied->isGreaterThan($original->total)) {
+                throw new InvalidArgumentException('This sale cannot have its receipt reassigned.');
+            }
+            if (! in_array($destination->status, self::ELIGIBLE_SALES, true) || $destination->origin === SalesOrderOrigin::POS
+                || $destination->total === null || ! $this->acceptsReceipt($destination->exactOutstandingBalance(), $evidence)) {
+                throw ValidationException::withMessages(['target_sales_order_id' => 'The target sale cannot receive this application.']);
+            }
+
+            $this->applyReassignment($current, $original, $destination, $payment, $reason, $evidence['applied'], $physical);
+        }, attempts: 3);
     }
 
     /** @return list<array<string, mixed>> */
@@ -204,6 +246,82 @@ final class ReceiptReassignmentService
         $sale->update($updates);
     }
 
+    private function assertOpenAccess(User $actor, SalesOrder $source, SalesOrder $target, ?CashRegisterShift $shift, SalesOrderPayment $payment, ?SalesReceipt $physical): void
+    {
+        // A fresh actor's DB-backed grants are authoritative, not the registrar's cached role mapping.
+        $grants = $actor->getAllPermissions()->where('guard_name', 'web')->pluck('name');
+        $stores = $this->scope->storeIds($actor);
+        abort_unless($grants->contains(PermissionsEnum::SALES_VIEW->value)
+            && $grants->contains(PermissionsEnum::SALES_MANAGE->value)
+            && $grants->contains(PermissionsEnum::SALES_CORRECT_RECEIPT->value)
+            && $grants->contains(PermissionsEnum::SHIFTS_VIEW->value), 403);
+        foreach ([$source, $target] as $sale) {
+            abort_unless(in_array($sale->store_id, $stores, true)
+                && ($sale->user_id === $actor->id || $grants->contains(PermissionsEnum::SALES_VIEW_ALL->value)), 403);
+        }
+        if ($shift !== null) {
+            abort_unless(in_array($shift->register?->store_id, $stores, true)
+                && ($shift->user_id === $actor->id || $grants->contains(PermissionsEnum::SHIFTS_VIEW_ALL->value)), 403);
+        }
+        abort_if(($payment->receiving_store_id !== null && ! in_array($payment->receiving_store_id, $stores, true))
+            || ($physical !== null && ! in_array($physical->receiving_store_id, $stores, true)), 403);
+    }
+
+    private function assertUncorrectedPayment(SalesOrderPayment $receipt): void
+    {
+        if ($receipt->annulment()->exists()) {
+            throw new InvalidArgumentException('This payment has already been annulled.');
+        }
+        if ($receipt->supersededByReplacement()->exists() || $receipt->introducedByReplacement()->exists()) {
+            throw new InvalidArgumentException('A payment in an amount replacement chain cannot be reassigned.');
+        }
+    }
+
+    private function assertSameCustomer(SalesOrder $original, SalesOrder $destination): void
+    {
+        if ($original->id === $destination->id) {
+            throw ValidationException::withMessages(['target_sales_order_id' => 'Select a different sale.']);
+        }
+        if ($original->customer_id === null || $original->customer_id !== $destination->customer_id) {
+            throw ValidationException::withMessages(['target_sales_order_id' => 'Both sales must belong to the same identified customer.']);
+        }
+    }
+
+    private function applyReassignment(User $actor, SalesOrder $original, SalesOrder $destination, SalesOrderPayment $receipt, string $reason, BigDecimal $applied, ?SalesReceipt $openPhysicalReceipt = null): void
+    {
+        $sourceBefore = $original->exactAppliedAmount();
+        $targetBefore = $destination->exactAppliedAmount();
+        $sourceAfter = $sourceBefore->minus($applied);
+        $targetAfter = $targetBefore->plus($applied);
+        $correction = new ReceiptReassignment([
+            'receipt_id' => $receipt->id,
+            'source_sales_order_id' => $original->id,
+            'target_sales_order_id' => $destination->id,
+            'actor_id' => $actor->id,
+            'reason' => $reason,
+        ]);
+        if ($openPhysicalReceipt !== null) {
+            $correction->recordOpenContext([
+                'cash_register_shift_id' => $openPhysicalReceipt->cash_register_shift_id,
+                'sales_receipt_id' => $openPhysicalReceipt->id,
+                'source_balance_before' => $original->exactOutstandingBalance($sourceBefore)->toString(),
+                'source_balance_after' => $original->exactOutstandingBalance($sourceAfter)->toString(),
+                'target_balance_before' => $destination->exactOutstandingBalance($targetBefore)->toString(),
+                'target_balance_after' => $destination->exactOutstandingBalance($targetAfter)->toString(),
+            ]);
+        }
+        $correction->save();
+        if ($openPhysicalReceipt !== null && ! $correction->hasOpenMarker($openPhysicalReceipt->cash_register_shift_id, $openPhysicalReceipt->id)) {
+            throw new InvalidArgumentException('The open receipt reassignment could not be audited.');
+        }
+
+        // A pre-handover balance is not a delivered receivable. Only add ledger entries for delivered sales.
+        $this->postReceivable($original, $correction, $applied, 'charge');
+        $this->postReceivable($destination, $correction, $applied, 'payment');
+        $this->updateFinancialPosition($original, $sourceAfter, preserveCommercialHistory: $openPhysicalReceipt !== null);
+        $this->updateFinancialPosition($destination, $targetAfter, preserveCommercialHistory: $openPhysicalReceipt !== null);
+    }
+
     /** @return Builder<ReceiptReassignment> */
     private function visibleHistory(User $actor): Builder
     {
@@ -283,6 +401,78 @@ final class ReceiptReassignmentService
             }
         } elseif ($qr || $effective === null || $effective->lt($shift->opened_at) || $effective->gt($shift->closed_at)) {
             throw new InvalidArgumentException('The receipt does not have the original evidence required for reassignment.');
+        }
+
+        return $this->amountEvidence($receipt);
+    }
+
+    /** @return ReceiptAmountEvidence */
+    private function openAmountEvidence(SalesOrderPayment $payment, SalesReceipt $physical, CashRegisterShift $shift): array
+    {
+        $effective = $payment->effective_at;
+        $registered = $physical->registered_at;
+        $cash = $payment->payment_method === PaymentMethod::CASH;
+        if (! in_array($payment->payment_method, [PaymentMethod::CASH, PaymentMethod::QR], true)
+            || $shift->opened_at === null
+            || $registered->lt($shift->opened_at) || $registered->isFuture() || $effective?->gt($registered) === true
+            || ($cash && $effective?->lt($shift->opened_at) === true)
+            || ($cash ? $physical->confirmed_at !== null : $physical->confirmed_at?->eq($registered) !== true)
+            || $physical->effective_at?->toISOString() !== $effective?->toISOString()
+            || $physical->effective_business_date !== $payment->effective_business_date
+            || $physical->monetary_precision !== $payment->monetary_precision || $physical->received_amount !== $payment->received_amount
+            || $physical->settlement_rounding !== $payment->settlement_rounding || $physical->excess_amount !== $payment->excess_amount
+            || $physical->reference !== $payment->reference || $physical->tendered_amount !== $payment->tendered_amount
+            || $physical->documentCorrections()->exists()) {
+            throw new InvalidArgumentException(self::MISSING_EVIDENCE);
+        }
+
+        $date = $payment->effective_business_date;
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
+            throw new InvalidArgumentException(self::MISSING_EVIDENCE);
+        }
+        $transitions = $this->clock->transitions();
+        $dateAt = static function (CarbonImmutable $instant) use ($shift, $transitions): ?string {
+            $zone = $transitions[0]['old_timezone'] ?? $shift->business_timezone;
+            foreach ($transitions as $transition) {
+                if ($instant->lt($transition['effective_at'])) {
+                    break;
+                }
+                $zone = $transition['new_timezone'];
+            }
+
+            return $zone === null ? null : $instant->setTimezone($zone)->toDateString();
+        };
+        $registeredDate = $dateAt($registered);
+        $effectiveDate = $effective === null ? null : $dateAt($effective);
+        $openingDate = $shift->business_date ?? $dateAt($shift->opened_at->toImmutable());
+        if (($registeredDate !== null && $date > $registeredDate) || ($effectiveDate !== null && $date !== $effectiveDate)
+            || ($cash && $effective === null && ($openingDate === null || $date < $openingDate))) {
+            throw new InvalidArgumentException(self::MISSING_EVIDENCE);
+        }
+
+        $evidence = $this->amountEvidence($payment);
+        $tender = $physical->tendered_amount;
+        $change = $physical->change_amount;
+        $validTender = $cash
+            ? $tender !== null && $change !== null && ! BigDecimal::of($change)->isNegative()
+                && BigDecimal::of($change)->isEqualTo($payment->change_amount ?? '-1')
+                && BigDecimal::of($tender)->minus($change)->isEqualTo($evidence['received'])
+            : $tender === null && $change === null && BigDecimal::of($payment->change_amount ?? '-1')->isZero();
+        if (! $validTender) {
+            throw new InvalidArgumentException(self::MISSING_EVIDENCE);
+        }
+
+        return $evidence;
+    }
+
+    /** @return ReceiptAmountEvidence */
+    private function amountEvidence(SalesOrderPayment $receipt): array
+    {
+        $precision = $receipt->monetary_precision;
+        if ($precision === null || $precision < MonetaryPrecisionService::MIN_PRECISION || $precision > MonetaryPrecisionService::MAX_PRECISION
+            || $receipt->amount === null || $receipt->received_amount === null || $receipt->settlement_rounding === null || $receipt->excess_amount === null) {
+            throw new InvalidArgumentException(self::MISSING_EVIDENCE);
         }
         $applied = BigDecimal::of($receipt->amount);
         $received = BigDecimal::of($receipt->received_amount);

@@ -12,6 +12,7 @@ use App\Enums\SalesOrderStatus;
 use App\Models\CashRegister;
 use App\Models\CashRegisterMovement;
 use App\Models\CashRegisterShift;
+use App\Models\ReceiptReassignment;
 use App\Models\SalesOrder;
 use App\Models\SalesReceipt;
 use App\Models\User;
@@ -557,6 +558,14 @@ final class CashRegisterShiftService
         hash_update($review, json_encode([$context, $localDate, $timing], JSON_THROW_ON_ERROR));
         $qrReceipts = $this->confirmedQrReceipts($shift);
         hash_update($review, json_encode($qrReceipts, JSON_THROW_ON_ERROR));
+        if ($shift->status === CashRegisterShiftStatus::OPEN) {
+            $reassignments = ReceiptReassignment::query()
+                ->whereIn('receipt_id', $shift->salesOrderPayments()->select('id'))
+                ->orderBy('id')->pluck('id')->all();
+            if ($reassignments !== []) {
+                hash_update($review, json_encode(['receipt_reassignments', $reassignments], JSON_THROW_ON_ERROR));
+            }
+        }
 
         return [$summary, hash_final($review), $timing, $instant, $qrReceipts];
     }

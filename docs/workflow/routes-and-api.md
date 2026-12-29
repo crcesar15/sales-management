@@ -15,6 +15,14 @@
 - Restore routes for soft-deleted models: `Route::put('/users/{user}/restore', ...)->withTrashed()`
 - Nested resources use `Route::scopeBindings()->group(...)` for implicit route model binding
 
+### Open receiving-shift receipt reassignment
+
+`POST /sales-orders/{salesOrder}/payments/{receipt}/reassignment/open` (`sales-orders.payments.reassignment.open`) takes a positive integer `target_sales_order_id` and a nonblank `reason` (max 1,000 characters). The path identifies the source sale and its original payment application, not the physical receipt row.
+
+The actor needs `sales.view`, `sales.manage`, `sales.correct_receipt`, and current access to both sales, the original receipt's store, and its receiving shift. The actor does not need a personal open shift. The destination must be a different sale of the same identified customer and accept the full application without changing its original monetary classification. The operation creates no physical receipt or movement and invalidates the receiving shift's reviewed close without changing its totals.
+
+Success redirects to `sales-orders.show` for the source with `Sales receipt reassigned.` Validation uses `reason`, `target_sales_order_id`, or `receipt`; unauthorized access is forbidden. If close wins, the OPEN action rejects and does not run the historical action. The payment identifies an identical retry (same actor, source, target, and trimmed reason); it succeeds even after closure only with current access and the recorded OPEN audit marker. No caller operation ID is required. The historical route remains separate.
+
 ## API Routes (`routes/api.php`)
 
 - Inertia is the default for application UI flows. An existing API endpoint does not make it the default data source for an Inertia page, and a new Inertia screen does not by itself require a parallel API endpoint. Use a dedicated UI API call only for a focused interaction with a concrete performance benefit, such as product lookup.

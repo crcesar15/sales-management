@@ -318,6 +318,25 @@ final class SalesOrderController extends Controller
         return redirect()->route('sales-orders.show', $salesOrder)->with('success', 'Sales receipt reassigned.');
     }
 
+    public function reassignOpenReceipt(ReassignReceiptRequest $request, SalesOrder $salesOrder, int $receipt): RedirectResponse
+    {
+        $this->authorize(PermissionsEnum::SALES_CORRECT_RECEIPT);
+
+        try {
+            $this->receiptReassignments->reassignOpen(
+                $request->user() ?? abort(401),
+                $salesOrder,
+                $receipt,
+                $request->integer('target_sales_order_id'),
+                $request->string('reason')->toString(),
+            );
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['receipt' => $e->getMessage()]);
+        }
+
+        return redirect()->route('sales-orders.show', $salesOrder)->with('success', 'Sales receipt reassigned.');
+    }
+
     public function exceptionalCancel(ExceptionalCancelSalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse
     {
         try {
