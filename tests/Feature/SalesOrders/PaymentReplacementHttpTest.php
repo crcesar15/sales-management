@@ -28,7 +28,6 @@ use Illuminate\Testing\TestResponse;
 use Spatie\Activitylog\Models\Activity;
 
 use function Pest\Laravel\get;
-use function Pest\Laravel\patchJson;
 use function Pest\Laravel\post;
 
 function replacementUrl(SalesOrder $sale, SalesOrderPayment $root): string
@@ -47,13 +46,13 @@ function replacementInput(string $mode = 'open', int $version = 0, string $amoun
     ];
 }
 
-/** @return TestResponse<\Illuminate\Http\Response> */
+/** @return TestResponse<Illuminate\Http\Response> */
 function replacementSalePage(SalesOrder $sale): TestResponse
 {
     return get(route('sales-orders.show', $sale))->assertOk()->assertInertia();
 }
 
-/** @return TestResponse<\Illuminate\Http\Response> */
+/** @return TestResponse<Illuminate\Http\Response> */
 function replacementShiftPage(CashRegisterShift $shift): TestResponse
 {
     return get(route('shifts.show', $shift))->assertOk()->assertInertia();
@@ -124,18 +123,35 @@ function replacementPublicState(SalesOrder $sale, CashRegisterShift $shift): arr
     ];
 }
 
-/** @param array<string, mixed> $before @param list<string> $amounts */
+/** @return array<array-key, mixed> */
+function replacementRows(mixed $rows): array
+{
+    if (! is_array($rows)) {
+        throw new LogicException('Expected rows in the Inertia response.');
+    }
+
+    return $rows;
+}
+
+/**
+ * @param  array<string, mixed>  $before
+ * @param  list<string>  $amounts
+ */
 function assertReplacementSale(SalesOrder $sale, array $before, array $amounts, string $balance): int
 {
     $order = replacementSalePage($sale)->inertiaProps('order');
-    $payments = collect($order['payments']);
+    $payments = collect(replacementRows($order['payments']));
     $active = $payments->where('application_status', 'active')->sole();
     $root = $before['payments'][0];
     $original = $payments->firstWhere('id', $root['id']);
     $commercial = ['status', 'customer_id', 'store_id', 'fulfilled_at', 'fulfilled_by', 'completed_at', 'items'];
     $custody = ['user_id', 'cash_register_shift_id', 'receiving_store_id', 'effective_business_date', 'effective_at', 'payment_method'];
     $ledger = $sale->receivableEntries()->get()->reduce(
-        fn (BigDecimal $sum, $entry): BigDecimal => $entry->type === 'charge' ? $sum->plus($entry->amount) : $sum->minus($entry->amount),
+        function (BigDecimal $sum, $entry): BigDecimal {
+            $amount = $entry->amount ?? throw new LogicException('A receivable entry must have an amount.');
+
+            return $entry->type === 'charge' ? $sum->plus($amount) : $sum->minus($amount);
+        },
         BigDecimal::zero(),
     );
     expect($order['exact'])->toMatchArray([
@@ -153,7 +169,7 @@ function assertReplacementSale(SalesOrder $sale, array $before, array $amounts, 
             'settlement_rounding' => '0.00', 'excess_amount' => '0.00', 'monetary_precision' => 2,
         ]);
     foreach ($before['receipts'] as $receipt) {
-        expect(collect($order['receipts'])->firstWhere('id', $receipt['id']))->toBe($receipt);
+        expect(collect(replacementRows($order['receipts']))->firstWhere('id', $receipt['id']))->toBe($receipt);
     }
 
     return $active['id'];
@@ -162,7 +178,7 @@ function assertReplacementSale(SalesOrder $sale, array $before, array $amounts, 
 /** @param array<string, mixed> $input */
 function assertReplacementLink(mixed $history, array $input, int $predecessor, int $successor, User $actor): void
 {
-    expect(collect($history)->where('operation_id', $input['operation_id'])->sole())->toMatchArray([
+    expect(collect(replacementRows($history))->where('operation_id', $input['operation_id'])->sole())->toMatchArray([
         'payment_id' => $predecessor, 'replacement_payment_id' => $successor, 'actor_id' => $actor->id,
         'reason' => $input['reason'], 'evidence' => $input['evidence'], 'registered_at' => now()->toISOString(),
     ]);
@@ -176,7 +192,7 @@ function assertReplacementLink(mixed $history, array $input, int $predecessor, i
  * @pest-property SalesOrder $sale
  */
 beforeEach(function (): void {
-    config(['app.key' => 'base64:'.base64_encode(str_repeat('t', 32))]);
+    config(['app.key' => 'base64:' . base64_encode(str_repeat('t', 32))]);
     $this->withoutVite();
     $this->seed(SettingsSeeder::class);
     Storage::fake('local');
@@ -348,7 +364,7 @@ it('rejects stale open mode after closure, then links an explicit historical rep
         ->and(replacementFinancialState($sale)['shifts'])->toBe($before['shifts'])
         ->and(replacementPhysicalState())->toBe(Arr::only($before, array_keys(replacementPhysicalState())));
     assertReplacementLink($frozen->inertiaProps('receipt_corrections'), $historical, $root->id, $forty, $this->corrector);
-    expect(collect(replacementShiftPage($current)->inertiaProps('receipt_corrections'))->firstWhere('operation_id', $historical['operation_id']))->toBeNull();
+    expect(collect(replacementRows(replacementShiftPage($current)->inertiaProps('receipt_corrections')))->firstWhere('operation_id', $historical['operation_id']))->toBeNull();
     $this->actingAs($this->collector);
     reviewShiftCount($current, '25.00')->assertJsonPath('data.exact.expected_closing', '25.00')->assertJsonPath('data.cash_sales_count', 0);
 });
