@@ -370,35 +370,52 @@ it('retains actual confirmed partial QR and independent civil and registration t
     'actual offset-bearing time' => ['2026-06-15T23:45:00-04:00', '2026-06-16T03:45:00.000000Z'],
 ]);
 
-it('retains real QR excess and a distinct excess-only receipt without a zero-value payment', function (): void {
-    $payload = adminQrCollection(['amount' => '100.00']);
-    $url = route('sales-orders.pay', $this->sale);
-    $show = route('sales-orders.show', $this->sale);
-    $this->post($url, $payload)->assertRedirect($show)->assertSessionHasNoErrors();
-    $first = adminCollectionState($this->sale, $this->shift);
-    $this->post($url, $payload)->assertRedirect($show)->assertSessionHasNoErrors();
-    expect(adminCollectionState($this->sale, $this->shift))->toBe($first);
+it('rejects new Admin QR receipts above the rounded collectible balance without financial effects', function (bool $settled): void {
+    $sale = $this->sale;
+    $sale->update(['sub_total' => '10.125', 'total' => '10.125', 'monetary_precision' => 3]);
+    $url = route('sales-orders.pay', $sale);
+    $show = route('sales-orders.show', $sale);
 
-    $this->post($url, ['operation_id' => (string) Str::uuid()] + $payload)->assertRedirect($show)->assertSessionHasNoErrors();
+    if ($settled) {
+        $this->post($url, adminQrCollection(['amount' => '10.13']))->assertRedirect($show)->assertSessionHasNoErrors();
+    }
+    $before = adminCollectionState($sale, $this->shift);
+
+    $this->from($show)->post($url, adminQrCollection(['amount' => $settled ? '0.01' : '10.14']))
+        ->assertRedirect($show)
+        ->assertSessionHasErrors(['payments' => 'El importe por QR no puede superar el importe a cobrar.']);
+
+    expect(adminCollectionState($sale, $this->shift))->toBe($before);
+})->with([
+    'one minor unit above the rounded balance' => [false],
+    'new QR after settlement' => [true],
+]);
+
+it('accepts a partial Admin QR and rounded settlement and replays that settlement without new effects', function (): void {
+    $sale = $this->sale;
+    $sale->update(['sub_total' => '10.125', 'total' => '10.125', 'monetary_precision' => 3]);
+    $url = route('sales-orders.pay', $sale);
+    $show = route('sales-orders.show', $sale);
+
+    $this->post($url, adminQrCollection(['amount' => '5.00']))->assertRedirect($show)->assertSessionHasNoErrors();
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('order.exact.outstanding_balance', '5.125')
+        ->has('order.receipts', 1)
+        ->where('order.receipts.0.received_amount', '5.00'));
+
+    $settlement = adminQrCollection(['amount' => '5.13']);
+    $this->post($url, $settlement)->assertRedirect($show)->assertSessionHasNoErrors();
     $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.exact.outstanding_balance', '0.00')
-        ->where('order.exact.applied_amount', '90.00')
-        ->has('order.payments', 1)
-        ->where('order.payments.0.exact.amount', '90.00')
+        ->has('order.payments', 2)
         ->has('order.receipts', 2));
-    $page = $this->get($show)->assertInertia();
-    $rows = $page->inertiaProps('order.receipts');
-    $receipts = is_array($rows) ? collect($rows)->keyBy('excess_amount')
-        : throw new UnexpectedValueException('Expected receipt rows in Admin sale history.');
-    expect($receipts['10.00']['id'])->not->toBe($receipts['100.00']['id'])
-        ->and($receipts['10.00']['received_amount'])->toBe('100.00')
-        ->and($receipts['10.00']['settlement_rounding'])->toBe('0.00')
-        ->and($receipts['10.00']['sales_order_payment_id'])->toBe($page->inertiaProps('order.payments.0.id'))
-        ->and($receipts['100.00']['received_amount'])->toBe('100.00')
-        ->and($receipts['100.00']['settlement_rounding'])->toBe('0.00')
-        ->and($receipts['100.00']['sales_order_payment_id'])->toBeNull();
-    expect($this->sale->receivableEntries()->pluck('amount')->all())->toBe(['90.00']);
-    reviewShiftCount($this->shift, '50.00')->assertJsonPath('data.cash_sales_count', 0);
+    $before = adminCollectionState($sale, $this->shift);
+    $receipt = collect($before['order']['receipts'])->firstWhere('received_amount', '5.13');
+    expect($receipt['settlement_rounding'])->toBe('0.005')
+        ->and($receipt['excess_amount'])->toBe('0.00');
+
+    $this->post($url, $settlement)->assertRedirect($show)->assertSessionHasNoErrors();
+    expect(adminCollectionState($sale, $this->shift))->toBe($before);
 });
 
 it('rejects malformed collections and business-rule violations without financial or file effects', function (array $fields, string $key, ?string $message = null): void {

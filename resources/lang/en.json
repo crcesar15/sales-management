@@ -2212,6 +2212,8 @@
   "Cash tendered": "Cash tendered",
   "Amount to collect": "Amount to collect",
   "Actual QR amount received": "Actual QR amount received",
+  "The QR amount cannot exceed the amount due.": "The QR amount cannot exceed the amount due.",
+  "Maximum QR amount": "Maximum QR amount",
   "Balance after this collection": "Balance after this collection",
   "Excess pending return": "Excess pending return",
   "I verified that {amount} was received successfully via QR.": "I verified that {amount} was received successfully via QR.",

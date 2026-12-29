@@ -141,23 +141,20 @@ it('settles one POS delivery with independent cash and actual QR receipts, proof
         ->and(Storage::disk('public')->allFiles())->toBeEmpty();
 });
 
-it('records the true QR excess without applying it or making cash change', function (): void {
+it('rejects QR excess without posting a POS checkout', function (array $payment): void {
     $sale = $this->sale;
-    $this->post(route('pos.sales.complete', $sale), [
-        'handover_token' => $this->handoverToken, 'payment_mode' => 'qr', 'qr_amount' => '100.00', 'qr_confirmed' => true,
-    ])->assertRedirect(route('pos.sales.completed'))->assertSessionHasNoErrors();
+    $before = t4CheckoutState($sale, $this->batch, $this->shift);
+    $paymentPage = route('pos.sales.payment', $sale);
 
-    $payment = $sale->payments()->sole();
-    expect([$payment->received_amount, $payment->amount, $payment->excess_amount, $payment->change_amount])
-        ->toBe(['100.00', '90.00', '10.00', '0.00']);
-    $receipt = $sale->receipts()->sole();
-    expect([$receipt->received_amount, $receipt->payment()->sole()->amount, $receipt->excess_amount, $receipt->change_amount])
-        ->toBe(['100.00', '90.00', '10.00', null])
-        ->and($receipt->sales_order_payment_id)->toBe($payment->id)
-        ->and($sale->refresh()->status)->toBe(SalesOrderStatus::COMPLETED)
-        ->and($sale->payment_status)->toBe(SalesOrderPaymentStatus::PAID)
-        ->and($sale->exactOutstandingBalance()->toString())->toBe('0.00');
-});
+    $this->from($paymentPage)->post(route('pos.sales.complete', $sale), ['handover_token' => $this->handoverToken, 'qr_confirmed' => true] + $payment)
+        ->assertRedirect($paymentPage)
+        ->assertSessionHasErrors(['payment' => 'El importe por QR no puede superar el importe a cobrar.']);
+
+    expect(t4CheckoutState($sale, $this->batch, $this->shift))->toBe($before);
+})->with([
+    'QR above the full amount' => [['payment_mode' => 'qr', 'qr_amount' => '90.01']],
+    'mixed QR above the remainder after retained cash' => [['payment_mode' => 'split', 'cash_amount' => '30.00', 'cash_received' => '50.00', 'qr_amount' => '60.01']],
+]);
 
 it('rejects an unfunded or unproven POS checkout without posting, delivering or creating credit', function (array $payment, string $error, ?string $badProof = null): void {
     $sale = $this->sale;

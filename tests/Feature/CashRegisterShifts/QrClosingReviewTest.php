@@ -67,7 +67,7 @@ it('requires a fresh close review after an actual POS QR checkout and keeps its 
     $sale = SalesOrder::query()->sole();
     $handover = $this->postJson(route('api.v1.pos.sales.handover-preview', $sale))->assertOk()->json('data.token');
     $this->post(route('pos.sales.complete', $sale), [
-        'handover_token' => $handover, 'payment_mode' => 'qr', 'qr_amount' => '100.00', 'qr_confirmed' => true,
+        'handover_token' => $handover, 'payment_mode' => 'qr', 'qr_amount' => '90.00', 'qr_confirmed' => true,
         'qr_reference' => 'SYNTHETIC-QR-REFERENCE',
     ])->assertRedirect(route('pos.sales.completed'))->assertSessionHasNoErrors();
 
@@ -99,7 +99,7 @@ it('requires a fresh close review after an actual POS QR checkout and keeps its 
 
     $fresh = reviewShiftCount($shift, '50.00', pos: true);
     expect(Arr::except($fresh->json('data'), ['review_token']))->toEqual($publicReview + [
-        'qr_receipts' => [['receipt_id' => $receipt->id, 'received_amount' => '100.00']],
+        'qr_receipts' => [['receipt_id' => $receipt->id, 'received_amount' => '90.00']],
     ])->and($fresh->json('data.review_token'))->toBeString()->not->toBeEmpty()->not->toBe($review->json('data.review_token'));
 
     $attestation = ['attested' => true, 'pending' => []];
@@ -113,7 +113,7 @@ it('requires a fresh close review after an actual POS QR checkout and keeps its 
         'exact' => $expectedCash,
         'confirmed_qr_receipts' => [[
             'receipt_id' => $receipt->id, 'sales_order_payment_id' => $payment->id,
-            'received_amount' => '100.00', 'applied_amount' => '90.00', 'settlement_rounding' => '0.00', 'excess_amount' => '10.00',
+            'received_amount' => '90.00', 'applied_amount' => '90.00', 'settlement_rounding' => '0.00', 'excess_amount' => '0.00',
             'monetary_precision' => 2, 'confirmed_at' => '2026-06-08T12:00:00.000000Z',
         ]],
         'qr_review' => $attestation,

@@ -61,6 +61,38 @@ test('Sales quotes the exact historical balance and keeps applied payments disti
   }]);
 });
 
+test('Sales rejects QR above the rounded maximum and accepts a partial QR', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  const path = '/sales-orders/61001/edit';
+  await hydrate(page, path, 'SalesOrders/Edit/Index', { order: partiallyPaidOrder, saleActions, canReceivePayments: true, collection, ...noReassignment }, 2);
+  const writes: unknown[] = [];
+  await page.route('**/sales-orders/61001/pay', route => {
+    writes.push(route.request().postDataJSON());
+    return route.abort();
+  });
+  await page.goto(path);
+  await page.getByRole('button', { name: collectionName, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: collectionName, exact: true });
+  await dialog.getByRole('radio', { name: 'QR', exact: true }).check();
+  const amount = dialog.getByRole('textbox', { name: /(?:monto|importe).*QR|QR.*recibido/i });
+  const confirmed = dialog.getByRole('checkbox', { name: /QR/ });
+  const submit = dialog.getByRole('button', { name: 'Registrar cobro por QR', exact: true });
+
+  await amount.fill('5.14');
+  await confirmed.check();
+  await submit.click();
+  await expect(amount).toHaveAttribute('aria-invalid', 'true');
+  await expect(amount).toHaveAccessibleDescription(/no puede superar el importe a cobrar/i);
+  await expect(amount).toHaveValue('5.14');
+  expect(writes).toEqual([]);
+
+  await amount.fill('2.00');
+  await confirmed.check();
+  await submit.click();
+  await expect.poll(() => writes).toEqual([expect.objectContaining({ amount: '2.00', payment_method: 'qr', qr_confirmed: true })]);
+});
+
 test('Sales explains an overflowing receipt and allows an exact partial amount', async ({ page }) => {
   await login(page);
   const path = '/sales-orders/61001/edit';

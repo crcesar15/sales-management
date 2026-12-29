@@ -124,6 +124,27 @@ test('POS split preserves six decimal places in the expected QR remainder and ac
   expect(request.postDataJSON()).toEqual({ payment_mode: 'split', collection_precision: 6, cash_received: null, cash_amount: '9.990001', qr_amount: '0.133455', qr_reference: null, qr_confirmed: true, handover_token: token });
 });
 
+test('POS QR blocks excess and explains the exact amount inline', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { submit, writes } = await openCheckout(page, '10.125', '10.125', 2);
+  await page.getByRole('button', { name: 'QR', exact: true }).click();
+  const amount = page.getByRole('textbox', { name: /(?:monto|importe).*QR|QR.*recibido/i });
+  const confirmed = page.getByRole('checkbox', { name: 'Pago por QR recibido' });
+  await amount.fill('10.14');
+  await confirmed.check();
+  await submit.click();
+  await expect(amount).toHaveAttribute('aria-invalid', 'true');
+  await expect(amount).toHaveAccessibleDescription(/no puede superar el importe a cobrar/i);
+  await expect(amount).toHaveValue('10.14');
+  expect(writes).toEqual([]);
+
+  await amount.fill('10.13');
+  await expect(confirmed).not.toBeChecked();
+  await confirmed.check();
+  await submit.click();
+  await expect.poll(() => writes).toEqual([expect.objectContaining({ qr_amount: '10.13', qr_confirmed: true })]);
+});
+
 test('POS QR-only shows the quote and sends the actual amount with manual acknowledgement and an optional reference', async ({ page }) => {
   const { submit, writes } = await openCheckout(page, '10.125000', '10.125000', 2);
   await page.getByRole('button', { name: 'QR', exact: true }).click();

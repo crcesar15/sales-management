@@ -27,6 +27,7 @@ const toast = useToast();
 const { currencyCode } = useCurrencyFormatter();
 const precision = computed(() => props.collection.monetary_precision);
 const settled = computed(() => saleDecimal(props.balance).lte(0));
+const canStartCollection = computed(() => props.collection.can_collect && !settled.value);
 const quote = computed(() => collectionQuote(props.balance, precision.value));
 const money = (amount: string) => formatSaleAmount(amount, currencyCode, precision.value);
 const normalizeAmount = (value: string) => value.trim().replace(",", ".");
@@ -90,11 +91,13 @@ const amountRule = string().defined().test("amount", function (value) {
   return validAmount(value) !== null || this.createError({ message: exceedsReceiptLimit(value) ? limitError() : precisionError() });
 });
 const schema = toTypedSchema(object({
-  payment_method: mixed<Method>().oneOf(["cash", "qr"]).defined().test("available", () => t("Only a distinct QR receipt can be recorded on a settled sale."),
-    (value) => value === "qr" || !settled.value),
-  amount: amountRule.test("cash-limit", () => t("Cash cannot exceed the amount to collect."), (value, { parent }) => {
+  payment_method: mixed<Method>().oneOf(["cash", "qr"]).defined(),
+  amount: amountRule.test("balance-limit", function (value, { parent }) {
     const amount = validAmount(value);
-    return parent.payment_method !== "cash" || !amount || amount.lte(quote.value);
+    if (!amount || amount.lte(quote.value)) return true;
+    return this.createError({ message: t(parent.payment_method === "qr"
+      ? "The QR amount cannot exceed the amount due."
+      : "Cash cannot exceed the amount to collect.") });
   }),
   tendered_amount: string().defined().when("payment_method", {
     is: "cash",
@@ -127,9 +130,9 @@ const schema = toTypedSchema(object({
 
 function initialValues() {
   return {
-    payment_method: settled.value ? "qr" as const : "cash" as const,
-    amount: settled.value ? "" : quote.value,
-    tendered_amount: settled.value ? "" : quote.value,
+    payment_method: "cash" as const,
+    amount: quote.value,
+    tendered_amount: quote.value,
     qr_confirmed: false,
     effective_business_date: props.collection.effective_business_date ?? "",
     effective_at: "",
@@ -168,15 +171,14 @@ const amountSummary = computed(() => {
   const tender = validAmount(values.tendered_amount);
   const balance = saleDecimal(props.balance);
   const maximum = saleDecimal(quote.value);
-  if (!amount || (cash.value && amount.gt(maximum))) return null;
+  if (!amount || amount.gt(maximum)) return null;
   const applied = amount.lt(balance) ? amount : balance;
-  const rounding = (amount.lt(maximum) ? amount : maximum).minus(applied);
+  const rounding = amount.minus(applied);
   return {
     received: amount.toFixed(),
     applied: applied.toFixed(),
     outstanding: balance.minus(applied).toFixed(),
     rounding: rounding.gt(0) ? rounding.toFixed() : null,
-    excess: amount.gt(maximum) ? amount.minus(maximum).toFixed() : null,
     change: cash.value && tender?.gte(amount) ? tender.minus(amount).toFixed() : null,
   };
 });
@@ -358,7 +360,7 @@ function send(payload: Payload) {
 }
 
 const submit = handleSubmit((draft) => {
-  if (locked.value || !props.collection.can_collect) return;
+  if (locked.value || !canStartCollection.value) return;
   const instant = draft.effective_at ? effectiveTimestamp(draft.effective_business_date, draft.effective_at) : null;
   if (draft.effective_at && !instant) return;
   operationId ??= crypto.randomUUID();
@@ -409,7 +411,7 @@ const evidenceFields = computed<{ key: TextField; label: string; help?: string }
 
 <template>
   <Button
-    v-if="collection.can_collect || pending"
+    v-if="canStartCollection || pending"
     :id="`${uid}-trigger`" type="button" icon="fa fa-credit-card" outlined class="min-h-11"
     :label="t(pending ? 'Resolve pending collection' : 'Record Payment')" :disabled="disabled || processing" @click="open"
   />
@@ -426,21 +428,21 @@ const evidenceFields = computed<{ key: TextField; label: string; help?: string }
         <p class="m-0 font-semibold">{{ t("Sale #{id}", { id: saleId }) }}</p>
         <dl class="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 tabular-nums wrap-anywhere">
           <dt>{{ t("Original outstanding balance") }}</dt><dd class="text-right font-semibold">{{ money(balance) }}</dd>
-          <template v-if="!settled && !saleDecimal(quote).eq(balance)">
-            <dt>{{ t("Rounded amount to settle") }}</dt><dd class="text-right">{{ money(quote) }}</dd>
+          <template v-if="!cash || (!settled && !saleDecimal(quote).eq(balance))">
+            <dt>{{ t(cash ? "Rounded amount to settle" : "Maximum QR amount") }}</dt><dd class="text-right">{{ money(quote) }}</dd>
           </template>
         </dl>
       </div>
-      <fieldset :disabled="locked || !collection.can_collect" class="flex min-w-0 flex-col gap-4">
+      <fieldset :disabled="locked || !canStartCollection" class="flex min-w-0 flex-col gap-4">
         <p class="text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
         <fieldset class="flex flex-col gap-1">
           <legend class="mb-1 text-sm font-medium">{{ t("Payment Method") }} *</legend>
           <div class="flex flex-wrap gap-3">
-            <label v-for="method in settled && !cash ? (['qr'] as const) : (['cash', 'qr'] as const)" :key="method" class="inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 rounded-md border border-surface-300 px-3 dark:border-surface-600">
+            <label v-for="method in (['cash', 'qr'] as const)" :key="method" class="inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 rounded-md border border-surface-300 px-3 dark:border-surface-600">
               <input
-                :id="method === (settled ? 'qr' : 'cash') ? fieldId('payment_method') : undefined"
+                :id="method === 'cash' ? fieldId('payment_method') : undefined"
                 type="radio" :name="`${uid}-method`" :value="method" :checked="values.payment_method === method"
-                required :disabled="method === 'cash' && settled" :aria-invalid="Boolean(errors.payment_method)"
+                required :aria-invalid="Boolean(errors.payment_method)"
                 :aria-describedby="describedBy('payment_method')" class="accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 @change="setMethod(method)"
               />
@@ -451,9 +453,6 @@ const evidenceFields = computed<{ key: TextField; label: string; help?: string }
             <i class="fa fa-circle-exclamation" aria-hidden="true" /> {{ t(errors.payment_method) }}
           </small>
         </fieldset>
-        <p v-if="!cash && settled" class="rounded-md border border-surface-300 p-3 dark:border-surface-600">
-          {{ t("This sale is already paid. Only record a different successful QR transaction. Its full amount will be pending return.") }}
-        </p>
         <div v-for="field in (cash ? (['amount', 'tendered_amount'] as const) : (['amount'] as const))" :key="field" class="flex flex-col gap-1">
           <label :for="fieldId(field)" class="text-sm font-medium">
             {{ t(field === "tendered_amount" ? "Cash tendered" : cash ? "Amount to collect" : "Actual QR amount received") }} ({{ currencyCode }}) *
@@ -476,9 +475,6 @@ const evidenceFields = computed<{ key: TextField; label: string; help?: string }
             <dt>{{ t("Collection rounding") }}</dt><dd class="text-right">{{ money(amountSummary.rounding) }}</dd>
           </template>
           <dt>{{ t("Balance after this collection") }}</dt><dd class="text-right">{{ money(amountSummary.outstanding) }}</dd>
-          <template v-if="amountSummary.excess !== null">
-            <dt>{{ t("Excess pending return") }}</dt><dd class="text-right font-semibold">{{ money(amountSummary.excess) }}</dd>
-          </template>
         </dl>
         <div v-if="!cash" class="flex flex-col gap-1">
           <div class="flex min-h-11 items-center gap-2">
@@ -536,7 +532,7 @@ const evidenceFields = computed<{ key: TextField; label: string; help?: string }
         />
         <Button
           v-else type="button" class="min-h-11" :label="t(cash ? 'Confirm cash collection' : 'Record QR collection')"
-          :loading="processing" :disabled="processing || isSubmitting || !collection.can_collect" @click="submit()"
+          :loading="processing" :disabled="processing || isSubmitting || !canStartCollection" @click="submit()"
         />
       </div>
     </template>

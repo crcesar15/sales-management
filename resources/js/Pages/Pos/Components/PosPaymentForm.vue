@@ -71,6 +71,9 @@ function moneyField(kind: "cash" | "split" | "tender" | "qr") {
       const cash = declaredMoney(this.parent.cash_amount);
       if (validAmount(cash) && amount.lt(cash)) return this.createError({ message: t("Cash tender must cover the amount received.") });
     }
+    if (kind === "qr" && qrDifference.value?.gt(0)) {
+      return this.createError({ message: t("The QR amount cannot exceed the amount due.") });
+    }
     return true;
   });
 }
@@ -221,7 +224,7 @@ const submit = handleSubmit((values) => {
   if (props.locked || props.processing || props.disabled || requiresSplit.value) return;
   const mode = values.payment_mode;
   const qr = declaredMoney(values.qr_amount);
-  if (mode !== "cash" && (!validAmount(qr) || !values.qr_confirmed || !qrDifference.value || qrDifference.value.lt(0))) return;
+  if (mode !== "cash" && (!validAmount(qr) || !values.qr_confirmed || !qrDifference.value?.isZero())) return;
   const cashReferenceValue = values.cash_reference?.trim();
   emit("submit", {
     payment_mode: mode,
@@ -349,9 +352,6 @@ const submit = handleSubmit((values) => {
         <div aria-live="polite">
           <p v-if="qrDifference?.lt(0)" class="m-0 text-red-700 dark:text-red-300">
             {{ t("Still to collect: {amount}. Complete the shortfall in this sale.", { amount: formatCurrency(qrDifference.negated()) }) }}
-          </p>
-          <p v-else-if="qrDifference?.gt(0)" class="m-0 text-surface-700 dark:text-surface-200">
-            {{ t("QR excess received: {amount}. No automatic refund.", { amount: formatCurrency(qrDifference) }) }}
           </p>
         </div>
         <div>

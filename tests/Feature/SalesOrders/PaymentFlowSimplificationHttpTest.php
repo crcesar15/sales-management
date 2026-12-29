@@ -11,6 +11,7 @@ use App\Models\SalesOrder;
 use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\SalesOrderService;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
@@ -297,14 +298,22 @@ it('excludes only the regularly annulled QR from active review and counts the or
     $pay = route('sales-orders.pay', $this->sale);
     post($pay, simplificationCollection('60.00', 'qr'))->assertRedirect($show)->assertSessionHasNoErrors();
     $otherSale = simplificationSale($this->collector, $this->store, '15.00');
-    $otherPay = route('sales-orders.pay', $otherSale);
-    $otherShow = route('sales-orders.show', $otherSale);
-    post($otherPay, simplificationCollection('20.00', 'qr'))->assertRedirect($otherShow)->assertSessionHasNoErrors();
-    post($otherPay, simplificationCollection('25.00', 'qr'))->assertRedirect($otherShow)->assertSessionHasNoErrors();
+    // Seed one pre-change QR that settles the sale, then a separate excess-only receipt.
+    $receipts = app(SalesOrderService::class);
+    foreach (['20.00', '25.00'] as $amount) {
+        $receipts->recordReceipt($otherSale, $this->shift, $this->collector, [
+            'operation_id' => (string) Str::uuid(),
+            'effective_business_date' => '2026-12-22',
+            'payment_method' => 'qr',
+            'received_amount' => $amount,
+            'qr_confirmed' => true,
+        ]);
+    }
     $otherBefore = simplificationOrder($otherSale);
     $linked = collect($otherBefore['receipts'])->firstWhere('received_amount', '20.00');
     $unlinked = collect($otherBefore['receipts'])->firstWhere('received_amount', '25.00');
     expect($linked['sales_order_payment_id'])->toBeInt()
+        ->and($linked['applied_amount'])->toBe('15.00')
         ->and($linked['excess_amount'])->toBe('5.00')
         ->and($unlinked['sales_order_payment_id'])->toBeNull()
         ->and($unlinked['excess_amount'])->toBe('25.00');

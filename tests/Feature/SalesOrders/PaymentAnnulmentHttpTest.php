@@ -18,6 +18,7 @@ use App\Models\SalesReceiptDocumentCorrection;
 use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\SalesOrderService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Http\UploadedFile;
@@ -415,7 +416,14 @@ it('rejects generic annulment of a confirmed QR application with excess', functi
         'sub_total' => '90.00', 'total' => '90.00', 'monetary_precision' => 2,
     ]);
     $this->travel(5)->minutes();
-    annulmentCollect($sale, ['payment_method' => 'qr', 'amount' => '100.00', 'qr_confirmed' => true, 'tendered_amount' => null]);
+    // Seed pre-change QR evidence without submitting a new Admin collection.
+    app(SalesOrderService::class)->recordReceipt($sale, $this->shift, $this->collector, [
+        'operation_id' => (string) Str::uuid(),
+        'effective_business_date' => '2026-12-22',
+        'payment_method' => 'qr',
+        'received_amount' => '100.00',
+        'qr_confirmed' => true,
+    ]);
     $show = route('sales-orders.show', $sale);
     $collected = annulmentSalePage($sale);
     $paymentId = $collected->inertiaProps('order.payments.0.id');

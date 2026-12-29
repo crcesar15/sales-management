@@ -2231,6 +2231,8 @@
   "Cash tendered": "Efectivo entregado",
   "Amount to collect": "Importe a cobrar",
   "Actual QR amount received": "Importe recibido por QR",
+  "The QR amount cannot exceed the amount due.": "El importe por QR no puede superar el importe a cobrar.",
+  "Maximum QR amount": "Importe máximo por QR",
   "Balance after this collection": "Saldo después de este cobro",
   "Excess pending return": "Excedente pendiente de devolución",
   "I verified that {amount} was received successfully via QR.": "Verifiqué que se recibió {amount} por QR.",

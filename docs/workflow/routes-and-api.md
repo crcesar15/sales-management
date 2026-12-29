@@ -21,6 +21,8 @@ An authorized administrator can annul a payment with a reason using `POST /sales
 
 For eligible administrative sales, the original cashier records the correct amount through the existing `POST /sales-orders/{salesOrder}/pay` while their original shift is still open. This is a separate ordinary collection using the cashier's own eligible shift and existing permissions. If close occurs between the two actions, the annulment remains committed; the cashier must not repost the same money in a later shift. The payment endpoint does not link the two actions or enforce that internal instruction. Ordinary collection of a POS-originated sale with an annulled payment remains blocked.
 
+New ordinary QR collections in Admin (`sales-orders.pay`) can be partial but cannot exceed the rounded collectible balance. A settled sale does not accept a new QR receipt; an identical retry still recovers a previously accepted operation. In POS (`pos.sales.complete`), confirmed QR must equal the rounded checkout balance less retained cash, not cash tendered. Validation does not post an excess or modify historical receipts.
+
 The dedicated replacement, open and historical reassignment, and QR documentary correction POST routes are retired. Existing corrections, frozen closes and authorized proof GETs remain readable. The active Admin/POS closing review excludes confirmed QR receipts linked directly to a regularly annulled payment. It still includes independent confirmed receipts and preserves existing replacement and reassignment history. A change in the reviewed QR set invalidates the previous review token; existing closed snapshots do not change.
 
 ## API Routes (`routes/api.php`)

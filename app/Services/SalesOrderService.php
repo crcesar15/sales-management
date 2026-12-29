@@ -766,6 +766,9 @@ final class SalesOrderService
             if ($cash && $split['excess']->isPositive()) {
                 throw new InvalidArgumentException('Cash payments cannot exceed the amount to collect.');
             }
+            if ($admin && ! $cash && $split['excess']->isPositive()) {
+                throw new InvalidArgumentException(__('The QR amount cannot exceed the amount due.'));
+            }
 
             $evidence = [
                 'cash_register_shift_id' => $shift->id,
@@ -1801,8 +1804,12 @@ final class SalesOrderService
         }
         if (! $cashOnly) {
             $qr = $this->manualReceipt($this->exactReceiptInputAmount($data['qr_amount'] ?? null)->toString(), $precision);
-            if ($qr->isLessThan($total->minus($cash))) {
+            $expectedQr = $total->minus($cash);
+            if ($qr->isLessThan($expectedQr)) {
                 throw new InvalidArgumentException(__('The confirmed payment does not cover the sale total.'));
+            }
+            if ($qr->isGreaterThan($expectedQr)) {
+                throw new InvalidArgumentException(__('The QR amount cannot exceed the amount due.'));
             }
             $reference = mb_trim((string) ($data['qr_reference'] ?? ''));
             $payments[] = [
