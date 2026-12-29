@@ -4,8 +4,8 @@
 
 Define the owner-approved baseline for register configuration, operational
 authority, opening, physical cash movements, counting, daily closure, retained
-history, corrections and bounded QR collection/return interfaces. This is intended
-behavior, not verified implementation.
+history, corrections and bounded QR collection interfaces. This baseline describes
+intended behavior.
 
 ## Approval and scope
 
@@ -28,9 +28,10 @@ Purchases retain their independent payment policy. See [discovery.md](discovery.
 for evidence, gaps, approved ownership and verification limits.
 
 The final decisions remove the default-register field and the initially accepted
-Bs 5 tolerance. They restrict new sales collections to cash/QR, require explicit
-exceptional closure for unresolved differences/QR incidents, and require complete
-QR-only excess returns. Earlier interview alternatives are not parallel rules.
+Bs 5 tolerance. They restrict new sales collections to cash/QR and require
+explicit exceptional closure for unresolved differences or QR incidents. The
+later owner-approved QR amount rule supersedes the earlier excess-return
+decision for new ordinary collections.
 
 ## Requirements
 
@@ -228,8 +229,8 @@ access, retaining the original cashier.
 An authorized actor documenting another drawer's physical movement SHALL NOT
 need a separate personal shift for that act. The movement SHALL belong to the
 drawer actually affected. Generic movements SHALL NOT replace customer
-collections, excess returns or fictitious difference adjustments. Closed shifts
-SHALL NOT accept ordinary movements.
+collections, disguise QR discrepancies or create fictitious difference
+adjustments. Closed shifts SHALL NOT accept ordinary movements.
 
 #### Scenario: A movement is used to disguise a customer collection
 - **WHEN** an actor attempts to use generic cash entry instead of the required collection operation
@@ -445,36 +446,26 @@ guarantees without provider evidence.
 - **WHEN** the debt is ninety but the approved current collection is thirty
 - **THEN** its intended fixed QR amount is thirty rather than the full debt
 
-### Requirement: Distinguish duplicate notices from real duplicate QR receipts
+### Requirement: Distinguish retries from additional QR transfers
 
-Repeated notices of one transaction SHALL NOT create another receipt or excess.
-Two actual successful receipts SHALL remain distinct. Apply only the amount owed;
-retain a real additional receipt as pending excess return, not hidden money,
-automatic credit or automatic other-sale allocation.
+An authorized identical retry of an accepted operation SHALL NOT create
+another receipt or apply debt twice. A distinct external transfer against a
+settled sale SHALL NOT be registered as a new ordinary collection or disguised
+as a drawer movement. Handle the discrepancy outside ordinary collection;
+this rule introduces no return workflow. See
+[Collections/Debt](../collections-debt/spec.md#requirement-bound-new-ordinary-qr-collections).
 
-#### Scenario: Ninety is actually received twice
-- **WHEN** two distinct successful ninety-unit receipts pay one ninety-unit balance
-- **THEN** ninety settles the sale and the additional ninety remains traceable as excess pending return
+#### Scenario: Ninety is transferred twice for a ninety-unit balance
+- **WHEN** the first transfer has settled the sale and a second distinct transfer is submitted
+- **THEN** the ordinary collection is rejected, without another receipt or cash movement
+- **AND** a matching retry of the first accepted operation does not create another receipt
 
-### Requirement: Complete confirmed QR-only excess return
+### Requirement: Preserve historical QR excess in shift evidence
 
-Return the complete outstanding excess in one actual confirmed QR operation.
-The flow SHALL NOT offer voluntary partial returns or cash conversion.
-A request or failed/pending attempt SHALL NOT establish completed repayment.
-Verify an earlier attempt before retry to avoid duplicate repayment.
+Maintain existing receipt identities and amounts in authorized historical
+readers. The new collection cap SHALL NOT rewrite saved closing snapshots or
+suppress distinct existing evidence that otherwise belongs in shift review.
 
-#### Scenario: The full return is still pending at the provider
-- **WHEN** no successful actual return has been confirmed
-- **THEN** the excess remains pending rather than marked returned or repaid in cash
-
-### Requirement: Independent QR return authority and current responsible shift
-
-Return SHALL require the specific independent authority, original-transaction
-access and responsible actor's own current open shift in an authorized active
-store. Link receipt/excess and actual return; preserve previous closes. QR return
-SHALL NOT alter physical drawer cash, reduce debt twice or imply automatic bank
-execution.
-
-#### Scenario: A responsible actor returns yesterday's excess today
-- **WHEN** a complete QR return is actually confirmed under the required authority and current shift
-- **THEN** the return retains original links without reopening yesterday or posting a physical cash exit
+#### Scenario: A prior close contains actual QR excess
+- **WHEN** a recorded closing snapshot includes receipt, application and excess amounts
+- **THEN** the original snapshot and receipt evidence remain unchanged

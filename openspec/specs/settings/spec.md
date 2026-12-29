@@ -135,7 +135,7 @@ sale's prices, costs or totals merely because a collection is recorded.
 Collection amounts SHALL round upward whenever discarded fractional digits
 remain at current precision; exact amounts SHALL NOT receive an extra increment.
 Collecting 10.13 against an older 10.125 balance at two decimals SHALL settle that
-debt with an identifiable 0.005 rounding difference, not excess awaiting return.
+debt with an identifiable 0.005 rounding difference, not QR excess.
 Preserve actual receipt/application evidence and original closes. This SHALL NOT
 be treated as cash-close tolerance or automatically applied to internal costs,
 supplier payments or proportional allocations.
@@ -151,7 +151,7 @@ supplier payments or proportional allocations.
 #### Scenario: Reduced precision settles an existing balance
 - **WHEN** an old 10.125 balance is collected as 10.13 at two decimals
 - **THEN** the debt is settled and the 0.005 rounding difference remains identifiable
-- **AND** that difference is not classified as an actual QR excess pending return
+- **AND** that difference is not classified as QR excess
 
 ### Requirement: Configurable additional sales tax with zero initial rate
 
@@ -209,14 +209,15 @@ notices. Notices SHALL NOT automatically post losses or close lots.
 ### Requirement: Fixed operational rules are not configuration switches
 
 The fixed sixty-day supplier-offer validity, saved-rate protection, no ordinary
-cash tolerance and actual QR-excess return rules SHALL remain governed by their
-approved module baselines, not new settings switches. An approved collection
-rounding difference SHALL remain distinct from real QR excess.
+cash tolerance and ordinary QR amount rules SHALL remain governed by their
+approved module baselines, not new settings switches. Collection precision does
+not permit a new QR receipt above the rounded collectible amount or erase
+historical excess.
 
-#### Scenario: A separate real QR excess occurs
-- **WHEN** actual QR receipts exceed the valid application and approved rounding
-- **THEN** the real excess retains its separate full QR-only return requirements
-- **AND** rounding configuration does not erase it or permit cash conversion
+#### Scenario: Collection precision changes the collectible amount
+- **WHEN** a debt of 10.125 is collected at two-decimal precision
+- **THEN** 10.13 is a valid settlement amount and the 0.005 difference is rounding
+- **AND** a new QR of 10.14 is still rejected; changing precision does not authorize excess
 
 ### Requirement: Retire the two Settings API operations
 

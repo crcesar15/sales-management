@@ -3,9 +3,8 @@
 ## Purpose
 
 Define the owner-approved baseline for administrative advances, delivered-sale
-debt, collections, payment evidence, correction, debt consultation and electronic
-excess returns in the existing product. This is intended behavior, not verified
-implementation.
+debt, collections, payment evidence, correction, debt consultation and historical
+electronic excess in the existing product. This baseline describes intended behavior.
 
 ## Approval and scope
 
@@ -30,9 +29,10 @@ See [discovery.md](discovery.md) for evidence, gaps and explicit deferrals.
 
 Subsequent owner-approved [Cash/Shift discovery](../cash-registers-shifts/spec.md)
 narrows new Sales/POS collections to cash/QR, resolves historical correction and
-omitted-cash attribution, requires exceptional closure for any unresolved cash
-difference or QR incident without a tolerance, and requires complete QR-only
-excess returns. These bounded refinements do not change Purchases or establish
+omitted-cash attribution and requires exceptional closure for unresolved cash
+differences or QR incidents without a tolerance. The later owner-approved QR
+amount rule supersedes the earlier excess-return decision for new ordinary
+collections. These bounded refinements do not change Purchases or establish
 provider feasibility, automatic confirmation or implementation approval.
 
 ## Requirements
@@ -193,11 +193,10 @@ previous sale prices, costs or totals merely because payment is registered.
 Collection amounts SHALL round upward when discarded fractional digits remain,
 not add an increment to an exact amount. Collecting 10.13 against an older
 10.125 balance at two decimals SHALL settle the debt with an identifiable 0.005
-rounding difference, not excess pending return. Preserve actual receipt and
-application evidence, historical amounts and original closes; do not treat
-rounding as cash-close tolerance. Real QR excess SHALL retain its separate
-complete QR-only return rules. Representation and partial-payment arithmetic
-remain investigation rather than an invented storage/accounting algorithm.
+rounding difference, not QR excess. Preserve actual receipt and application
+evidence, historical amounts and original closes; do not treat rounding as
+cash-close tolerance. Representation and partial-payment arithmetic remain
+investigation rather than an invented storage/accounting algorithm.
 
 #### Scenario: A new collection uses more decimals than the saved sale
 - **WHEN** an unchanged 10.12 balance is collected at three-decimal precision
@@ -210,7 +209,7 @@ remain investigation rather than an invented storage/accounting algorithm.
 #### Scenario: Reduced precision settles an older balance
 - **WHEN** the debt is 10.125 and collection at two decimals is 10.13
 - **THEN** the debt is settled and the distinct rounding difference is 0.005
-- **AND** that difference is not an actual QR excess awaiting return
+- **AND** that difference is not QR excess
 
 ### Requirement: Retained cash tender and calculated change
 
@@ -496,46 +495,38 @@ This deliberately refines the earlier absence of an electronic close gate.
 - **THEN** the electronic discrepancy requires investigation and authorized correction
 - **AND** cash equality does not confirm the claimed 100
 
-### Requirement: Preserve electronic receipt excess separately
+### Requirement: Bound new ordinary QR collections
 
-When a QR receipt exceeds sale debt, the system SHALL preserve actual receipt, amount
-applied and excess separately. Settle the sale independently of the pending
-return. Do not discard the excess, create automatic customer credit, allocate
-it to another sale or annul the valid applied amount.
+In a POS checkout using QR, the confirmed QR amount SHALL equal the rounded
+amount due less cash retained, with no deficit or excess. Cash tendered and
+change SHALL NOT alter the QR remainder.
 
-Two distinct actual successful QR receipts SHALL remain distinct from repeated
-notices of one transaction. A real second receipt beyond the balance SHALL
-remain excess pending return; repeated notices alone SHALL NOT fabricate excess.
+Administration SHALL allow positive partial QR collections and full settlement
+up to the current rounded collectible balance. A settled sale SHALL NOT accept
+a new ordinary QR collection. An authorized identical retry of an accepted
+operation SHALL recover the original result without creating another receipt.
 
-#### Scenario: A QR receipt exceeds the outstanding debt
-- **WHEN** confirmed receipt is 100 against debt of 90
-- **THEN** 90 settles the sale and 10 remains identified as pending return
-- **AND** the full 100 receipt and its disposition remain traceable
+An out-of-range QR amount SHALL be rejected without posting a payment or receipt.
+If an actual external transfer does not match the collectible amount, resolve
+the discrepancy outside the ordinary collection flow. Do not record a fictitious
+amount, create customer credit, allocate the excess elsewhere, or introduce a
+return or bank-execution workflow.
 
-### Requirement: Separate real return of an electronic excess
+#### Scenario: A mixed POS sale requires the exact QR remainder
+- **WHEN** the rounded total is 90.00, cash retained is 30.00 and cash tendered is 50.00
+- **THEN** the QR amount must be 60.00 and cash change is 20.00
 
-Return the complete outstanding QR excess through one separate traceable actual
-confirmed QR operation. The flow SHALL NOT offer voluntary partial returns or a
-cash alternative. The excess SHALL remain pending until actual repayment is
-verified and recorded. A request, failed or pending attempt SHALL NOT establish
-completed return; verify the previous attempt before retry to avoid duplication.
-No automatic bank execution or product-return workflow is introduced. Provider
-anomalies and erroneous-return-record correction remain investigation.
+#### Scenario: A new Admin QR exceeds the rounded collectible balance
+- **WHEN** the sale owes 10.125 at two-decimal collection precision and a new QR of 10.14 is submitted
+- **THEN** the collection is rejected without posting a payment or receipt
+- **AND** 10.13 remains a valid settlement amount with 0.005 rounding, not excess
 
-#### Scenario: A return is requested but has not occurred
-- **WHEN** return of the 10 excess is requested but no actual repayment has been recorded
-- **THEN** the 10 remains pending return
-- **AND** the valid 90 sale payment remains settled
+### Requirement: Preserve historical electronic excess and its evidence
 
-### Requirement: Independent return authority and current responsible shift
+Existing QR excess SHALL remain readable separately from the actual receipt
+and applied amount. Preserve the original receipt, linked evidence and frozen
+closes; do not erase or recalculate historical amounts to enforce the new rule.
 
-Require specific excess-return authority independent of collection and annulment
-authority. The responsible actor SHALL have access to the original transaction
-and their own open shift in an authorized active store for the actual QR return.
-Link it to original receipt/excess and current shift; preserve previous closes.
-QR returns SHALL NOT be physical cash exits or a second reduction of sale debt.
-
-#### Scenario: A later responsible actor returns an excess
-- **WHEN** Carla has return authority, original transaction access and her own eligible open shift after yesterday's receiving shift closed
-- **THEN** the actual return may be recorded against her current shift with original links
-- **AND** yesterday is not reopened and no second debt reduction or fictitious cash exit is posted
+#### Scenario: An earlier receipt contains an excess
+- **WHEN** an existing receipt recorded 100.00 received, 90.00 applied and 10.00 excess
+- **THEN** those historical amounts remain traceable without implying that new ordinary collections may register excess
