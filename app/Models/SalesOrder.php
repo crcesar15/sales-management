@@ -129,11 +129,11 @@ final class SalesOrder extends Model
 
     public function exactAppliedAmount(): BigDecimal
     {
-        $this->loadMissing(['payments.reassignment', 'payments.annulment', 'incomingReceiptReassignments.receipt']);
+        $this->loadMissing(['payments.reassignment', 'payments.annulment', 'payments.supersededByReplacement', 'incomingReceiptReassignments.receipt']);
 
         $amount = BigDecimal::zero();
         foreach ($this->payments as $payment) {
-            if ($payment->reassignment === null && $payment->annulment === null) {
+            if ($payment->reassignment === null && $payment->annulment === null && $payment->supersededByReplacement === null) {
                 $amount = $amount->plus($payment->amount ?? throw new LogicException('A payment is missing its applied amount.'));
             }
         }

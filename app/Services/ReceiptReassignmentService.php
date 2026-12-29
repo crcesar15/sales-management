@@ -65,6 +65,9 @@ final class ReceiptReassignmentService
             if ($receipt->annulment()->exists()) {
                 throw new InvalidArgumentException('This payment has already been annulled.');
             }
+            if ($receipt->supersededByReplacement()->exists() || $receipt->introducedByReplacement()->exists()) {
+                throw new InvalidArgumentException('A payment in an amount replacement chain cannot be reassigned.');
+            }
             if ($original->id === $destination->id) {
                 throw ValidationException::withMessages(['target_sales_order_id' => 'Select a different sale.']);
             }
@@ -144,7 +147,8 @@ final class ReceiptReassignmentService
             return $options;
         }
 
-        $receipts = $sale->payments()->whereDoesntHave('reassignment')->whereDoesntHave('annulment')->whereIn('receiving_store_id', $this->scope->storeIds($actor))
+        $receipts = $sale->payments()->whereDoesntHave('reassignment')->whereDoesntHave('annulment')
+            ->whereDoesntHave('supersededByReplacement')->whereDoesntHave('introducedByReplacement')->whereIn('receiving_store_id', $this->scope->storeIds($actor))
             ->whereIn('cash_register_shift_id', $this->shifts->visibleShifts($actor)->select('cash_register_shifts.id'))
             ->with(['cashRegisterShift.register', 'collectionReceipt'])->orderBy('id')->get();
         $evidenceByReceipt = [];
@@ -180,6 +184,24 @@ final class ReceiptReassignmentService
         }
 
         return $options;
+    }
+
+    public function updateFinancialPosition(SalesOrder $sale, BigDecimal $applied, bool $preserveCommercialHistory = false): void
+    {
+        $status = $applied->isZero() ? SalesOrderPaymentStatus::PENDING : SalesOrderPaymentStatus::PARTIALLY_PAID;
+        if ($sale->total !== null && $applied->isEqualTo($sale->total)) {
+            $status = SalesOrderPaymentStatus::PAID;
+        }
+        $updates = ['payment_status' => $status];
+        if ($status === SalesOrderPaymentStatus::PAID && ! $preserveCommercialHistory) {
+            if ($sale->paid_at === null) {
+                $updates['paid_at'] = now();
+            }
+            if ($sale->status === SalesOrderStatus::FULFILLED) {
+                $updates += ['status' => SalesOrderStatus::COMPLETED, 'completed_at' => $sale->completed_at ?? now()];
+            }
+        }
+        $sale->update($updates);
     }
 
     /** @return Builder<ReceiptReassignment> */
@@ -298,23 +320,5 @@ final class ReceiptReassignmentService
             'type' => $type,
             'amount' => $amount,
         ]);
-    }
-
-    public function updateFinancialPosition(SalesOrder $sale, BigDecimal $applied): void
-    {
-        $status = $applied->isZero() ? SalesOrderPaymentStatus::PENDING : SalesOrderPaymentStatus::PARTIALLY_PAID;
-        if ($sale->total !== null && $applied->isEqualTo($sale->total)) {
-            $status = SalesOrderPaymentStatus::PAID;
-        }
-        $updates = ['payment_status' => $status];
-        if ($status === SalesOrderPaymentStatus::PAID) {
-            if ($sale->paid_at === null) {
-                $updates['paid_at'] = now();
-            }
-            if ($sale->status === SalesOrderStatus::FULFILLED) {
-                $updates += ['status' => SalesOrderStatus::COMPLETED, 'completed_at' => $sale->completed_at ?? now()];
-            }
-        }
-        $sale->update($updates);
     }
 }

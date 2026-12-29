@@ -84,6 +84,24 @@ final class SalesOrderPayment extends Model
         return $this->hasOne(SalesPaymentAnnulment::class);
     }
 
+    /** @return HasOne<SalesPaymentReplacement, $this> */
+    public function supersededByReplacement(): HasOne
+    {
+        return $this->hasOne(SalesPaymentReplacement::class, 'predecessor_payment_id');
+    }
+
+    /** @return HasOne<SalesPaymentReplacement, $this> */
+    public function introducedByReplacement(): HasOne
+    {
+        return $this->hasOne(SalesPaymentReplacement::class, 'replacement_payment_id');
+    }
+
+    /** @return HasOne<SalesPaymentReplacement, $this> */
+    public function latestAmountReplacement(): HasOne
+    {
+        return $this->hasOne(SalesPaymentReplacement::class, 'root_payment_id')->ofMany('version', 'max');
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

@@ -27,6 +27,7 @@ use App\Services\SaleAccessService;
 use App\Services\SaleActionHistoryService;
 use App\Services\SalesOrderService;
 use App\Services\SalesPaymentAnnulmentService;
+use App\Services\SalesPaymentReplacementService;
 use App\Services\SalesReceiptDocumentCorrectionService;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -116,7 +117,7 @@ final class SalesOrderController extends Controller
         return $destination->with('success', 'Sales order created successfully.');
     }
 
-    public function show(SalesOrder $salesOrder, SalesReceiptDocumentCorrectionService $documentCorrections, SalesPaymentAnnulmentService $annulments): InertiaResponse|RedirectResponse
+    public function show(SalesOrder $salesOrder, SalesReceiptDocumentCorrectionService $documentCorrections, SalesPaymentAnnulmentService $annulments, SalesPaymentReplacementService $replacements): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::SALES_VIEW);
         $actor = auth()->user() ?? abort(401);
@@ -144,13 +145,17 @@ final class SalesOrderController extends Controller
         $collection = $this->adminCollections->pageContext($salesOrder, $actor);
         $collection['can_collect'] = $collection['can_collect'] && ! $salesOrder->hasAnnulledPosPayment();
 
+        $order = (new SalesOrderResource($salesOrder))->resolve();
+
         return Inertia::render('SalesOrders/Show/Index', [
             'collection' => $collection,
             'paymentAnnulments' => $annulments->forSale($actor, $salesOrder),
             'receiptDocumentation' => $documentCorrections->forSaleDetail($actor, $salesOrder),
             'order' => [
-                ...(new SalesOrderResource($salesOrder))->resolve(),
-                'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
+                ...$order,
+                'payments' => $replacements->markSupersededPayments($salesOrder, $order['payments']),
+                'receipt_replacement_targets' => $replacements->targets($actor, $salesOrder),
+                'receipt_corrections' => [...$this->receiptReassignments->saleHistory($actor, $salesOrder), ...$replacements->forSale($actor, $salesOrder)],
                 'action_history' => $this->saleActionHistory->forAuthorizedSale($salesOrder),
             ],
             'canReceivePayments' => $this->salesOrderService->canReceivePayments($salesOrder, $actor),
@@ -159,7 +164,7 @@ final class SalesOrderController extends Controller
         ]);
     }
 
-    public function edit(SalesOrder $salesOrder): InertiaResponse|RedirectResponse
+    public function edit(SalesOrder $salesOrder, SalesPaymentReplacementService $replacements): InertiaResponse|RedirectResponse
     {
         $this->authorize(PermissionsEnum::SALES_MANAGE);
         $actor = auth()->user() ?? abort(401);
@@ -193,6 +198,8 @@ final class SalesOrderController extends Controller
             'payments.receivingStore:id,name',
         ]);
 
+        $order = (new SalesOrderResource($salesOrder))->resolve();
+
         return Inertia::render('SalesOrders/Edit/Index', [
             'collection' => $this->adminCollections->pageContext($salesOrder, $actor),
             'saleActions' => [
@@ -201,7 +208,8 @@ final class SalesOrderController extends Controller
                 'collect' => $collectionOnly || $this->saleAccess->canCollect($actor, $salesOrder),
             ],
             'order' => [
-                ...(new SalesOrderResource($salesOrder))->resolve(),
+                ...$order,
+                'payments' => $replacements->markSupersededPayments($salesOrder, $order['payments']),
                 'receipt_corrections' => $this->receiptReassignments->saleHistory($actor, $salesOrder),
                 'action_history' => $this->saleActionHistory->forAuthorizedSale($salesOrder),
             ],

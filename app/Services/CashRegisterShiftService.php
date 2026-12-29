@@ -393,7 +393,9 @@ final class CashRegisterShiftService
         $cashSalesCount = 0;
         $hasMissingReceiptEvidence = false;
         $cashPayments = $shift->salesOrderPayments()->where('payment_method', PaymentMethod::CASH->value)
-            ->when($open, fn ($query) => $query->whereDoesntHave('annulment'))
+            ->when($open,
+                fn ($query) => $query->whereDoesntHave('annulment')->whereDoesntHave('supersededByReplacement'),
+                fn ($query) => $query->whereDoesntHave('introducedByReplacement'))
             ->select('id', 'received_amount', 'amount')->when($review !== null, fn ($query) => $query->orderBy('id'))->cursor();
         foreach ($cashPayments as $payment) {
             $receipt = $payment->received_amount;
@@ -490,16 +492,18 @@ final class CashRegisterShiftService
             ->where('cash_register_shift_id', $shift->id)
             ->where('payment_method', PaymentMethod::QR->value)
             ->whereNotNull('confirmed_at')
-            ->with('payment:id,amount')
+            ->with(['payment:id,amount', 'payment.latestAmountReplacement.replacementPayment'])
             ->orderBy('id')
             ->get(['id', 'sales_order_payment_id', 'received_amount', 'settlement_rounding', 'excess_amount', 'monetary_precision', 'confirmed_at']);
 
         $evidence = [];
         foreach ($receipts as $receipt) {
             $paymentId = $receipt->sales_order_payment_id;
-            $received = $receipt->received_amount;
-            $rounding = $receipt->settlement_rounding;
-            $excess = $receipt->excess_amount;
+            // Keep the physical receipt and original confirmation in the reviewed set, including terminal A3.
+            $active = $receipt->payment?->latestAmountReplacement?->replacementPayment;
+            $received = $active->received_amount ?? $receipt->received_amount;
+            $rounding = $active->settlement_rounding ?? $receipt->settlement_rounding;
+            $excess = $active->excess_amount ?? $receipt->excess_amount;
             $confirmedAt = $receipt->confirmed_at?->toISOString();
             if ($received === null || $rounding === null || $excess === null || $confirmedAt === null) {
                 throw new LogicException('A confirmed QR receipt must have amounts and a confirmation timestamp.');
@@ -509,7 +513,7 @@ final class CashRegisterShiftService
                 'receipt_id' => $receipt->id,
                 'sales_order_payment_id' => $paymentId,
                 'received_amount' => $received,
-                'applied_amount' => $paymentId === null ? '0.00' : $receipt->payment?->amount,
+                'applied_amount' => $paymentId === null ? '0.00' : ($active->amount ?? $receipt->payment?->amount),
                 'settlement_rounding' => $rounding,
                 'excess_amount' => $excess,
                 'monetary_precision' => $receipt->monetary_precision,

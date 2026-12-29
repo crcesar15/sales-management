@@ -81,6 +81,9 @@ final class SalesReceiptDocumentCorrectionService
                 if ($original->payment?->annulment()->exists()) {
                     throw new InvalidArgumentException('This payment has already been annulled.');
                 }
+                if ($original->payment?->supersededByReplacement()->exists()) {
+                    throw new InvalidArgumentException('The receipt amount has already been replaced.');
+                }
                 $latest = SalesReceiptDocumentCorrection::query()->where('sales_receipt_id', $original->id)
                     ->orderByDesc('version')->lockForUpdate()->value('version');
                 if ((int) $latest !== $expectedVersion) {
@@ -133,13 +136,13 @@ final class SalesReceiptDocumentCorrectionService
             return [];
         }
         $shifts = CashRegisterShift::query()->whereKey($receipts->pluck('cash_register_shift_id')->filter()->unique()->all())->get()->keyBy('id');
-        $receipts->loadMissing('payment.annulment');
+        $receipts->loadMissing(['payment.annulment', 'payment.supersededByReplacement']);
         $visible = [];
         foreach ($receipts as $receipt) {
             try {
                 $shift = $this->authorizeHistory($current, $receipt, $shifts->get($receipt->cash_register_shift_id));
                 if ($this->isCommittedQr($receipt, $shift)) {
-                    $visible[$receipt->id] = ['shift_id' => $shift->id, 'annulled' => $receipt->payment?->annulment !== null];
+                    $visible[$receipt->id] = ['shift_id' => $shift->id, 'annulled' => $receipt->payment?->annulment !== null || $receipt->payment?->supersededByReplacement !== null];
                 }
             } catch (AuthorizationException) {
                 // Viewing a sale does not grant access to a colleague's receiving shift.

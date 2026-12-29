@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\PermissionsEnum;
 use App\Models\Batch;
 use App\Models\CashRegisterShift;
+use App\Models\SalesPaymentReplacement;
 use App\Models\Setting;
 use App\Models\User;
 use Brick\Math\BigDecimal;
@@ -403,7 +404,12 @@ final class DashboardService
     {
         // The physical receipt stays unique and its original collector and receiving store retain attribution.
         $own = ! $user->can(PermissionsEnum::SALES_VIEW_ALL->value);
+        $replacements = (new SalesPaymentReplacement)->getTable();
         $payments = DB::table('sales_order_payments as p')->join('sales_orders as o', 'o.id', '=', 'p.sales_order_id')
+            ->leftJoin($replacements . ' as superseded', 'superseded.predecessor_payment_id', '=', 'p.id')
+            ->leftJoin($replacements . ' as introduced', 'introduced.replacement_payment_id', '=', 'p.id')
+            ->leftJoin('sales_order_payments as root', 'root.id', '=', 'introduced.root_payment_id')
+            ->whereNull('superseded.id')
             ->where(function (Builder $rows) use ($user, $storeIds, $segments, $from, $to, $own): void {
                 $rows->where(function (Builder $proven) use ($user, $storeIds, $segments, $from, $to, $own): void {
                     $proven->whereBetween('p.effective_business_date', [$from, $to])->whereIn('p.receiving_store_id', $storeIds)
@@ -413,7 +419,15 @@ final class DashboardService
                     // With no receipt evidence, preserve the pre-change registration-based classification and scope.
                     $reference->whereNull('p.effective_at')->whereIn('o.store_id', $storeIds)
                         ->when($own, fn (Builder $query) => $query->where('o.user_id', $user->id));
-                    ReportSegments::constrain($reference, 'p.created_at', $segments);
+                    $reference->where(function (Builder $timing) use ($segments): void {
+                        $timing->where(function (Builder $original) use ($segments): void {
+                            $original->whereNull('root.id');
+                            ReportSegments::constrain($original, 'p.created_at', $segments);
+                        })->orWhere(function (Builder $replacement) use ($segments): void {
+                            $replacement->whereNotNull('root.id');
+                            ReportSegments::constrain($replacement, 'root.created_at', $segments);
+                        });
+                    });
                 });
             });
         $rows = $payments->select('p.payment_method', 'p.amount')->cursor();

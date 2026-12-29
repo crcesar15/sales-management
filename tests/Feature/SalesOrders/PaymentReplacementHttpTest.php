@@ -430,6 +430,27 @@ it('rechecks additional authority, active account, and receiving sale and shift 
     ['colleague shift out of scope', 403], ['store scope revoked', 403], ['inactive account', 401],
 ]);
 
+it('shows only the current application as active on the collection edit page', function (): void {
+    $root = replacementCollect($this->sale);
+    $edit = route('sales-orders.edit', $this->sale);
+    $before = get($edit)->assertOk()->assertInertia()->inertiaProps('order');
+    expect(collect(replacementRows($before['payments']))->sole())->toMatchArray([
+        'id' => $root->id, 'application_status' => 'active',
+    ])->and($before['exact']['outstanding_balance'])->toBe('90.00');
+
+    $show = route('sales-orders.show', $this->sale);
+    $this->actingAs($this->corrector)->from($show)
+        ->post(replacementUrl($this->sale, $root), replacementInput())
+        ->assertRedirect($show)->assertSessionHasNoErrors();
+
+    $order = $this->actingAs($this->collector)->get($edit)->assertOk()->assertInertia()->inertiaProps('order');
+    $payments = collect(replacementRows($order['payments']));
+    expect($payments)->toHaveCount(2)
+        ->and($payments->firstWhere('id', $root->id))->toMatchArray(['application_status' => 'annulled'])
+        ->and($payments->where('application_status', 'active')->sole()['exact']['received_amount'])->toBe('40.00')
+        ->and($order['exact']['outstanding_balance'])->toBe('110.00');
+});
+
 it('does not accept an amount explanation in place of missing independent receipt confirmation', function (): void {
     $root = replacementCollect($this->sale, UploadedFile::fake()->image('a1-unverified.png', 3, 3));
     $receipt = $this->sale->receipts()->sole();

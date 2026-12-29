@@ -18,6 +18,7 @@ use App\Models\User;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use LogicException;
 
 /** @phpstan-type AnnulmentHistory array{kind: 'annulment', payment_id: int, operation_id: string, reason: string, actor_id: int, registered_at: string} */
 final class SalesPaymentAnnulmentService
@@ -65,6 +66,7 @@ final class SalesPaymentAnnulmentService
             }
             if ($shift === null || $this->mode($shift) !== $mode
                 || $payment->annulment()->exists() || $payment->reassignment()->exists()
+                || $payment->supersededByReplacement()->exists() || $payment->introducedByReplacement()->exists()
                 || (int) $receipt?->documentCorrections()->max('version') !== $version) {
                 throw new InvalidArgumentException('The payment or shift has changed. Review it before annulling.');
             }
@@ -97,6 +99,7 @@ final class SalesPaymentAnnulmentService
             return [];
         }
         $sale->loadMissing(['payments.cashRegisterShift.register', 'payments.annulment', 'payments.reassignment',
+            'payments.supersededByReplacement', 'payments.introducedByReplacement',
             'payments.collectionReceipt' => fn ($receipts) => $receipts->withMax('documentCorrections', 'version')]);
         $detail = [];
         foreach ($sale->payments as $payment) {
@@ -108,7 +111,8 @@ final class SalesPaymentAnnulmentService
             $annulment = $payment->annulment;
             $receipt = $payment->collectionReceipt;
             $eligible = false;
-            if ($annulment === null && $payment->reassignment === null && $this->canCorrect($actor)) {
+            if ($annulment === null && $payment->reassignment === null && $payment->supersededByReplacement === null
+                && $payment->introducedByReplacement === null && $this->canCorrect($actor)) {
                 try {
                     $this->originalApplication($sale, $payment, $shift, $receipt);
                     $eligible = true;
@@ -150,17 +154,8 @@ final class SalesPaymentAnnulmentService
         return $history;
     }
 
-    /** @return AnnulmentHistory */
-    private function history(SalesPaymentAnnulment $annulment): array
-    {
-        return [
-            'kind' => 'annulment', 'payment_id' => $annulment->sales_order_payment_id, 'operation_id' => $annulment->operation_id,
-            'reason' => $annulment->reason, 'actor_id' => $annulment->actor_id, 'registered_at' => $annulment->created_at->toISOString() ?? throw new \LogicException('An annulment requires a registration timestamp.'),
-        ];
-    }
-
     /** @return 'open'|'historical'|null */
-    private function mode(CashRegisterShift $shift): ?string
+    public function mode(CashRegisterShift $shift): ?string
     {
         return match ($shift->status) {
             CashRegisterShiftStatus::OPEN => $shift->closed_at === null ? 'open' : null,
@@ -169,7 +164,7 @@ final class SalesPaymentAnnulmentService
     }
 
     /** @param list<int> $stores */
-    private function canSeeSale(User $actor, SalesOrder $sale, array $stores): bool
+    public function canSeeSale(User $actor, SalesOrder $sale, array $stores): bool
     {
         return $actor->status === 'active' && $this->has($actor, PermissionsEnum::SALES_VIEW)
             && in_array($sale->store_id, $stores, true)
@@ -177,24 +172,18 @@ final class SalesPaymentAnnulmentService
     }
 
     /** @param list<int> $stores */
-    private function canSeeShift(User $actor, CashRegisterShift $shift, array $stores): bool
+    public function canSeeShift(User $actor, CashRegisterShift $shift, array $stores): bool
     {
         return $this->has($actor, PermissionsEnum::SHIFTS_VIEW) && in_array($shift->register?->store_id, $stores, true)
             && ($shift->user_id === $actor->id || $this->has($actor, PermissionsEnum::SHIFTS_VIEW_ALL));
     }
 
-    private function canCorrect(User $actor): bool
+    public function canCorrect(User $actor): bool
     {
         return $this->has($actor, PermissionsEnum::SALES_MANAGE) && $this->has($actor, PermissionsEnum::SALES_CORRECT_RECEIPT);
     }
 
-    private function has(User $actor, PermissionsEnum $grant): bool
-    {
-        // At commit this actor is freshly read; do not rely on a cached role map.
-        return $actor->getAllPermissions()->where('guard_name', 'web')->contains('name', $grant->value);
-    }
-
-    private function originalApplication(SalesOrder $sale, SalesOrderPayment $payment, CashRegisterShift $shift, ?SalesReceipt $receipt): BigDecimal
+    public function originalApplication(SalesOrder $sale, SalesOrderPayment $payment, CashRegisterShift $shift, ?SalesReceipt $receipt): BigDecimal
     {
         $missing = 'The payment lacks the original amount or custody evidence required for annulment.';
         $precision = $payment->monetary_precision;
@@ -248,9 +237,10 @@ final class SalesPaymentAnnulmentService
         return $amount;
     }
 
-    private function requiresReceivableCharge(SalesOrder $sale, SalesOrderPayment $payment, BigDecimal $amount): bool
+    public function requiresReceivableCharge(SalesOrder $sale, SalesOrderPayment $payment, BigDecimal $amount, bool $lock = true): bool
     {
-        $entries = $sale->receivableEntries()->where('sales_order_payment_id', $payment->id)->lockForUpdate()->get();
+        $entries = $sale->receivableEntries()->where('sales_order_payment_id', $payment->id)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->get();
         if ($entries->isNotEmpty()) {
             $source = $entries->first();
             if ($entries->count() !== 1 || $source->customer_id !== $sale->customer_id
@@ -271,5 +261,20 @@ final class SalesPaymentAnnulmentService
         }
 
         return true;
+    }
+
+    /** @return AnnulmentHistory */
+    private function history(SalesPaymentAnnulment $annulment): array
+    {
+        return [
+            'kind' => 'annulment', 'payment_id' => $annulment->sales_order_payment_id, 'operation_id' => $annulment->operation_id,
+            'reason' => $annulment->reason, 'actor_id' => $annulment->actor_id, 'registered_at' => $annulment->created_at->toISOString() ?? throw new LogicException('An annulment requires a registration timestamp.'),
+        ];
+    }
+
+    private function has(User $actor, PermissionsEnum $grant): bool
+    {
+        // At commit this actor is freshly read; do not rely on a cached role map.
+        return $actor->getAllPermissions()->where('guard_name', 'web')->contains('name', $grant->value);
     }
 }
