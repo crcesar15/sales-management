@@ -23,7 +23,17 @@ const props = defineProps<{
   annulledPaymentIds?: number[];
 }>();
 
-defineSlots<{ "payment-action"?: (props: { payment: SalesOrderPayment }) => unknown }>();
+defineSlots<{
+  "payment-action"?: (props: { payment: SalesOrderPayment }) => unknown;
+  "recorded-receipt"?: (props: {
+    receipt: SalesReceipt;
+    payment?: SalesOrderPayment;
+    annulledLabel?: string;
+    canReassign: boolean;
+    reassign: (event: MouseEvent) => void;
+    reassignFrom: (trigger: HTMLElement | null, fallback: () => HTMLElement | null) => void;
+  }) => unknown;
+}>();
 
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
@@ -87,6 +97,7 @@ const expandedRecordedReceipts = reactive(new Set<number>());
 const receiptIdPrefix = useId();
 const emptyMessage = computed(() => t(saleDecimal(props.appliedAmount).isZero() ? "No payments" : "No receipts recorded on this sale"));
 let opener: HTMLElement | null = null;
+let resolveOpener: (() => HTMLElement | null) | undefined;
 
 const isIncomplete = (payment: SalesOrderPayment) => !payment.cash_register_shift_id || payment.exact?.received_amount == null;
 const isLegacyCashFallback = (payment: SalesOrderPayment) => payment.payment_method === "cash" && payment.exact?.received_amount == null;
@@ -185,8 +196,21 @@ const compactRows = computed(() => legacyPayments.value.map(payment => {
   return { payment, facts };
 }));
 
+function reassignRecordedPayment(payment: SalesOrderPayment | undefined, event: MouseEvent) {
+  if (payment && canReassign(payment)) openReassignment(payment, event);
+}
+
+function reassignRecordedFrom(payment: SalesOrderPayment | undefined, trigger: HTMLElement | null, fallback: () => HTMLElement | null) {
+  if (payment && canReassign(payment)) selectReassignment(payment, trigger, fallback);
+}
+
 function openReassignment(payment: SalesOrderPayment, event: MouseEvent) {
-  opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  selectReassignment(payment, event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
+}
+
+function selectReassignment(payment: SalesOrderPayment, trigger: HTMLElement | null, fallback?: () => HTMLElement | null) {
+  opener = trigger;
+  resolveOpener = fallback;
   selectedReceipt.value = payment;
 }
 
@@ -194,9 +218,13 @@ async function closeReassignment() {
   const receiptId = selectedReceipt.value?.id;
   selectedReceipt.value = undefined;
   const trigger = opener;
+  const fallback = resolveOpener;
   opener = null;
+  resolveOpener = undefined;
   await nextTick();
-  if (trigger?.isConnected) trigger.focus();
+  if (fallback) {
+    (trigger?.getClientRects().length ? trigger : fallback() ?? paymentTotals.value)?.focus();
+  } else if (trigger?.isConnected) trigger.focus();
   else focusReceiptAction(props.compactReceipts && receiptId !== undefined ? String(receiptId) : undefined);
 }
 
@@ -215,70 +243,78 @@ function paymentMethodLabel(method: PaymentMethod): string {
   <div v-if="recordedRows.length" class="@container">
     <ul role="list" :aria-label="t('Payments')" class="m-0 list-none divide-y divide-surface-200 rounded-md border border-surface-200 p-0 dark:divide-surface-700 dark:border-surface-700">
       <li v-for="{ receipt, payment, paymentFirst, summary } in recordedRows" :key="receipt.id" class="flex min-w-0 flex-col gap-3 p-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="font-semibold">{{ paymentMethodLabel(receipt.payment_method) }}</span>
-            <span v-if="!paymentFirst" class="text-sm text-surface-600 dark:text-surface-300">{{ t("Registered collection #{id}", { id: receipt.id }) }}</span>
-            <span
-              v-if="receipt.sales_order_payment_id !== null" class="text-sm text-surface-600 dark:text-surface-300"
-              :class="{ 'hidden @lg:inline': collapseRecordedReceiptsOnMobile && !paymentFirst }"
+        <slot
+          name="recorded-receipt" :receipt="receipt" :payment="payment"
+          :annulled-label="isAnnulled(payment) ? annulledStatusLabel(payment) : undefined"
+          :can-reassign="Boolean(payment && canReassign(payment))"
+          :reassign="(event: MouseEvent) => reassignRecordedPayment(payment, event)"
+          :reassign-from="(trigger: HTMLElement | null, fallback: () => HTMLElement | null) => reassignRecordedFrom(payment, trigger, fallback)"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold">{{ paymentMethodLabel(receipt.payment_method) }}</span>
+              <span v-if="!paymentFirst" class="text-sm text-surface-600 dark:text-surface-300">{{ t("Registered collection #{id}", { id: receipt.id }) }}</span>
+              <span
+                v-if="receipt.sales_order_payment_id !== null" class="text-sm text-surface-600 dark:text-surface-300"
+                :class="{ 'hidden @lg:inline': collapseRecordedReceiptsOnMobile && !paymentFirst }"
+              >
+                {{ paymentLabel(receipt.sales_order_payment_id, payment) }}
+              </span>
+              <Tag v-if="isAnnulled(payment)" severity="warn" :value="annulledStatusLabel(payment)" />
+              <Tag v-if="receipt.sales_order_payment_id === null" severity="secondary" :value="t('No sale application')" />
+            </div>
+            <Button
+              v-if="payment && canReassign(payment)" type="button" severity="secondary" outlined class="min-h-11 max-w-full"
+              :label="t('Reassign payment application #{id}', { id: payment.id })"
+              :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)"
+            />
+            <slot v-if="payment && !isAnnulled(payment)" name="payment-action" :payment="payment" />
+          </div>
+          <template v-if="collapseRecordedReceiptsOnMobile">
+            <div class="flex flex-wrap items-center justify-between gap-2 @lg:hidden">
+              <span class="text-sm text-surface-600 dark:text-surface-300">{{ t(summary.label) }}</span>
+              <div class="ml-auto flex min-w-0 items-center gap-1">
+                <strong class="min-w-0 text-right tabular-nums wrap-anywhere">{{ summary.amount }}</strong>
+                <Button
+                  type="button" severity="secondary" text rounded class="min-h-11 min-w-11 shrink-0"
+                  :icon="expandedRecordedReceipts.has(receipt.id) ? 'fa fa-chevron-up' : 'fa fa-chevron-down'"
+                  :aria-label="recordedDisclosureLabel(receipt.id)"
+                  :aria-expanded="expandedRecordedReceipts.has(receipt.id)" :aria-controls="recordedDetailsId(receipt.id)"
+                  @click="toggleRecordedReceipt(receipt.id)"
+                />
+              </div>
+            </div>
+          </template>
+          <div
+            :id="recordedDetailsId(receipt.id)" class="min-w-0 flex-col gap-3"
+            :class="collapseRecordedReceiptsOnMobile && !expandedRecordedReceipts.has(receipt.id) ? 'hidden @lg:flex' : 'flex'"
+          >
+            <p v-if="paymentFirst" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+              {{ t("Receipt #{id}", { id: receipt.id }) }}
+            </p>
+            <p
+              v-else-if="collapseRecordedReceiptsOnMobile && receipt.sales_order_payment_id !== null"
+              class="m-0 text-sm text-surface-600 @lg:hidden dark:text-surface-300"
             >
               {{ paymentLabel(receipt.sales_order_payment_id, payment) }}
-            </span>
-            <Tag v-if="isAnnulled(payment)" severity="warn" :value="annulledStatusLabel(payment)" />
-            <Tag v-if="receipt.sales_order_payment_id === null" severity="secondary" :value="t('No sale application')" />
-          </div>
-          <Button
-            v-if="payment && canReassign(payment)" type="button" severity="secondary" outlined class="min-h-11 max-w-full"
-            :label="t('Reassign payment application #{id}', { id: payment.id })"
-            :data-reassign-receipt="payment.id" @click="openReassignment(payment, $event)"
-          />
-          <slot v-if="payment && !isAnnulled(payment)" name="payment-action" :payment="payment" />
-        </div>
-        <template v-if="collapseRecordedReceiptsOnMobile">
-          <div class="flex flex-wrap items-center justify-between gap-2 @lg:hidden">
-            <span class="text-sm text-surface-600 dark:text-surface-300">{{ t(summary.label) }}</span>
-            <div class="ml-auto flex min-w-0 items-center gap-1">
-              <strong class="min-w-0 text-right tabular-nums wrap-anywhere">{{ summary.amount }}</strong>
-              <Button
-                type="button" severity="secondary" text rounded class="min-h-11 min-w-11 shrink-0"
-                :icon="expandedRecordedReceipts.has(receipt.id) ? 'fa fa-chevron-up' : 'fa fa-chevron-down'"
-                :aria-label="recordedDisclosureLabel(receipt.id)"
-                :aria-expanded="expandedRecordedReceipts.has(receipt.id)" :aria-controls="recordedDetailsId(receipt.id)"
-                @click="toggleRecordedReceipt(receipt.id)"
-              />
-            </div>
-          </div>
-        </template>
-        <div
-          :id="recordedDetailsId(receipt.id)" class="min-w-0 flex-col gap-3"
-          :class="collapseRecordedReceiptsOnMobile && !expandedRecordedReceipts.has(receipt.id) ? 'hidden @lg:flex' : 'flex'"
-        >
-          <p v-if="paymentFirst" class="m-0 text-sm text-surface-600 dark:text-surface-300">
-            {{ t("Receipt #{id}", { id: receipt.id }) }}
-          </p>
-          <p
-            v-else-if="collapseRecordedReceiptsOnMobile && receipt.sales_order_payment_id !== null"
-            class="m-0 text-sm text-surface-600 @lg:hidden dark:text-surface-300"
-          >
-            {{ paymentLabel(receipt.sales_order_payment_id, payment) }}
-          </p>
-          <dl class="grid grid-cols-1 gap-x-8 gap-y-2 text-sm @2xl:grid-cols-2">
-            <div
-              v-for="[label, value] in evidence(receipt, payment)" :key="label" class="min-w-0 flex-wrap justify-between gap-x-3 gap-y-1"
-              :class="collapseRecordedReceiptsOnMobile && label === summary.label ? 'hidden @lg:flex' : 'flex'"
+            </p>
+            <dl class="grid grid-cols-1 gap-x-8 gap-y-2 text-sm @2xl:grid-cols-2">
+              <div
+                v-for="[label, value] in evidence(receipt, payment)" :key="label" class="min-w-0 flex-wrap justify-between gap-x-3 gap-y-1"
+                :class="collapseRecordedReceiptsOnMobile && label === summary.label ? 'hidden @lg:flex' : 'flex'"
+              >
+                <dt class="text-surface-600 dark:text-surface-300">{{ t(label) }}</dt>
+                <dd class="m-0 min-w-0 text-right tabular-nums wrap-anywhere">{{ value }}</dd>
+              </div>
+            </dl>
+            <a
+              v-if="receipt.proof_url" :href="receipt.proof_url"
+              class="inline-flex min-h-11 items-center gap-2 self-start rounded text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <dt class="text-surface-600 dark:text-surface-300">{{ t(label) }}</dt>
-              <dd class="m-0 min-w-0 text-right tabular-nums wrap-anywhere">{{ value }}</dd>
-            </div>
-          </dl>
-          <a
-            v-if="receipt.proof_url" :href="receipt.proof_url"
-            class="inline-flex min-h-11 items-center gap-2 self-start rounded text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <i class="fa fa-download" aria-hidden="true" /> {{ t("Download proof for registered collection #{id}", { id: receipt.id }) }}
-          </a>
-        </div>
+              <i class="fa fa-download" aria-hidden="true" /> {{ t("Download proof for registered collection #{id}", { id: receipt.id }) }}
+            </a>
+          </div>
+        </slot>
       </li>
     </ul>
   </div>

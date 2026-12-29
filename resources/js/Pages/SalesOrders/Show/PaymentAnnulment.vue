@@ -12,7 +12,13 @@ import { useDatetimeFormatter } from "@/Composables/useDatetimeFormatter";
 import type { PaymentAnnulmentOffer, SalesOrderPayment } from "@/Types/sales-order-types";
 import { formatSaleAmount } from "@/Utils/salesOrderTotals";
 
-const props = defineProps<{ saleId: number; payment: SalesOrderPayment; offer: PaymentAnnulmentOffer }>();
+const props = defineProps<{
+  saleId: number;
+  payment: SalesOrderPayment;
+  offer: PaymentAnnulmentOffer;
+  collectionNumber?: number;
+  embedded?: boolean;
+}>();
 const { t } = useI18n();
 const { currencyCode } = useCurrencyFormatter();
 const { formatDatetimeWithOffset } = useDatetimeFormatter();
@@ -20,7 +26,12 @@ const toast = useToast();
 const prefix = useId();
 const id = (suffix: string) => `${prefix}-${suffix}`;
 const heading = useTemplateRef<HTMLElement>("heading");
-const title = computed(() => t("Annul payment #{id}", { id: props.payment.id }));
+const title = computed(() => props.collectionNumber === undefined
+  ? t('Annul payment #{id}', { id: props.payment.id })
+  : t('Annul collection {number}', { number: props.collectionNumber }));
+const paymentLabel = computed(() => props.collectionNumber === undefined
+  ? t('Payment #{id}', { id: props.payment.id })
+  : t('Collection {number}', { number: props.collectionNumber }));
 const applied = computed(() => formatSaleAmount(props.payment.exact.amount, currencyCode, props.payment.exact.amount.split(".")[1]?.length ?? 0));
 const visible = shallowRef(false);
 const processing = shallowRef(false);
@@ -28,6 +39,7 @@ const uncertain = shallowRef(false);
 const formError = shallowRef("");
 const selection = shallowRef<{ mode: PaymentAnnulmentOffer["mode"]; version: number; operationId: string }>();
 let opener: HTMLElement | null = null;
+let resolveOpener: (() => HTMLElement | null) | undefined;
 
 const { defineField, errors, resetForm, setErrors, handleSubmit, submitCount } = useForm({
   validationSchema: toTypedSchema(object({
@@ -40,13 +52,20 @@ const [confirmed, confirmedAttrs] = defineField("confirmed", { validateOnModelUp
 const reasonError = computed(() => submitCount.value > 0 ? errors.value.reason : undefined);
 const confirmationError = computed(() => submitCount.value > 0 ? errors.value.confirmed : undefined);
 
-function open(event: MouseEvent) {
-  opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+function open(trigger: HTMLElement | null, fallback?: () => HTMLElement | null) {
+  opener = trigger;
+  resolveOpener = fallback;
   resetForm({ values: { reason: "", confirmed: false } });
   selection.value = { mode: props.offer.mode, version: props.offer.version, operationId: crypto.randomUUID() };
   formError.value = "";
   uncertain.value = false;
   visible.value = true;
+}
+
+defineExpose({ open });
+
+function openStandalone(event: MouseEvent) {
+  open(event.currentTarget instanceof HTMLElement ? event.currentTarget : null);
 }
 
 function focusField(field: string) {
@@ -58,8 +77,9 @@ function focusField(field: string) {
 async function afterHide() {
   resetForm();
   await nextTick();
-  (opener?.isConnected ? opener : heading.value)?.focus();
+  (opener?.getClientRects().length ? opener : resolveOpener?.() ?? heading.value)?.focus();
   opener = null;
+  resolveOpener = undefined;
 }
 
 function reportInvalid(invalid: { reason?: string; confirmed?: string }) {
@@ -104,13 +124,18 @@ const submit = handleSubmit(({ reason }) => {
 </script>
 
 <template>
-  <section :aria-labelledby="id('heading')" class="mt-4 flex min-w-0 flex-col gap-2 border-t border-surface-200 pt-4 dark:border-surface-700">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <section
+    :aria-labelledby="embedded ? undefined : id('heading')"
+    :class="embedded
+      ? (offer.annulment ? 'mt-2 flex min-w-0 flex-col gap-2' : undefined)
+      : 'mt-4 flex min-w-0 flex-col gap-2 border-t border-surface-200 pt-4 dark:border-surface-700'"
+  >
+    <div v-if="!embedded" class="flex flex-wrap items-center justify-between gap-2">
       <h3 :id="id('heading')" ref="heading" tabindex="-1" class="m-0 text-base font-semibold">
-        {{ t("Payment #{id}", { id: payment.id }) }} · {{ applied }}
+        {{ paymentLabel }} · {{ applied }}
       </h3>
       <Tag v-if="offer.annulment" severity="warn" :value="t('Payment annulled')" />
-      <Button v-else-if="offer.can_annul" type="button" severity="danger" outlined :label="title" class="min-h-11 w-full max-w-full sm:w-auto" @click="open" />
+      <Button v-else-if="offer.can_annul" type="button" severity="danger" outlined :label="title" class="min-h-11 w-full max-w-full sm:w-auto" @click="openStandalone" />
     </div>
     <template v-if="offer.annulment">
       <p class="m-0 text-sm whitespace-pre-wrap wrap-anywhere"><strong>{{ t("Reason") }}:</strong> {{ offer.annulment.reason }}</p>

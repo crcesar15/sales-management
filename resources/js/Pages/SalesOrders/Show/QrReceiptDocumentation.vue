@@ -10,7 +10,7 @@ import { route } from "ziggy-js";
 import { useDatetimeFormatter } from "@/Composables/useDatetimeFormatter";
 import type { SalesReceipt, SalesReceiptDocumentation } from "@/Types/sales-order-types";
 
-const props = defineProps<{ saleId: number; receipt: SalesReceipt; documentation: SalesReceiptDocumentation }>();
+const props = defineProps<{ saleId: number; receipt: SalesReceipt; documentation: SalesReceiptDocumentation; collectionNumber?: number }>();
 const { t } = useI18n();
 const toast = useToast();
 const { formatDatetimeWithOffset } = useDatetimeFormatter();
@@ -113,10 +113,10 @@ const submit = handleSubmit((values) => {
 <template>
   <section :id="id('section')" :aria-labelledby="id('heading')" tabindex="-1" class="mt-4 flex min-w-0 flex-col gap-3 border-t border-surface-200 pt-4 dark:border-surface-700">
     <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-      <h3 :id="id('heading')" class="m-0 text-base font-semibold wrap-anywhere">{{ t("QR documentation for collection #{id}", { id: receipt.id }) }}</h3>
+      <h3 :id="id('heading')" class="m-0 text-base font-semibold wrap-anywhere">{{ collectionNumber === undefined ? t('QR documentation for collection #{id}', { id: receipt.id }) : t('QR documentation for collection {number}', { number: collectionNumber }) }}</h3>
       <Button
         v-if="documentation.can_correct" type="button" severity="secondary" outlined
-        class="min-h-11 max-w-full text-left wrap-anywhere" :label="t('Correct QR documentation #{id}', { id: receipt.id })" @click="open"
+        class="min-h-11 max-w-full text-left wrap-anywhere" :label="collectionNumber === undefined ? t('Correct QR documentation #{id}', { id: receipt.id }) : t('Correct QR documentation for collection {number}', { number: collectionNumber })" @click="open"
       />
     </div>
     <p class="m-0 text-sm text-surface-600 wrap-anywhere dark:text-surface-300">
@@ -134,7 +134,7 @@ const submit = handleSubmit((values) => {
       </li>
     </ol>
     <Dialog
-      v-model:visible="visible" modal :header="t('Correct QR documentation #{id}', { id: receipt.id })" :draggable="false"
+      v-model:visible="visible" modal :header="collectionNumber === undefined ? t('Correct QR documentation #{id}', { id: receipt.id }) : t('Correct QR documentation for collection {number}', { number: collectionNumber })" :draggable="false"
       :closable="!processing" :close-on-escape="!processing"
       :close-button-props="{ severity: 'secondary', text: true, rounded: true, class: 'min-h-11 min-w-11' }"
       class="max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-xl" @show="focusField('reference')" @after-hide="afterHide"

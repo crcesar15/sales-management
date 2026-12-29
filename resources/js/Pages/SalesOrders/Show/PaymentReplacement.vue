@@ -15,6 +15,7 @@ import { formatSaleAmount, saleDecimal } from "@/Utils/salesOrderTotals";
 const props = defineProps<{
   saleId: number;
   target: PaymentReplacementTarget;
+  collectionNumber?: number;
   received: string;
   applied: string;
   balance: string;
@@ -136,7 +137,8 @@ const submit = handleSubmit((values) => {
 
 <template>
   <Dialog
-    v-model:visible="visible" modal :header="t('Correct amount for payment #{id}', { id: target.active_payment_id })"
+    v-model:visible="visible" modal
+    :header="collectionNumber === undefined ? t('Correct amount for payment #{id}', { id: target.active_payment_id }) : t('Correct amount for collection {number}', { number: collectionNumber })"
     :draggable="false" :closable="!processing" :close-on-escape="!processing"
     :close-button-props="{ severity: 'secondary', text: true, rounded: true, class: 'min-h-11 min-w-11' }"
     class="max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-xl" @after-hide="emit('closed', saved)"
