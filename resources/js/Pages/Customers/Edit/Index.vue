@@ -6,4 +6,4 @@ import type { Customer } from "@/Types/customer-types";
 defineOptions({ layout: AppLayout });
 const props = defineProps<{ customer: Customer }>();
 </script>
-<template><CustomerForm :customer="props.customer" :submit-url="route('customers.update', props.customer.id)" method="put" /></template>
+<template><CustomerForm list-route="customers" :customer="props.customer" :submit-url="route('customers.update', props.customer.id)" method="put" /></template>

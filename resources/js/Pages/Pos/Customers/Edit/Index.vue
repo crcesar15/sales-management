@@ -14,5 +14,5 @@ function syncSelectedCustomer(payload: CustomerPayload): void {
 }
 </script>
 <template>
-  <div class="min-h-[calc(100dvh-3.5rem)] p-3 sm:p-4 lg:min-h-full lg:p-6"><CustomerForm :customer="props.customer" :back-url="route('pos.customers.index')" :submit-url="route('pos.customers.update', props.customer.id)" method="put" toast-group="pos" @saved="syncSelectedCustomer" /></div>
+  <div class="min-h-[calc(100dvh-3.5rem)] p-3 sm:p-4 lg:min-h-full lg:p-6"><CustomerForm :customer="props.customer" list-route="pos.customers.index" :submit-url="route('pos.customers.update', props.customer.id)" method="put" toast-group="pos" @saved="syncSelectedCustomer" /></div>
 </template>
