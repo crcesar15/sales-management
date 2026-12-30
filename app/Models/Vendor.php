@@ -34,6 +34,8 @@ final class Vendor extends Model
         'meta',
     ];
 
+    protected $hidden = ['fullname_key'];
+
     /** @return BelongsToMany<ProductVariant, $this, Pivot>*/
     public function variants(): BelongsToMany
     {

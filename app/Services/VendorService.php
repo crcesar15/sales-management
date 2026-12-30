@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Vendor;
+use App\Support\VendorNameKey;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 final class VendorService
@@ -56,9 +59,7 @@ final class VendorService
      */
     public function create(array $data): Vendor
     {
-        return DB::transaction(function () use ($data): Vendor {
-            return Vendor::create($data);
-        });
+        return $this->save($data);
     }
 
     /**
@@ -66,11 +67,7 @@ final class VendorService
      */
     public function update(Vendor $vendor, array $data): Vendor
     {
-        return DB::transaction(function () use ($vendor, $data): Vendor {
-            $vendor->update($data);
-
-            return $vendor;
-        });
+        return $this->save($data, $vendor);
     }
 
     public function delete(Vendor $vendor): void
@@ -84,5 +81,57 @@ final class VendorService
         }
 
         DB::transaction(fn () => $vendor->delete());
+    }
+
+    /** @param array<string, mixed> $data */
+    private function save(array $data, ?Vendor $existing = null): Vendor
+    {
+        try {
+            $key = VendorNameKey::fromName((string) $data['fullname']);
+        } catch (InvalidArgumentException) {
+            throw ValidationException::withMessages(['fullname' => __('The supplier name must be valid UTF-8.')]);
+        }
+
+        $this->ensureFullnameAvailable($key, $existing);
+
+        try {
+            return DB::transaction(function () use ($data, $key, $existing): Vendor {
+                // Read the latest attributes so Eloquent computes both dirty fields against the same row.
+                $vendor = $existing === null
+                    ? new Vendor
+                    : Vendor::query()->lockForUpdate()->findOrFail($existing->id);
+                $vendor->fill($data)->setAttribute('fullname_key', $key)->save();
+
+                return $vendor;
+            }, attempts: 3);
+        } catch (UniqueConstraintViolationException $exception) {
+            if ($exception->index === 'vendors_fullname_key_unique'
+                || ($exception->errorInfo[2] ?? null) === 'UNIQUE constraint failed: vendors.fullname_key') {
+                throw $this->duplicateFullname();
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function ensureFullnameAvailable(string $key, ?Vendor $existing): void
+    {
+        $vendors = Vendor::query()->when($existing !== null, fn ($query) => $query->whereKeyNot($existing));
+
+        if ((clone $vendors)->where('fullname_key', $key)->exists()) {
+            throw $this->duplicateFullname();
+        }
+
+        // Legacy rows reserve their names without a backfill or a choice of a duplicate winner.
+        foreach ($vendors->whereNull('fullname_key')->select(['id', 'fullname'])->lazyById() as $vendor) {
+            if (VendorNameKey::fromName($vendor->fullname) === $key) {
+                throw $this->duplicateFullname();
+            }
+        }
+    }
+
+    private function duplicateFullname(): ValidationException
+    {
+        return ValidationException::withMessages(['fullname' => __('This supplier name is already reserved.')]);
     }
 }

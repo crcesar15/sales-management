@@ -11,10 +11,10 @@ final class PurchasePriceHistoryService
     /** @return array<string, mixed> */
     public function history(ProductVariant $variant): array
     {
-        $entries = $variant->replacementCostEvents()->whereNull('invalidated_at')->where('source', '!=', 'legacy')->latest('id')->limit(100)->get();
+        $entries = $variant->replacementCostEvents()->with('vendor:id,fullname')->whereNull('invalidated_at')->where('source', '!=', 'legacy')->latest('id')->limit(100)->get();
         $history = $entries->map(fn ($event): array => [
             'date' => $event->created_at?->toISOString(), 'price' => (float) $event->cost,
-            'po_id' => $event->purchase_order_id, 'vendor_name' => $event->supplier_name,
+            'po_id' => $event->purchase_order_id, 'vendor_name' => $event->operationalSupplierName(),
             'source' => $event->source, 'conversion_factor' => $event->conversion_factor,
         ]);
         $prices = $history->pluck('price');

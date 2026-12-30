@@ -15,12 +15,18 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 final class PriceReviewService
 {
+    private const PRICING_RELATIONS = [
+        'pricingCatalog.vendor', 'pricingCatalog.unit', 'replacementCostEvent.vendor:id,fullname',
+        'catalogEntries.vendor', 'catalogEntries.unit', 'activeSaleUnits', 'product.measurementUnit',
+        'pendingCostReviews', 'recentCostEvents.vendor:id,fullname',
+    ];
+
     public function __construct(private readonly PricingRecommendationService $pricing) {}
 
     /** @return array<string, mixed> */
     public function summary(ProductVariant $variant): array
     {
-        $variant->loadMissing(['pricingCatalog.vendor', 'pricingCatalog.unit', 'replacementCostEvent', 'catalogEntries.vendor', 'catalogEntries.unit', 'activeSaleUnits', 'product.measurementUnit', 'pendingCostReviews', 'recentCostEvents']);
+        $variant->loadMissing(self::PRICING_RELATIONS);
         $event = $variant->replacementCostEvent;
         $offer = $variant->pricingCatalog;
         $target = $variant->margin_value;
@@ -64,7 +70,7 @@ final class PriceReviewService
             'target_type' => $variant->margin_type->value, 'target_value' => $target === null ? null : (float) $target,
             'replacement_cost' => $usableCost === null ? null : (float) $usableCost,
             'legacy_cost' => $variant->purchase_price === null ? null : (float) $variant->purchase_price,
-            'supplier_name' => $event?->supplier_name, 'source' => $event?->source,
+            'supplier_name' => $event?->operationalSupplierName(), 'source' => $event?->source,
             'effective_at' => $event?->created_at?->toISOString(), 'outdated' => $outdated,
             'previous_cost' => $event?->previous_cost === null ? null : (float) $event->previous_cost,
             'change_amount' => $event?->previous_cost === null ? null : (float) $event->cost - (float) $event->previous_cost,
@@ -80,7 +86,7 @@ final class PriceReviewService
                 ...$entry->priceValidityDetails(),
             ])->all(),
             'history' => $variant->recentCostEvents->map(fn (ReplacementCostEvent $entry): array => [
-                'id' => $entry->id, 'cost' => (float) $entry->cost, 'supplier_name' => $entry->supplier_name,
+                'id' => $entry->id, 'cost' => (float) $entry->cost, 'supplier_name' => $entry->operationalSupplierName(),
                 'source' => $entry->source, 'purchase_order_id' => $entry->purchase_order_id,
                 'date' => $entry->created_at?->toISOString(), 'invalidated' => $entry->invalidated_at !== null,
             ])->all(),
@@ -118,7 +124,7 @@ final class PriceReviewService
             ->selectRaw('CASE WHEN unusable_price.offer_id IS NULL THEN replacement_cost END AS current_replacement_cost');
         $query = ProductVariant::query()->fromSub($variants, 'product_variants')->where('status', 'active')->whereHas('product', fn ($q) => $q->where('status', 'active'))
             ->when($storeIds !== null, fn ($q) => $q->whereHas('batches', fn ($b) => $b->whereIn('store_id', $storeIds)))
-            ->with(['product.measurementUnit', 'values.option', 'activeSaleUnits', 'pricingCatalog.vendor', 'pricingCatalog.unit', 'replacementCostEvent', 'catalogEntries.vendor', 'catalogEntries.unit', 'pendingCostReviews', 'recentCostEvents']);
+            ->with([...self::PRICING_RELATIONS, 'values.option']);
         if ($reviewState === 'reviewed') {
             $query->whereHas('replacementCostEvents', fn ($events) => $events->whereNull('invalidated_at')->whereNotNull('reviewed_at')->whereNotNull('previous_cost'));
         }
