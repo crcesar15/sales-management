@@ -268,6 +268,8 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 Apply this convention as each dedicated form is updated. Dialogs, filters and confirmation actions keep their own layouts.
 
+**Keep the divider and actions together.** When a Web form with a divider is short, place this block at the bottom of the available content area, above the page footer and navigation. When content exceeds that area, let the block follow the last section in normal scroll flow. Use the layout's available space rather than a fixed viewport height; never make the form footer fixed or sticky. Apply the pattern progressively to forms with a divider.
+
 **Secondary actions in Web form footers.** In the action row after the form divider, use PrimeVue `severity="contrast"` with `outlined` for every button that would otherwise use `severity="secondary"`, including **Cancelar** and exit actions. Keep the final action solid with its existing severity. Verify the outline and keyboard focus against the actual surface in both themes (see [Accessibility and motion](#15-accessibility-and-motion)). Apply this progressively: only correct existing forms that already have a divider before the action row. Leave `secondary` buttons outside those rows unchanged.
 
 ## 10. Data presentation
