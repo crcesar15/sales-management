@@ -420,7 +420,7 @@ const onSubmit = handleSubmit((values) => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-6xl">
+  <div class="admin-form-page mx-auto flex w-full max-w-6xl flex-1 flex-col">
     <AdminPageHeader :title="t('Edit Product')" class="mb-3 [html:not(.app-dark)_&_.compact-list]:[--p-button-outlined-secondary-color:var(--p-surface-600)]" />
 
     <div v-if="formErrors.length" role="alert" class="mb-4 text-sm text-red-700 dark:text-red-300">
@@ -673,12 +673,14 @@ const onSubmit = handleSubmit((values) => {
           </template>
         </Card>
     </div>
-    <ProductFormActions
-      :saving="saving"
-      :loading="saving || isSubmitting"
-      :disabled="mediaProcessing || isSubmitting || saving || removingOptionValue || variantActionBusy || recoveryRequired || editLocked || recovering"
-      @save="onSubmit"
-    />
+    <div class="mt-auto">
+      <ProductFormActions
+        :saving="saving"
+        :loading="saving || isSubmitting"
+        :disabled="mediaProcessing || isSubmitting || saving || removingOptionValue || variantActionBusy || recoveryRequired || editLocked || recovering"
+        @save="onSubmit"
+      />
+    </div>
     <CreateBrandDialog v-model:show-modal="showBrandEditor" @created="onBrandCreated" />
     <CreateCategoryDialog v-model:show-modal="showCategoryEditor" @created="onCategoryCreated" />
     <CreateMeasurementUnitDialog v-model:show-modal="showMeasurementUnitEditor" @created="onMeasurementUnitCreated" />

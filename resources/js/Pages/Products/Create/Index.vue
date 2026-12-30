@@ -431,7 +431,7 @@ const onSubmit = () => {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-6xl">
+  <div class="admin-form-page mx-auto flex w-full max-w-6xl flex-1 flex-col">
     <AdminPageHeader :title="t('Add Product')" ref="pageHeading" class="mb-3 [html:not(.app-dark)_&_.compact-list]:[--p-button-outlined-secondary-color:var(--p-surface-600)]" />
 
     <div role="status" aria-live="polite" aria-atomic="true" class="sr-only">{{ savedNotice ? t("Product saved. You do not have access to configure its variants.") : "" }}</div>
@@ -591,7 +591,9 @@ const onSubmit = () => {
           </template>
         </Card>
     </div>
-    <ProductFormActions :saving="saving" :loading="saving || isSubmitting" :disabled="mediaProcessing || saving" @save="onSubmit" />
+    <div class="mt-auto">
+      <ProductFormActions :saving="saving" :loading="saving || isSubmitting" :disabled="mediaProcessing || saving" @save="onSubmit" />
+    </div>
 
     <!-- Toggle variant confirmation -->
     <ConfirmDialog group="headless" />

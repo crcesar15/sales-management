@@ -24,7 +24,7 @@ onUnmounted(() => window.removeEventListener("resize", updateMode));
   <div class="layout-wrapper" :class="{ 'layout-sidebar-collapsed': mode === 'wide' && isSidebarCollapsed }">
     <AppSidebar v-if="mode !== 'mobile'" :mode="mode" />
     <div class="layout-main-container">
-      <div class="layout-main">
+      <div class="layout-main has-[>.admin-form-page]:flex has-[>.admin-form-page]:flex-col">
         <slot />
       </div>
       <AppFooter />

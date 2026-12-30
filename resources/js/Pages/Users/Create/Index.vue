@@ -204,7 +204,7 @@ const submit = handleSubmit((values) => {
 </script>
 
 <template>
-  <div class="min-w-0">
+  <div class="admin-form-page flex min-w-0 flex-1 flex-col">
     <AdminPageHeader
       :compact-title="t('Add user')"
       :title="t('Add User')"
@@ -212,7 +212,7 @@ const submit = handleSubmit((values) => {
       :navigation-disabled="saving || isSubmitting"
       class="users-page-header mb-3"
     />
-    <form ref="formElement" class="@container grid min-w-0 grid-cols-2 items-start gap-x-4 wrap-anywhere" novalidate @submit.prevent="submit">
+    <form id="user-create-form" ref="formElement" class="@container grid min-w-0 grid-cols-2 items-start gap-x-4 wrap-anywhere" novalidate @submit.prevent="submit">
       <p class="col-span-full mb-3 text-sm text-surface-600 dark:text-surface-300">{{ t("* Required fields") }}</p>
       <Card class="col-span-full mb-4 border border-surface-200 dark:border-surface-700 !shadow-none">
         <template #title><h2>{{ t("Personal information") }}</h2></template>
@@ -460,11 +460,13 @@ const submit = handleSubmit((values) => {
           </div>
         </template>
       </Card>
-      <hr class="col-span-full my-4 border-t border-surface-200 dark:border-surface-700" />
-      <div class="col-span-full flex justify-end">
-        <Button type="submit" icon="fa fa-save" :label="t(saving ? 'Saving…' : 'Save')" :disabled="saving || isSubmitting" :loading="saving" class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3" />
-      </div>
     </form>
+    <div class="@container mt-auto">
+      <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
+      <div class="flex justify-end">
+        <Button type="submit" form="user-create-form" icon="fa fa-save" :label="t(saving ? 'Saving…' : 'Save')" :disabled="saving || isSubmitting" :loading="saving" class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3" />
+      </div>
+    </div>
   </div>
 </template>
 
