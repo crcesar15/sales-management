@@ -24,11 +24,11 @@ final class StoreCustomerRequest extends FormRequest
         return [
             'first_name' => ['nullable', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['nullable', 'email', 'max:255', 'unique:customers,email'],
+            'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'tax_id' => ['required', 'string', 'max:50', Rule::unique('customers', 'tax_id')],
             'tax_id_name' => ['required', 'string', 'max:100'],
-            'status' => ['required', 'string', 'in:active,inactive'],
+            'status' => ['sometimes', 'required', 'string', 'in:active,inactive'],
         ];
     }
 }

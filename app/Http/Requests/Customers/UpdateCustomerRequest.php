@@ -24,7 +24,7 @@ final class UpdateCustomerRequest extends FormRequest
         return [
             'first_name' => ['nullable', 'string', 'max:100'],
             'last_name' => ['nullable', 'string', 'max:100'],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('customers', 'email')->ignore($this->route('customer'))],
+            'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'tax_id' => ['required', 'string', 'max:50', Rule::unique('customers', 'tax_id')->ignore($this->route('customer'))],
             'tax_id_name' => ['required', 'string', 'max:100'],
