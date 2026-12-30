@@ -15,7 +15,11 @@ final class UpdateVariantVendorsRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::CATALOG_EDIT->value) ?? false;
+        return $this->user()?->canAny([
+            PermissionsEnum::CATALOG_CREATE->value,
+            PermissionsEnum::CATALOG_EDIT->value,
+            PermissionsEnum::CATALOG_DELETE->value,
+        ]) ?? false;
     }
 
     /**

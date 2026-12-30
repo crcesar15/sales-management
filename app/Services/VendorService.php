@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Catalog;
+use App\Models\ReplacementCostEvent;
 use App\Models\Vendor;
 use App\Support\VendorNameKey;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -72,15 +74,25 @@ final class VendorService
 
     public function delete(Vendor $vendor): void
     {
-        if ($vendor->hasPurchaseOrders()) {
-            throw new InvalidArgumentException('Cannot delete vendor: it has associated purchase orders.');
-        }
+        DB::transaction(function () use ($vendor): void {
+            if ($vendor->hasPurchaseOrders()) {
+                throw new InvalidArgumentException('Cannot delete vendor: it has associated purchase orders.');
+            }
+            if ($vendor->receptionOrders()->exists()) {
+                throw new InvalidArgumentException('Cannot delete vendor: it has associated reception orders.');
+            }
+            if (Catalog::query()->whereBelongsTo($vendor)->exists()) {
+                throw new InvalidArgumentException('Cannot delete vendor: it has associated catalog entries.');
+            }
+            if (ReplacementCostEvent::query()->where('vendor_id', $vendor->id)
+                ->where(fn ($query) => $query->whereNotNull('purchase_order_id')->orWhereNotNull('purchase_order_item_id'))
+                ->exists()
+            ) {
+                throw new InvalidArgumentException('Cannot delete vendor: it has associated purchase history.');
+            }
 
-        if ($vendor->hasCatalogEntries()) {
-            throw new InvalidArgumentException('Cannot delete vendor: it has associated catalog entries.');
-        }
-
-        DB::transaction(fn () => $vendor->delete());
+            $vendor->delete();
+        });
     }
 
     /** @param array<string, mixed> $data */

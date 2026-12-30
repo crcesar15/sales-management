@@ -1,6 +1,21 @@
 # Task 02: Vendor Catalog — API
 
-## Endpoints
+## Current offer mutation contract
+
+The following paths are relative to `/api/v1`. The older endpoint examples below are historical and do not define authorization for these routes.
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/vendors/{vendor}/variants/{variant}` | Save one offer by supplier, variant, and unit |
+| PUT | `/vendors/{vendor}/variants` | Save the submitted offers without removing omitted offers |
+| DELETE | `/vendors/{vendor}/variants/{variant}` | Delete unused offers for that supplier and variant |
+| PUT | `/variants/{variant}/vendors` | Synchronize variant offers, including removal of omitted suppliers |
+
+Each actual mutation requires its own grant: `catalog.create`, `catalog.edit`, or `catalog.delete`. A request needing more than one grant must have them all. Missing grants return `403`. History and input violations return `422`. Rejected requests leave all offers and replacement references unchanged.
+
+A saved purchase line, including one in a draft or cancelled order, prevents deletion or reassignment of its offer. Use a separate offer for a different supplier, variant, or purchase unit. Prices and terms can change for future purchases without rewriting existing orders. When an offer specifies a purchase unit, it must be an active purchase unit belonging to the offer's variant.
+
+## Historical endpoint examples
 
 | Method | Path                         | Description                          | Permission     |
 |--------|------------------------------|--------------------------------------|----------------|

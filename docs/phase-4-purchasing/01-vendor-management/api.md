@@ -8,7 +8,7 @@
 | POST   | `/vendors`              | Create vendor                        | vendors.manage  |
 | GET    | `/vendors/{vendor}`     | Show single vendor                   | vendors.manage  |
 | PUT    | `/vendors/{vendor}`     | Update vendor                        | vendors.manage  |
-| DELETE | `/vendors/{vendor}`     | Hard delete (guarded)                | vendors.manage  |
+| DELETE | `/vendors/{vendor}`     | Hard delete when unused              | `vendor.delete` |
 
 ## Query Parameters — GET `/vendors`
 
@@ -54,5 +54,5 @@
 | Status | Scenario                                          |
 |--------|---------------------------------------------------|
 | 422    | Validation failure (email uniqueness, required)   |
-| 409    | Delete blocked — vendor has POs or catalog entries |
+| 422    | API deletion blocked — supplier has offers or saved operations, including drafts and cancellations |
 | 403    | Missing `vendors.manage` permission               |

@@ -13,9 +13,11 @@ use App\Models\ProductVariant;
 use App\Models\Vendor;
 use App\Services\CatalogService;
 use App\Services\VariantService;
+use App\Services\VendorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use InvalidArgumentException;
 
 final class VendorsController extends Controller
 {
@@ -59,11 +61,15 @@ final class VendorsController extends Controller
         return response()->json($vendor, 200);
     }
 
-    public function destroy(Vendor $vendor): Response
+    public function destroy(Vendor $vendor, VendorService $service): Response|JsonResponse
     {
-        $this->authorize(PermissionsEnum::VENDORS_DELETE, auth()->user());
+        $this->authorize(PermissionsEnum::VENDORS_DELETE->value, auth()->user());
 
-        $vendor->delete();
+        try {
+            $service->delete($vendor);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->noContent();
     }
@@ -89,27 +95,36 @@ final class VendorsController extends Controller
 
     public function storeProductVariant(SaveVendorCatalogRequest $request, Vendor $vendor, ProductVariant $variant, CatalogService $service): JsonResponse
     {
-        $this->authorize(PermissionsEnum::CATALOG_CREATE->value, auth()->user());
-
-        $service->saveVendorOffer($vendor->id, $variant->id, $request->validated('record'));
+        try {
+            $service->saveVendorOffer($request->user(), $vendor->id, $variant->id, $request->validated('record'));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return new JsonResponse(['data' => $vendor], 201);
     }
 
     public function updateProductVariants(SaveVendorCatalogRequest $request, Vendor $vendor, CatalogService $service): JsonResponse
     {
-        $this->authorize(PermissionsEnum::CATALOG_EDIT->value, auth()->user());
-
-        $service->updateVendorOffers($vendor->id, $request->validated('variants'));
+        try {
+            $service->updateVendorOffers($request->user(), $vendor->id, $request->validated('variants'));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json($vendor, 200);
     }
 
     public function removeProductVariant(Vendor $vendor, ProductVariant $variant, CatalogService $service): JsonResponse
     {
-        $this->authorize(PermissionsEnum::CATALOG_DELETE->value, auth()->user());
+        $actor = auth()->user();
+        $this->authorize(PermissionsEnum::CATALOG_DELETE->value, $actor);
 
-        $service->removeVendorOffers($vendor->id, $variant->id);
+        try {
+            $service->removeVendorOffers($actor, $vendor->id, $variant->id);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['data' => $vendor], 200);
     }

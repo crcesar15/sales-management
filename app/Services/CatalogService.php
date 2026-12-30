@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\PermissionsEnum;
 use App\Models\Catalog;
 use App\Models\ProductVariant;
+use App\Models\PurchaseOrderProduct;
+use App\Models\ReplacementCostEvent;
+use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 
 final class CatalogService
 {
@@ -32,54 +38,54 @@ final class CatalogService
     public function __construct(private readonly BusinessClock $clock) {}
 
     /** @param list<array<string, mixed>> $products */
-    public function updateVendorOffers(int $vendorId, array $products): void
+    public function updateVendorOffers(User $actor, int $vendorId, array $products): void
     {
-        DB::transaction(function () use ($vendorId, $products): void {
+        DB::transaction(function () use ($actor, $vendorId, $products): void {
             foreach ($products as $product) {
-                $this->saveVendorOffer($vendorId, (int) $product['id'], collect($product)->except('id')->all());
+                $this->saveVendorOffer($actor, $vendorId, (int) $product['id'], Arr::except($product, ['id']));
             }
         });
     }
 
-    public function removeVendorOffers(int $vendorId, int $variantId): void
+    public function removeVendorOffers(User $actor, int $vendorId, int $variantId): void
     {
-        DB::transaction(function () use ($vendorId, $variantId): void {
+        DB::transaction(function () use ($actor, $vendorId, $variantId): void {
             foreach (Catalog::query()->where('vendor_id', $vendorId)->where('product_variant_id', $variantId)->get() as $entry) {
-                $this->delete($entry);
+                $this->deleteAuthorizedOffer($actor, $entry);
             }
         });
     }
 
     /** @param array<string, mixed> $data */
-    public function saveVendorOffer(int $vendorId, int $variantId, array $data): Catalog
+    public function saveVendorOffer(User $actor, int $vendorId, int $variantId, array $data): Catalog
     {
-        return DB::transaction(function () use ($vendorId, $variantId, $data): Catalog {
-            if (isset($data['previous_product_id']) && (int) $data['previous_product_id'] !== $variantId) {
-                $this->removeVendorOffers($vendorId, (int) $data['previous_product_id']);
-            }
-            unset($data['previous_product_id']);
+        return DB::transaction(function () use ($actor, $vendorId, $variantId, $data): Catalog {
+            $previousVariantId = Arr::pull($data, 'previous_product_id');
             $entry = Catalog::query()->where('vendor_id', $vendorId)->where('product_variant_id', $variantId)->where('unit_id', $data['unit_id'] ?? null)->first();
-            $payload = [...$data, 'vendor_id' => $vendorId, 'product_variant_id' => $variantId];
+            $this->authorizeOfferSave($actor, $entry);
+            if ($previousVariantId !== null && (int) $previousVariantId !== $variantId) {
+                $this->removeVendorOffers($actor, $vendorId, (int) $previousVariantId);
+            }
+            $payload = [...Arr::except($data, ['id']), 'vendor_id' => $vendorId, 'product_variant_id' => $variantId];
 
             return $entry === null ? $this->create($payload) : $this->update($entry, $payload);
         });
     }
 
     /** @param list<array{id: int, price: float|int|string, payment_terms?: string|null, details?: string|null}> $vendors */
-    public function syncVariantVendors(ProductVariant $variant, array $vendors): void
+    public function syncVariantVendors(User $actor, ProductVariant $variant, array $vendors): void
     {
-        DB::transaction(function () use ($variant, $vendors): void {
+        DB::transaction(function () use ($actor, $variant, $vendors): void {
             foreach ($variant->catalogEntries()->whereNotIn('vendor_id', array_column($vendors, 'id'))->get() as $entry) {
-                $this->delete($entry);
+                $this->deleteAuthorizedOffer($actor, $entry);
             }
             foreach ($vendors as $vendor) {
-                $entry = $variant->catalogEntries()->where('vendor_id', $vendor['id'])->whereNull('unit_id')->first();
-                $data = ['vendor_id' => $vendor['id'], 'product_variant_id' => $variant->id, 'unit_id' => null, 'price' => $vendor['price'], 'payment_terms' => $vendor['payment_terms'] ?? null, 'details' => $vendor['details'] ?? null];
-                if ($entry === null) {
-                    $this->create($data);
-                } else {
-                    $this->update($entry, $data);
-                }
+                $this->saveVendorOffer($actor, (int) $vendor['id'], $variant->id, [
+                    'unit_id' => null,
+                    'price' => $vendor['price'],
+                    'payment_terms' => $vendor['payment_terms'] ?? null,
+                    'details' => $vendor['details'] ?? null,
+                ]);
             }
         });
     }
@@ -200,13 +206,18 @@ final class CatalogService
         return DB::transaction(function () use ($catalog, $data): Catalog {
             $this->clock->lock();
             $catalog = Catalog::query()->lockForUpdate()->findOrFail($catalog->id);
-            $references = app(ReplacementCostService::class);
-            if ($catalog->priceValidity() !== 'current') {
-                $references->clearUnavailableReferences($catalog->id);
-            }
+            $hadCurrentPrice = $catalog->priceValidity() === 'current';
             $confirm = Arr::pull($data, 'confirm_price', false);
             $markedOutdated = Arr::pull($data, 'is_outdated', false);
             $catalog->fill($data);
+            if ($catalog->isDirty(['vendor_id', 'product_variant_id', 'unit_id'])) {
+                $this->ensureOfferHasNoPurchaseHistory($catalog, 'Cannot change the supplier, variant or purchase unit of an offer with purchase history.');
+            }
+
+            $references = app(ReplacementCostService::class);
+            if (! $hadCurrentPrice) {
+                $references->clearUnavailableReferences($catalog->id);
+            }
             if ($catalog->isDirty('price') || $confirm) {
                 $catalog->renewPrice($this->clock->localNow(locked: true));
             }
@@ -293,8 +304,32 @@ final class CatalogService
     public function delete(Catalog $catalog): void
     {
         DB::transaction(function () use ($catalog): void {
+            $this->ensureOfferHasNoPurchaseHistory($catalog, 'Cannot delete a supplier offer with purchase history.');
             ProductVariant::query()->where('pricing_catalog_id', $catalog->id)->update(['reference_outdated' => true, 'pricing_catalog_id' => null]);
             $catalog->delete();
         });
+    }
+
+    private function authorizeOfferSave(User $actor, ?Catalog $entry): void
+    {
+        $permission = $entry === null ? PermissionsEnum::CATALOG_CREATE : PermissionsEnum::CATALOG_EDIT;
+        Gate::forUser($actor)->authorize($permission->value);
+    }
+
+    private function deleteAuthorizedOffer(User $actor, Catalog $entry): void
+    {
+        Gate::forUser($actor)->authorize(PermissionsEnum::CATALOG_DELETE->value);
+        $this->delete($entry);
+    }
+
+    private function ensureOfferHasNoPurchaseHistory(Catalog $catalog, string $message): void
+    {
+        if (PurchaseOrderProduct::query()->whereBelongsTo($catalog)->exists()
+            || ReplacementCostEvent::query()->where('catalog_id', $catalog->id)
+                ->where(fn ($query) => $query->whereNotNull('purchase_order_id')->orWhereNotNull('purchase_order_item_id'))
+                ->exists()
+        ) {
+            throw new InvalidArgumentException($message);
+        }
     }
 }

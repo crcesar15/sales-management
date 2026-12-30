@@ -109,10 +109,7 @@ final class CatalogController extends Controller
 
     public function vendorStore(Vendor $vendor, StoreCatalogRequest $request): RedirectResponse
     {
-        $data = $request->validated();
-        $data['vendor_id'] = $vendor->id;
-
-        $this->catalogService->create($data);
+        $this->catalogService->create($request->validated());
 
         return redirect()->route('vendors.catalog', $vendor);
     }
@@ -120,6 +117,7 @@ final class CatalogController extends Controller
     public function vendorEdit(Vendor $vendor, Catalog $catalog): InertiaResponse
     {
         $this->authorize(PermissionsEnum::CATALOG_EDIT);
+        abort_unless($catalog->vendor_id === $vendor->id, 404);
 
         $catalog->load([
             'vendor',
@@ -138,8 +136,11 @@ final class CatalogController extends Controller
 
     public function vendorUpdate(Vendor $vendor, Catalog $catalog, UpdateCatalogRequest $request): RedirectResponse
     {
-        abort_unless($catalog->vendor_id === $vendor->id, 404);
-        $this->catalogService->update($catalog, $request->validated());
+        try {
+            $this->catalogService->update($catalog, $request->validated());
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('vendors.catalog', $vendor);
     }
@@ -147,6 +148,7 @@ final class CatalogController extends Controller
     public function vendorDestroy(Vendor $vendor, Catalog $catalog): RedirectResponse
     {
         $this->authorize(PermissionsEnum::CATALOG_DELETE);
+        abort_unless($catalog->vendor_id === $vendor->id, 404);
 
         try {
             $this->catalogService->delete($catalog);

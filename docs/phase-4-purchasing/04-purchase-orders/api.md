@@ -47,10 +47,13 @@
 }
 ```
 
+An inactive or archived supplier cannot receive a new purchase order. Retirement does not block completion of orders already saved under their original conditions; the usual approval and receipt validations still apply.
+
 ## Error Responses
 
 | Status | Scenario                                              |
 |--------|-------------------------------------------------------|
+| 422    | New order's supplier is inactive or archived          |
 | 422    | Item not in vendor's active catalog                   |
 | 409    | Invalid status transition attempted                   |
 | 403    | Missing required permission for action                |

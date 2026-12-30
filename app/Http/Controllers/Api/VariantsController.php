@@ -13,12 +13,14 @@ use App\Http\Resources\Catalog\VariantVendorResource;
 use App\Http\Resources\Product\ProductVariantCollection;
 use App\Http\Resources\Product\VariantSearchCollection;
 use App\Models\ProductVariant;
+use App\Models\User;
 use App\Services\CatalogService;
 use App\Services\PurchasePriceHistoryService;
 use App\Services\SaleAccessService;
 use App\Services\VariantService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 
 final class VariantsController extends Controller
 {
@@ -79,10 +81,16 @@ final class VariantsController extends Controller
     // Update product variant vendors
     public function updateVendors(UpdateVariantVendorsRequest $request, ProductVariant $variant, CatalogService $service): JsonResponse
     {
-        $this->authorize(PermissionsEnum::CATALOG_EDIT->value, $request->user());
         /** @var list<array{id: int, price: float|int|string, payment_terms?: string|null, details?: string|null}> $vendors */
         $vendors = $request->validated('vendors');
-        $service->syncVariantVendors($variant, $vendors);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+
+        try {
+            $service->syncVariantVendors($actor, $variant, $vendors);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['data' => $variant], 200);
     }
