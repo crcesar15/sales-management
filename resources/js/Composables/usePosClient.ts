@@ -73,9 +73,11 @@ export function usePosClient() {
     }
   }
 
-  async function discardCurrentShiftDrafts(): Promise<PosDiscardDraftsResponse> {
+  async function discardCurrentShiftDrafts(saleIds?: number[]): Promise<PosDiscardDraftsResponse> {
     try {
-      const { data } = await apiClient.delete<PosDiscardDraftsResponse>(route("api.v1.pos.session.shift.drafts.discard"));
+      const { data } = await apiClient.delete<PosDiscardDraftsResponse>(route("api.v1.pos.session.shift.drafts.discard"), {
+        data: saleIds === undefined ? undefined : { sale_ids: saleIds },
+      });
       return data;
     } catch (error) {
       handleApiError(error);

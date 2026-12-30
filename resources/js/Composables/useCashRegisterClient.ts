@@ -54,6 +54,15 @@ export function useCashRegisterClient() {
     return data.data;
   }
 
+  async function discardClosingDrafts(id: number, saleIds: number[], reason: string | undefined): Promise<{ discarded_count: number }> {
+    const { data } = await apiClient.patch<{ discarded_count: number }>(
+      route("shifts.drafts.discard", id),
+      { sale_ids: saleIds, reason },
+      { headers: { Accept: "application/json" } },
+    );
+    return data;
+  }
+
   const openShift = (values: InertiaData) => {
     return router.post(route("shifts.open"), values, { preserveScroll: true });
   };
@@ -78,6 +87,7 @@ export function useCashRegisterClient() {
     deleteRegister,
     openShift,
     reviewClosing,
+    discardClosingDrafts,
     closeShift,
     addMovement,
   };

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Card, InputText, Tag, Textarea, useToast } from "primevue";
+import { Button, Card, Dialog, InputText, Tag, Textarea, useToast } from "primevue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
@@ -37,9 +37,10 @@ const { formatDatetime, formatZonedDatetime, formatDateOnly } = useDatetimeForma
 const pageHeader = ref<{ focus: () => void } | null>(null);
 const result = ref<ShiftClosureResult | null>(null);
 const finishing = ref(false);
-const exceptionalReview = ref(false);
+const exceptionalReview = ref(props.forceClose === true);
 const title = computed(() => t(result.value ? "Shift closed" : exceptionalReview.value
-  ? "Confirm exceptional close" : props.forceClose ? "Force Close Shift" : "Close Shift"));
+  ? reviewed.value ? "Confirm exceptional close" : "Force Close Shift"
+  : "Close Shift"));
 const context = computed(() => [
   { label: "Shift", value: `#${props.shift.id}` },
   { label: "Store", value: props.shift.cash_register?.store?.name },
@@ -47,11 +48,27 @@ const context = computed(() => [
   { label: "Cashier", value: props.shift.user?.full_name },
   { label: "Opening Time", value: props.shift.opened_at && formatDatetime(props.shift.opened_at) },
 ].filter(item => item.value));
-const { reviewClosing, closeShift } = useCashRegisterClient();
+const { reviewClosing, closeShift, discardClosingDrafts } = useCashRegisterClient();
 const reviewed = ref<ReviewedShiftClosing | null>(null);
-const { receipts: qrReceipts, attested: qrAttested, reasons: qrReasons, hasPending: hasPendingQr, ready: qrReady, payload: qrPayload }
-  = useQrClosureReview(() => reviewed.value);
-let ordinaryReview: ReviewedShiftClosing | null = null;
+const discardableDraftIds = computed(() => reviewed.value?.discardable_draft_ids ?? []);
+const draftDialogOpen = ref(false);
+const discardingDrafts = ref(false);
+let draftSelection: ReviewedShiftClosing | null = null;
+const draftDiscardForm = useForm({
+  validationSchema: toTypedSchema(object({
+    reason: string().trim()
+      .test("colleague-draft-discard-reason", t("A reason is required to discard another cashier’s drafts."),
+        value => !draftSelection?.draft_discard_requires_reason || !!value)
+      .max(1000, t("Enter no more than 1,000 characters.")),
+  })),
+  initialValues: { reason: "" },
+});
+const [draftDiscardReason, draftDiscardReasonAttrs] = draftDiscardForm.defineField("reason");
+const {
+  receipts: qrReceipts, attested: qrAttested, reasons: qrReasons, hasPending: hasPendingQr, ready: qrReady,
+  payload: qrPayload, confirmedTotal: qrConfirmedTotal, totalError: qrTotalError, validateTotal: validateQrTotal,
+  setTotalError: setQrTotalError, expectedQrTotal, qrTotalDifference, hasTotalDifference: hasQrTotalDifference,
+} = useQrClosureReview(() => reviewed.value);
 let reviewRequest = 0;
 const reviewing = ref<"ordinary" | "exceptional" | null>(null);
 const closing = ref(false);
@@ -81,14 +98,13 @@ const { handleSubmit, errors, defineField, isSubmitting, setErrors, validateFiel
 const [closingBalance, closingBalanceAttrs] = defineField("closing_balance");
 const [closingNotes, closingNotesAttrs] = defineField("closing_notes");
 const [discrepancyReason, discrepancyReasonAttrs] = defineField("discrepancy_reason");
-const busy = computed(() => isSubmitting.value || reviewing.value !== null || closing.value);
+const busy = computed(() => isSubmitting.value || reviewing.value !== null || closing.value || discardingDrafts.value);
 const difference = computed(() => reviewed.value ? new Decimal(reviewed.value.exact.difference) : null);
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
-const timingBlocksOrdinary = computed(() => !!reviewed.value && reviewed.value.closure_timing !== "on_time");
-const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value || hasPendingQr.value);
-const timingGuidance = computed(() => t(reviewed.value?.closure_timing === "late"
-  ? "The business day ended at midnight. Explain the delay even if the cash matches."
-  : "Explain why you are closing without evidence of the original business day."));
+const timingBlocksOrdinary = computed(() => reviewed.value?.closure_timing === "unknown");
+const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value
+  || hasPendingQr.value || hasQrTotalDifference.value);
+const timingGuidance = computed(() => t("Explain why you are closing without evidence of the original business day."));
 const discrepancyLabel = computed(() =>
   !hasDiscrepancy.value ? t("No discrepancy") : difference.value?.gt(0) ? t("Overage") : t("Shortage"),
 );
@@ -171,14 +187,16 @@ async function reportFieldErrors() {
 }
 
 watch(() => props.canForceClose, (allowed) => {
-  if (!allowed && !result.value && (exceptionalReview.value || reviewing.value === "exceptional")) recount();
+  if (!allowed && !result.value && (exceptionalReview.value || reviewing.value === "exceptional")) {
+    exceptionalReview.value = false;
+    recount();
+  }
 });
 
 function recount(): void {
   reviewRequest++;
   confirmationAttempted.value = false;
-  exceptionalReview.value = false;
-  ordinaryReview = null;
+  draftDialogOpen.value = false;
   reviewed.value = null;
   problem.value = "";
   setErrors({ discrepancy_reason: undefined });
@@ -191,14 +209,14 @@ function focusReview(): void {
 }
 
 function backToReview(): void {
-  if (busy.value || !ordinaryReview) return;
-  confirmationAttempted.value = false;
-  exceptionalReview.value = false;
-  reviewed.value = ordinaryReview;
-  ordinaryReview = null;
-  problem.value = "";
-  setErrors({ discrepancy_reason: undefined });
-  void nextTick(focusReview);
+  if (busy.value || props.forceClose) return;
+  const count = reviewed.value?.exact.closing_balance;
+  if (count !== undefined) {
+    void requestReview(count, false);
+  } else {
+    exceptionalReview.value = false;
+    recount();
+  }
 }
 
 async function requestReview(count: string, exceptional: boolean): Promise<void> {
@@ -209,7 +227,8 @@ async function requestReview(count: string, exceptional: boolean): Promise<void>
   try {
     const summary = await reviewClosing(props.shift.id, { closing_balance: count, exceptional });
     if (request !== reviewRequest || (exceptional && !props.canForceClose)) return;
-    if (exceptional) ordinaryReview = reviewed.value;
+    confirmationAttempted.value = false;
+    setErrors({ discrepancy_reason: undefined });
     reviewed.value = summary;
     exceptionalReview.value = exceptional;
     await nextTick();
@@ -234,7 +253,66 @@ function closureError(error: unknown) {
   return axios.isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(error) ? error.response?.data : undefined;
 }
 
-const review = handleSubmit(({ closing_balance }) => requestReview(closing_balance.replace(",", "."), props.forceClose === true), reportFieldErrors);
+const review = handleSubmit(({ closing_balance }) => requestReview(closing_balance.replace(",", "."), exceptionalReview.value), reportFieldErrors);
+
+function openDraftDiscard(): void {
+  if (busy.value || !reviewed.value || !discardableDraftIds.value.length) return;
+  draftSelection = reviewed.value;
+  draftDiscardForm.resetForm();
+  draftDialogOpen.value = true;
+}
+
+function restoreDraftDiscardFocus(): void {
+  if (reviewed.value === draftSelection || reviewing.value) return;
+  if (reviewed.value) focusReview();
+  else focusCount();
+}
+
+function focusDiscardReason(): void {
+  void nextTick(() => document.getElementById("shift-draft-discard-reason")?.focus());
+  toast.add({ severity: "error", summary: t("{count} fields need attention", 1), life: 3000 });
+}
+
+const confirmDraftDiscard = draftDiscardForm.handleSubmit(async ({ reason }) => {
+  const selection = draftSelection;
+  if (!draftDialogOpen.value || !selection || selection !== reviewed.value || busy.value) return;
+  const saleIds = [...(selection.discardable_draft_ids ?? [])];
+  if (!saleIds.length) return;
+  const exceptional = exceptionalReview.value;
+  const request = reviewRequest;
+  discardingDrafts.value = true;
+  let failure = "";
+
+  try {
+    const { discarded_count: discardedCount } = await discardClosingDrafts(
+      props.shift.id, saleIds, selection.draft_discard_requires_reason ? reason : undefined,
+    );
+    toast.add({
+      severity: "success",
+      summary: t("Drafts discarded"),
+      detail: t("{count} drafts were discarded", { count: discardedCount }),
+      life: 3000,
+    });
+  } catch (error) {
+    if (request !== reviewRequest) return;
+    const response = closureError(error);
+    const reasonError = response?.errors?.reason?.[0];
+    if (reasonError) {
+      draftDiscardForm.setFieldError("reason", t(reasonError));
+      focusDiscardReason();
+      return;
+    }
+    failure = t(response?.message || "Unable to discard drafts");
+  } finally {
+    discardingDrafts.value = false;
+  }
+
+  if (request !== reviewRequest) return;
+  draftDialogOpen.value = false;
+  reviewed.value = null;
+  await requestReview(selection.exact.closing_balance, exceptional);
+  if (failure && request + 1 === reviewRequest) problem.value = [failure, problem.value].filter(Boolean).join(" ");
+}, focusDiscardReason);
 
 function reviewExceptional(): void {
   const summary = reviewed.value;
@@ -281,6 +359,12 @@ async function submit(): Promise<void> {
     if (request !== reviewRequest) return;
     const response = closureError(error);
     const fields = response?.errors ?? {};
+    const qrError = fields["qr_review.confirmed_total"]?.[0];
+    if (qrError) {
+      setQrTotalError(t(qrError));
+      void reportFieldErrors();
+      return;
+    }
     if (!fields.discrepancy_reason || fields.closing_balance || fields.closing_notes || fields.review_token) recount();
     setErrors(Object.fromEntries(Object.entries(fields).flatMap(([field, [message]]) => message ? [[field, t(message)]] : [])));
     problem.value = fields.discrepancy_reason && !fields.review_token ? ""
@@ -384,7 +468,7 @@ function finish(): void {
                 <dd><ShiftAmount :amount="result.exact.difference" /></dd>
               </dl>
               <QrClosureEvidence v-if="result.qr_review" :review="result.qr_review" />
-              <p v-if="result.closure_timing === 'late' || (result.closure_timing === 'unknown' && result.business_date)" class="m-0 font-semibold">
+              <p v-if="result.closure_timing === 'late' || result.closure_timing === 'unknown'" class="m-0 font-semibold">
                 {{ t(result.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
               </p>
               <div class="flex flex-col sm:flex-row sm:justify-end">
@@ -397,7 +481,7 @@ function finish(): void {
         <div v-else-if="!reviewed" class="grid min-w-0 items-start gap-4 @min-[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[46rem]:gap-6">
           <Card class="min-w-0">
             <template #content>
-              <form novalidate class="grid min-w-0 gap-4" @submit.prevent="review">
+              <form id="web-shift-count" novalidate class="grid min-w-0 gap-4" @submit.prevent="review">
                 <div class="grid gap-2">
                   <h2 class="m-0 text-xl font-semibold">{{ t("Cash count") }}</h2>
                   <p class="m-0 text-surface-600 dark:text-surface-300">
@@ -437,13 +521,6 @@ function finish(): void {
                     <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ errors.closing_notes }}
                   </small>
                 </div>
-                <div class="flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:justify-end dark:border-surface-700">
-                  <Button
-                    type="button" severity="secondary" outlined class="min-h-11" :label="t('Cancel')"
-                    :disabled="isSubmitting || closing" @click="requestCancel"
-                  />
-                  <Button type="submit" class="min-h-11" :label="t('Review Closing')" :loading="isSubmitting" :disabled="closing" />
-                </div>
               </form>
             </template>
           </Card>
@@ -462,6 +539,14 @@ function finish(): void {
               </p>
             </template>
           </Card>
+          <div class="shift-close-actions flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
+            <Button type="button" severity="secondary" outlined class="min-h-11" :label="t('Cancel')" :disabled="busy" @click="requestCancel" />
+            <Button
+              v-if="exceptionalReview && !forceClose" type="button" severity="secondary" text :label="t('Return to ordinary close')"
+              :disabled="busy" class="min-h-11" @click="backToReview"
+            />
+            <Button type="submit" form="web-shift-count" class="min-h-11" :label="t('Review Closing')" :loading="isSubmitting" :disabled="busy" />
+          </div>
         </div>
 
         <div v-else class="grid min-w-0 items-start gap-4 @min-[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[46rem]:gap-6">
@@ -499,22 +584,6 @@ function finish(): void {
                 <p v-if="reviewed.has_missing_receipt_evidence" class="m-0 text-sm text-surface-600 dark:text-surface-300">
                   {{ t("Some historical cash payments have no receipt evidence. Their applied amounts are included in the cash calculation.") }}
                 </p>
-                <div class="flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:justify-end dark:border-surface-700">
-                  <Button
-                    type="button" severity="secondary" text class="min-h-11"
-                    :label="t(!exceptionalReview && requiresExceptionalReview && !canForceClose && reviewed.open_drafts_count === 0 ? 'Leave without closing' : 'Cancel')"
-                    :disabled="busy" @click="requestCancel"
-                  />
-                  <Button
-                    v-if="exceptionalReview && ordinaryReview"
-                    type="button" severity="secondary" outlined class="min-h-11" :label="t('Back to review')"
-                    :disabled="busy" @click="backToReview"
-                  />
-                  <Button
-                    v-else type="button" severity="secondary" outlined class="min-h-11" :label="t('Recount cash')"
-                    :disabled="busy" @click="recount"
-                  />
-                </div>
               </div>
             </template>
           </Card>
@@ -530,12 +599,17 @@ function finish(): void {
                 </h2>
                 <QrClosureReview
                   v-if="qrReceipts.length" v-model:attested="qrAttested" v-model:reasons="qrReasons"
-                  :receipts="qrReceipts" :disabled="busy"
+                  v-model:confirmed-total="qrConfirmedTotal" :receipts="qrReceipts" :disabled="busy"
+                  :expected-total="expectedQrTotal" :total-difference="qrTotalDifference" :total-error="qrTotalError"
+                  @total-blur="validateQrTotal"
                 />
                 <p v-if="hasPendingQr" role="status" class="m-0 font-medium">
                   {{ t("Unresolved QR receipts require exceptional closure.") }}
                 </p>
-                <template v-if="timingBlocksOrdinary">
+                <p v-if="hasQrTotalDifference" role="status" class="m-0 font-medium">
+                  {{ t("An unresolved QR total difference requires exceptional closure.") }}
+                </p>
+                <template v-if="reviewed.closure_timing !== 'on_time'">
                   <p class="m-0 font-semibold">
                     {{ t(reviewed.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
                   </p>
@@ -543,18 +617,33 @@ function finish(): void {
                     <dt>{{ t("Business day") }}</dt>
                     <dd class="m-0 font-semibold"><time :datetime="reviewed.business_date">{{ formatDateOnly(reviewed.business_date) }}</time></dd>
                   </dl>
-                  <p v-if="reviewed.open_drafts_count === 0 && canForceClose && !exceptionalReview" class="m-0 text-surface-600 dark:text-surface-300">
+                  <p v-if="timingBlocksOrdinary && reviewed.open_drafts_count === 0 && canForceClose && !exceptionalReview" class="m-0 text-surface-600 dark:text-surface-300">
                     {{ timingGuidance }}
                   </p>
                 </template>
-                <p v-if="reviewed.open_drafts_count > 0" role="status" class="m-0 text-surface-600 dark:text-surface-300">
-                  {{ t("{count} saved drafts are still open for this shift", { count: reviewed.open_drafts_count }) }}
-                </p>
+                <div v-if="reviewed.open_drafts_count > 0" class="grid gap-3">
+                  <p role="status" class="m-0 text-surface-600 dark:text-surface-300">
+                    {{ t("{count} saved drafts are still open for this shift", { count: reviewed.open_drafts_count }) }}
+                  </p>
+                  <template v-if="discardableDraftIds.length">
+                    <h3 class="m-0 font-semibold">{{ t("Drafts eligible for discard") }}</h3>
+                    <ul role="list" class="m-0 grid list-none divide-y divide-surface-200 p-0 dark:divide-surface-700">
+                      <li v-for="id in discardableDraftIds" :key="id" class="py-2 tabular-nums">{{ t("Sale #{id}", { id }) }}</li>
+                    </ul>
+                    <Button
+                      type="button" :label="t('Review draft discard')" severity="danger" outlined class="min-h-11 justify-self-start"
+                      :disabled="busy" @click="openDraftDiscard"
+                    />
+                  </template>
+                  <p v-if="reviewed.open_drafts_count > discardableDraftIds.length" class="m-0 text-surface-600 dark:text-surface-300">
+                    {{ t("{count} drafts cannot be discarded here and still block closure.", { count: reviewed.open_drafts_count - discardableDraftIds.length }) }}
+                  </p>
+                </div>
                 <template v-else-if="!exceptionalReview && requiresExceptionalReview">
                   <p v-if="!canForceClose || hasDiscrepancy" class="m-0 text-surface-600 dark:text-surface-300">
                     {{ t(canForceClose
                       ? "Review the receipts and movements before deciding. Closing does not adjust the cash."
-                      : timingBlocksOrdinary || hasPendingQr ? "Ask an authorized person for help today. The shift remains open."
+                      : timingBlocksOrdinary || hasPendingQr || hasQrTotalDifference ? "Ask an authorized person for help today. The shift remains open."
                       : "If the difference persists, ask an authorized person for help today. The shift remains open.") }}
                   </p>
                 </template>
@@ -588,23 +677,89 @@ function finish(): void {
                     {{ t("Confirming will close the shift.") }}
                   </p>
                 </template>
-                <div v-if="reviewed.open_drafts_count === 0" class="grid border-t border-surface-300 pt-4 dark:border-surface-700">
-                  <Button
-                    v-if="exceptionalReview || !requiresExceptionalReview"
-                    type="button" class="min-h-11" :severity="exceptionalReview ? 'danger' : 'primary'"
-                    :label="t(exceptionalReview ? 'Confirm exceptional close' : 'Confirm Close')"
-                    aria-describedby="shift-close-consequence" :disabled="busy || !qrReady" :loading="closing" @click="submit"
-                  />
-                  <Button
-                    v-else-if="canForceClose" type="button" class="min-h-11" :label="t('Review exceptional close')"
-                    :disabled="busy" :loading="reviewing === 'exceptional'" @click="reviewExceptional"
-                  />
-                </div>
               </div>
             </template>
           </Card>
+          <div class="shift-close-actions flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
+            <Button
+              type="button" severity="secondary" text class="min-h-11"
+              :label="t(!exceptionalReview && requiresExceptionalReview && !canForceClose && reviewed.open_drafts_count === 0 ? 'Leave without closing' : 'Cancel')"
+              :disabled="busy" @click="requestCancel"
+            />
+            <Button
+              v-if="exceptionalReview && !forceClose"
+              type="button" severity="secondary" outlined class="min-h-11" :label="t('Back to review')"
+              :disabled="busy" :loading="reviewing === 'ordinary'" @click="backToReview"
+            />
+            <Button
+              type="button" severity="secondary" outlined class="min-h-11" :label="t('Recount cash')"
+              :disabled="busy" @click="recount"
+            />
+            <template v-if="reviewed.open_drafts_count === 0">
+              <Button
+                v-if="exceptionalReview || !requiresExceptionalReview"
+                type="button" class="min-h-11" :severity="exceptionalReview ? 'danger' : 'primary'"
+                :label="t(exceptionalReview ? 'Confirm exceptional close' : 'Confirm Close')"
+                aria-describedby="shift-close-consequence" :disabled="busy || !qrReady" :loading="closing" @click="submit"
+              />
+              <Button
+                v-else-if="canForceClose" type="button" class="min-h-11" :label="t('Review exceptional close')"
+                :disabled="busy" :loading="reviewing === 'exceptional'" @click="reviewExceptional"
+              />
+            </template>
+          </div>
         </div>
       </template>
     </div>
+    <Dialog
+      v-model:visible="draftDialogOpen"
+      modal
+      :header="t('Discard reviewed drafts')"
+      :closable="false"
+      :close-on-escape="!discardingDrafts"
+      :draggable="false"
+      class="w-[calc(100%_-_2rem)] max-w-lg"
+      @after-hide="restoreDraftDiscardFocus"
+    >
+      <form id="shift-draft-discard" class="grid gap-3" novalidate @submit.prevent="confirmDraftDiscard">
+        <p class="m-0">
+          {{ t("Discard the {count} reviewed drafts? This does not close the shift.", { count: discardableDraftIds.length }) }}
+        </p>
+        <div v-if="reviewed?.draft_discard_requires_reason" class="grid gap-2">
+          <label for="shift-draft-discard-reason" class="font-semibold">{{ t("Draft discard reason") }}</label>
+          <p id="shift-draft-discard-hint" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+            {{ t("A reason is required to discard another cashier’s drafts.") }}
+          </p>
+          <Textarea
+            id="shift-draft-discard-reason"
+            v-model="draftDiscardReason" v-bind="draftDiscardReasonAttrs" rows="3" maxlength="1000"
+            aria-required="true" :invalid="!!draftDiscardForm.errors.value.reason" :readonly="discardingDrafts"
+            :aria-describedby="draftDiscardForm.errors.value.reason ? 'shift-draft-discard-hint shift-draft-discard-error' : 'shift-draft-discard-hint'"
+          />
+          <small v-if="draftDiscardForm.errors.value.reason" id="shift-draft-discard-error" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation mr-1" aria-hidden="true" /> {{ draftDiscardForm.errors.value.reason }}
+          </small>
+        </div>
+      </form>
+      <template #footer>
+        <div class="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+          <Button
+            type="button" autofocus severity="secondary" outlined class="min-h-11"
+            :label="t('Discard none (recommended)')" :disabled="discardingDrafts" @click="draftDialogOpen = false"
+          />
+          <Button
+            type="submit" form="shift-draft-discard" severity="danger" class="min-h-11"
+            :label="t('Discard reviewed drafts')" :loading="discardingDrafts" :disabled="discardingDrafts"
+          />
+        </div>
+      </template>
+    </Dialog>
   </section>
 </template>
+
+<style scoped>
+.shift-close-actions:where(html:not(.app-dark) *) {
+  --p-button-outlined-secondary-color: var(--p-surface-600);
+  --p-button-text-secondary-color: var(--p-surface-600);
+}
+</style>

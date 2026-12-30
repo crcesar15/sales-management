@@ -11,10 +11,12 @@ export const closureFlows = {
   Web: {
     trigger: 'Cerrar Turno', reviewPath: `${webPath}/closing-summary`,
     closePath: `${webPath}/close`, exceptionalClosePath: `${webPath}/force-close`,
+    discardPath: `${webPath}/drafts/discard`,
   },
   POS: {
     trigger: 'Cerrar turno', reviewPath: `${posShiftApi}/closing-summary`,
     closePath: `${posShiftApi}/close`, exceptionalClosePath: `${posShiftApi}/close`,
+    discardPath: `${posShiftApi}/drafts`,
   },
 } as const;
 
@@ -101,6 +103,7 @@ export async function openShiftClosurePage(
   surface: keyof typeof closureFlows | 'CurrentClose',
   mayManage = false,
   timing = onTimeClosure,
+  { colleague = false } = {},
 ) {
   const closeGrants = mayManage ? ['shift.close', 'shift.manage'] : ['shift.close'];
   if (surface === 'CurrentClose') {
@@ -121,8 +124,11 @@ export async function openShiftClosurePage(
   const store = { id: 1, name: 'Browser Store' };
   const register = { id: 1, name: 'Browser Register', code: 'BROWSER', is_default: true, store };
   if (surface === 'Web') {
+    const actor = colleague
+      ? { ...cashier, id: 61012, name: 'Browser Supervisor', permissions: ['shift.view', 'shift.view_all', 'shift.manage', 'sale.view'] }
+      : { ...cashier, permissions: ['shift.view', ...closeGrants] };
     await hydrate(page, webPath, 'CashRegisterShifts/Show/Index', {
-      auth: { user: { ...cashier, permissions: ['shift.view', ...closeGrants] } },
+      auth: { user: actor },
       shift: { ...shift, user: { id: cashier.id, full_name: cashier.name }, cash_register: register },
       reconciliation: cashReconciliation,
     }, 2);

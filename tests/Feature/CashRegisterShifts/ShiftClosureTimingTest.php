@@ -26,10 +26,13 @@ beforeEach(function () {
     $this->cashier->stores()->attach($this->register->store_id);
 });
 
-it('enforces the recorded business-day boundary when closing a balanced shift', function (bool $pos, string $confirmationUtc, ?bool $priorExceptional, string $timing) {
+it('records the actual closure timing without bypassing close guards', function (bool $pos, string $confirmationUtc, ?bool $priorExceptional, string $timing, bool $exceptional = false) {
     $cashier = $this->cashier;
     if ($pos) {
-        $cashier->givePermissionTo(Grant::POS_ACCESS, Grant::SHIFTS_MANAGE);
+        $cashier->givePermissionTo(Grant::POS_ACCESS);
+        if ($exceptional) {
+            $cashier->givePermissionTo(Grant::SHIFTS_MANAGE);
+        }
     }
     $guard = $pos ? 'sanctum' : 'web';
     $this->actingAs($cashier, $guard);
@@ -37,7 +40,6 @@ it('enforces the recorded business-day boundary when closing a balanced shift', 
     $legacy = $timing === 'unknown';
     $date = $legacy ? null : '2026-06-08';
     $zone = $legacy ? null : 'America/La_Paz';
-    $exceptional = $timing !== 'on_time';
     $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())];
 
     if ($legacy) {
@@ -87,18 +89,18 @@ it('enforces the recorded business-day boundary when closing a balanced shift', 
     }
     $exact = ['closing_balance' => '100.00', 'expected_closing' => '100.00', 'difference' => '0.00'];
     $summary = $pos ? route('api.v1.pos.session.shift.closing-summary') : route('shifts.closing-summary', $shiftId);
-    $review = function (bool $force, string $reviewTiming) use ($summary, $date, $zone, $exact): string {
-        $response = $this->postJson($summary, ['closing_balance' => '100.00', 'exceptional' => $force])->assertOk()
+    $review = function (bool $force, string $reviewTiming, array $amounts) use ($summary, $date, $zone): string {
+        $response = $this->postJson($summary, ['closing_balance' => $amounts['closing_balance'], 'exceptional' => $force])->assertOk()
             ->assertJsonPath('data.business_date', $date)->assertJsonPath('data.business_timezone', $zone)
             ->assertJsonPath('data.closure_timing', $reviewTiming);
-        expect(Arr::only($response->json('data.exact'), array_keys($exact)))->toEqual($exact);
+        expect(Arr::only($response->json('data.exact'), array_keys($amounts)))->toEqual($amounts);
         $token = $response->json('data.review_token');
         expect($token)->toBeString()->not->toBeEmpty();
 
         return $token;
     };
-    $confirm = function (bool $force, string $token, ?string $reason = null) use ($pos, $shiftId) {
-        $payload = ['closing_balance' => '100.00', 'review_token' => $token, 'discrepancy_reason' => $reason];
+    $confirm = function (bool $force, string $token, ?string $reason = null, string $count = '100.00') use ($pos, $shiftId) {
+        $payload = ['closing_balance' => $count, 'review_token' => $token, 'discrepancy_reason' => $reason];
 
         return $pos
             ? $this->patchJson(route('api.v1.pos.session.shift.close'), $payload + ['exceptional' => $force])
@@ -108,9 +110,9 @@ it('enforces the recorded business-day boundary when closing a balanced shift', 
         Arr::only($detail()->json('props'), ['shift', 'reconciliation', 'corrections', 'comparison']),
         $pos ? $session()->json() : null,
     ];
-    $reject = function (bool $force, string $token, ?string $reason, string $message) use ($confirm, $readState): void {
+    $reject = function (bool $force, string $token, ?string $reason, string $message, string $count = '100.00') use ($confirm, $readState): void {
         $before = $readState();
-        $confirm($force, $token, $reason)->assertUnprocessable()->assertExactJson(['message' => $message]);
+        $confirm($force, $token, $reason, $count)->assertUnprocessable()->assertExactJson(['message' => $message]);
         expect($readState())->toBe($before);
     };
     $reason = $legacy ? 'Original day is unavailable; drawer recounted.' : 'Delay after midnight; drawer recounted.';
@@ -118,7 +120,7 @@ it('enforces the recorded business-day boundary when closing a balanced shift', 
     if ($priorExceptional !== null) {
         $this->travelTo(Carbon::parse('2026-06-09 03:59:45', 'UTC'));
         $this->actingAs($priorExceptional ? $closer : $cashier, $guard);
-        $priorToken = $review($priorExceptional, 'on_time');
+        $priorToken = $review($priorExceptional, 'on_time', $exact);
     }
     $instant = Carbon::parse("2026-06-09 $confirmationUtc", 'UTC');
     $this->travelTo($instant);
@@ -126,15 +128,21 @@ it('enforces the recorded business-day boundary when closing a balanced shift', 
         $reject($priorExceptional, $priorToken, $priorExceptional ? $reason : null,
             'The cash breakdown changed or has not been reviewed. Refresh it and confirm the close again.');
     }
-    if ($exceptional) {
+    if ($legacy) {
         $this->actingAs($cashier, $guard);
-        $reject(false, $review(false, $timing), $reason, $legacy
-            ? 'Ordinary closure requires a known opening business day.'
-            : 'A shift closed after its business day requires exceptional closure.');
+        $reject(false, $review(false, $timing, $exact), $reason, 'Ordinary closure requires a known opening business day.');
     }
 
     $this->actingAs($closer, $guard);
-    $token = $review($exceptional, $timing);
+    if ($timing === 'late' && ! $exceptional) {
+        $short = ['closing_balance' => '99.90', 'difference' => '-0.10'] + $exact;
+        $shortToken = $review(false, $timing, $short);
+        $reject(false, $shortToken, null, 'Ordinary closure requires the counted cash to match the expected closing.', '99.90');
+        $before = $readState();
+        $confirm(true, $shortToken, $reason, '99.90')->assertForbidden()->assertJsonMissingPaths(['data', 'shift']);
+        expect($readState())->toBe($before);
+    }
+    $token = $review($exceptional, $timing, $exact);
     if ($exceptional) {
         $reject(true, $token, " \t ", 'A reason is required for exceptional closure.');
     }
@@ -163,7 +171,7 @@ it('enforces the recorded business-day boundary when closing a balanced shift', 
     }
 })->with(['Web' => [false], 'POS' => [true]])->with([
     'Monday 23:59 ordinary' => ['03:59:45', null, 'on_time'],
-    'Tuesday 00:00 after ordinary review' => ['04:00:00', false, 'late'],
-    'Tuesday 00:15 after exceptional review' => ['04:15:17', true, 'late'],
-    'unknown legacy opening day' => ['04:15:17', null, 'unknown'],
+    'Tuesday 00:15 ordinary after stale pre-midnight review' => ['04:15:17', false, 'late'],
+    'Tuesday 00:15 exceptional after stale pre-midnight review' => ['04:15:17', true, 'late', true],
+    'unknown legacy opening day' => ['04:15:17', null, 'unknown', true],
 ]);

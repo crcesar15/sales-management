@@ -48,6 +48,7 @@ final class CashRegisterShiftService
     public function __construct(
         private readonly ShiftAccessService $shiftAccess,
         private readonly BusinessClock $clock,
+        private readonly SalesOrderService $salesOrders,
     ) {}
 
     /**
@@ -170,6 +171,8 @@ final class CashRegisterShiftService
             $counted = CashRegisterPrecision::validate($closingBalance, null, movement: false);
             [$summary, $reviewToken, $timing, , $qrReceipts] = $this->closingReview($lockedShift, $currentActor, $counted, $exceptional);
 
+            $draftIds = $summary['open_drafts_count'] === 0 ? [] : $this->salesOrders->discardableClosingDraftIds($lockedShift, $currentActor);
+
             return [
                 ...$summary,
                 ...$lockedShift->openingBusinessContext(),
@@ -180,6 +183,10 @@ final class CashRegisterShiftService
                     'difference' => $counted->minus($summary['exact']['expected_closing'])->toString(),
                 ],
                 'review_token' => $reviewToken,
+                ...($draftIds === [] ? [] : [
+                    'discardable_draft_ids' => $draftIds,
+                    'draft_discard_requires_reason' => $lockedShift->user_id !== $currentActor->id,
+                ]),
                 ...($qrReceipts === [] ? [] : ['qr_receipts' => array_map(static fn (array $receipt): array => [
                     'receipt_id' => $receipt['receipt_id'],
                     'received_amount' => $receipt['received_amount'],
@@ -336,11 +343,8 @@ final class CashRegisterShiftService
                 throw new InvalidArgumentException('Ordinary closure requires the counted cash to match the expected closing.');
             }
 
-            $timing = $snapshot['closure_timing'] ?? 'unknown';
-            if (! $exceptional && $timing !== 'on_time') {
-                throw new InvalidArgumentException($timing === 'late'
-                    ? 'A shift closed after its business day requires exceptional closure.'
-                    : 'Ordinary closure requires a known opening business day.');
+            if (! $exceptional && ($snapshot['closure_timing'] ?? 'unknown') === 'unknown') {
+                throw new InvalidArgumentException('Ordinary closure requires a known opening business day.');
             }
 
             if ($exceptional && blank($discrepancyReason)) {
@@ -669,7 +673,23 @@ final class CashRegisterShiftService
             throw new InvalidArgumentException('Unresolved QR receipts require exceptional closure.');
         }
 
-        return ['attested' => true, 'pending' => $review->pending];
+        $attestation = ['attested' => true, 'pending' => $review->pending];
+        if ($review->confirmedTotal !== null) {
+            $expectedTotal = BigDecimal::sum(...array_column($receipts, 'received_amount'));
+            $confirmedTotal = BigDecimal::of($review->confirmedTotal);
+            $difference = $confirmedTotal->minus($expectedTotal);
+            if (! $exceptional && ! $difference->isZero()) {
+                throw new InvalidArgumentException('An unresolved QR total difference requires exceptional closure.');
+            }
+
+            $attestation['aggregate'] = [
+                'expected_total' => $expectedTotal->toString(),
+                'confirmed_total' => $confirmedTotal->toString(),
+                'difference' => $difference->toString(),
+            ];
+        }
+
+        return $attestation;
     }
 
     private function openPosDraftCount(CashRegisterShift $shift): int

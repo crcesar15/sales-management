@@ -130,7 +130,7 @@ final class PosSessionController extends Controller
         $user = $request->user();
 
         try {
-            $discardedCount = $this->posSessionService->discardCurrentShiftDrafts($user);
+            $discardedCount = $this->posSessionService->discardCurrentShiftDrafts($user, $request->saleIds());
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

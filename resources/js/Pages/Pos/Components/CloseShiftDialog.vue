@@ -37,17 +37,20 @@ const { currencyCode } = useCurrencyFormatter();
 const { formatDatetime, formatZonedDatetime, formatDateOnly } = useDatetimeFormatter();
 const titleId = useId();
 const formId = useId();
-const exceptionalReview = ref(false);
-const title = computed(() => t(exceptionalReview.value ? "Confirm exceptional close"
-  : props.exceptional ? "Force Close Shift" : "Close Shift"));
+const exceptionalReview = ref(props.exceptional === true);
+const title = computed(() => t(exceptionalReview.value
+  ? step.value === "review" ? "Confirm exceptional close" : "Force Close Shift"
+  : "Close Shift"));
 const steps = ["count", "review", "complete"] as const;
 const stepLabels = { count: "Count", review: "Review", complete: "Result" } as const;
 const step = ref<(typeof steps)[number]>("count");
 const posClient = usePosClient();
 const summary = ref<ReviewedShiftClosing | null>(null);
-const { receipts: qrReceipts, attested: qrAttested, reasons: qrReasons, hasPending: hasPendingQr, ready: qrReady, payload: qrPayload }
-  = useQrClosureReview(() => summary.value);
-let ordinaryReview: ReviewedShiftClosing | null = null;
+const {
+  receipts: qrReceipts, attested: qrAttested, reasons: qrReasons, hasPending: hasPendingQr, ready: qrReady,
+  payload: qrPayload, confirmedTotal: qrConfirmedTotal, totalError: qrTotalError, validateTotal: validateQrTotal,
+  setTotalError: setQrTotalError, expectedQrTotal, qrTotalDifference, hasTotalDifference: hasQrTotalDifference, resetQrReview,
+} = useQrClosureReview(() => summary.value);
 let reviewRequest = 0;
 const reviewing = ref<"ordinary" | "exceptional" | null>(null);
 const closedShift = ref<PosCloseShiftResponse["shift"] | null>(null);
@@ -55,6 +58,7 @@ const committedQrReview = ref<QrClosureAttestation>();
 const discardingDrafts = ref(false);
 const closing = ref(false);
 const problem = ref("");
+const discardableDraftIds = computed(() => summary.value?.discardable_draft_ids ?? []);
 const formStep = ref<HTMLElement | null>(null);
 const reviewHeading = ref<HTMLElement | null>(null);
 const finishedStep = ref<HTMLElement | null>(null);
@@ -89,11 +93,10 @@ const [discrepancyReason, discrepancyReasonAttrs] = defineField("discrepancy_rea
 
 const difference = computed(() => summary.value ? new Decimal(summary.value.exact.difference) : null);
 const hasDiscrepancy = computed(() => difference.value !== null && !difference.value.isZero());
-const timingBlocksOrdinary = computed(() => !!summary.value && summary.value.closure_timing !== "on_time");
-const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value || hasPendingQr.value);
-const timingGuidance = computed(() => t(summary.value?.closure_timing === "late"
-  ? "The business day ended at midnight. Explain the delay even if the cash matches."
-  : "Explain why you are closing without evidence of the original business day."));
+const timingBlocksOrdinary = computed(() => summary.value?.closure_timing === "unknown");
+const requiresExceptionalReview = computed(() => hasDiscrepancy.value || timingBlocksOrdinary.value
+  || hasPendingQr.value || hasQrTotalDifference.value);
+const timingGuidance = computed(() => t("Explain why you are closing without evidence of the original business day."));
 const discrepancyLabel = computed(() =>
   !hasDiscrepancy.value ? t("No discrepancy") : difference.value?.gt(0) ? t("Overage") : t("Shortage"),
 );
@@ -107,8 +110,8 @@ const canConfirmClose = computed(() => props.allowed && !busy.value && qrReady.v
 watch([visible, () => props.shiftId, () => props.exceptional, () => props.allowed], ([isVisible]) => {
   reviewRequest++;
   confirmationAttempted.value = false;
-  exceptionalReview.value = false;
-  ordinaryReview = null;
+  exceptionalReview.value = props.exceptional;
+  resetQrReview();
   summary.value = null;
   if (!isVisible) return;
   step.value = "count";
@@ -122,7 +125,10 @@ watch([visible, () => props.shiftId, () => props.exceptional, () => props.allowe
 onBeforeUnmount(() => { reviewRequest++; });
 
 watch(() => props.canReviewExceptional, (allowed) => {
-  if (!allowed && step.value !== "complete" && (exceptionalReview.value || reviewing.value === "exceptional")) recount();
+  if (!allowed && step.value !== "complete" && (exceptionalReview.value || reviewing.value === "exceptional")) {
+    exceptionalReview.value = false;
+    recount();
+  }
 });
 
 function focusCount(): void {
@@ -170,8 +176,6 @@ async function reportFieldErrors() {
 function recount(): void {
   reviewRequest++;
   confirmationAttempted.value = false;
-  exceptionalReview.value = false;
-  ordinaryReview = null;
   summary.value = null;
   step.value = "count";
   problem.value = "";
@@ -180,14 +184,14 @@ function recount(): void {
 }
 
 function backToReview(): void {
-  if (busy.value || !ordinaryReview) return;
-  confirmationAttempted.value = false;
-  exceptionalReview.value = false;
-  summary.value = ordinaryReview;
-  ordinaryReview = null;
-  problem.value = "";
-  setErrors({ discrepancy_reason: undefined });
-  void nextTick(() => reviewHeading.value?.focus());
+  if (busy.value || props.exceptional) return;
+  const count = summary.value?.exact.closing_balance;
+  if (count !== undefined) {
+    void requestReview(count, false);
+  } else {
+    exceptionalReview.value = false;
+    recount();
+  }
 }
 
 async function requestReview(count: string, exceptional: boolean): Promise<void> {
@@ -200,7 +204,8 @@ async function requestReview(count: string, exceptional: boolean): Promise<void>
   try {
     const closingSummary = await posClient.reviewClosing({ shift_id: props.shiftId, closing_balance: count, exceptional });
     if (request !== reviewRequest || !props.allowed || (exceptional && !props.canReviewExceptional)) return;
-    if (exceptional) ordinaryReview = summary.value;
+    confirmationAttempted.value = false;
+    setErrors({ discrepancy_reason: undefined });
     summary.value = closingSummary;
     exceptionalReview.value = exceptional;
     step.value = "review";
@@ -222,7 +227,7 @@ async function requestReview(count: string, exceptional: boolean): Promise<void>
 }
 
 const review = handleSubmit(({ closing_balance }) => {
-  if (step.value === "count") return requestReview(closing_balance.replace(",", "."), props.exceptional);
+  if (step.value === "count") return requestReview(closing_balance.replace(",", "."), exceptionalReview.value);
 }, reportFieldErrors);
 
 function reviewExceptional(): void {
@@ -265,6 +270,12 @@ async function confirmClose(): Promise<void> {
   } catch (error) {
     if (request !== reviewRequest) return;
     const { message, fields } = getPosRequestError(error);
+    const qrError = fields["qr_review.confirmed_total"];
+    if (qrError) {
+      setQrTotalError(t(qrError));
+      void reportFieldErrors();
+      return;
+    }
     if (!fields.discrepancy_reason || fields.closing_balance || fields.closing_notes || fields.review_token) recount();
     setErrors(Object.fromEntries(Object.entries(fields).map(([field, detail]) => [field, t(detail)])));
     if (!(await reportFieldErrors())) problem.value = t(fields.review_token ?? message ?? "Unable to close shift");
@@ -273,25 +284,28 @@ async function confirmClose(): Promise<void> {
   }
 }
 
-function discardAllDrafts(): void {
+function confirmDiscardDrafts(): void {
   const reviewed = summary.value;
-  if (!visible.value || !props.allowed || !reviewed || reviewed.open_drafts_count === 0 || discardingDrafts.value) return;
+  if (!visible.value || !props.allowed || !reviewed || busy.value || !discardableDraftIds.value.length) return;
+  const saleIds = [...discardableDraftIds.value];
 
   confirm.require({
-    header: t("Discard all drafts"),
-    message: t("Discard all {count} saved drafts for this shift?", { count: reviewed.open_drafts_count }),
+    header: t("Discard reviewed drafts"),
+    message: t("Discard the {count} reviewed drafts? This does not close the shift.", { count: saleIds.length }),
     icon: "fa fa-triangle-exclamation",
-    rejectLabel: t("Cancel"),
-    acceptLabel: t("Discard all drafts"),
+    rejectLabel: t("Discard none (recommended)"),
+    acceptLabel: t("Discard reviewed drafts"),
     acceptProps: { severity: "danger" },
     defaultFocus: "reject",
     accept: async () => {
-      if (!visible.value || !props.allowed || summary.value !== reviewed || discardingDrafts.value) return;
+      if (!visible.value || !props.allowed || summary.value !== reviewed || busy.value) return;
+      const request = reviewRequest;
+      const exceptional = exceptionalReview.value;
       discardingDrafts.value = true;
+      let failure = "";
 
       try {
-        const { discarded_count: discardedCount } = await posClient.discardCurrentShiftDrafts();
-        if (visible.value && summary.value === reviewed) recount();
+        const { discarded_count: discardedCount } = await posClient.discardCurrentShiftDrafts(saleIds);
         toast.add({
           severity: "success",
           summary: t("Drafts discarded"),
@@ -300,16 +314,18 @@ function discardAllDrafts(): void {
           group: "pos",
         });
       } catch (error) {
-        toast.add({
-          severity: "error",
-          summary: t("Unable to discard drafts"),
-          detail: messageFor(error, t("Unable to discard drafts")),
-          life: 4000,
-          group: "pos",
-        });
+        failure = messageFor(error, t("Unable to discard drafts"));
       } finally {
         discardingDrafts.value = false;
       }
+
+      if (request !== reviewRequest || !visible.value || !props.allowed) return;
+
+      // A stale or failed refresh must never leave the original cohort actionable.
+      summary.value = null;
+      step.value = "count";
+      await requestReview(reviewed.exact.closing_balance, exceptional);
+      if (failure && request + 1 === reviewRequest) problem.value = [failure, problem.value].filter(Boolean).join(" ");
     },
   });
 }
@@ -457,6 +473,17 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
               {{ t("The expected total is shown after counting. Reviewing does not close the shift.") }}
             </p>
           </aside>
+          <div class="flex flex-wrap justify-end gap-2 border-t border-surface-200 pt-3 md:col-span-2 dark:border-surface-700">
+            <Button type="button" severity="secondary" outlined :label="t('Cancel')" :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="requestCancel" />
+            <Button
+              v-if="exceptionalReview && !exceptional" type="button" severity="secondary" text :label="t('Return to ordinary close')"
+              :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="backToReview"
+            />
+            <Button
+              v-if="allowed" type="submit" :form="formId" :label="t('Review Closing')" icon="fa fa-arrow-right" icon-pos="right"
+              :loading="isSubmitting" :disabled="busy" class="min-h-12 flex-1 sm:flex-none"
+            />
+          </div>
         </div>
 
         <div
@@ -507,12 +534,17 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
             </h3>
             <QrClosureReview
               v-if="qrReceipts.length" v-model:attested="qrAttested" v-model:reasons="qrReasons"
-              :receipts="qrReceipts" :disabled="busy"
+              v-model:confirmed-total="qrConfirmedTotal" :receipts="qrReceipts" :disabled="busy"
+              :expected-total="expectedQrTotal" :total-difference="qrTotalDifference" :total-error="qrTotalError"
+              @total-blur="validateQrTotal"
             />
             <p v-if="hasPendingQr" role="status" class="m-0 font-medium">
               {{ t("Unresolved QR receipts require exceptional closure.") }}
             </p>
-            <template v-if="timingBlocksOrdinary">
+            <p v-if="hasQrTotalDifference" role="status" class="m-0 font-medium">
+              {{ t("An unresolved QR total difference requires exceptional closure.") }}
+            </p>
+            <template v-if="summary.closure_timing !== 'on_time'">
               <p class="m-0 font-semibold">
                 {{ t(summary.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
               </p>
@@ -520,38 +552,33 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
                 <dt>{{ t("Business day") }}</dt>
                 <dd class="m-0 font-semibold"><time :datetime="summary.business_date">{{ formatDateOnly(summary.business_date) }}</time></dd>
               </dl>
-              <p v-if="summary.open_drafts_count === 0 && canReviewExceptional && !exceptionalReview" class="m-0 text-surface-700 dark:text-surface-300">
+              <p v-if="timingBlocksOrdinary && summary.open_drafts_count === 0 && canReviewExceptional && !exceptionalReview" class="m-0 text-surface-700 dark:text-surface-300">
                 {{ timingGuidance }}
               </p>
             </template>
-            <div
-              v-if="summary.open_drafts_count > 0"
-              class="flex flex-col gap-3 rounded-md border border-orange-200 bg-orange-50 p-4 dark:border-orange-700 dark:bg-orange-950"
-            >
-              <div class="flex items-start gap-3">
-                <i class="fa fa-triangle-exclamation mt-0.5 text-orange-600 dark:text-orange-300" aria-hidden="true" />
-                <div>
-                  <p class="m-0 text-sm text-orange-800 dark:text-orange-200">
-                    {{ t("{count} saved drafts are still open for this shift", { count: summary.open_drafts_count }) }}
-                  </p>
-                </div>
-              </div>
-              <Button
-                :label="t('Discard all drafts')"
-                icon="fa fa-trash-can"
-                severity="danger"
-                outlined
-                class="min-h-12"
-                :disabled="!allowed || closing"
-                :loading="discardingDrafts"
-                @click="discardAllDrafts"
-              />
+            <div v-if="summary.open_drafts_count > 0" class="flex flex-col gap-3">
+              <p role="status" class="m-0 text-surface-700 dark:text-surface-300">
+                {{ t("{count} saved drafts are still open for this shift", { count: summary.open_drafts_count }) }}
+              </p>
+              <template v-if="discardableDraftIds.length">
+                <h4 class="m-0 font-semibold">{{ t("Drafts eligible for discard") }}</h4>
+                <ul role="list" class="m-0 grid list-none divide-y divide-surface-200 p-0 dark:divide-surface-700">
+                  <li v-for="id in discardableDraftIds" :key="id" class="py-2 tabular-nums">{{ t("Sale #{id}", { id }) }}</li>
+                </ul>
+                <Button
+                  type="button" :label="t('Review draft discard')" severity="danger" outlined class="min-h-12 self-start"
+                  :disabled="!allowed || busy" :loading="discardingDrafts" @click="confirmDiscardDrafts"
+                />
+              </template>
+              <p v-if="summary.open_drafts_count > discardableDraftIds.length" class="m-0 text-surface-700 dark:text-surface-300">
+                {{ t("{count} drafts cannot be discarded here and still block closure.", { count: summary.open_drafts_count - discardableDraftIds.length }) }}
+              </p>
             </div>
             <template v-else-if="!exceptionalReview && requiresExceptionalReview">
               <p v-if="!canReviewExceptional || hasDiscrepancy" class="m-0 text-surface-700 dark:text-surface-300">
                 {{ t(canReviewExceptional
                   ? "Review the receipts and movements before deciding. Closing does not adjust the cash."
-                  : timingBlocksOrdinary || hasPendingQr ? "Ask an authorized person for help today. The shift remains open."
+                  : timingBlocksOrdinary || hasPendingQr || hasQrTotalDifference ? "Ask an authorized person for help today. The shift remains open."
                   : "If the difference persists, ask an authorized person for help today. The shift remains open.") }}
               </p>
             </template>
@@ -583,6 +610,31 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
               <p id="pos-shift-close-consequence" class="m-0 text-surface-700 dark:text-surface-300">{{ t("Confirming will close the shift.") }}</p>
             </template>
           </section>
+          <div class="flex flex-wrap justify-end gap-2 border-t border-surface-200 pt-3 md:col-span-2 dark:border-surface-700">
+            <Button
+              v-if="exceptionalReview && !exceptional" type="button" severity="secondary" outlined :label="t('Back to review')"
+              :disabled="busy" :loading="reviewing === 'ordinary'" class="min-h-12 flex-1 sm:flex-none" @click="backToReview"
+            />
+            <Button
+              type="button" severity="secondary" outlined :label="t('Recount cash')"
+              :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="recount"
+            />
+            <template v-if="summary.open_drafts_count === 0">
+              <Button
+                v-if="exceptionalReview || !requiresExceptionalReview"
+                type="button" :severity="exceptionalReview ? 'danger' : undefined" :label="t(exceptionalReview ? 'Confirm exceptional close' : 'Confirm Close')"
+                aria-describedby="pos-shift-close-consequence" :disabled="!canConfirmClose" :loading="closing" class="min-h-12 flex-1 sm:flex-none" @click="confirmClose"
+              />
+              <Button
+                v-else-if="canReviewExceptional" type="button" :label="t('Review exceptional close')"
+                :disabled="busy" :loading="reviewing === 'exceptional'" class="min-h-12 flex-1 sm:flex-none" @click="reviewExceptional"
+              />
+              <Button
+                v-else type="button" severity="secondary" text :label="t('Leave without closing')"
+                :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="requestCancel"
+              />
+            </template>
+          </div>
         </div>
 
         <section v-else-if="closedShift" class="mx-auto flex max-w-xl flex-col gap-4">
@@ -625,7 +677,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
             <dd class="text-right font-semibold"><ShiftAmount :amount="closedShift.exact.difference" /></dd>
           </dl>
           <QrClosureEvidence v-if="committedQrReview" :review="committedQrReview" />
-          <p v-if="closedShift.closure_timing === 'late' || (closedShift.closure_timing === 'unknown' && closedShift.business_date)" class="m-0 font-semibold">
+          <p v-if="closedShift.closure_timing === 'late' || closedShift.closure_timing === 'unknown'" class="m-0 font-semibold">
             {{ t(closedShift.closure_timing === "late" ? "Closure after the business day" : "The original business day is unknown") }}
           </p>
           <p v-if="closedShift.closing_notes" class="m-0 whitespace-pre-wrap break-words">
@@ -635,7 +687,7 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
       </div>
     </div>
 
-    <template #footer>
+    <template v-if="askingToDiscard || step === 'complete'" #footer>
       <div ref="footerActions" class="mx-auto flex w-full max-w-[60rem] flex-wrap justify-end gap-2 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:gap-3 sm:px-6">
         <template v-if="askingToDiscard">
           <Button type="button" severity="secondary" outlined :label="t('Discard count')" class="min-h-12 flex-1 sm:flex-none" @click="visible = false" />
@@ -643,38 +695,6 @@ function messageFor(error: unknown, fallback = t("Unable to close shift")): stri
             id="pos-keep-counting" type="button" :label="t('Keep counting')"
             class="min-h-12 flex-1 sm:flex-none" @click="keepCounting"
           />
-        </template>
-        <template v-else-if="step === 'count'">
-          <Button type="button" severity="secondary" outlined :label="t('Cancel')" :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="requestCancel" />
-          <Button
-            v-if="allowed" type="submit" :form="formId" :label="t('Review Closing')" icon="fa fa-arrow-right" icon-pos="right"
-            :loading="isSubmitting" class="min-h-12 flex-1 sm:flex-none"
-          />
-        </template>
-        <template v-else-if="step === 'review'">
-          <Button
-            v-if="exceptionalReview && ordinaryReview" type="button" severity="secondary" outlined :label="t('Back to review')"
-            :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="backToReview"
-          />
-          <Button
-            v-else type="button" severity="secondary" outlined :label="t('Recount cash')"
-            :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="recount"
-          />
-          <template v-if="summary?.open_drafts_count === 0">
-            <Button
-              v-if="exceptionalReview || !requiresExceptionalReview"
-              type="button" :severity="exceptionalReview ? 'danger' : undefined" :label="t(exceptionalReview ? 'Confirm exceptional close' : 'Confirm Close')"
-              aria-describedby="pos-shift-close-consequence" :disabled="!canConfirmClose" :loading="closing" class="min-h-12 flex-1 sm:flex-none" @click="confirmClose"
-            />
-            <Button
-              v-else-if="canReviewExceptional" type="button" :label="t('Review exceptional close')"
-              :disabled="busy" :loading="reviewing === 'exceptional'" class="min-h-12 flex-1 sm:flex-none" @click="reviewExceptional"
-            />
-            <Button
-              v-else type="button" severity="secondary" text :label="t('Leave without closing')"
-              :disabled="busy" class="min-h-12 flex-1 sm:flex-none" @click="requestCancel"
-            />
-          </template>
         </template>
         <Button v-else type="button" :label="t('Finish')" class="min-h-12 w-full sm:w-auto" @click="emit('completed')" />
       </div>

@@ -182,13 +182,18 @@ export interface QrClosureReceipt {
   received_amount: string;
 }
 
-export interface QrClosureAttestation {
+export interface QrClosureSubmission {
   attested: true;
   pending: { receipt_id: number; reason: string }[];
+  confirmed_total?: string;
+}
+
+export interface QrClosureAttestation extends Omit<QrClosureSubmission, "confirmed_total"> {
+  aggregate?: { expected_total: string; confirmed_total: string; difference: string };
 }
 
 interface CloseShiftPayload {
-  qr_review?: QrClosureAttestation;
+  qr_review?: QrClosureSubmission;
   review_token: string;
   closing_balance: string;
   closing_notes?: string | null;
@@ -233,6 +238,8 @@ export interface ShiftClosureResult extends Partial<ShiftClosureContext> {
 export interface ReviewedShiftClosing extends Omit<ShiftReconciliation, "qr_review">, ShiftClosureContext {
   qr_receipts?: QrClosureReceipt[];
   review_token: string;
+  discardable_draft_ids?: number[];
+  draft_discard_requires_reason?: boolean;
   exact: ShiftReconciliation["exact"] & {
     expected_closing: string;
     closing_balance: string;

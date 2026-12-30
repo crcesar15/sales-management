@@ -8,6 +8,7 @@ use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PermissionsEnum;
 use App\Http\Requests\CashRegisterMovements\StoreMovementRequest;
 use App\Http\Requests\CashRegisterShifts\CloseShiftRequest;
+use App\Http\Requests\CashRegisterShifts\DiscardShiftDraftsRequest;
 use App\Http\Requests\CashRegisterShifts\ForceCloseShiftRequest;
 use App\Http\Requests\CashRegisterShifts\IndexShiftRequest;
 use App\Http\Requests\CashRegisterShifts\OpenShiftRequest;
@@ -25,6 +26,7 @@ use App\Services\CashRegisterCorrectionService;
 use App\Services\CashRegisterShiftService;
 use App\Services\ReceiptReassignmentService;
 use App\Services\ReportingScopeService;
+use App\Services\SalesOrderService;
 use App\Services\SalesPaymentAnnulmentService;
 use App\Services\SalesPaymentReplacementService;
 use App\Services\ShiftAccessService;
@@ -145,6 +147,23 @@ final class CashRegisterShiftController extends Controller
         }
 
         return response()->json(['data' => $summary]);
+    }
+
+    /** Return the discarded count or reject a stale selection as a whole; never close the shift here. */
+    public function discardDrafts(DiscardShiftDraftsRequest $request, CashRegisterShift $shift, SalesOrderService $salesOrders): JsonResponse
+    {
+        try {
+            $discardedCount = $salesOrders->discardClosingDrafts(
+                $shift,
+                $request->user() ?? abort(401),
+                $request->saleIds(),
+                $request->validated('reason'),
+            );
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['discarded_count' => $discardedCount]);
     }
 
     public function closeShift(CloseShiftRequest $request, CashRegisterShift $shift): RedirectResponse|JsonResponse

@@ -346,6 +346,65 @@ final class SalesOrderService
         });
     }
 
+    /** @return list<int> */
+    public function discardableClosingDraftIds(CashRegisterShift $shift, User $actor): array
+    {
+        if ($shift->status !== CashRegisterShiftStatus::OPEN || ! $this->canDiscardClosingDrafts($shift, $actor)) {
+            return [];
+        }
+
+        $orders = SalesOrder::query()->where('cash_register_shift_id', $shift->id)
+            ->where('status', SalesOrderStatus::DRAFT)->orderBy('id')->get();
+
+        return array_values($orders
+            ->filter(fn (SalesOrder $order): bool => $this->isDiscardableClosingDraft($order, $shift, $actor))
+            ->map(static fn (SalesOrder $order): int => $order->id)->all());
+    }
+
+    public function canDiscardClosingDrafts(CashRegisterShift $shift, User $actor): bool
+    {
+        $grants = $actor->getAllPermissions()->where('guard_name', 'web')->pluck('name');
+        if ($shift->user_id === $actor->id) {
+            return $grants->contains(PermissionsEnum::POS_ACCESS->value)
+                && $this->saleAccess->activeStores($actor, pos: true)->whereKey($shift->register?->store_id)->exists();
+        }
+
+        return $grants->contains(PermissionsEnum::SALES_VIEW->value)
+            && $grants->contains(PermissionsEnum::SALES_VIEW_ALL->value)
+            && $this->shiftAccess->canClose($actor, $shift, exceptional: true)
+            && $this->saleAccess->activeStores($actor)->whereKey($shift->register?->store_id)->exists();
+    }
+
+    /** @param list<int> $saleIds */
+    public function discardClosingDrafts(CashRegisterShift $shift, User $actor, array $saleIds, ?string $reason = null): int
+    {
+        return DB::transaction(function () use ($shift, $actor, $saleIds, $reason): int {
+            // Use the same lock order as checkout, single-draft discard and closing review.
+            $lockedShift = CashRegisterShift::query()->lockForUpdate()->findOrFail($shift->id);
+            $orders = SalesOrder::query()->where('cash_register_shift_id', $lockedShift->id)
+                ->whereKey($saleIds)->orderBy('id')->lockForUpdate()->get();
+
+            // Start non-locking reads only after the sale locks so evidence reads see committed predecessors.
+            $currentActor = User::query()->find($actor->id);
+            abort_if($currentActor === null || $currentActor->status !== 'active', 401);
+            abort_unless($this->canDiscardClosingDrafts($lockedShift, $currentActor), 403);
+            if ($lockedShift->user_id !== $currentActor->id && ($reason === null || mb_trim($reason) === '')) {
+                throw new InvalidArgumentException('A reason is required to discard another cashier’s drafts.');
+            }
+
+            if ($lockedShift->status !== CashRegisterShiftStatus::OPEN || $saleIds === [] || $orders->count() !== count($saleIds)
+                || $orders->contains(fn (SalesOrder $order): bool => ! $this->isDiscardableClosingDraft($order, $lockedShift, $currentActor))) {
+                throw new InvalidArgumentException('The reviewed drafts changed. No drafts were discarded.');
+            }
+
+            foreach ($orders as $order) {
+                $this->applyCancellation($order, $reason ?? 'Discarded in bulk at POS.', $currentActor);
+            }
+
+            return $orders->count();
+        });
+    }
+
     public function discardCurrentPosDrafts(User $actor): int
     {
         return DB::transaction(function () use ($actor): int {
@@ -883,6 +942,15 @@ final class SalesOrderService
             && ! $order->payments()->exists()
             && ! $order->receipts()->exists()
             && ! $order->outgoingReceiptReassignments()->exists();
+    }
+
+    private function isDiscardableClosingDraft(SalesOrder $order, CashRegisterShift $shift, User $actor): bool
+    {
+        return ($shift->user_id === $actor->id
+                ? $this->saleAccess->canResumePos($actor, $order, $shift)
+                : $this->saleAccess->canAttemptExceptionalPosCancellation($actor, $order, $shift)
+                    && $this->saleAccess->canView($actor, $order))
+            && $this->isExceptionallyCancellableDraft($order);
     }
 
     private function isExceptionallyCancellableDraft(SalesOrder $order): bool

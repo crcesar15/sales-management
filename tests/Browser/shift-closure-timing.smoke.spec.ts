@@ -10,7 +10,10 @@ const registration = /(?:2026-01-16|16[/-]01[/-]2026).*:\s*15\b/;
 for (const surface of ['Web', 'POS'] as const) {
   for (const closureTiming of ['late', 'unknown'] as const) {
     for (const mayManage of [true, false]) {
-      test(`${surface} ${closureTiming} at exact equality ${mayManage ? 'requires fresh exceptional review and a reason' : 'escalates without shift.manage'}`, async ({ page }) => {
+      const outcome = closureTiming === 'late'
+        ? `closes ordinarily at 00:15 ${mayManage ? 'with' : 'without'} shift.manage`
+        : mayManage ? 'requires fresh exceptional review and a reason' : 'escalates without shift.manage';
+      test(`${surface} ${closureTiming} at exact equality ${outcome}`, async ({ page }) => {
         await signIn(page);
         const { trigger, reviewPath, closePath, exceptionalClosePath } = closureFlows[surface];
         const late = closureTiming === 'late';
@@ -20,16 +23,17 @@ for (const surface of ['Web', 'POS'] as const) {
           closure_timing: closureTiming,
         };
         const closedAt = '2026-01-16T04:15:00.000000Z'; // 00:15 in the recorded zone, not the original day.
-        const reasonText = late ? 'Volví a contar y confirmé la demora.' : 'Volví a contar; no hay registro del día original.';
+        const reasonText = 'Volví a contar; no hay registro del día original.';
         const ordinaryToken = 'ordinary-timing-review';
         const exceptionalToken = 'exceptional-timing-review';
         const { review, result } = balancedPosClosure('');
         const count = review.exact.closing_balance;
         const exact = { closing_balance: count, expected_closing: review.exact.expected_closing, difference: review.exact.difference };
-        const webResult = webClosureResult(exact, true, 'forced_close', timing, closedAt);
+        const status = late ? 'closed' : 'forced_close';
+        const webResult = webClosureResult(exact, true, status, timing, closedAt);
         const posResult = {
           shift: {
-            ...result.shift, ...timing, status: 'forced_close', closed_at: closedAt, discrepancy_reason: reasonText,
+            ...result.shift, ...timing, status, closed_at: closedAt, discrepancy_reason: late ? null : reasonText,
             user: webResult.data.user, closed_by: webResult.data.closed_by,
           },
           summary: { ...result.summary, ...timing },
@@ -47,8 +51,12 @@ for (const surface of ['Web', 'POS'] as const) {
             const request = route.request();
             confirmations.push(request);
             const payload = request.postDataJSON();
-            if (!mayManage || path !== exceptionalClosePath || (surface === 'POS' && payload.exceptional !== true)
-              || payload.review_token !== exceptionalToken || payload.discrepancy_reason !== reasonText) {
+            const permitted = late
+              ? path === closePath && payload.review_token === ordinaryToken && payload.discrepancy_reason == null
+                && (surface !== 'POS' || payload.exceptional === false)
+              : mayManage && path === exceptionalClosePath && payload.review_token === exceptionalToken
+                && payload.discrepancy_reason === reasonText && (surface !== 'POS' || payload.exceptional === true);
+            if (!permitted) {
               return route.fulfill({ status: 422, json: { message: 'The shift cannot be closed.' } });
             }
             return route.fulfill({ json: surface === 'Web' ? webResult : posResult });
@@ -57,7 +65,7 @@ for (const surface of ['Web', 'POS'] as const) {
         await openShiftClosurePage(page, surface, mayManage, timing);
         const origin = page.url();
         const closure = page.getByRole(surface === 'Web' ? 'region' : 'dialog', {
-          name: /^(Cerrar turno|Confirmar cierre excepcional|Turno cerrado)$/i,
+          name: /^(Cerrar turno|Forzar cierre de turno|Confirmar cierre excepcional|Turno cerrado)$/i,
         });
         const counted = closure.getByRole('textbox', { name: /^Efectivo contado\b/i });
         const button = (name: string) => closure.getByRole('button', { name, exact: true });
@@ -68,7 +76,9 @@ for (const surface of ['Web', 'POS'] as const) {
         const finish = button('Finalizar');
         const step = closure.locator('ol [aria-current="step"]');
         const shiftScope = surface === 'POS' ? { shift_id: shiftId } : {};
-        const success = closure.getByRole('heading', { name: surface === 'Web' ? /^Turno cerrado$/i : /^Turno cerrado forzosamente$/i });
+        const success = closure.getByRole('heading', {
+          name: surface === 'Web' ? /^Turno cerrado$/i : late ? /^Turno cerrado exitosamente$/i : /^Turno cerrado forzosamente$/i,
+        });
 
         await page.getByRole('button', { name: trigger, exact: true }).press('Enter');
         await expect(counted).toBeFocused();
@@ -80,7 +90,8 @@ for (const surface of ['Web', 'POS'] as const) {
         expect(ordinary.method()).toBe('POST');
         expect(ordinary.postDataJSON()).toEqual({ closing_balance: count, exceptional: false, ...shiftScope });
         await expect(closure.getByText('Cierre Esperado', { exact: true })).toBeVisible();
-        await expect(ordinaryConfirm).toBeHidden();
+        if (late) await expect(ordinaryConfirm).toBeEnabled();
+        else await expect(ordinaryConfirm).toBeHidden();
         await expect(closure.getByText(late ? lateExplanation : unknownExplanation)).toBeVisible();
         await expect(closure.getByText(late ? unknownExplanation : lateExplanation)).toBeHidden();
         if (late) {
@@ -94,7 +105,7 @@ for (const surface of ['Web', 'POS'] as const) {
         await expect(success).toBeHidden();
         await expect(finish).toBeHidden();
 
-        if (!mayManage) {
+        if (!late && !mayManage) {
           await expect(closure.getByText('Necesitás ayuda para cerrar', { exact: true })).toBeVisible();
           await expect(closure.getByText(/persona autorizada.*turno sigue abierto/i)).toBeVisible();
           await expect(exceptionalReview).toBeHidden();
@@ -108,34 +119,38 @@ for (const surface of ['Web', 'POS'] as const) {
           return;
         }
 
-        const [fresh] = await Promise.all([
-          page.waitForRequest(r => new URL(r.url()).pathname === reviewPath),
-          exceptionalReview.press('Enter'),
-        ]);
-        expect(fresh.method()).toBe('POST');
-        expect(fresh.postDataJSON()).toEqual({ closing_balance: count, exceptional: true, ...shiftScope });
-        await expect(ordinaryConfirm).toBeHidden();
-        await expect(reason).toHaveAttribute('aria-required', 'true');
-        await reason.fill('   ');
-        await exceptionalConfirm.press('Enter');
-        await expect(reason).toHaveAttribute('aria-invalid', 'true');
-        await expect(reason).toBeFocused();
-        await expect(success).toBeHidden();
-        await expect(finish).toBeHidden();
-        expect(confirmations).toHaveLength(0);
-
-        await reason.fill(reasonText);
+        if (late) {
+          await expect(exceptionalReview).toBeHidden();
+        } else {
+          const [fresh] = await Promise.all([
+            page.waitForRequest(r => new URL(r.url()).pathname === reviewPath),
+            exceptionalReview.press('Enter'),
+          ]);
+          expect(fresh.method()).toBe('POST');
+          expect(fresh.postDataJSON()).toEqual({ closing_balance: count, exceptional: true, ...shiftScope });
+          await expect(ordinaryConfirm).toBeHidden();
+          await expect(reason).toHaveAttribute('aria-required', 'true');
+          await reason.fill('   ');
+          await exceptionalConfirm.press('Enter');
+          await expect(reason).toHaveAttribute('aria-invalid', 'true');
+          await expect(reason).toBeFocused();
+          await expect(success).toBeHidden();
+          await expect(finish).toBeHidden();
+          expect(confirmations).toHaveLength(0);
+          await reason.fill(reasonText);
+        }
         const [response] = await Promise.all([
-          page.waitForResponse(r => new URL(r.url()).pathname === exceptionalClosePath),
-          exceptionalConfirm.press('Enter'),
+          page.waitForResponse(r => new URL(r.url()).pathname === (late ? closePath : exceptionalClosePath)),
+          (late ? ordinaryConfirm : exceptionalConfirm).press('Enter'),
         ]);
         expect(response.status()).toBe(200);
         const request = response.request();
         expect(request.method()).toBe('PATCH');
         if (surface === 'Web') expectWebResultRequest(request);
         expect(request.postDataJSON()).toMatchObject({
-          closing_balance: count, review_token: exceptionalToken, discrepancy_reason: reasonText,
-          ...(surface === 'POS' ? { exceptional: true } : {}),
+          closing_balance: count, review_token: late ? ordinaryToken : exceptionalToken,
+          discrepancy_reason: late ? null : reasonText,
+          ...(surface === 'POS' ? { exceptional: !late } : {}),
         });
         expect(confirmations).toHaveLength(1);
         await expect(success).toBeVisible();
@@ -150,9 +165,11 @@ for (const surface of ['Web', 'POS'] as const) {
         await expect(closingTime).toContainText(late ? 'America/La_Paz' : /\bUTC\b/);
         await expect(closure.getByText('Día comercial', { exact: true })).toBeVisible();
         if (late) {
-          await expect(closure.getByText(originalDay)).toBeVisible();
+          await expect(closure.locator('time[datetime="2026-01-15"]')).toHaveText(originalDay);
+          if (surface === 'Web') await expect(closure.getByText('Cierre ordinario', { exact: true })).toBeVisible();
         } else {
-          await expect(closure.getByText(/^Desconocido$|no se conoce el día comercial original|día comercial (?:original )?desconocido/i)).toBeVisible();
+          await expect(closure.getByText('Desconocido', { exact: true })).toBeVisible();
+          await expect(closure.getByText(unknownExplanation)).toBeVisible();
           await expect(closure.getByText(originalDay)).toBeHidden();
         }
         await expect(ordinaryConfirm).toBeHidden();
@@ -161,7 +178,7 @@ for (const surface of ['Web', 'POS'] as const) {
         await finish.press('Enter');
         await expect(page).toHaveURL(surface === 'Web' ? '/shifts' : '/home');
         await expect(closure).toBeHidden();
-        expect(reviews).toHaveLength(2);
+        expect(reviews).toHaveLength(late ? 1 : 2);
         expect(confirmations).toHaveLength(1);
       });
     }

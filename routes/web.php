@@ -147,6 +147,7 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
     Route::post('/shifts/open', [CashRegisterShiftController::class, 'openShift'])->name('shifts.open');
     Route::get('/shifts/current-close', [CashRegisterShiftController::class, 'currentClose'])->name('shifts.current-close');
     Route::post('/shifts/{shift}/closing-summary', [CashRegisterShiftController::class, 'closingSummary'])->name('shifts.closing-summary');
+    Route::patch('/shifts/{shift}/drafts/discard', [CashRegisterShiftController::class, 'discardDrafts'])->name('shifts.drafts.discard');
     Route::patch('/shifts/{shift}/close', [CashRegisterShiftController::class, 'closeShift'])->name('shifts.close');
     Route::patch('/shifts/{shift}/force-close', [CashRegisterShiftController::class, 'forceCloseShift'])->name('shifts.force-close');
     Route::get('/shifts/{shift}', [CashRegisterShiftController::class, 'show'])->name('shifts.show');

@@ -278,14 +278,21 @@ never count ordinary change twice. Do not import Purchase settlement policy.
 ### Requirement: Count first and review cash and QR separately
 
 The closing interaction SHALL collect the physical count before revealing the
-expected amount. Review differences by recounting and examining payments, change,
-methods and movements. Resolve identified errors before closure without inventing
-their cause. Review QR separately against actual account/provider confirmation;
-cash equality SHALL NOT verify QR.
+expected amount. The same review SHALL allow recounting and an explicit choice
+of authorized exceptional closure when an unresolved difference remains. Review
+payments, change, methods and movements without inventing a cause or creating a
+movement to make the amounts match.
 
-#### Scenario: Cash matches but a recorded QR cannot be confirmed
-- **WHEN** the drawer count equals expected cash but QR review remains unresolved
-- **THEN** cash equality does not resolve the QR incident
+Review the set of attributable QR receipts against actual account/provider
+confirmation, separately from physical cash and without requiring confirmation
+of each ordinary receipt. If an unresolved QR difference is known only for the
+set as a whole, retain it as QR evidence without assigning it to a receipt or
+changing a genuine receipt. Cash equality SHALL NOT verify QR.
+
+#### Scenario: Cash matches but the reviewed QR total differs
+- **WHEN** the drawer count equals expected cash and the operator can confirm only an unresolved QR difference for the set
+- **THEN** ordinary closure remains unavailable and authorized exceptional closure retains the QR difference separately with an explanation
+- **AND** no receipt is selected or changed merely to record that difference
 
 ### Requirement: Ordinary closure without a cash tolerance
 
@@ -322,17 +329,25 @@ configuration-edit authority SHALL NOT substitute for closure authority.
 - **WHEN** the cashier is absent and an authorized responsible actor closes it
 - **THEN** the exceptional close identifies both actors and requires its reason despite zero cash difference
 
-### Requirement: Same-day closure without fabricated automation
+### Requirement: Reconciled ordinary closure after the opening business date
 
-Shifts SHALL close in the day. The operating premise is that a superior with
-required authority is available for exceptional cases. Escalate within that day.
-Do not introduce routine next-day deferral, automatic closure or fabricated/
-backdated closes. Exact business-date boundary and timezone mechanics remain
-design matters.
+When all ordinary requirements are satisfied, passing into the next calendar day
+in the shift's recorded timezone SHALL NOT require exceptional authority or a
+reason by itself. Preserve the opening business date and record and show the
+actual close date and time. An unknown historical opening date or timezone SHALL
+NOT be inferred or treated as a known late shift.
+
+Continue to escalate unresolved end-of-day cases to a responsible actor under
+the applicable exceptional rules. Do not introduce routine next-day deferral,
+automatic closure, fabricated or backdated closes, or reallocation between shifts.
+
+#### Scenario: A reconciled shift closes after midnight
+- **WHEN** a shift opened on the 12th closes at 00:15 on the 13th in its recorded timezone with all ordinary requirements satisfied
+- **THEN** it may close ordinarily and retains the 12th as the opening business date and 00:15 on the 13th as the actual close time
 
 #### Scenario: An unresolved difference requires escalation
 - **WHEN** ordinary closure cannot proceed at the end of the day
-- **THEN** the available authorized superior reviews and closes exceptionally in that day without a false count
+- **THEN** the authorized actor follows the existing exceptional review and reason requirements without a false count
 
 ### Requirement: Resolve drafts before either closure path
 
@@ -341,12 +356,23 @@ The original cashier MAY complete or explicitly discard eligible drafts under
 POS rules, retaining cancelled history. For an absent cashier, a responsible
 actor with `shift.manage` and required store/shift/sale consultation access MAY
 expressly cancel only unpaid, undelivered drafts with mandatory reason and
-retained original/action actors. Do not automatically cancel on Close, take over
-checkout, relocate drafts or dispose of paid/delivered sales through this exception.
+retained original/action actors.
 
-#### Scenario: An absent cashier left two unpaid drafts
-- **WHEN** an authorized responsible actor explicitly cancels both with reason before exceptional closure
-- **THEN** the cancelled records remain and no checkout takeover or automatic financial/stock movement is inferred
+The closing review SHALL distinguish eligible drafts from remaining blockers.
+The operator MAY confirm the displayed eligible group in one explicit action,
+separate from closing, under the existing applicable authority and reason rules.
+Revalidate the confirmed group before applying any discard. If any member is no
+longer eligible, discard none, show the updated list and require a new confirmation.
+Do not automatically cancel on Close, take over checkout, relocate drafts or
+dispose of paid/delivered sales through this exception.
+
+#### Scenario: An absent cashier left two eligible drafts and a blocker
+- **WHEN** an authorized responsible actor confirms the two eligible drafts with a reason before exceptional closure
+- **THEN** both cancelled records remain, the blocker still prevents close, and no checkout takeover or automatic financial/stock movement is inferred
+
+#### Scenario: One confirmed draft becomes ineligible
+- **WHEN** a member of the displayed group has a recorded collection by the time the group is confirmed
+- **THEN** no draft in that group is discarded and the operator must review the updated list
 
 ### Requirement: Preserve real differences without inferred fault or debt
 

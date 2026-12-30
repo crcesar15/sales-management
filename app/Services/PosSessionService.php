@@ -84,11 +84,14 @@ final class PosSessionService
         return $shift->fresh(['register.store', 'cashier']) ?? $shift;
     }
 
-    public function discardCurrentShiftDrafts(User $user): int
+    /** @param list<int>|null $saleIds */
+    public function discardCurrentShiftDrafts(User $user, ?array $saleIds = null): int
     {
-        $this->requiredCurrentShift($user);
+        $shift = $this->requiredCurrentShift($user);
 
-        return $this->salesOrderService->discardCurrentPosDrafts($user);
+        return $saleIds === null
+            ? $this->salesOrderService->discardCurrentPosDrafts($user)
+            : $this->salesOrderService->discardClosingDrafts($shift, $user, $saleIds);
     }
 
     /** @return ShiftReconciliation */
