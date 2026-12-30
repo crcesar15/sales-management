@@ -1,4 +1,3 @@
-import type { VendorPayload } from "@app-types/vendor-types";
 import { useApi } from "@composables/useApi";
 import { route } from "ziggy-js";
 import type { AxiosResponse } from "axios";
@@ -20,14 +19,6 @@ export function useVendorClient() {
     return await apiClient.get(route("api.v1.vendors.show", id));
   };
 
-  const storeVendorApi = async (vendor: VendorPayload) => {
-    return await apiClient.post(route("api.v1.vendors.store"), vendor);
-  };
-
-  const updateVendorApi = async (id: number, vendor: VendorPayload) => {
-    return await apiClient.put(route("api.v1.vendors.update", id), vendor);
-  };
-
   const destroyVendorApi = async (id: number) => {
     return await apiClient.delete(route("api.v1.vendors.destroy", id));
   };
@@ -36,8 +27,6 @@ export function useVendorClient() {
     loading,
     fetchVendorsApi,
     showVendorApi,
-    storeVendorApi,
-    updateVendorApi,
     destroyVendorApi,
   };
 }

@@ -7,8 +7,6 @@ namespace App\Http\Controllers\Api;
 use App\Enums\PermissionsEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Vendors\SaveVendorCatalogRequest;
-use App\Http\Requests\Api\Vendors\StoreVendorRequest;
-use App\Http\Requests\Api\Vendors\UpdateVendorRequest;
 use App\Http\Resources\ApiCollection;
 use App\Http\Resources\Vendor\VendorCatalogCollection;
 use App\Models\ProductVariant;
@@ -57,24 +55,6 @@ final class VendorsController extends Controller
     public function show(Vendor $vendor): JsonResponse
     {
         $this->authorize(PermissionsEnum::VENDORS_VIEW, auth()->user());
-
-        return response()->json($vendor, 200);
-    }
-
-    public function store(StoreVendorRequest $request): JsonResponse
-    {
-        $this->authorize(PermissionsEnum::VENDORS_CREATE->value, auth()->user());
-
-        $vendor = Vendor::query()->create($request->validated());
-
-        return response()->json($vendor, 201);
-    }
-
-    public function update(UpdateVendorRequest $request, Vendor $vendor): JsonResponse
-    {
-        $this->authorize(PermissionsEnum::VENDORS_EDIT->value, auth()->user());
-
-        $vendor->update($request->validated());
 
         return response()->json($vendor, 200);
     }

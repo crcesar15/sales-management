@@ -97,8 +97,6 @@ Route::group(['middleware' => ['auth:sanctum', 'account.access', 'password.chang
     // Routes for Vendors
     Route::get('/vendors', [VendorsController::class, 'index'])->name('vendors');
     Route::get('/vendors/{vendor}', [VendorsController::class, 'show'])->name('vendors.show');
-    Route::post('/vendors', [VendorsController::class, 'store'])->name('vendors.store');
-    Route::put('/vendors/{vendor}', [VendorsController::class, 'update'])->name('vendors.update');
     Route::delete('/vendors/{vendor}', [VendorsController::class, 'destroy'])->name('vendors.destroy');
 
     // Routes for Vendor Products
