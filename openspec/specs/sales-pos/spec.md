@@ -207,20 +207,52 @@ independently by the first-save rule.
 
 ### Requirement: Guarded administrative cancellation and retained POS discard
 
-Administrative cancellation SHALL require no handover, no recorded payments,
-applicable authority and a mandatory reason. It SHALL retain the sale rather
-than physically delete it or manufacture stock/financial movements. A sale with
-advances SHALL use the guarded correction rules instead. Discarding a saved POS
-draft SHALL likewise retain a cancelled record rather than physically delete it;
-detailed POS reason-entry and shift-close interactions remain deferred.
+Administrative cancellation SHALL require no handover, applicable authority and
+scope, and a reason. It SHALL retain the cancelled sale and SHALL NOT reverse
+stock or leave the sale collectible. A draft or validated sale without payments
+SHALL NOT generate a financial movement on cancellation.
+
+A validated administrative sale with an advance SHALL be cancelled only when
+the authorized operator attests that the full valid amount received has already
+been returned. In the same action, the operator SHALL record the exact outgoing
+amounts by cash and QR. Their sum SHALL equal the full advance established by
+verifiable receipt evidence. The outgoing methods MAY differ from the incoming
+methods. Cancellation SHALL NOT execute a payment, accept a partial or pending
+return, transfer the advance, or infer an amount when the evidence is insufficient.
+
+The cancellation and its return record SHALL be saved together and recorded
+only once. The original collections, proofs and frozen shift closings SHALL
+remain unchanged, even if the receiving shift is closed. An outgoing cash
+amount SHALL count once against the operator's selected open shift for the
+affected drawer at the sale's store, and SHALL appear there as a read-only cash
+outflow, not a separate manual movement. A QR-only return SHALL NOT require an
+open shift or affect a cash drawer. A closed or ineligible selected cash shift
+SHALL NOT be replaced by another shift when submitting the cancellation.
+
+Discarding a saved POS draft SHALL likewise retain a cancelled record rather
+than physically delete it; detailed POS reason-entry and shift-close
+interactions remain deferred.
 
 #### Scenario: Cancelling a validated sale without payments
 - **WHEN** an authorized actor supplies a reason before delivery and no payments exist
 - **THEN** cancellation retains the record without a stock reversal or refund
 
-#### Scenario: Cancelling a sale with an advance
-- **WHEN** an administrative sale has a recorded advance
-- **THEN** normal cancellation is prohibited rather than silently refunding or discarding it
+#### Scenario: Cancelling a sale after a full mixed return with the original shift closed
+- **WHEN** an authorized operator has returned a valid advance of 100.00 as 40.00 cash and 60.00 QR and records both amounts with a reason before handover
+- **THEN** the sale is cancelled and only 40.00 is recorded as a cash outflow in the selected open shift, even if the original receiving shift is closed or used a different collection split
+- **AND** the original collections, proofs and closing remain intact and an equivalent retry does not record another return
+
+#### Scenario: Cancelling after a QR-only return without an open shift
+- **WHEN** an authorized operator records that the full valid advance was already returned by QR before handover and the operator has no open shift
+- **THEN** the sale is cancelled and the QR return is retained without a drawer movement
+
+#### Scenario: Rejecting an unconfirmed, inexact or unverifiable return
+- **WHEN** an operator does not attest to the return, submits amounts that do not match the full valid advance, or lacks evidence to establish its amount
+- **THEN** the sale is not cancelled and no financial movement is recorded
+
+#### Scenario: The selected cash shift is no longer eligible
+- **WHEN** the selected shift has closed or otherwise become ineligible before the cancellation with cash is saved
+- **THEN** the cancellation and outflow are not saved and the outflow is not attributed to a different shift
 
 ### Requirement: Delivered sales are not commercially reopened
 
