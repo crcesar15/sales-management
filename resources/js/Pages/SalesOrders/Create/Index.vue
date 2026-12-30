@@ -159,7 +159,7 @@ const submit = handleSubmit(() => {
 </script>
 
 <template>
-  <div>
+  <div class="admin-form-page flex min-w-0 flex-1 flex-col">
     <AdminPageHeader
       stronger-list-contrast
       :title="t('Create Sales Order')"
@@ -238,7 +238,7 @@ const submit = handleSubmit(() => {
       </div>
     </div>
 
-    <template v-if="can('sales.create')">
+    <div v-if="can('sales.create')" class="mt-auto">
       <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
       <div class="@container flex justify-end">
         <Button
@@ -251,6 +251,6 @@ const submit = handleSubmit(() => {
           @click="submit"
         />
       </div>
-    </template>
+    </div>
   </div>
 </template>

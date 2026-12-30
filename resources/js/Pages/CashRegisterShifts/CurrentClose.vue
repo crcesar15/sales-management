@@ -35,7 +35,7 @@ function cancelClose(): void {
 </script>
 
 <template>
-  <main v-if="showClosePage" class="min-w-0">
+  <main v-if="showClosePage" class="admin-form-page flex min-w-0 flex-1 flex-col">
     <CloseShiftPage :key="shift.id" :shift="shift" :force-close="forceClose" :can-force-close="can('shift.manage')" @cancel="cancelClose" />
   </main>
   <main v-else class="grid min-w-0 gap-4">

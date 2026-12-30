@@ -384,7 +384,7 @@ function fulfillOrder(): void {
 </script>
 
 <template>
-  <div>
+  <div :class="canEdit ? 'admin-form-page flex min-w-0 flex-1 flex-col' : undefined">
     <AdminPageHeader
       stronger-list-contrast
       :title="`${t('Edit Sales Order')} #${order.id}`"
@@ -396,7 +396,7 @@ function fulfillOrder(): void {
 
     <SalesOrderStatusStepper read-only-progress :status="order.status" />
 
-    <div v-if="canEdit" :key="recordScope" class="@container">
+    <div v-if="canEdit" :key="recordScope" class="@container flex flex-1 flex-col">
       <div class="grid min-w-0 grid-cols-12 items-start gap-4">
         <div class="col-span-12 flex min-w-0 flex-col gap-4 @min-[74rem]:col-span-8">
           <Card class="border border-surface-200 shadow-none! dark:border-surface-700">
@@ -545,17 +545,19 @@ function fulfillOrder(): void {
       </div>
 
       <SaleActionHistory :entries="order.action_history" class="mt-4" />
-      <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
-      <div class="@container flex justify-end">
-        <Button
-          type="button"
-          icon="fa fa-save"
-          :label="submitting ? t('Saving…') : t('Save')"
-          class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3"
-          :loading="submitting"
-          :disabled="submitting || actionProcessing"
-          @click="submit"
-        />
+      <div class="mt-auto">
+        <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
+        <div class="@container flex justify-end">
+          <Button
+            type="button"
+            icon="fa fa-save"
+            :label="submitting ? t('Saving…') : t('Save')"
+            class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3"
+            :loading="submitting"
+            :disabled="submitting || actionProcessing"
+            @click="submit"
+          />
+        </div>
       </div>
     </div>
 

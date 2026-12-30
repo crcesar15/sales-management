@@ -311,11 +311,11 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
 </script>
 
 <template>
-  <div ref="formRoot">
+  <div ref="formRoot" class="admin-form-page flex min-w-0 flex-1 flex-col">
     <AdminPageHeader :compact-title="receptionOrder ? `${t('Edit reception')} #${receptionOrder.id}` : t('Create reception')" :title="receptionOrder ? `${t('Edit Reception Order')} #${receptionOrder.id}` : t('Create Reception Order')" :may-leave="confirmLeaving" :navigation-disabled="processing" class="reception-page-header mb-3" />
 
     <div class="grid grid-cols-12 gap-4">
-      <div class="col-span-12">
+      <div class="col-span-12 min-w-0">
         <Card class="mb-4 border border-surface-200 shadow-none! dark:border-surface-700">
           <template #title>{{ t("Order Details") }}</template>
           <template #content>
@@ -561,16 +561,17 @@ const productsError = computed(() => issues.value.find(({ field }) => field === 
               </nav>
             </div>
           </template>
-          <template #save>
-            <Message v-if="hasUnlinkedItems || updateError" severity="error" class="mt-4">
-              {{ hasUnlinkedItems ? t("Cannot save because some reception products are not linked to the purchase order.") : updateError }}
-            </Message>
-            <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
-            <div class="@container flex justify-end">
-              <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3" :loading="saving" :disabled="processing || hasUnlinkedItems" @click="submit" />
-            </div>
-          </template>
         </ReceptionProductsSection>
+      </div>
+    </div>
+
+    <div class="mt-auto">
+      <Message v-if="hasUnlinkedItems || updateError" severity="error" class="mt-4">
+        {{ hasUnlinkedItems ? t("Cannot save because some reception products are not linked to the purchase order.") : updateError }}
+      </Message>
+      <hr class="my-4 border-t border-surface-200 dark:border-surface-700" />
+      <div class="@container flex justify-end">
+        <Button icon="fa fa-save" :label="saving ? t('Saving…') : t('Save')" class="[--admin-control-min:3rem] w-full @xl:w-1/2 @4xl:w-1/3" :loading="saving" :disabled="processing || hasUnlinkedItems" @click="submit" />
       </div>
     </div>
 

@@ -45,6 +45,11 @@ const imagesDirty = ref(false);
 const locationsDirty = ref(false);
 const canEdit = computed(() => can("inventory.edit"));
 const canEditProduct = computed(() => can("product.edit"));
+const hasFormFooter = computed(() => canEdit.value && (
+  activeTab.value === "overview" || activeTab.value === "pricing"
+  || (activeTab.value === "locations" && props.locationStores.length > 0)
+  || (activeTab.value === "images" && props.product.has_variants && props.product.media.length > 0)
+));
 const isPageDirty = computed(() => overviewDirty.value || pricingDirty.value || imagesDirty.value || locationsDirty.value);
 const currentSiblingIndex = computed(() => props.siblings.findIndex((sibling) => sibling.id === props.variant.id));
 const previousSibling = computed(() => props.siblings[currentSiblingIndex.value - 1] ?? null);
@@ -81,7 +86,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div>
+  <div :class="hasFormFooter ? 'admin-form-page flex min-w-0 flex-1 flex-col' : undefined">
     <Head :title="`${t('Configure Variant')} · ${product.name}`" />
 
     <AdminPageHeader
@@ -165,6 +170,7 @@ onUnmounted(() => {
               >
                 <TabPanel value="overview">
                   <OverviewTab
+                    :active="activeTab === 'overview'"
                     :variant="variant"
                     :can-edit="canEdit"
                     :sibling-count="siblings.length - 1"
@@ -173,6 +179,7 @@ onUnmounted(() => {
                 </TabPanel>
                 <TabPanel value="pricing">
                   <PricingTab
+                    :active="activeTab === 'pricing'"
                     :variant="variant"
                     :can-edit="canEdit"
                     :sibling-count="siblings.length - 1"
@@ -189,6 +196,7 @@ onUnmounted(() => {
                 </TabPanel>
                 <TabPanel value="locations">
                   <LocationsTab
+                    :active="activeTab === 'locations'"
                     :variant-id="variant.id"
                     :stores="locationStores"
                     :can-edit="canEdit"
@@ -198,6 +206,7 @@ onUnmounted(() => {
                 </TabPanel>
                 <TabPanel v-if="product.has_variants" value="images">
                   <ImagesTab
+                    :active="activeTab === 'images'"
                     :product="product"
                     :variant="variant"
                     :can-edit="canEdit"
@@ -214,6 +223,9 @@ onUnmounted(() => {
       <aside class="col-span-12 min-w-0 2xl:col-span-4" :aria-label="t('Summary')">
         <VariantContextPanel :product="product" :variant="variant" :stores="stores" :can-edit-product="canEditProduct" />
       </aside>
+    </div>
+    <div v-if="hasFormFooter" class="mt-auto grid grid-cols-12 gap-4 pt-4">
+      <div id="inventory-form-actions" class="@container col-span-full 2xl:col-span-8" />
     </div>
   </div>
 </template>

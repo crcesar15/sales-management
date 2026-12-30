@@ -1082,7 +1082,7 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   const receivedTotal = footerText(/^(?:2\s+cajas?|cajas?\s*:?\s*2)$/i);
   const omittedName = footerText('REC-03 Té');
   const notes = products.getByRole('textbox', { name: desktopCreateNotesName, exact: true });
-  const save = button(products, 'Guardar');
+  const save = button(page, 'Guardar');
   await expect(count).toBeVisible();
   await expect.soft(receivedTotal).toBeVisible();
   await expect.soft(teaTotal).toHaveCount(0);
@@ -1110,7 +1110,7 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
   const rem = await page.locator('html').evaluate(element => parseFloat(getComputedStyle(element).fontSize));
   const expectSaveAction = async (preceding: Locator, divisor: 1 | 2 | 3, viewport: string) => {
     await expect.soft.poll(async () => {
-      const [before, actions, submit] = await Promise.all([preceding, actionRow, visibleSave].map(item => renderedBox(item)));
+      const [before, card, actions, submit] = await Promise.all([preceding, products, actionRow, visibleSave].map(item => renderedBox(item)));
       const rule = await divider.count() === 1 ? await renderedBox(divider) : null;
       const available = actions.right - actions.left;
       const top = (box: typeof actions) => box.centerY - box.height / 2;
@@ -1118,12 +1118,12 @@ test('Create Products C on desktop summarizes, restores and submits a partial re
       const near = (left: number, right: number) => Math.abs(left - right) <= 1;
       return {
         widthTier: available >= 56 * rem ? 3 : available >= 36 * rem ? 2 : 1,
-        rowSpansContent: near(actions.left, before.left) && near(actions.right, before.right),
+        rowSpansContent: near(actions.left, card.left) && near(actions.right, card.right),
         saveFits: submit.height >= 48 && near(submit.right, actions.right) && near(submit.right - submit.left, available / divisor),
         dividerSpansRow: !!rule && near(rule.left, actions.left) && near(rule.right, actions.right) && Math.abs(rule.height - 1) <= 0.25,
-        dividerSpacing: !!rule && near(top(rule) - bottom(before), 16) && near(top(submit) - bottom(rule), 16),
+        dividerSpacing: !!rule && top(rule) - bottom(card) >= 15.5 && bottom(before) <= bottom(card) && near(top(submit) - bottom(rule), 16),
       };
-    }, { message: `${viewport}: width tier, full action row, 48 px Save, 1 px divider and 16 px gaps` }).toEqual({
+    }, { message: `${viewport}: width tier, full action row, 48 px Save, 1 px divider and at least 16 px on each side` }).toEqual({
       widthTier: divisor, rowSpansContent: true, saveFits: true, dividerSpansRow: true, dividerSpacing: true,
     });
   };
@@ -1876,7 +1876,7 @@ touchReceptionTest('S26 portrait Create reuses continuous entry with paired fiel
   await expectCompactProductLayout(tea, /^2 de 2 cajas?\b/i, 'Completo');
   await expect(products.getByText(/^5 cajas?$/i)).toBeVisible();
   await expect(products.getByRole('textbox', { name: 'Notas', exact: true })).toBeVisible();
-  await expect(button(products, 'Guardar')).toBeVisible();
+  await expect(button(page, 'Guardar')).toBeVisible();
   expect(posts).toEqual([]);
 });
 
@@ -2107,7 +2107,7 @@ touchReceptionTest('Create Products C on phone guides lots through the sheet and
   await dates.nth(1).clear();
   await button(teaSheet, 'Cerrar').tap();
   await expect(teaSheet).toBeHidden();
-  const save = button(products, 'Guardar');
+  const save = button(page, 'Guardar');
   await save.click();
   const warning = page.locator('.p-toast-message-warn').getByText('Hay 2 campos pendientes de completar', { exact: true });
   await expect.soft(warning).toBeVisible();
@@ -2259,7 +2259,7 @@ test('Create Products C phone selector aligns, shows a singular count and protec
   await expect(teaSheet).toBeHidden();
   await expect(tea).toContainText('Omitido');
   await expectPhoneProgress(products, 1);
-  await button(products, 'Guardar').click();
+  await button(page, 'Guardar').click();
   await expect(page.getByText('Al menos un artículo es requerido', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   expect(posts).toEqual([]);
 });
@@ -2518,6 +2518,34 @@ async function openEditProducts(page: Page, { errors = {}, pending, mayViewPurch
   return { endpoint, writes };
 }
 
+for (const { mode, open } of [
+  { mode: 'Create', open: (page: Page) => openCreate(page, [active]) },
+  { mode: 'Edit', open: (page: Page) => openEditProducts(page) },
+]) {
+  test(`Reception ${mode} has its Save footer outside the cards`, async ({ page }) => {
+    await open(page);
+    await page.setViewportSize({ width: 1440, height: 1800 });
+    const workspace = page.locator('.layout-main');
+    const save = button(workspace, 'Guardar');
+    await expect(save).toHaveCount(1);
+    await expect(workspace.locator('.p-card').getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
+    await expect.poll(() => save.evaluate(element => {
+      const layout = element.closest('.layout-main')!;
+      const cards = layout.querySelectorAll('.p-card');
+      const divider = layout.querySelector('hr')!;
+      const finalCard = cards.item(cards.length - 1).getBoundingClientRect();
+      const action = element.getBoundingClientRect();
+      return divider.getBoundingClientRect().top >= finalCard.bottom
+        && divider.getBoundingClientRect().bottom <= action.top
+        && Math.abs(layout.getBoundingClientRect().bottom - parseFloat(getComputedStyle(layout).paddingBottom) - action.bottom) <= 1;
+    })).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport();
+    await expect(save).not.toHaveCSS('position', /^(fixed|sticky)$/);
+  });
+}
+
 const editProductRow = (page: Page, name: string) => page.getByRole('table', { name: 'Productos', exact: true }).getByRole('row')
   .filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) });
 const editTeaDistribution = (page: Page) => page.getByRole('region', { name: 'Distribución por lote · REC-03 Té', exact: true });
@@ -2595,7 +2623,7 @@ for (const device of ['phone', 'portrait tablet'] as const) {
     await expect(notes).toHaveValue(draft);
     expect(writes).toEqual([]);
 
-    await button(products, 'Guardar').tap();
+    await button(page, 'Guardar').tap();
     await expect(page.getByText('Orden de recepción actualizada exitosamente', { exact: true })).toBeVisible();
     expect(writes).toEqual([{ method: 'PUT', url: endpoint, body: {
       store_id: active.id, reception_date: date, notes: draft,
@@ -2653,7 +2681,7 @@ test('S25 Edit product quantity replaces on focus and keeps invalid drafts on bl
   await expect(received).toHaveValue('4');
   await typeFocusedQuantity(page, received, '1.5');
   await expect(received).toHaveValue(/^1[.,]5$/);
-  await button(createProductsCard(page), 'Guardar').click();
+  await button(page, 'Guardar').click();
   await expect(received).toHaveAccessibleDescription('Ingresa un número entero de 1 a 3.');
   expect(writes).toEqual([]);
 });
@@ -2681,7 +2709,7 @@ for (const { scenario, fraction, expected, paste } of [
       await expect(received).not.toBeFocused();
     }
     await expect(received).toHaveValue(expected);
-    await button(createProductsCard(page), 'Guardar').click();
+    await button(page, 'Guardar').click();
     await expect(received).toHaveAttribute('aria-invalid', 'true');
     await expect(received).toHaveAccessibleDescription('Ingresa un número entero de 1 a 3.');
     expect(writes).toEqual([]);
@@ -2736,9 +2764,9 @@ test('Edit Products loads saved units and expanded lots and sends one exact PUT 
 
   const updatedNotes = 'REC-03 NOTAS EDITADAS';
   await notes.fill(updatedNotes);
-  const save = button(products, 'Guardar');
-  const saving = button(products, 'Guardando…');
-  await expect(products.getByRole('separator')).toBeVisible();
+  const save = button(page, 'Guardar');
+  const saving = button(page, 'Guardando…');
+  await expect(page.locator('.layout-main').getByRole('separator')).toBeVisible();
   expect((await renderedBox(save)).height).toBeGreaterThanOrEqual(48);
   expect(writes).toEqual([]);
   try {
@@ -2807,7 +2835,7 @@ test('Edit Products adds a blank lot, restores and omits rows, and maps a reject
   const notes = desktopCreateNotes(page);
   await notes.fill('REC-03 NOTAS PENDIENTES');
   expect(writes).toEqual([]);
-  const save = button(products, 'Guardar');
+  const save = button(page, 'Guardar');
   await save.click();
   await expect(page.locator('.p-toast-message-warn').getByText('Hay 2 campos pendientes de completar', { exact: true })).toBeVisible();
   await expect(save).toBeEnabled();
@@ -2840,11 +2868,10 @@ test('Edit Products adds a blank lot, restores and omits rows, and maps a reject
 
 test('Edit Products blocks Save when a persisted reception line is not linked to the purchase order', async ({ page }) => {
   const { writes } = await openEditProducts(page, { hasUnlinkedItem: true });
-  const products = createProductsCard(page);
   await expect(editLotIdentifier(editProductRow(page, 'REC-03 Café'))).toHaveValue('REC-03-CAFE');
   const explanation = page.getByText('No se puede guardar porque hay productos de la recepción sin vincular a la orden de compra.', { exact: true });
   await expect(explanation).toBeVisible();
-  const save = button(products, 'Guardar');
+  const save = button(page, 'Guardar');
   await expect(save).toBeDisabled();
   await save.scrollIntoViewIfNeeded();
   const { left, right, centerY } = await renderedBox(save);
@@ -2861,13 +2888,12 @@ test('Edit Products displays the exact status-only PUT rejection and retains not
   const notes = desktopCreateNotes(page);
   const draft = 'REC-03 NOTAS TRAS RECHAZO DE ESTADO';
   await notes.fill(draft);
-  const products = createProductsCard(page);
-  const save = button(products, 'Guardar');
+  const save = button(page, 'Guardar');
   await save.click();
   await expect(page.getByText(status, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await expect(notes).toHaveValue(draft);
   await expect(save).toBeEnabled();
-  await expect(button(products, 'Guardando…')).toHaveCount(0);
+  await expect(button(page, 'Guardando…')).toHaveCount(0);
   expect(writes).toEqual([{ method: 'PUT', url: endpoint, body: expect.objectContaining({ notes: draft }) }]);
 });
 
@@ -2907,6 +2933,26 @@ async function openShowProducts(page: Page, grants: string[], status: 'pending' 
   await expect(title(page, `Orden de Recepción #${reception.id}`)).toBeVisible();
   return writes;
 }
+
+test('Reception detail has one action row outside the cards', async ({ page }) => {
+  await openShowProducts(page, showGrants);
+
+  const main = page.locator('.layout-main');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const name of ['Cancelar', 'Editar', 'Completar']) {
+      const action = button(main, name);
+      await expect(action).toHaveCount(1);
+      await expect(action).toBeVisible();
+      await expect(main.locator('.p-card').getByRole('button', { name, exact: true })).toHaveCount(0);
+      await expect.poll(() => action.evaluate(element => {
+        const cards = element.closest('.layout-main')!.querySelectorAll('.p-card');
+        const lastCard = cards.item(cards.length - 1);
+        return element.getBoundingClientRect().top >= lastCard.getBoundingClientRect().bottom;
+      })).toBe(true);
+    }
+  }
+});
 
 for (const [screen, open] of [
   ['Edit', openEditProducts], ['Show', (page: Page) => openShowProducts(page, showGrants)],

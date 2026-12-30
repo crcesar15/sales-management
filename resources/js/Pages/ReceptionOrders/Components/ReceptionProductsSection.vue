@@ -27,7 +27,6 @@ watch(content, (element, _, onCleanup) => {
         <slot />
       </div>
       <slot name="closing" />
-      <slot name="save" />
     </template>
   </Card>
 </template>

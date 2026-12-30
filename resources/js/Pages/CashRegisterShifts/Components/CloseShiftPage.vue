@@ -389,7 +389,7 @@ function finish(): void {
   <section
     id="shift-close-page"
     aria-labelledby="shift-close-title"
-    class="mx-auto grid w-full max-w-6xl min-w-0 gap-4 md:gap-6"
+    class="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col gap-4 md:gap-6"
     @keydown.esc.stop.prevent="requestCancel"
   >
     <AdminPageHeader ref="pageHeader" :title="title" :compact-title="title" title-id="shift-close-title">
@@ -402,7 +402,7 @@ function finish(): void {
       </template>
     </AdminPageHeader>
 
-    <div ref="formStep" class="@container grid min-w-0 scroll-mt-20 gap-4 md:gap-6">
+    <div ref="formStep" class="@container min-w-0 scroll-mt-20 gap-4 md:gap-6" :class="result || discarding ? 'grid' : 'flex flex-1 flex-col'">
       <Card v-if="discarding" class="mx-auto w-full max-w-xl">
         <template #content>
           <div class="grid gap-4">
@@ -478,7 +478,7 @@ function finish(): void {
           </template>
         </Card>
 
-        <div v-else-if="!reviewed" class="grid min-w-0 items-start gap-4 @min-[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[46rem]:gap-6">
+        <div v-else-if="!reviewed" class="grid min-w-0 flex-1 grid-rows-[auto_auto_minmax(min-content,1fr)] items-start gap-4 @min-[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[46rem]:grid-rows-[auto_minmax(min-content,1fr)] @min-[46rem]:gap-6">
           <Card class="min-w-0">
             <template #content>
               <form id="web-shift-count" novalidate class="grid min-w-0 gap-4" @submit.prevent="review">
@@ -539,7 +539,7 @@ function finish(): void {
               </p>
             </template>
           </Card>
-          <div class="shift-close-actions flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
+          <div class="shift-close-actions mt-auto flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
             <Button type="button" severity="contrast" outlined class="min-h-11" :label="t('Cancel')" :disabled="busy" @click="requestCancel" />
             <Button
               v-if="exceptionalReview && !forceClose" type="button" severity="contrast" outlined :label="t('Return to ordinary close')"
@@ -549,7 +549,7 @@ function finish(): void {
           </div>
         </div>
 
-        <div v-else class="grid min-w-0 items-start gap-4 @min-[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[46rem]:gap-6">
+        <div v-else class="grid min-w-0 flex-1 grid-rows-[auto_auto_minmax(min-content,1fr)] items-start gap-4 @min-[46rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[46rem]:grid-rows-[auto_minmax(min-content,1fr)] @min-[46rem]:gap-6">
           <Card class="min-w-0">
             <template #content>
               <div class="grid gap-4">
@@ -680,7 +680,7 @@ function finish(): void {
               </div>
             </template>
           </Card>
-          <div class="shift-close-actions flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
+          <div class="shift-close-actions mt-auto flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
             <Button
               type="button" severity="contrast" outlined class="min-h-11"
               :label="t(!exceptionalReview && requiresExceptionalReview && !canForceClose && reviewed.open_drafts_count === 0 ? 'Leave without closing' : 'Cancel')"

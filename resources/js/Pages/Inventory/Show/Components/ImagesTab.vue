@@ -8,6 +8,7 @@ import { route } from "ziggy-js";
 import type { InventoryProductDetail, InventoryVariantDetail } from "@app-types/inventory-variant-types";
 
 const props = defineProps<{
+  active: boolean;
   product: InventoryProductDetail;
   variant: InventoryVariantDetail;
   canEdit: boolean;
@@ -132,11 +133,11 @@ const onSave = () => {
     </div>
 
     <p v-if="saveError" role="alert" class="m-0 flex gap-2 text-red-700 dark:text-red-300"><i class="fa fa-circle-exclamation mt-1" aria-hidden="true" /> {{ saveError }}</p>
-    <div v-if="canEdit && product.media.length">
+    <Teleport v-if="active && canEdit && product.media.length" defer to="#inventory-form-actions">
       <hr class="mt-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
       <div class="flex justify-end">
         <Button :label="t(saving ? 'Saving…' : 'Save images')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="saving" :disabled="!isDirty || saving" @click="onSave" />
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>

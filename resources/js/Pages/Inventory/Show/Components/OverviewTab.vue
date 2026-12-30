@@ -13,6 +13,7 @@ import type { InventoryVariantDetail, VariantOverviewPayload, VariantOverviewUpd
 import { retainVariantFieldErrors, useVariantValidationFeedback } from "./useVariantValidationFeedback";
 
 const props = defineProps<{
+  active: boolean;
   variant: InventoryVariantDetail;
   canEdit: boolean;
   siblingCount: number;
@@ -133,7 +134,7 @@ const onSubmit = handleSubmit((values) => {
 </script>
 
 <template>
-  <form class="@container flex flex-col gap-4" @submit.prevent="onSubmit">
+  <form id="inventory-overview-form" class="@container flex flex-col gap-4" @submit.prevent="onSubmit">
     <section class="flex flex-col gap-4" aria-labelledby="variant-identification-heading">
       <div>
         <h2 id="variant-identification-heading" class="m-0 text-lg font-semibold">{{ t("Identification") }}</h2>
@@ -232,11 +233,11 @@ const onSubmit = handleSubmit((values) => {
         </Message>
       </div>
     </section>
-    <div v-if="canEdit">
+    <Teleport v-if="active && canEdit" defer to="#inventory-form-actions">
       <hr class="mt-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
       <div class="flex justify-end">
-        <Button type="submit" :label="t(isSaving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="isSaving || isSubmitting" :disabled="!isDirty || isSaving || isSubmitting" />
+        <Button type="submit" form="inventory-overview-form" :label="t(isSaving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="isSaving || isSubmitting" :disabled="!isDirty || isSaving || isSubmitting" />
       </div>
-    </div>
+    </Teleport>
   </form>
 </template>

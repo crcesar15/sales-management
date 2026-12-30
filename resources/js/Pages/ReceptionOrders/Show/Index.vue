@@ -252,16 +252,17 @@ function conversionLabel(item: ReceptionOrderResponse["line_items"][number]): st
               <h2 class="text-base font-semibold">{{ t("Notes") }}</h2>
               <p class="mt-1 mb-0 whitespace-pre-line wrap-anywhere">{{ receptionOrder.notes }}</p>
             </div>
-            <div v-if="canEdit || canManage" class="mt-4 border-t border-surface-200 pt-4 dark:border-surface-700">
-              <p v-if="canManage && ineligibleStore" class="mb-3">{{ t("The current store is not an eligible destination. Select an eligible store.") }}</p>
-              <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                <Button v-if="canManage" icon="fa fa-ban" :label="t('Cancel')" severity="secondary" outlined class="min-h-11 sm:mr-auto" @click="cancelModalVisible = true" />
-                <Button v-if="canEdit" icon="fa fa-pen" :label="t('Edit')" :outlined="canManage" class="min-h-11" @click="goToEdit" />
-                <Button v-if="canManage" icon="fa fa-check" :label="t('Complete')" severity="warning" class="min-h-11" :disabled="ineligibleStore" @click="completeModalVisible = true" />
-              </div>
-            </div>
           </template>
         </Card>
+
+        <div v-if="canEdit || canManage" class="mt-4 border-t border-surface-200 pt-4 dark:border-surface-700">
+          <p v-if="canManage && ineligibleStore" class="mb-3">{{ t("The current store is not an eligible destination. Select an eligible store.") }}</p>
+          <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button v-if="canManage" icon="fa fa-ban" :label="t('Cancel')" severity="secondary" outlined class="min-h-11 sm:mr-auto" @click="cancelModalVisible = true" />
+            <Button v-if="canEdit" icon="fa fa-pen" :label="t('Edit')" :outlined="canManage" class="min-h-11" @click="goToEdit" />
+            <Button v-if="canManage" icon="fa fa-check" :label="t('Complete')" severity="warning" class="min-h-11" :disabled="ineligibleStore" @click="completeModalVisible = true" />
+          </div>
+        </div>
       </div>
     </div>
 

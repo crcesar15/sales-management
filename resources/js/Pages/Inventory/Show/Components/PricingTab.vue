@@ -11,7 +11,7 @@ import type { InventoryVariantDetail, VariantPricingPayload, VariantPricingUpdat
 import ReplacementPricing from "./ReplacementPricing.vue";
 import { retainVariantFieldErrors, useVariantValidationFeedback } from "./useVariantValidationFeedback";
 
-const props = defineProps<{ variant: InventoryVariantDetail; canEdit: boolean; siblingCount: number }>();
+const props = defineProps<{ active: boolean; variant: InventoryVariantDetail; canEdit: boolean; siblingCount: number }>();
 const emit = defineEmits<{ "update:dirty": [value: boolean] }>();
 const { t } = useI18n();
 const toast = useToast();
@@ -110,7 +110,7 @@ const onSubmit = handleSubmit((values) => {
 </script>
 
 <template>
-  <form class="@container flex flex-col gap-4" @submit.prevent="onSubmit">
+  <form id="inventory-pricing-form" class="@container flex flex-col gap-4" @submit.prevent="onSubmit">
     <h2 class="m-0 text-lg font-semibold">{{ t("Pricing") }}</h2>
     <ReplacementPricing
       v-model:catalog-id="catalogId"
@@ -137,11 +137,11 @@ const onSubmit = handleSubmit((values) => {
         </div>
       </template>
     </ReplacementPricing>
-    <div v-if="canEdit">
+    <Teleport v-if="active && canEdit" defer to="#inventory-form-actions">
       <hr class="mt-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
       <div class="flex justify-end">
-        <Button type="submit" :label="t(isSaving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="isSaving || isSubmitting" :disabled="!isDirty || isSaving || isSubmitting" />
+        <Button type="submit" form="inventory-pricing-form" :label="t(isSaving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="isSaving || isSubmitting" :disabled="!isDirty || isSaving || isSubmitting" />
       </div>
-    </div>
+    </Teleport>
   </form>
 </template>

@@ -287,20 +287,20 @@ const onSubmitFinance = handleSubmitFinance(
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl space-y-4">
+  <div class="admin-form-page mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4">
     <AdminPageHeader title-id="settings-heading" :title="t('Settings')" :compact-title="t('Settings')" />
 
-    <Card>
+    <Card class="flex-1" :pt="{ body: { class: 'flex-1' }, content: { class: 'flex flex-1 flex-col' } }">
       <template #content>
-        <Tabs v-model:value="activeTab">
+        <Tabs v-model:value="activeTab" class="flex flex-1 flex-col">
           <TabList :pt="{ tabList: { 'aria-labelledby': 'settings-heading' } }">
             <Tab value="general" class="min-h-12 min-w-0 flex-auto justify-center px-1! whitespace-normal! wrap-anywhere sm:flex-none sm:px-4!">{{ t("General") }}</Tab>
             <Tab value="tax" class="min-h-12 min-w-0 flex-auto justify-center px-1! whitespace-normal! wrap-anywhere sm:flex-none sm:px-4!">{{ t("Tax") }}</Tab>
             <Tab value="finance" class="min-h-12 min-w-0 flex-auto justify-center px-1! whitespace-normal! wrap-anywhere sm:flex-none sm:px-4!">{{ t("Finance") }}</Tab>
           </TabList>
-          <TabPanels class="px-0! pb-0!">
-            <TabPanel value="general">
-              <form ref="generalForm" class="@container space-y-4" @submit.prevent="onSubmitGeneral">
+          <TabPanels class="flex flex-1 flex-col px-0! pb-0!">
+            <TabPanel value="general" class="flex flex-1 flex-col">
+              <form ref="generalForm" class="@container flex flex-1 flex-col gap-4" @submit.prevent="onSubmitGeneral">
                 <p class="text-sm text-surface-600 dark:text-surface-400">{{ t("Fields marked * are required.") }}</p>
                 <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2">
                   <div class="flex min-w-0 flex-col gap-2">
@@ -422,8 +422,8 @@ const onSubmitFinance = handleSubmitFinance(
               </form>
             </TabPanel>
 
-            <TabPanel value="tax">
-              <form ref="taxForm" class="@container space-y-4" @submit.prevent="onSubmitTax">
+            <TabPanel value="tax" class="flex flex-1 flex-col">
+              <form ref="taxForm" class="@container flex flex-1 flex-col gap-4" @submit.prevent="onSubmitTax">
                 <p class="text-sm text-surface-600 dark:text-surface-400">{{ t("Fields marked * are required.") }}</p>
                 <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2">
                   <div class="flex min-w-0 flex-col gap-2">
@@ -452,8 +452,8 @@ const onSubmitFinance = handleSubmitFinance(
               </form>
             </TabPanel>
 
-            <TabPanel value="finance">
-              <form ref="financeForm" class="@container space-y-4" @submit.prevent="onSubmitFinance">
+            <TabPanel value="finance" class="flex flex-1 flex-col">
+              <form ref="financeForm" class="@container flex flex-1 flex-col gap-4" @submit.prevent="onSubmitFinance">
                 <p class="text-sm text-surface-600 dark:text-surface-400">{{ t("Fields marked * are required.") }}</p>
                 <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2">
                   <div class="flex min-w-0 flex-col gap-2">

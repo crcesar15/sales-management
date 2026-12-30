@@ -183,10 +183,10 @@ function cancelClose(): void {
 </script>
 
 <template>
-  <main v-if="showClosePage" class="min-w-0">
+  <main v-if="showClosePage" class="admin-form-page flex min-w-0 flex-1 flex-col">
     <CloseShiftPage :key="shift.id" :shift="shift" :force-close="isForceClose" :can-force-close="canForceClose" @cancel="cancelClose" />
   </main>
-  <main v-else class="grid min-w-0 gap-4">
+  <main v-else class="min-w-0 gap-4" :class="canClose || canForceClose ? 'admin-form-page flex flex-1 flex-col' : 'grid'">
     <AdminPageHeader :title="t('Shift Details')" :compact-title="`${t('Shift Details')} #${shift.id}`">
       <template #actions>
         <Button
@@ -314,7 +314,7 @@ function cancelClose(): void {
       </ul>
     </section>
 
-    <div v-if="canClose || canForceClose">
+    <div v-if="canClose || canForceClose" class="mt-auto">
       <hr class="m-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
       <div class="flex flex-col gap-2 md:flex-row-reverse md:flex-wrap">
         <Button

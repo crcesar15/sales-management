@@ -11,7 +11,7 @@ import type { VariantLocationStore } from "@app-types/inventory-variant-types";
 import StoreLocationInput from "./StoreLocationInput.vue";
 import { retainVariantFieldErrors, useVariantValidationFeedback } from "./useVariantValidationFeedback";
 
-const props = defineProps<{ variantId: number; stores: VariantLocationStore[]; canEdit: boolean; siblingCount: number }>();
+const props = defineProps<{ active: boolean; variantId: number; stores: VariantLocationStore[]; canEdit: boolean; siblingCount: number }>();
 const emit = defineEmits<{ (e: "update:dirty", value: boolean): void }>();
 const { t } = useI18n();
 const toast = useToast();
@@ -86,7 +86,7 @@ const replicateLocations = save(true);
 </script>
 
 <template>
-  <form class="@container flex flex-col gap-4" @submit.prevent="submit">
+  <form id="inventory-locations-form" class="@container flex flex-col gap-4" @submit.prevent="submit">
     <div>
       <h2 class="m-0 text-lg font-semibold">{{ t("Locations by Store") }}</h2>
       <p class="mb-0 mt-1 text-sm text-surface-600 dark:text-surface-300">{{ t("Choose an existing location or enter a new code for each store.") }}</p>
@@ -109,11 +109,11 @@ const replicateLocations = save(true);
       {{ t("Apply nonempty locations to {count} other variants, replacing their existing locations for those stores. Blank locations are ignored.", { count: siblingCount }) }}
     </p>
     <Button v-if="canEdit && stores.length && siblingCount > 0" type="button" :label="t('Apply locations to all variants')" icon="fa fa-copy" outlined severity="secondary" class="self-start" :disabled="!hasLocation || saving" @click="replicateLocations" />
-    <div v-if="canEdit && stores.length">
+    <Teleport v-if="active && canEdit && stores.length" defer to="#inventory-form-actions">
       <hr class="mt-0 mb-4 border-0 border-t border-surface-300 dark:border-surface-700" />
       <div class="flex justify-end">
-        <Button type="submit" :label="t(saving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="saving" :disabled="!isDirty || saving" />
+        <Button type="submit" form="inventory-locations-form" :label="t(saving ? 'Saving…' : 'Save changes')" icon="fa fa-save" class="[--admin-control-min:3rem] !min-h-12 w-full @xl:w-1/2 @4xl:w-1/3" :loading="saving" :disabled="!isDirty || saving" />
       </div>
-    </div>
+    </Teleport>
   </form>
 </template>

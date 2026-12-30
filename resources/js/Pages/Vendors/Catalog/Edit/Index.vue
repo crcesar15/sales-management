@@ -49,7 +49,7 @@ const goBack = () => {
 </script>
 
 <template>
-  <div>
+  <div class="admin-form-page flex min-w-0 flex-1 flex-col">
     <div class="flex items-center justify-between gap-2 mb-3">
       <div class="flex min-w-0 items-center gap-2 sm:gap-3">
         <Button icon="fa fa-arrow-left" text rounded severity="secondary" :aria-label="t('Back')" @click="goBack" />
@@ -62,8 +62,8 @@ const goBack = () => {
 
     <CatalogEntryForm ref="formRef" :vendor="vendor" :initial-values="catalog" :is-editing="true" @submit="handleSubmit" />
 
-    <hr class="my-4 border-0 border-t border-surface-300 dark:border-surface-700" />
-    <div class="@container">
+    <div class="@container mt-auto">
+      <hr class="my-4 border-0 border-t border-surface-300 dark:border-surface-700" />
       <div class="flex justify-end">
         <Button
           type="submit"
