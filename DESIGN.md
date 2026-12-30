@@ -268,6 +268,8 @@ Use sentence-case labels and flat buttons. Establish hierarchy through color, co
 
 Apply this convention as each dedicated form is updated. Dialogs, filters and confirmation actions keep their own layouts.
 
+**Secondary actions in Web form footers.** In the action row after the form divider, use PrimeVue `severity="contrast"` with `outlined` for every button that would otherwise use `severity="secondary"`, including **Cancelar** and exit actions. Keep the final action solid with its existing severity. Verify the outline and keyboard focus against the actual surface in both themes (see [Accessibility and motion](#15-accessibility-and-motion)). Apply this progressively: only correct existing forms that already have a divider before the action row. Leave `secondary` buttons outside those rows unchanged.
+
 ## 10. Data presentation
 
 **Record identifiers:** Use `#` directly before the number in visible labels and accessible names, for example **Venta #42** and **Recibo #8**. Do not use `nº`, `n.º`, or `N°`.
