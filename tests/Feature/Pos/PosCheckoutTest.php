@@ -28,6 +28,8 @@ use App\Models\Store;
 use App\Models\User;
 use App\Services\CashRegisterShiftService;
 use App\Services\SalesOrderService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ViewErrorBag;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -104,6 +106,94 @@ it('persists a selected customer even when a stale walk-in flag is submitted', f
     $this->actingAs($this->cashier)->post(route('pos.sales.store'), $payload)->assertRedirect(route('pos'));
 
     expect(SalesOrder::query()->sole()->customer_id)->toBe($customer->id);
+});
+
+it('rejects a direct POS draft request using an archived buyer from a stale selection', function (): void {
+    $buyer = Customer::factory()->create(['status' => 'active']);
+    $archiver = User::factory()->create()->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE);
+    $this->actingAs($archiver)->delete(route('customers.destroy', $buyer))
+        ->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('customers', ['id' => $buyer->id]);
+
+    $payload = array_replace(($this->draftPayload)(), ['customer_id' => $buyer->id, 'is_walk_in' => false]);
+    $before = $this->batch->refresh()->getRawOriginal();
+    $this->actingAs($this->cashier)->from(route('pos'))->post(route('pos.sales.store'), $payload)
+        ->assertRedirect(route('pos'))
+        ->assertSessionHas('errors', fn (ViewErrorBag $errors) => $errors->has('checkout') || $errors->has('customer_id'));
+    $this->assertDatabaseCount('sales_orders', 0);
+    $this->assertDatabaseCount('sales_order_items', 0);
+    $this->assertDatabaseCount('sales_order_payments', 0);
+    $this->assertDatabaseCount('customer_receivable_entries', 0);
+    expect($this->batch->refresh()->getRawOriginal())->toBe($before);
+});
+
+it('rejects replacing the buyer on a POS draft with an archived buyer without modifying the draft', function (): void {
+    $buyer = Customer::factory()->create(['status' => 'active']);
+    $replacement = Customer::factory()->create(['status' => 'active']);
+    $archiver = User::factory()->create()->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE);
+    $this->actingAs($archiver)->delete(route('customers.destroy', $replacement))
+        ->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('customers', ['id' => $replacement->id]);
+
+    $payload = array_replace(($this->draftPayload)(), ['customer_id' => $buyer->id, 'is_walk_in' => false, 'intent' => 'save']);
+    $this->actingAs($this->cashier)->post(route('pos.sales.store'), $payload)
+        ->assertRedirect(route('pos'))->assertSessionHasNoErrors();
+    $draft = SalesOrder::query()->sole();
+    $before = $draft->getRawOriginal();
+    $item = $draft->items()->sole()->getRawOriginal();
+    $batch = $this->batch->refresh()->getRawOriginal();
+    $payload['customer_id'] = $replacement->id;
+    $payload['items'][0]['quantity'] = 3;
+    $edit = route('pos.sales.edit', $draft);
+
+    $this->from($edit)->put(route('pos.sales.update', $draft), $payload)->assertRedirect($edit)
+        ->assertSessionHas('errors', fn (ViewErrorBag $errors) => $errors->has('checkout') || $errors->has('customer_id'));
+    expect($draft->refresh()->getRawOriginal())->toBe($before)
+        ->and($draft->items()->sole()->getRawOriginal())->toBe($item)
+        ->and($this->batch->refresh()->getRawOriginal())->toBe($batch);
+    $this->assertDatabaseCount('sales_orders', 1);
+    $this->assertDatabaseCount('sales_order_payments', 0);
+    $this->assertDatabaseCount('customer_receivable_entries', 0);
+});
+
+it('keeps the original archived buyer on a POS draft and completes it under the normal handover guard', function (): void {
+    $buyer = Customer::factory()->create(['status' => 'active']);
+    $payload = array_replace(($this->draftPayload)(), ['customer_id' => $buyer->id, 'is_walk_in' => false]);
+    $this->actingAs($this->cashier)->post(route('pos.sales.store'), $payload)->assertRedirect()->assertSessionHasNoErrors();
+    $draft = SalesOrder::query()->sole();
+    $before = $draft->getRawOriginal();
+
+    $archiver = User::factory()->create()->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE);
+    $this->actingAs($archiver)->from(route('customers'))->delete(route('customers.destroy', $buyer))
+        ->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    $archived = DB::table('customers')->where('id', $buyer->id)->sole();
+    expect($draft->refresh()->getRawOriginal())->toBe($before);
+    $this->assertDatabaseCount('sales_order_payments', 0);
+
+    $payload['items'][0]['quantity'] = 3;
+    $payment = route('pos.sales.payment', $draft);
+    $this->actingAs($this->cashier)->put(route('pos.sales.update', $draft), $payload)
+        ->assertRedirect($payment)->assertSessionHasNoErrors();
+    expect($draft->refresh()->customer_id)->toBe($buyer->id)
+        ->and($draft->items()->sole()->quantity)->toBe(3)
+        ->and($draft->total)->toBe('300.00');
+
+    $complete = route('pos.sales.complete', $draft);
+    $cash = ['payment_mode' => 'cash', 'cash_received' => '300.00'];
+    $this->from($payment)->post($complete, $cash)->assertRedirect($payment)->assertSessionHasErrors('handover_token');
+    expect($draft->refresh()->status)->toBe(SalesOrderStatus::DRAFT)
+        ->and($this->batch->refresh()->remaining_quantity)->toBe(10);
+    $this->assertDatabaseCount('sales_order_payments', 0);
+
+    $token = $this->postJson(route('api.v1.pos.sales.handover-preview', $draft))->assertOk()->json('data.token');
+    $this->post($complete, $cash + ['handover_token' => $token])
+        ->assertRedirect(route('pos.sales.completed'))->assertSessionHasNoErrors();
+    expect($draft->refresh()->customer_id)->toBe($buyer->id)
+        ->and($draft->status)->toBe(SalesOrderStatus::COMPLETED)
+        ->and($draft->payments()->sole()->amount)->toBe('300.00')
+        ->and($draft->payments()->sole()->cash_register_shift_id)->toBe($this->shift->id)
+        ->and($this->batch->refresh()->remaining_quantity)->toBe(7)
+        ->and(DB::table('customers')->where('id', $buyer->id)->sole())->toEqual($archived);
 });
 
 it('uses a manually overridden unit price for POS drafts', function (): void {

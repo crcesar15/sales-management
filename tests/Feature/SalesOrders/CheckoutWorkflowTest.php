@@ -25,6 +25,8 @@ use App\Models\SalesOrder;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\SalesOrderService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ViewErrorBag;
 
 beforeEach(function (): void {
     $this->store = Store::factory()->create(['status' => 'active']);
@@ -142,6 +144,91 @@ it('persists an explicit walk-in customer selection when updating a draft', func
 
     expect($updatedOrder->customer_id)->toBeNull()
         ->and($order->refresh()->customer_id)->toBeNull();
+});
+
+it('rejects a direct administrative draft update that newly binds an archived buyer', function (bool $hasBuyer): void {
+    $replacement = Customer::factory()->create(['status' => 'active']);
+    $archiver = User::factory()->create()->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE);
+    $this->actingAs($archiver)->delete(route('customers.destroy', $replacement))
+        ->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('customers', ['id' => $replacement->id]);
+
+    $this->actor->givePermissionTo(PermissionsEnum::SALES_CREATE);
+    $items = [['product_variant_id' => $this->variant->id, 'quantity' => 2, 'unit_price' => '100.00']];
+    $this->actingAs($this->actor)->post(route('sales-orders.store'), [
+        'store_id' => $this->store->id, 'items' => $items,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $order = SalesOrder::query()->sole();
+    $edit = route('sales-orders.edit', $order);
+    if ($hasBuyer) {
+        $buyer = Customer::factory()->create(['status' => 'active']);
+        $this->put(route('sales-orders.update', $order), [
+            'customer_id' => $buyer->id, 'is_walk_in' => false, 'discount_type' => 'flat', 'discount_value' => '0', 'items' => $items,
+        ])->assertRedirect($edit)->assertSessionHasNoErrors();
+    }
+    $before = $order->refresh()->getRawOriginal();
+    $item = $order->items()->sole()->getRawOriginal();
+    $stock = $this->batch->refresh()->getRawOriginal();
+    $this->from($edit)->put(route('sales-orders.update', $order), [
+        'customer_id' => $replacement->id,
+        'is_walk_in' => false,
+        'discount_type' => 'flat',
+        'discount_value' => '0',
+        'notes' => 'Do not save this change',
+        'items' => [['product_variant_id' => $this->variant->id, 'quantity' => 3, 'unit_price' => '100.00']],
+    ])->assertRedirect($edit)
+        ->assertSessionHas('errors', fn (ViewErrorBag $errors) => $errors->has('items') || $errors->has('customer_id'));
+
+    expect($order->refresh()->getRawOriginal())->toBe($before)
+        ->and($order->items()->sole()->getRawOriginal())->toBe($item)
+        ->and($this->batch->refresh()->getRawOriginal())->toBe($stock);
+    $this->assertDatabaseCount('sales_orders', 1);
+    $this->assertDatabaseCount('sales_order_payments', 0);
+    $this->assertDatabaseCount('customer_receivable_entries', 0);
+})->with(['from an unbound draft' => [false], 'replacing another buyer' => [true]]);
+
+it('validates and fulfills an existing administrative draft without restoring its original buyer', function (): void {
+    $buyer = Customer::factory()->create(['status' => 'active']);
+    $this->actor->givePermissionTo(PermissionsEnum::SALES_CREATE);
+    $items = [['product_variant_id' => $this->variant->id, 'quantity' => 2, 'unit_price' => '100.00']];
+    $this->actingAs($this->actor)->post(route('sales-orders.store'), [
+        'store_id' => $this->store->id, 'items' => $items,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $order = SalesOrder::query()->sole();
+    $edit = route('sales-orders.edit', $order);
+    $payload = [
+        'customer_id' => $buyer->id, 'is_walk_in' => false, 'discount_type' => 'flat', 'discount_value' => '0', 'items' => $items,
+    ];
+    $this->put(route('sales-orders.update', $order), $payload)->assertRedirect($edit)->assertSessionHasNoErrors();
+
+    $before = $order->refresh()->getRawOriginal();
+    $total = $order->total;
+    $archiver = User::factory()->create()->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE);
+    $this->actingAs($archiver)->from(route('customers'))->delete(route('customers.destroy', $buyer))
+        ->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    $archived = DB::table('customers')->where('id', $buyer->id)->sole();
+    expect($order->refresh()->getRawOriginal())->toBe($before);
+    $this->assertDatabaseCount('sales_order_payments', 0);
+    $this->assertDatabaseCount('customer_receivable_entries', 0);
+
+    $this->actingAs($this->actor)->put(route('sales-orders.update', $order), $payload + ['notes' => 'Ready for handover'])
+        ->assertRedirect($edit)->assertSessionHasNoErrors();
+    expect($order->refresh()->notes)->toBe('Ready for handover')->and($order->customer_id)->toBe($buyer->id);
+    $this->patch(route('sales-orders.validate', $order))->assertRedirect($edit)->assertSessionHasNoErrors();
+    $token = $this->getJson(route('api.v1.sales-orders.handover-preview', $order))->assertOk()->json('data.token');
+    $this->patch(route('sales-orders.fulfill', $order), ['handover_token' => $token])
+        ->assertRedirect(route('sales-orders.show', $order))->assertSessionHasNoErrors();
+
+    $charge = $order->receivableEntries()->sole();
+    expect($order->refresh()->status)->toBe(SalesOrderStatus::FULFILLED)
+        ->and($order->customer_id)->toBe($buyer->id)
+        ->and($order->total)->toBe($total)
+        ->and($charge->type)->toBe('charge')
+        ->and($charge->customer_id)->toBe($buyer->id)
+        ->and($charge->amount)->toBe($total)
+        ->and($this->batch->refresh()->remaining_quantity)->toBe(8)
+        ->and(DB::table('customers')->where('id', $buyer->id)->sole())->toEqual($archived);
+    $this->assertDatabaseCount('sales_order_payments', 0);
 });
 
 it('reopens an unpaid validated order without affecting stock', function (): void {
