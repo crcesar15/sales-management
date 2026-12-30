@@ -118,14 +118,13 @@ it('admin creates a vendor', function () {
     $admin = User::factory()->create();
     $admin->assignRole(RolesEnum::ADMIN);
 
-    actingAs($admin)
-        ->post(route('vendors.store'), [
-            'fullname' => 'Acme Corp',
-            'status' => 'active',
-        ])
-        ->assertRedirect(route('vendors'));
+    $response = actingAs($admin)->post(route('vendors.store'), [
+        'fullname' => 'Acme Corp',
+        'status' => 'active',
+    ]);
 
-    expect(Vendor::where('fullname', 'Acme Corp')->exists())->toBeTrue();
+    $vendor = Vendor::query()->where('fullname', 'Acme Corp')->sole();
+    $response->assertRedirect(route('vendors.catalog', $vendor));
 });
 
 it('additional_contacts JSON is persisted correctly', function () {
@@ -136,16 +135,15 @@ it('additional_contacts JSON is persisted correctly', function () {
         ['name' => 'John Doe', 'phone' => '555-1234', 'email' => 'john@acme.com', 'role' => 'Billing'],
     ];
 
-    actingAs($admin)
-        ->post(route('vendors.store'), [
-            'fullname' => 'Acme Corp',
-            'status' => 'active',
-            'additional_contacts' => $contacts,
-        ])
-        ->assertRedirect(route('vendors'));
+    $response = actingAs($admin)->post(route('vendors.store'), [
+        'fullname' => 'Acme Corp',
+        'status' => 'active',
+        'additional_contacts' => $contacts,
+    ]);
 
-    $vendor = Vendor::where('fullname', 'Acme Corp')->first();
-    expect($vendor?->additional_contacts)->toBe($contacts);
+    $vendor = Vendor::query()->where('fullname', 'Acme Corp')->sole();
+    $response->assertRedirect(route('vendors.catalog', $vendor));
+    expect($vendor->additional_contacts)->toBe($contacts);
 });
 
 it('missing fullname returns validation error', function () {
