@@ -349,6 +349,7 @@ watch(canOpenShift, (allowed) => {
               :initial-customer="posStore.customer"
               :is-walk-in="posStore.isWalkIn"
               :compact-pos="isCompactViewport"
+              quick-create-email
               :edit-url="posStore.customer ? route('pos.customers.edit', posStore.customer.id) : undefined"
               toast-group="pos"
               @select="posStore.selectCustomer"

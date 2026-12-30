@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { Button, Dialog, InputText, Message, Popover, useToast } from "primevue";
 import { useI18n } from "vue-i18n";
-import { ref, computed, nextTick, watch } from "vue";
+import { ref, computed, nextTick, useId, watch } from "vue";
+import { isAxiosError } from "axios";
+import { useForm } from "vee-validate";
+import { toTypedSchema } from "@vee-validate/yup";
+import { object, string } from "yup";
 import { route } from "ziggy-js";
 import { router } from "@inertiajs/vue3";
 import { useCustomerClient } from "@composables/useCustomerClient";
@@ -13,6 +17,7 @@ const props = defineProps<{
   isWalkIn?: boolean;
   toastGroup?: string;
   compactPos?: boolean;
+  quickCreateEmail?: boolean;
   editUrl?: string;
 }>();
 
@@ -36,7 +41,19 @@ const taxIdNameInput = ref("");
 const creating = ref(false);
 const taxIdInputRef = ref<HTMLInputElement | null>(null);
 const taxIdNameInputRef = ref<HTMLInputElement | null>(null);
+const emailInputId = `customer-quick-email-${useId()}`;
+const emailErrorId = `${emailInputId}-error`;
 const customerInfoPopover = ref();
+
+const { defineField, errors, resetForm, setFieldError, validateField } = useForm({
+  validationSchema: toTypedSchema(object({
+    email: string().trim()
+      .email(() => t("Enter a valid email address."))
+      .max(255, () => t("Use at most 255 characters for the email address.")),
+  })),
+  initialValues: { email: "" },
+});
+const [email, emailAttrs] = defineField("email", { validateOnModelUpdate: false });
 
 function buildLabel(c: CustomerOption): string {
   return `${c.tax_id} — ${c.tax_id_name}`;
@@ -102,18 +119,29 @@ async function searchCustomer() {
   }
 }
 
+function showEmailError() {
+  toast.add({ severity: "warn", summary: t("{count} fields need attention", 1), life: 3000, group: props.toastGroup });
+  void nextTick(() => document.getElementById(emailInputId)?.focus());
+}
+
 async function createCustomer() {
-  if (!taxIdNameInput.value.trim()) {
+  if (creating.value || !taxIdNameInput.value.trim()) {
     return;
   }
 
   creating.value = true;
 
   try {
+    if (props.quickCreateEmail && !(await validateField("email")).valid) {
+      showEmailError();
+      return;
+    }
+
     const response = await storeCustomerApi({
       tax_id: taxIdInput.value.trim(),
       tax_id_name: taxIdNameInput.value.trim(),
       status: "active",
+      ...(props.quickCreateEmail ? { email: email.value?.trim() || null } : {}),
     });
 
     selectedCustomer.value = response.data;
@@ -129,7 +157,16 @@ async function createCustomer() {
       life: 3000,
       group: props.toastGroup,
     });
-  } catch {
+  } catch (error: unknown) {
+    if (props.quickCreateEmail && isAxiosError<{ errors?: { email?: string[] } }>(error) && error.response?.status === 422) {
+      const emailError = error.response.data.errors?.email?.[0];
+      if (emailError) {
+        setFieldError("email", emailError);
+        showEmailError();
+        return;
+      }
+    }
+
     toast.add({
       severity: "error",
       summary: t("Error"),
@@ -151,6 +188,7 @@ watch(customerCreateVisible, (visible) => {
 
   searchError.value = "";
   taxIdNameInput.value = "";
+  if (props.quickCreateEmail) resetForm();
   nextTick(() => taxIdInputRef.value?.focus());
 });
 
@@ -287,6 +325,25 @@ function goToCustomerEdit() {
             class="w-full"
             @keydown.enter.prevent="createCustomer"
           />
+        </div>
+        <div v-if="props.quickCreateEmail" class="flex flex-col gap-1">
+          <label :for="emailInputId" class="text-sm font-medium">{{ t("Email (optional)") }}</label>
+          <InputText
+            :id="emailInputId"
+            v-model="email"
+            v-bind="emailAttrs"
+            type="email"
+            autocomplete="email"
+            :disabled="creating"
+            :invalid="!!errors.email"
+            :aria-invalid="!!errors.email"
+            :aria-describedby="errors.email ? emailErrorId : undefined"
+            class="w-full"
+            @keydown.enter.prevent="createCustomer"
+          />
+          <small v-if="errors.email" :id="emailErrorId" class="text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation" aria-hidden="true" /> {{ errors.email }}
+          </small>
         </div>
         <small class="flex items-center gap-1 text-surface-500 dark:text-surface-400">
           <i class="fa fa-circle-info" />
