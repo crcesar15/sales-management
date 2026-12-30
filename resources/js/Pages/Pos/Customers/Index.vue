@@ -19,14 +19,10 @@ const routes = {
   destroy: (id: number) => route("pos.customers.destroy", id),
 };
 const posStore = usePosStore();
-
-function handleDeleted(customerId: number): void {
-  if (posStore.customer?.id === customerId) posStore.clearCustomer();
-}
 </script>
 
 <template>
   <div class="min-h-[calc(100dvh-3.5rem)] p-3 sm:p-4 lg:min-h-full lg:p-6">
-    <CustomerList :customers="customers" :filters="filters" :routes="routes" toast-group="pos" @deleted="handleDeleted" />
+    <CustomerList :customers="customers" :filters="filters" :routes="routes" toast-group="pos" @archived="posStore.clearArchivedCustomerSelection" />
   </div>
 </template>
