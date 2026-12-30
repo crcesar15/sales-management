@@ -2309,5 +2309,6 @@
   "Cash must have been received within this shift.": "Cash must have been received within this shift.",
   "Cash tender must cover the amount received.": "The cash entered must cover the amount received.",
   "Cash payments cannot exceed the amount to collect.": "Cash payments cannot exceed the amount to collect.",
-  "Receipt time": "Receipt time"
+  "Receipt time": "Receipt time",
+  "Quick create is unavailable for this Tax ID. Check the ID or try searching again.": "Quick create is unavailable for this Tax ID. Check the ID or try searching again."
 }

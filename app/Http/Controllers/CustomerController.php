@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionsEnum;
+use App\Http\Requests\Customers\QuickCreateAvailabilityRequest;
 use App\Http\Requests\Customers\RestoreCustomerRequest;
 use App\Http\Requests\Customers\StoreCustomerRequest;
 use App\Http\Requests\Customers\UpdateCustomerRequest;
 use App\Http\Resources\Customer\CustomerCollection;
 use App\Models\Customer;
 use App\Services\CustomerService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -63,6 +65,13 @@ final class CustomerController extends Controller
         $this->customerService->create($request->validated());
 
         return redirect()->route('customers');
+    }
+
+    public function quickCreateAvailability(QuickCreateAvailabilityRequest $request): JsonResponse
+    {
+        return response()->json([
+            'available' => $this->customerService->isTaxIdAvailable($request->validated('tax_id')),
+        ], headers: ['Cache-Control' => 'private, no-store']);
     }
 
     public function edit(Customer $customer): InertiaResponse

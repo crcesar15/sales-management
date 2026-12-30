@@ -2325,5 +2325,6 @@
   "Cash must have been received within this shift.": "El efectivo debe haberse recibido durante este turno.",
   "Cash tender must cover the amount received.": "El efectivo entregado debe cubrir el importe recibido.",
   "Cash payments cannot exceed the amount to collect.": "Los cobros en efectivo no pueden superar el importe a cobrar.",
-  "Receipt time": "Hora de cobro"
+  "Receipt time": "Hora de cobro",
+  "Quick create is unavailable for this Tax ID. Check the ID or try searching again.": "El alta rápida no está disponible para esta identificación fiscal. Verifica la identificación o vuelve a buscar."
 }

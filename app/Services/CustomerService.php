@@ -118,6 +118,11 @@ final class CustomerService
             ->first();
     }
 
+    public function isTaxIdAvailable(string $taxId): bool
+    {
+        return ! Customer::withTrashed()->where('tax_id', $taxId)->exists();
+    }
+
     private function lockCustomer(Customer $customer, bool $withTrashed = false): Customer
     {
         $lockedCustomer = Customer::withTrashed()->lockForUpdate()->findOrFail($customer->id);

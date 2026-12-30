@@ -1,7 +1,7 @@
 import type { CustomerPayload } from "@/Types/customer-types";
 import { useApi } from "@composables/useApi";
 import { route } from "ziggy-js";
-import type { AxiosResponse } from "axios";
+import axios, { type AxiosResponse } from "axios";
 
 export function useCustomerClient() {
   const { apiClient, loading } = useApi();
@@ -12,10 +12,33 @@ export function useCustomerClient() {
     });
   };
 
-  const findByTaxIdApi = async <T = unknown>(taxId: string): Promise<AxiosResponse<T>> => {
+  const findByTaxIdApi = async <T = unknown>(taxId: string, signal?: AbortSignal): Promise<AxiosResponse<T>> => {
     return await apiClient.get(route("api.v1.customers.find-by-tax-id"), {
       params: { tax_id: taxId },
+      signal,
     });
+  };
+
+  const checkQuickCreateAvailability = async (taxId: string, signal: AbortSignal): Promise<boolean> => {
+    try {
+      const { data, status } = await axios.post<unknown>(
+        route("customers.quick-create-availability", undefined, false),
+        { tax_id: taxId },
+        { headers: { Accept: "application/json" }, signal },
+      );
+
+      return (
+        status === 200 &&
+        typeof data === "object" &&
+        data !== null &&
+        Object.keys(data).length === 1 &&
+        Object.hasOwn(data, "available") &&
+        "available" in data &&
+        data.available === true
+      );
+    } catch {
+      return false;
+    }
   };
 
   const fetchCustomersApi = async <T = unknown>(queryParameters?: string): Promise<AxiosResponse<T>> => {
@@ -42,6 +65,7 @@ export function useCustomerClient() {
     loading,
     searchCustomersApi,
     findByTaxIdApi,
+    checkQuickCreateAvailability,
     fetchCustomersApi,
     storeCustomerApi,
     updateCustomerApi,
