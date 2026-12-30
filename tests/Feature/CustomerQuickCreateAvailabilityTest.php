@@ -15,7 +15,7 @@ function quickCreateAvailabilityUrl(): string
     return route('customers.quick-create-availability');
 }
 
-/** @return array<string, list<object>> */
+/** @return array<string, array<int, object>> */
 function quickCreateAvailabilityBusinessState(): array
 {
     $state = [];
