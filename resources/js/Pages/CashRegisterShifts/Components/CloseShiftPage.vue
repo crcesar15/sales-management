@@ -540,9 +540,9 @@ function finish(): void {
             </template>
           </Card>
           <div class="shift-close-actions flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
-            <Button type="button" severity="secondary" outlined class="min-h-11" :label="t('Cancel')" :disabled="busy" @click="requestCancel" />
+            <Button type="button" severity="contrast" outlined class="min-h-11" :label="t('Cancel')" :disabled="busy" @click="requestCancel" />
             <Button
-              v-if="exceptionalReview && !forceClose" type="button" severity="secondary" text :label="t('Return to ordinary close')"
+              v-if="exceptionalReview && !forceClose" type="button" severity="contrast" outlined :label="t('Return to ordinary close')"
               :disabled="busy" class="min-h-11" @click="backToReview"
             />
             <Button type="submit" form="web-shift-count" class="min-h-11" :label="t('Review Closing')" :loading="isSubmitting" :disabled="busy" />
@@ -682,17 +682,17 @@ function finish(): void {
           </Card>
           <div class="shift-close-actions flex flex-col gap-2 border-t border-surface-300 pt-4 @min-[32rem]:flex-row @min-[32rem]:flex-wrap @min-[32rem]:justify-end @min-[46rem]:col-span-2 dark:border-surface-700">
             <Button
-              type="button" severity="secondary" text class="min-h-11"
+              type="button" severity="contrast" outlined class="min-h-11"
               :label="t(!exceptionalReview && requiresExceptionalReview && !canForceClose && reviewed.open_drafts_count === 0 ? 'Leave without closing' : 'Cancel')"
               :disabled="busy" @click="requestCancel"
             />
             <Button
               v-if="exceptionalReview && !forceClose"
-              type="button" severity="secondary" outlined class="min-h-11" :label="t('Back to review')"
+              type="button" severity="contrast" outlined class="min-h-11" :label="t('Back to review')"
               :disabled="busy" :loading="reviewing === 'ordinary'" @click="backToReview"
             />
             <Button
-              type="button" severity="secondary" outlined class="min-h-11" :label="t('Recount cash')"
+              type="button" severity="contrast" outlined class="min-h-11" :label="t('Recount cash')"
               :disabled="busy" @click="recount"
             />
             <template v-if="reviewed.open_drafts_count === 0">
@@ -756,10 +756,3 @@ function finish(): void {
     </Dialog>
   </section>
 </template>
-
-<style scoped>
-.shift-close-actions:where(html:not(.app-dark) *) {
-  --p-button-outlined-secondary-color: var(--p-surface-600);
-  --p-button-text-secondary-color: var(--p-surface-600);
-}
-</style>
