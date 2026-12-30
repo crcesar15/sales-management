@@ -4,6 +4,8 @@ import { computed, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import AppLayout from "@layouts/admin.vue";
 import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
+import { useCurrencyFormatter } from "@composables/useCurrencyFormatter";
+import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import type { AdminCollectionContext, AdminSalesOrderDetailResponse, PaymentAnnulmentOffer, PaymentReplacementHistory as ReplacementEntry, SalesOrderPayment, SalesReceiptDocumentation } from "@/Types/sales-order-types";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
 import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
@@ -42,6 +44,8 @@ const standaloneAnnulments = computed(() => {
   return annulmentPayments.value.filter(({ payment }) => !recordedPayments.has(payment.id));
 });
 const { t } = useI18n();
+const { currencyCode } = useCurrencyFormatter();
+const { formatDatetimeWithOffset } = useDatetimeFormatter();
 const cancellationVisible = shallowRef(false);
 const pendingCollectionSaleId = shallowRef<number>();
 const receiptReassignments = computed(() => (props.order.receipt_corrections ?? []).filter((entry) => entry.kind === undefined));
@@ -161,6 +165,33 @@ const orderForSharedCards = computed(() => ({ ...props.order, receipt_correction
             </template>
           </Card>
           <SaleCancellationHistory v-if="order.cancelled_at || order.cancellation_reason" :order="orderForSharedCards" class="mt-4" />
+          <Card v-if="order.cancellation_return" class="mt-4">
+            <template #title>{{ t("Recorded return") }}</template>
+            <template #content>
+              <dl class="m-0 flex flex-col gap-3">
+                <div>
+                  <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Cash returned") }}</dt>
+                  <dd class="m-0 tabular-nums">{{ currencyCode }} {{ order.cancellation_return.cash_amount }}</dd>
+                </div>
+                <div>
+                  <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("QR returned") }}</dt>
+                  <dd class="m-0 tabular-nums">{{ currencyCode }} {{ order.cancellation_return.qr_amount }}</dd>
+                </div>
+                <div v-if="order.cancellation_return.cash_register_shift_id !== null">
+                  <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Cash return shift") }}</dt>
+                  <dd class="m-0">#{{ order.cancellation_return.cash_register_shift_id }}</dd>
+                </div>
+                <div>
+                  <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t("Return recorded at") }}</dt>
+                  <dd class="m-0">
+                    <time :datetime="order.cancellation_return.recorded_at">
+                      {{ formatDatetimeWithOffset(order.cancellation_return.recorded_at) }}
+                    </time>
+                  </dd>
+                </div>
+              </dl>
+            </template>
+          </Card>
           <Card v-else-if="order.notes" class="mt-4">
             <template #title>{{ t("Notes") }}</template>
             <template #content>

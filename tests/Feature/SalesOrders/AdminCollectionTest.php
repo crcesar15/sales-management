@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\CashRegisterShiftStatus;
 use App\Enums\PermissionsEnum as Grant;
 use App\Enums\PurchaseOrderStatus;
+use App\Enums\SalesOrderOrigin;
 use App\Enums\SalesOrderStatus;
 use App\Models\Batch;
 use App\Models\CashRegister;
@@ -258,6 +259,38 @@ it('posts only net cash and exact change for a full or deliberately edited parti
     'full' => ['90.00', '100.00', '0.00', '140.00', 'sales-orders.show'],
     'explicit partial' => ['40.00', '50.00', '50.00', '90.00', 'sales-orders.show'],
 ]);
+
+it('includes registered payments and their receipt evidence on the administrative edit page', function (): void {
+    $order = SalesOrder::factory()->for($this->collector)->for($this->store)->create([
+        'origin' => SalesOrderOrigin::ADMINISTRATION,
+        'status' => SalesOrderStatus::VALIDATED,
+        'validated_at' => now(),
+        'sub_total' => '90.00',
+        'total' => '90.00',
+    ]);
+    $edit = route('sales-orders.edit', $order);
+    $pay = route('sales-orders.pay', $order);
+    $this->post($pay, adminCollectionInput(['amount' => '40.00']))->assertRedirect($edit)->assertSessionHasNoErrors();
+    $bytes = adminCollectionPdf();
+    $this->post($pay, adminQrCollection(['amount' => '50.00', 'proof' => adminCollectionUpload('receipt.pdf', $bytes, 'application/pdf')]))
+        ->assertRedirect($edit)->assertSessionHasNoErrors();
+
+    $page = $this->get($edit)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('SalesOrders/Edit/Index')
+        ->where('order.status', 'validated')->where('order.exact.outstanding_balance', '0.00')
+        ->has('order.payments', 2)->has('order.receipts', 2)
+        ->where('order.receipts.0.payment_method', 'cash')->where('order.receipts.0.received_amount', '40.00')
+        ->where('order.receipts.1.payment_method', 'qr')->where('order.receipts.1.received_amount', '50.00'));
+    $proofUrl = $page->inertiaProps('order.receipts.1.proof_url');
+    expect($page->inertiaProps('order.receipts.0.sales_order_payment_id'))->toBe($page->inertiaProps('order.payments.0.id'))
+        ->and($page->inertiaProps('order.receipts.1.sales_order_payment_id'))->toBe($page->inertiaProps('order.payments.1.id'))
+        ->and($proofUrl)->toBeString();
+    assertAdminCollectionDownload($this->get($proofUrl), 'receipt.pdf', $bytes);
+
+    $outside = User::factory()->create()->givePermissionTo(Grant::SALES_MANAGE, Grant::SALES_VIEW, Grant::SALES_VIEW_ALL);
+    $this->actingAs($outside)->get($edit)->assertForbidden();
+    $this->get($proofUrl)->assertForbidden();
+});
 
 it('keeps exact settlement rounding separate from the cash retained and the original debt', function (): void {
     $this->sale->update(['sub_total' => '10.125', 'total' => '10.125', 'monetary_precision' => 3]);

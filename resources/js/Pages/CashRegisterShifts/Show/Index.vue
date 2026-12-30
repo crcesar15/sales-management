@@ -19,13 +19,14 @@ import ShiftAmount from "@pages/CashRegisterShifts/Components/ShiftAmount.vue";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { useAuth } from "@composables/useAuth";
 import type { PaymentAnnulmentHistory, PaymentReplacementHistory as PaymentReplacementEntry, ReceiptCorrection } from "@app-types/sales-order-types";
-import type { CashRegisterShiftResponse, ShiftComparison, ShiftCorrection, ShiftReconciliation } from "@app-types/cash-register-types";
+import type { CashRegisterShiftResponse, ShiftCancellationCashOutflow, ShiftComparison, ShiftCorrection, ShiftReconciliation } from "@app-types/cash-register-types";
 
 defineOptions({ layout: AppLayout });
 
 const props = defineProps<{
   shift: CashRegisterShiftResponse;
   reconciliation: ShiftReconciliation;
+  cancellationCashOutflows?: ShiftCancellationCashOutflow[];
   corrections?: ShiftCorrection[];
   // eslint-disable-next-line vue/prop-name-casing -- Matches the Inertia response key.
   receipt_corrections?: (ReceiptCorrection | PaymentAnnulmentHistory | PaymentReplacementEntry)[];
@@ -289,7 +290,10 @@ function cancelClose(): void {
             <h2 id="shift-movements-title" tabindex="-1" class="m-0 scroll-mt-20 text-xl font-semibold">{{ t("Movements") }}</h2>
             <Button v-if="canAddMovement" :label="t('Add Movement')" icon="fa fa-plus" @click="showMovementDialog = true" />
           </div>
-          <MovementList :movements="shift.movements ?? []" :latest="latest" :can-correct="!!canCorrectMovements" @correct="openCorrection" />
+          <MovementList
+            :movements="shift.movements ?? []" :cancellation-cash-outflows="cancellationCashOutflows ?? []"
+            :latest="latest" :can-correct="!!canCorrectMovements" @correct="openCorrection"
+          />
         </section>
       </template>
     </Card>

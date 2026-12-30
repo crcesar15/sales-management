@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 use LogicException;
 use Spatie\Activitylog\LogOptions;
@@ -108,6 +109,12 @@ final class SalesOrder extends Model
     public function receipts(): HasMany
     {
         return $this->hasMany(SalesReceipt::class);
+    }
+
+    /** @return HasOne<SalesOrderCancellationReturn, $this> */
+    public function cancellationReturn(): HasOne
+    {
+        return $this->hasOne(SalesOrderCancellationReturn::class);
     }
 
     /** @return HasMany<ReceiptReassignment, $this> */

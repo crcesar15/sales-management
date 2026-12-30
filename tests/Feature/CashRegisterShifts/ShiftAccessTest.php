@@ -13,6 +13,7 @@ use App\Models\SalesOrderPayment;
 use App\Models\Store;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -125,6 +126,38 @@ it('scopes history, filters and selectors before pagination without requiring a 
     $this->getJson(route('shifts', ['store_id' => $foreign->store_id]))->assertStatus($access === 'admin' ? 200 : 403);
 })->with(['own' => ['own', 1], 'salesman' => ['salesman', 1], 'both grants' => ['both', 2], 'all alone' => ['view_all', -1],
     'manage alone' => ['manage', -1], 'unassigned' => ['unassigned', 0], 'admin' => ['admin', 3]]);
+
+it('shows only the recorded cash part of a cancelled sale in its responsible shift', function (): void {
+    $register = shiftAccessRegister();
+    $cashier = User::factory()->create()->givePermissionTo(Grant::SHIFTS_VIEW);
+    $cashier->stores()->attach($register->store_id);
+    $current = shiftAccessShift($register, $cashier);
+    $original = shiftAccessShift($register, $cashier, ['status' => 'closed', 'opened_at' => now()->subDay(), 'closed_at' => now()->subHours(20)]);
+    $cashSale = SalesOrder::factory()->for($register->store)->create(['status' => 'cancelled']);
+    $qrSale = SalesOrder::factory()->for($register->store)->create(['status' => 'cancelled']);
+    $recordedAt = now()->startOfSecond();
+    $cashReturn = $cashSale->cancellationReturn()->create([
+        'store_id' => $register->store_id, 'user_id' => $cashier->id,
+        'operation_id' => (string) Str::uuid(), 'cash_register_shift_id' => $current->id,
+        'cash_amount' => '40.00', 'qr_amount' => '60.00', 'reason' => 'Synthetic mixed return', 'recorded_at' => $recordedAt,
+    ]);
+    $qrSale->cancellationReturn()->create([
+        'store_id' => $register->store_id, 'user_id' => $cashier->id,
+        'operation_id' => (string) Str::uuid(), 'cash_amount' => '0.00', 'qr_amount' => '60.00',
+        'reason' => 'Synthetic QR return', 'recorded_at' => $recordedAt,
+    ]);
+
+    $currentUrl = route('shifts.show', $current);
+    $this->actingAs($cashier)->get($currentUrl, shiftAccessInertia())->assertOk()
+        ->assertJsonPath('props.cancellationCashOutflows', [[
+            'id' => $cashReturn->id, 'sale_id' => $cashSale->id, 'amount' => '40.00',
+            'registered_by' => $cashier->full_name, 'recorded_at' => $recordedAt->toISOString(),
+        ]])->assertJsonPath('props.shift.movements', [])->assertJsonPath('props.reconciliation.exact.cash_out', '40.00');
+    $this->get(route('shifts.show', $original), shiftAccessInertia())->assertOk()
+        ->assertJsonPath('props.cancellationCashOutflows', []);
+    $outside = User::factory()->create()->givePermissionTo(Grant::SHIFTS_VIEW);
+    $this->actingAs($outside)->get($currentUrl, shiftAccessInertia())->assertForbidden();
+});
 
 it('keeps global register configuration visible without serializing shift details', function (string $route, string $prop) {
     $register = shiftAccessRegister();

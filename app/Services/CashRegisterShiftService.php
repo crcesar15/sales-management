@@ -256,6 +256,27 @@ final class CashRegisterShiftService
         return $this->buildReconciliation($shift);
     }
 
+    /** @return list<array{id: int, sale_id: int, amount: string, registered_by: ?string, recorded_at: string}> */
+    public function cancellationCashOutflows(CashRegisterShift $shift): array
+    {
+        $returns = $shift->cancellationReturns()
+            ->where('cash_amount', '>', 0)
+            ->with(['user' => fn ($query) => $query->withTrashed()->select('id', 'first_name', 'last_name')])
+            ->orderBy('recorded_at')->orderBy('id')->get();
+        $rows = [];
+        foreach ($returns as $return) {
+            $rows[] = [
+                'id' => $return->id,
+                'sale_id' => $return->sales_order_id,
+                'amount' => $return->cash_amount ?? throw new LogicException('A cancellation return must have a cash amount.'),
+                'registered_by' => $return->user?->full_name,
+                'recorded_at' => $return->recorded_at->toISOString() ?? throw new LogicException('A cancellation return must have a recorded timestamp.'),
+            ];
+        }
+
+        return $rows;
+    }
+
     /** @return array{expected_closing: string, difference: string}|null */
     public function historicalComparison(CashRegisterShift $shift): ?array
     {
@@ -412,7 +433,7 @@ final class CashRegisterShiftService
         return $this->reconciliationPayload([
             'cash_sales_count' => $cashSalesCount,
             'has_missing_receipt_evidence' => $hasMissingReceiptEvidence,
-            'exact' => $open ? $this->correctedCash($shift, $cashSales) : $this->cashBreakdown($shift, $cashSales, applyCorrections: false),
+            'exact' => $this->cashBreakdown($shift, $cashSales, applyCorrections: $open, review: $review),
         ], $this->openPosDraftCount($shift));
     }
 
@@ -444,7 +465,7 @@ final class CashRegisterShiftService
     }
 
     /** @return array{opening_balance: string, cash_sales: string, cash_in: string, cash_out: string, expected_closing: string} */
-    private function cashBreakdown(CashRegisterShift $shift, BigDecimal $cashSales, bool $applyCorrections): array
+    private function cashBreakdown(CashRegisterShift $shift, BigDecimal $cashSales, bool $applyCorrections, ?HashContext $review = null): array
     {
         $latest = [];
         if ($applyCorrections) {
@@ -474,6 +495,15 @@ final class CashRegisterShiftService
                 $cashIn = $cashIn->plus($amount);
             } elseif ($evidence->type === CashMovementType::CASH_OUT) {
                 $cashOut = $cashOut->plus($amount);
+            }
+        }
+
+        // Cancellation returns are immutable cash exits, never adjustable movements.
+        foreach ($shift->cancellationReturns()->orderBy('id')->select('id', 'cash_amount')->cursor() as $return) {
+            $amount = $return->cash_amount ?? throw new LogicException('A cancellation return must have a cash amount.');
+            $cashOut = $cashOut->plus($amount);
+            if ($review !== null) {
+                hash_update($review, json_encode(['cancellation_return', $return->id, $amount], JSON_THROW_ON_ERROR));
             }
         }
 

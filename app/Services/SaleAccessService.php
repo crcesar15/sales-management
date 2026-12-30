@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CashRegisterShiftStatus;
+use App\Enums\CashRegisterStatus;
 use App\Enums\PermissionsEnum;
 use App\Enums\RolesEnum;
 use App\Enums\SalesOrderOrigin;
@@ -129,6 +130,15 @@ final class SaleAccessService
             && $shift->status === CashRegisterShiftStatus::OPEN
             && $shift->register !== null
             && $this->activeStores($actor, pos: $pos)->whereKey($shift->register->store_id)->exists();
+    }
+
+    public function canReturnCashInShift(User $actor, SalesOrder $order, ?CashRegisterShift $shift): bool
+    {
+        return $shift !== null && $shift->closed_at === null && $shift->opened_at !== null
+            && $shift->opened_at->lte(now())
+            && $shift->register?->status === CashRegisterStatus::ACTIVE
+            && $shift->register->store_id === $order->store_id
+            && $this->canReceiveInShift($actor, $shift);
     }
 
     private function isProvenDelivered(SalesOrder $order): bool

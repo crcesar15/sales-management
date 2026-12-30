@@ -11,6 +11,7 @@ use App\Http\Resources\Store\StoreResource;
 use App\Http\Resources\User\UserResource;
 use App\Models\CashRegisterShift;
 use App\Models\SalesOrder;
+use App\Models\SalesOrderCancellationReturn;
 use App\Models\SalesOrderPayment;
 use App\Models\SalesReceipt;
 use App\Models\User;
@@ -76,6 +77,14 @@ final class SalesOrderResource extends JsonResource
             'cancelled_by' => $this->whenLoaded('canceller', fn (User $user): array => ['id' => $user->id, 'full_name' => $user->full_name]),
             'cancellation_cashier_status' => $this->when($this->relationLoaded('canceller'), fn () => $this->cancellation_cashier_status),
             'cancellation_reason' => $this->cancellation_reason,
+            'cancellation_return' => $this->whenLoaded('cancellationReturn', fn (SalesOrderCancellationReturn $return): array => [
+                'cash_amount' => $return->cash_amount,
+                'qr_amount' => $return->qr_amount,
+                'cash_register_shift_id' => $return->cash_register_shift_id,
+                'user_id' => $return->user_id,
+                'reason' => $return->reason,
+                'recorded_at' => $return->recorded_at->toISOString(),
+            ]),
             'customer_id' => $this->customer_id,
             'user_id' => $this->user_id,
             'store_id' => $this->store_id,

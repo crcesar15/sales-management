@@ -102,6 +102,12 @@ final class CashRegisterShift extends Model
         return $this->hasMany(SalesOrderPayment::class);
     }
 
+    /** @return HasMany<SalesOrderCancellationReturn, $this> */
+    public function cancellationReturns(): HasMany
+    {
+        return $this->hasMany(SalesOrderCancellationReturn::class);
+    }
+
     /** @return array{business_date: string|null, business_timezone: string|null} */
     public function openingBusinessContext(): array
     {

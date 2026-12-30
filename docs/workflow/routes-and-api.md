@@ -15,6 +15,27 @@
 - Restore routes for soft-deleted models: `Route::put('/users/{user}/restore', ...)->withTrashed()`
 - Nested resources use `Route::scopeBindings()->group(...)` for implicit route model binding
 
+### Administrative sale cancellation
+
+Use the existing `sales-orders.cancel` (`PATCH /sales-orders/{salesOrder}/cancel`) with a required `reason`. An eligible unpaid draft or validated order still takes the reason alone. For a validated, undelivered Admin sale with an advance supported by original collection receipts, include a `refund` object:
+
+```json
+{
+  "reason": "Customer received the full advance back.",
+  "refund": {
+    "operation_id": "e7ffc408-658b-4e14-aa4f-3727af66581e",
+    "cash_amount": "40.00",
+    "qr_amount": "60.00",
+    "confirmed": true,
+    "cash_register_shift_id": 123
+  }
+}
+```
+
+Each amount is a non-negative decimal string (up to ten integer and six fractional digits). Use zero for an unused method. The combined amount must equal all proven actual funds, not the amount applied to the sale or cash tendered. Positive cash requires the ID of the operator's responsible open shift at the sale store; the server never substitutes a different shift. For QR-only, omit the shift or send `null`. The boolean `confirmed` attests that the operator already returned the funds; the endpoint does not initiate a payment.
+
+A successful request redirects to sale detail. Retrying the same operation, with the same actor, reason, exact amounts and shift, succeeds without another write even after that shift closes. Malformed fields return validation errors; business failures on the return path redirect back with a `refund` error. The ordinary cancellation error remains `cancellation`. Original receipts and closed shift snapshots are preserved. Only the cash portion is counted in the pinned shift's cash outflow.
+
 ### Sales collection adjustments
 
 An authorized administrator can annul a payment with a reason using `POST /sales-orders/{salesOrder}/payments/{payment}/annulment`. A new annulment requires the payment's original receiving shift to be open. A `historical` request or a new request after close redirects to the sale with an `annulment` error. An identical retry of an already committed open-shift annulment does not create another record. A confirmed QR payment with positive excess is not eligible for annulment; the error is `A confirmed QR payment with excess cannot be annulled.` Annulment does not process a refund.

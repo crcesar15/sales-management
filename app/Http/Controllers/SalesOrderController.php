@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionsEnum;
+use App\Enums\SalesOrderOrigin;
 use App\Enums\SalesOrderStatus;
 use App\Http\Requests\SalesOrders\CancelSalesOrderRequest;
 use App\Http\Requests\SalesOrders\ExceptionalCancelSalesOrderRequest;
@@ -24,6 +25,7 @@ use App\Services\ReceiptReassignmentService;
 use App\Services\ReportingScopeService;
 use App\Services\SaleAccessService;
 use App\Services\SaleActionHistoryService;
+use App\Services\SalesOrderCancellationReturnService;
 use App\Services\SalesOrderService;
 use App\Services\SalesPaymentAnnulmentService;
 use App\Services\SalesPaymentReplacementService;
@@ -46,6 +48,7 @@ final class SalesOrderController extends Controller
         private readonly SaleAccessService $saleAccess,
         private readonly AdminCollectionService $adminCollections,
         private readonly SaleActionHistoryService $saleActionHistory,
+        private readonly SalesOrderCancellationReturnService $cancellationReturns,
     ) {}
 
     public function index(IndexSalesOrderRequest $request): InertiaResponse
@@ -141,6 +144,10 @@ final class SalesOrderController extends Controller
             'payments.receivingStore:id,name',
         ]);
 
+        if ($salesOrder->origin === SalesOrderOrigin::ADMINISTRATION && $salesOrder->status === SalesOrderStatus::CANCELLED) {
+            $salesOrder->load('cancellationReturn');
+        }
+
         $collection = $this->adminCollections->pageContext($salesOrder, $actor);
         $collection['can_collect'] = $collection['can_collect'] && ! $salesOrder->hasAnnulledPosPayment();
 
@@ -198,10 +205,12 @@ final class SalesOrderController extends Controller
             'payments.receivingStore:id,name',
         ]);
 
+        $collection = $this->adminCollections->pageContext($salesOrder, $actor);
         $order = (new SalesOrderResource($salesOrder))->resolve();
 
         return Inertia::render('SalesOrders/Edit/Index', [
-            'collection' => $this->adminCollections->pageContext($salesOrder, $actor),
+            'cancellationReturnContext' => $this->cancellationReturns->pageContext($salesOrder, $actor),
+            'collection' => $collection,
             'saleActions' => [
                 'edit' => $salesOrder->status === SalesOrderStatus::DRAFT,
                 'manage' => $this->saleAccess->canManage($actor, $salesOrder),
@@ -319,7 +328,12 @@ final class SalesOrderController extends Controller
     public function cancel(CancelSalesOrderRequest $request, SalesOrder $salesOrder): RedirectResponse
     {
         try {
-            $this->salesOrderService->cancel($salesOrder, $request->string('reason')->toString(), $request->user() ?? throw new RuntimeException('Unauthenticated.'));
+            $this->salesOrderService->cancel(
+                $salesOrder,
+                $request->string('reason')->toString(),
+                $request->user() ?? throw new RuntimeException('Unauthenticated.'),
+                $request->validated('refund'),
+            );
         } catch (InvalidArgumentException $e) {
             return redirect()->back()->withErrors(['cancellation' => $e->getMessage()]);
         }

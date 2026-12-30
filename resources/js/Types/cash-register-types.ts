@@ -136,6 +136,14 @@ interface CashRegisterMovementResponse extends CashRegisterMovement {
   updated_at: string | null;
 }
 
+export interface ShiftCancellationCashOutflow {
+  id: number;
+  sale_id: number;
+  amount: string;
+  registered_by: string | null;
+  recorded_at: string;
+}
+
 export interface ShiftCorrection {
   id: number;
   movement_id: number | null;

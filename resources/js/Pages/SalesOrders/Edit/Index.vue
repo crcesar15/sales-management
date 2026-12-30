@@ -23,6 +23,7 @@ import CancellationDialog from "../Components/CancellationDialog.vue";
 import FulfillmentDialog from "../Components/FulfillmentDialog.vue";
 import OrderItemsTable from "../Components/OrderItemsTable.vue";
 import OrderPaymentsTable from "../Components/OrderPaymentsTable.vue";
+import SaleReceiptCard from "../Show/SaleReceiptCard.vue";
 import ReceiptCorrectionHistory from "../Components/ReceiptCorrectionHistory.vue";
 import SaleActionHistory from "../Components/SaleActionHistory.vue";
 import OrderTotalsCard from "../Components/OrderTotalsCard.vue";
@@ -30,16 +31,22 @@ import SalesOrderStatusStepper from "../Components/SalesOrderStatusStepper.vue";
 import SalesOrderSummaryCard from "../Components/SalesOrderSummaryCard.vue";
 import type { LineItem } from "../Components/SOLineItemsTable.vue";
 import { useReceptionDraftGuard as useDraftGuard } from "../../ReceptionOrders/useReceptionDraftGuard";
-import type { AdminCollectionContext, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderDetailResponse } from "@/Types/sales-order-types";
+import type { AdminCollectionContext, CancellationReturnContext, SalesOrderActions, SalesOrderHandoverPreview, SalesOrderDetailResponse } from "@/Types/sales-order-types";
 
 defineOptions({ layout: AppLayout });
 
-const props = defineProps<{ order: SalesOrderDetailResponse; saleActions: SalesOrderActions; collection?: AdminCollectionContext }>();
+const props = defineProps<{
+  order: SalesOrderDetailResponse;
+  saleActions: SalesOrderActions;
+  collection?: AdminCollectionContext;
+  cancellationReturnContext?: CancellationReturnContext | null;
+}>();
 
 const toast = useToast();
 const { t } = useI18n();
 const { getSetting, user } = useAuth();
 const historicalSale = computed(() => savedSale(props.order));
+const receiptNumbers = computed(() => new Map((props.order.receipts ?? []).map((receipt, index) => [receipt.id, index + 1])));
 const canEdit = computed(() => props.saleActions.edit && props.order.status === "draft");
 const recordScope = computed(() => `${user.value?.id}:${props.order.id}:${props.order.store_id}`);
 const { loading: handoverPreviewLoading, generateHandoverPreviewApi } = useSalesOrderClient();
@@ -154,7 +161,8 @@ const canFulfill = computed(
 );
 const canCancel = computed(
   () => props.saleActions.manage && (props.order.status === "draft" || props.order.status === "validated") &&
-    props.order.payment_status === "pending" && !props.order.payments?.length && !props.order.receipts?.length,
+    (props.cancellationReturnContext != null ||
+      (props.order.payment_status === "pending" && !props.order.payments?.length && !props.order.receipts?.length)),
 );
 const canReopen = computed(
   () => props.saleActions.manage && props.order.status === "validated" && props.order.payment_status === "pending" &&
@@ -373,12 +381,6 @@ function fulfillOrder(): void {
     onFinish: () => (actionProcessing.value = false),
   });
 }
-function cancelOrder(reason: string): void {
-  if (!canCancel.value) return;
-
-  cancellationVisible.value = false;
-  runAction("patch", "sales-orders.cancel", { reason }, "Sales order cancelled successfully");
-}
 </script>
 
 <template>
@@ -565,11 +567,19 @@ function cancelOrder(reason: string): void {
           <template #content><OrderItemsTable :items="order.items ?? []" /></template>
         </Card>
         <Card>
-          <template #title>{{ t("Payments") }}</template>
+          <template #title><h2 class="m-0 text-inherit">{{ t("Payments") }}</h2></template>
           <template #content>
             <OrderPaymentsTable
               compact-receipts :payments="order.payments ?? []" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
-              :applied-amount="order.exact.applied_amount" :sale-id="order.id" />
+              :applied-amount="order.exact.applied_amount" :sale-id="order.id"
+            >
+              <template #recorded-receipt="{ receipt, payment, annulledLabel }">
+                <SaleReceiptCard
+                  :sale-id="order.id" :receipt="receipt" :collection-number="receiptNumbers.get(receipt.id)"
+                  :original-payment="payment" :annulled-label="annulledLabel"
+                />
+              </template>
+            </OrderPaymentsTable>
             <ReceiptCorrectionHistory :corrections="order.receipt_corrections ?? []" :sale-id="order.id" label-payment-application class="mt-4" />
           </template>
         </Card>
@@ -627,7 +637,7 @@ function cancelOrder(reason: string): void {
                 />
                 <Button
                   v-if="canCancel"
-                  :label="t('Cancel')"
+                  :label="t(cancellationReturnContext ? 'Cancel sale with return' : 'Cancel')"
                   icon="fa fa-ban"
                   severity="danger"
                   outlined
@@ -653,7 +663,12 @@ function cancelOrder(reason: string): void {
       @regenerate="openFulfillment"
       @after-hide="restoreHandoverFocus"
     />
-    <CancellationDialog v-if="canCancel" v-model:visible="cancellationVisible" :processing="actionProcessing" @confirm="cancelOrder" />
+    <CancellationDialog
+      v-if="canCancel || cancellationVisible"
+      v-model:visible="cancellationVisible"
+      :sale-id="order.id"
+      :context="cancellationReturnContext"
+    />
     <Dialog v-if="canReopen" v-model:visible="reopenVisible" modal :header="t('Reopen sales order')" class="w-full max-w-md">
       <p class="m-0 text-surface-600 dark:text-surface-300">
         {{ t("Reopening allows the order to be edited. You must validate it again before generating a handover list.") }}

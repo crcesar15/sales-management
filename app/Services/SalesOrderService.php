@@ -32,6 +32,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,8 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
+ * @phpstan-import-type ReturnInput from SalesOrderCancellationReturnService
+ *
  * @phpstan-type HandoverAllocation array{
  *     sales_order_item_id: int,
  *     batch_id: int,
@@ -66,6 +69,7 @@ final class SalesOrderService
         private readonly ReportingScopeService $receiptScope,
         private readonly ShiftAccessService $shiftAccess,
         private readonly SalesReceiptProofService $proofs,
+        private readonly SalesOrderCancellationReturnService $cancellationReturns,
     ) {}
 
     /**
@@ -502,13 +506,38 @@ final class SalesOrderService
             && $this->saleAccess->canReceiveInShift($actor, $this->saleAccess->ownReceivingShift($actor));
     }
 
-    public function cancel(SalesOrder $order, string $reason, User $actor): void
+    /** @param ReturnInput|null $refund */
+    public function cancel(SalesOrder $order, string $reason, User $actor, ?array $refund = null): void
     {
-        DB::transaction(function () use ($order, $reason, $actor): void {
+        DB::transaction(function () use ($order, $reason, $actor, $refund): void {
+            // Match the collection lock order. No consistent reads before locking the sale.
+            $shift = $refund === null ? null : $this->cancellationReturns->lockPinnedShift($refund, $actor);
             $lockedOrder = SalesOrder::query()->lockForUpdate()->findOrFail($order->id);
-            abort_unless($this->saleAccess->canAttemptCancellation($actor, $lockedOrder), 403);
-            $this->cancelLockedOrder($lockedOrder, $reason, $actor);
-        });
+            $current = User::query()->find($actor->id);
+            abort_if($current === null || $current->status !== 'active', 401);
+            abort_unless($this->saleAccess->canAttemptCancellation($current, $lockedOrder), 403);
+
+            if ($refund === null) {
+                if ($this->cancellationReturns->actualAdvance($lockedOrder) !== null) {
+                    throw ValidationException::withMessages(['refund' => __('Confirm and record the full return before cancelling this sale.')]);
+                }
+                $this->cancelLockedOrder($lockedOrder, $reason, $current);
+
+                return;
+            }
+
+            try {
+                $apply = $this->cancellationReturns->record($lockedOrder, $current, $reason, $refund, $shift);
+            } catch (UniqueConstraintViolationException) {
+                // A competing sale may have claimed the same global operation ID.
+                throw ValidationException::withMessages(['refund' => __('This operation does not match the recorded return.')]);
+            } catch (InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['refund' => $exception->getMessage()]);
+            }
+            if ($apply) {
+                $this->applyCancellation($lockedOrder, $reason, $current);
+            }
+        }, attempts: 3);
     }
 
     public function canExceptionallyCancelPosDraft(SalesOrder $order, User $actor): bool
@@ -878,6 +907,11 @@ final class SalesOrderService
             throw new InvalidArgumentException('Only unpaid draft or validated orders can be cancelled.');
         }
 
+        $this->applyCancellation($lockedOrder, $reason, $actor, $cashierStatus);
+    }
+
+    private function applyCancellation(SalesOrder $lockedOrder, string $reason, User $actor, ?string $cashierStatus = null): void
+    {
         $previousStatus = $lockedOrder->status->value;
         $lockedOrder->update([
             'status' => SalesOrderStatus::CANCELLED,

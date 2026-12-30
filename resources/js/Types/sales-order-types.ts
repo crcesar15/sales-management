@@ -91,6 +91,20 @@ export interface AdminCollectionContext {
   business_timezone: string;
 }
 
+export interface CancellationReturnContext {
+  amount: string;
+  shift: { id: number; register: string } | null;
+}
+
+export interface CancellationReturn {
+  cash_amount: string;
+  qr_amount: string;
+  cash_register_shift_id: number | null;
+  user_id: number;
+  reason: string;
+  recorded_at: string;
+}
+
 export interface SalesReceipt {
   id: number;
   user_id: number;
@@ -294,6 +308,7 @@ export interface SalesOrderDetailResponse extends SalesOrderResponse {
 }
 
 export interface AdminSalesOrderDetailResponse extends Omit<SalesOrderDetailResponse, "receipt_corrections"> {
+  cancellation_return?: CancellationReturn | null;
   receipt_corrections: (ReceiptCorrection | PaymentReplacementHistory)[];
 }
 

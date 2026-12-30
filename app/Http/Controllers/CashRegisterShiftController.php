@@ -218,6 +218,7 @@ final class CashRegisterShiftController extends Controller
 
         return Inertia::render('CashRegisterShifts/Show/Index', [
             'shift' => (new CashRegisterShiftResource($shift))->resolve(),
+            'cancellationCashOutflows' => $this->shiftService->cancellationCashOutflows($shift),
             'reconciliation' => [
                 ...$reconciliation,
                 'has_frozen_breakdown' => $shift->closing_snapshot !== null,
