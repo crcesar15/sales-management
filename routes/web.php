@@ -316,6 +316,7 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
     Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
     Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
     Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
+    Route::put('/customers/{customer}/restore', [CustomerController::class, 'restore'])->name('customers.restore')->withTrashed();
 
     // Sales Orders Routes
     Route::get('/sales-orders', [SalesOrderController::class, 'index'])->name('sales-orders');

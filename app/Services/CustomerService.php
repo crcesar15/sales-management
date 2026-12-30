@@ -6,8 +6,8 @@ namespace App\Services;
 
 use App\Models\Customer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 
 final class CustomerService
 {
@@ -36,7 +36,9 @@ final class CustomerService
         string $orderDirection = 'asc',
         int $perPage = 20,
         ?string $filter = null,
+        bool $allowArchived = false,
     ): LengthAwarePaginator {
+        $archived = $allowArchived && $status === 'archived';
         $sortColumn = self::SORT_COLUMN_MAP[$orderBy] ?? 'created_at';
         $direction = mb_strtolower($orderDirection) === 'desc' ? 'desc' : 'asc';
 
@@ -45,7 +47,8 @@ final class CustomerService
                 $filter !== null && $filter !== '',
                 fn ($q) => $q->search((string) $filter)
             )
-            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($archived, fn ($q) => $q->onlyTrashed())
+            ->when(! $archived && $status !== 'all', fn ($q) => $q->where('status', $status))
             ->withCount('salesOrders')
             ->orderBy($sortColumn, $direction)
             ->paginate($perPage)
@@ -68,19 +71,26 @@ final class CustomerService
     public function update(Customer $customer, array $data): Customer
     {
         return DB::transaction(function () use ($customer, $data): Customer {
-            $customer->update($data);
+            $lockedCustomer = $this->lockCustomer($customer);
+            $lockedCustomer->update($data);
 
-            return $customer;
+            return $lockedCustomer;
         });
     }
 
     public function delete(Customer $customer): void
     {
-        if ($customer->hasSalesOrders()) {
-            throw new InvalidArgumentException('Cannot delete customer: it has associated sales orders.');
-        }
+        DB::transaction(fn () => $this->lockCustomer($customer)->delete());
+    }
 
-        DB::transaction(fn () => $customer->delete());
+    public function restore(Customer $customer): void
+    {
+        DB::transaction(function () use ($customer): void {
+            $lockedCustomer = $this->lockCustomer($customer, withTrashed: true);
+            if ($lockedCustomer->trashed()) {
+                $lockedCustomer->restore();
+            }
+        });
     }
 
     /**
@@ -106,5 +116,15 @@ final class CustomerService
         return Customer::query()
             ->where('tax_id', $taxId)
             ->first();
+    }
+
+    private function lockCustomer(Customer $customer, bool $withTrashed = false): Customer
+    {
+        $lockedCustomer = Customer::withTrashed()->lockForUpdate()->findOrFail($customer->id);
+        if (! $withTrashed && $lockedCustomer->trashed()) {
+            throw (new ModelNotFoundException)->setModel(Customer::class, [$lockedCustomer->id]);
+        }
+
+        return $lockedCustomer;
     }
 }

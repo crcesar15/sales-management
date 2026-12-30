@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionsEnum;
+use App\Http\Requests\Customers\RestoreCustomerRequest;
 use App\Http\Requests\Customers\StoreCustomerRequest;
 use App\Http\Requests\Customers\UpdateCustomerRequest;
 use App\Http\Resources\Customer\CustomerCollection;
@@ -13,7 +14,6 @@ use App\Services\CustomerService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
-use InvalidArgumentException;
 
 final class CustomerController extends Controller
 {
@@ -36,6 +36,7 @@ final class CustomerController extends Controller
             orderDirection: request()->string('order_direction', 'asc')->value(),
             perPage: request()->integer('per_page', 20),
             filter: request()->string('filter')->value() ?: null,
+            allowArchived: true,
         );
 
         return Inertia::render('Customers/Index', [
@@ -82,11 +83,16 @@ final class CustomerController extends Controller
     {
         $this->authorize(PermissionsEnum::CUSTOMERS_DELETE);
 
-        try {
-            $this->customerService->delete($customer);
-        } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors(['customer' => $e->getMessage()]);
-        }
+        $this->customerService->delete($customer);
+
+        return redirect()->route('customers');
+    }
+
+    public function restore(RestoreCustomerRequest $request, Customer $customer): RedirectResponse
+    {
+        $this->authorize(PermissionsEnum::CUSTOMERS_EDIT);
+
+        $this->customerService->restore($customer);
 
         return redirect()->route('customers');
     }
