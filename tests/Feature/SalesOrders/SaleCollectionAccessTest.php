@@ -22,6 +22,7 @@ use App\Models\Store;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -219,6 +220,77 @@ it('keeps retired origin and customer records untouched while collecting proven 
     'archived origin' => [SalesOrderOrigin::ADMINISTRATION, true],
     'archived unknown origin' => [null, true],
 ]);
+
+it('keeps historical identity, amounts and debt through archive, restore and an authorized identity correction', function (): void {
+    $buyer = Customer::query()->findOrFail($this->debtSale->customer_id);
+    CustomerReceivableEntry::factory()->create([
+        'customer_id' => $buyer->id, 'sales_order_id' => $this->debtSale->id, 'user_id' => $this->creator->id,
+        'type' => 'charge', 'amount' => '20.125',
+    ]);
+    $show = route('sales-orders.show', $this->debtSale);
+    $before = collectionState();
+    $archiver = User::factory()->create()->givePermissionTo(Grant::CUSTOMERS_DELETE);
+    $editor = User::factory()->create()->givePermissionTo(Grant::CUSTOMERS_EDIT);
+
+    $this->actingAs($archiver)->from(route('customers'))->delete(route('customers.destroy', $buyer))
+        ->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    expect(collectionState())->toEqual($before);
+    $this->actingAs($this->collector)->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('order.customer.id', $buyer->id)->where('order.customer.tax_id', $buyer->tax_id)
+        ->where('order.exact.total', '20.125')->where('order.exact.outstanding_balance', '20.125')
+        ->has('order.payments', 0));
+
+    expect(Route::has('customers.restore'))->toBeTrue();
+    $this->actingAs($editor)->put(route('customers.restore', $buyer))->assertRedirect()->assertSessionHasNoErrors();
+    expect(collectionState())->toEqual($before);
+    $this->put(route('customers.update', $buyer), [
+        'first_name' => 'Corrected', 'last_name' => 'Customer', 'tax_id' => '001234', 'tax_id_name' => 'Corrected identity',
+        'email' => $buyer->email, 'phone' => $buyer->phone, 'status' => $buyer->status,
+    ])->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    expect(collectionState())->toEqual($before);
+    $this->actingAs($this->collector)->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('order.id', $this->debtSale->id)->where('order.customer.id', $buyer->id)
+        ->where('order.customer.tax_id', '001234')->where('order.customer.tax_id_name', 'Corrected identity')
+        ->where('order.customer.display_name', 'Corrected Customer')
+        ->where('order.exact.total', '20.125')->where('order.exact.outstanding_balance', '20.125')
+        ->has('order.payments', 0));
+});
+
+it('collects existing debt for an archived buyer without restoring them or bypassing the receiving shift guard', function (): void {
+    $buyer = Customer::query()->findOrFail($this->debtSale->customer_id);
+    $charge = CustomerReceivableEntry::factory()->create([
+        'customer_id' => $buyer->id, 'sales_order_id' => $this->debtSale->id, 'user_id' => $this->creator->id,
+        'type' => 'charge', 'amount' => '20.125',
+    ]);
+    $archiver = User::factory()->create()->givePermissionTo(Grant::CUSTOMERS_DELETE);
+    $original = collectionState();
+    $this->actingAs($archiver)->from(route('customers'))->delete(route('customers.destroy', $buyer))
+        ->assertRedirect(route('customers'))->assertSessionHasNoErrors();
+    expect(collectionState())->toEqual($original);
+    $archived = DB::table('customers')->where('id', $buyer->id)->sole();
+
+    $show = route('sales-orders.show', $this->debtSale);
+    $pay = route('sales-orders.pay', $this->debtSale);
+    $payload = collectionReceipt('qr', '20.13');
+    $this->actingAs($this->collector)->from($show)->post($pay, $payload)->assertRedirect($show)->assertSessionHasErrors('payments');
+    expect(collectionState())->toEqual($original);
+
+    $shift = collectionShift($this->receivingStore, $this->collector);
+    $this->post($pay, $payload)->assertRedirect($show)->assertSessionHasNoErrors();
+    $receipt = $this->debtSale->payments()->sole();
+    expect($receipt->cash_register_shift_id)->toBe($shift->id)
+        ->and($receipt->amount)->toBe('20.125')
+        ->and($receipt->received_amount)->toBe('20.13')
+        ->and($this->debtSale->refresh()->customer_id)->toBe($buyer->id)
+        ->and($this->debtSale->status)->toBe(SalesOrderStatus::COMPLETED)
+        ->and($this->debtSale->payment_status)->toBe(SalesOrderPaymentStatus::PAID)
+        ->and($this->debtSale->receivableEntries()->where('type', 'charge')->sole()->id)->toBe($charge->id)
+        ->and($this->debtSale->receivableEntries()->where('type', 'payment')->sole()->customer_id)->toBe($buyer->id)
+        ->and(DB::table('customers')->where('id', $buyer->id)->sole())->toEqual($archived);
+    $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('order.customer.id', $buyer->id)->where('order.exact.total', '20.125')
+        ->where('order.exact.outstanding_balance', '0.00')->has('order.payments', 1));
+});
 
 it('rejects collection when the originating sale or receiving operation is not currently authorized', function (string $missing, string $method): void {
     $receivingShift = collectionShift($this->receivingStore, $missing === 'foreign cashier' ? $this->creator : $this->collector);

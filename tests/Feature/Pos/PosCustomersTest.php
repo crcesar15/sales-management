@@ -98,25 +98,26 @@ it('updates a customer from POS', function (): void {
     $this->assertDatabaseHas('customers', ['id' => $customer->id, 'tax_id_name' => 'After']);
 });
 
-it('deletes a customer from POS', function (): void {
+it('archives POS customers without losing their identity or any saved order', function (bool $hasOrder): void {
     $this->user->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE->value);
-    $customer = Customer::factory()->create();
+    $customer = Customer::factory()->create(['status' => 'active']);
+    $order = $hasOrder ? SalesOrder::factory()->for($customer)->create() : null;
+    $before = $order?->refresh()->getRawOriginal();
 
     $this->actingAs($this->user)
+        ->from(route('pos.customers.index'))
         ->delete(route('pos.customers.destroy', $customer))
-        ->assertRedirect(route('pos.customers.index'));
+        ->assertRedirect(route('pos.customers.index'))->assertSessionHasNoErrors();
 
-    $this->assertDatabaseMissing('customers', ['id' => $customer->id]);
-});
+    $this->assertDatabaseHas('customers', ['id' => $customer->id, 'tax_id' => $customer->tax_id]);
+    if ($order !== null) {
+        expect($order->refresh()->getRawOriginal())->toBe($before);
+    }
 
-it('does not delete a customer with sales orders from POS', function (): void {
-    $this->user->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE->value);
-    $customer = Customer::factory()->create();
-    SalesOrder::factory()->create(['customer_id' => $customer->id]);
-
-    $this->actingAs($this->user)
-        ->delete(route('pos.customers.destroy', $customer))
-        ->assertSessionHasErrors('customer');
-
-    $this->assertDatabaseHas('customers', ['id' => $customer->id]);
-});
+    $this->user->givePermissionTo(PermissionsEnum::CUSTOMERS_VIEW->value);
+    $other = Customer::factory()->create(['status' => 'active']);
+    $this->get(route('pos.customers.index'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('customers.data', 1)->where('customers.data.0.id', $other->id));
+    $this->get(route('pos.customers.index', ['status' => 'all']))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('customers.data', 1)->where('customers.data.0.id', $other->id));
+})->with(['unused buyer' => [false], 'buyer with a saved order' => [true]]);

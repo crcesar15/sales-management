@@ -313,9 +313,11 @@ Route::group(['middleware' => ['auth', 'account.access', 'password.changed']], f
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers');
     Route::get('/customers/create', [CustomerController::class, 'create'])->name('customers.create');
     Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+    Route::post('/customers/quick-create-availability', [CustomerController::class, 'quickCreateAvailability'])->name('customers.quick-create-availability');
     Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
     Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
     Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
+    Route::put('/customers/{customer}/restore', [CustomerController::class, 'restore'])->name('customers.restore')->withTrashed();
 
     // Sales Orders Routes
     Route::get('/sales-orders', [SalesOrderController::class, 'index'])->name('sales-orders');

@@ -14,7 +14,6 @@ use App\Services\CustomerService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
-use InvalidArgumentException;
 
 final class PosCustomerController extends Controller
 {
@@ -84,11 +83,7 @@ final class PosCustomerController extends Controller
         $this->authorize(PermissionsEnum::POS_ACCESS);
         $this->authorize(PermissionsEnum::CUSTOMERS_DELETE);
 
-        try {
-            $this->customerService->delete($customer);
-        } catch (InvalidArgumentException $e) {
-            return redirect()->back()->withErrors(['customer' => $e->getMessage()]);
-        }
+        $this->customerService->delete($customer);
 
         return redirect()->route('pos.customers.index');
     }

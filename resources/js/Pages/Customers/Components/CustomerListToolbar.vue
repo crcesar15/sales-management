@@ -6,6 +6,8 @@ import { useI18n } from "vue-i18n";
 interface Settings { status: string; order_by: string; order_direction: string; per_page: number }
 const props = defineProps<{
   search: string;
+  archived?: boolean;
+  disabled?: boolean;
   compact: boolean;
   applied: Settings;
   pageSizes: number[];
@@ -20,7 +22,9 @@ const popover = useTemplateRef<InstanceType<typeof Popover>>("popover");
 const open = shallowRef(false);
 const defaults: Settings = { status: "active", order_by: "tax_id_name", order_direction: "asc", per_page: 20 };
 const draft = ref<Settings>({ ...defaults });
-const count = computed(() => props.applied.status === "all" ? 0 : 1);
+const count = computed(() => props.archived || props.applied.status === "all" ? 0 : 1);
+const searchLabel = computed(() => t(props.archived ? "Search archived customers" : "Search customers"));
+const settingsLabel = computed(() => t(props.archived ? "Sort by" : props.compact ? "Filter and sort" : "Filters"));
 const statusOptions = computed(() => [
   { label: t("All"), value: "all" },
   { label: t("Active"), value: "active" },
@@ -35,6 +39,7 @@ const sheetStyle = { width: "100%", maxHeight: "calc(100dvh - 1rem)", margin: "0
 const closeButtonProps = computed(() => ({ severity: "secondary", text: true, rounded: true, class: "min-h-11 min-w-11", "aria-label": t("Close") }));
 
 function toggle(event: Event) {
+  if (props.disabled) return;
   if (open.value) return close();
   const { status, order_by, order_direction, per_page } = props.applied;
   draft.value = { status, order_by, order_direction, per_page };
@@ -61,6 +66,8 @@ function onHide() {
   if (!props.compact) returnFocus();
 }
 
+watch(() => props.archived, () => { if (open.value) close(); });
+
 watch(() => props.compact, () => {
   if (!open.value) return;
   open.value = false;
@@ -77,8 +84,18 @@ function onEscape(event: KeyboardEvent) {
 }
 
 function apply() {
+  if (props.disabled) return;
   close();
-  emit("apply", props.compact ? { ...draft.value } : { status: draft.value.status });
+  if (props.archived) {
+    const { order_by, order_direction, per_page } = draft.value;
+    emit("apply", { order_by, order_direction, per_page });
+  } else {
+    emit("apply", props.compact ? { ...draft.value } : { status: draft.value.status });
+  }
+}
+
+function resetDraft() {
+  draft.value = { ...defaults, status: props.archived ? "archived" : defaults.status };
 }
 
 defineExpose({ focusSearch: () => document.getElementById(searchId)?.focus() });
@@ -90,14 +107,14 @@ defineExpose({ focusSearch: () => document.getElementById(searchId)?.focus() });
       <IconField>
         <InputIcon class="fa fa-search" aria-hidden="true" />
         <InputText
-          :id="searchId" :model-value="search" :aria-label="t('Search customers')" :placeholder="t('Search customers')"
+          :id="searchId" :model-value="search" :aria-label="searchLabel" :placeholder="searchLabel" :disabled="disabled"
           type="search" class="min-h-11 w-full" @update:model-value="emit('search', $event ?? '')"
         />
       </IconField>
     </form>
-    <div class="flex shrink-0 items-center gap-2">
+    <div v-if="!archived || compact" class="flex shrink-0 items-center gap-2">
       <Button
-        :id="triggerId" :label="compact ? undefined : t('Filters')" :aria-label="compact ? t('Filter and sort') : t('Filters')"
+        :id="triggerId" :label="compact ? undefined : settingsLabel" :aria-label="settingsLabel" :disabled="disabled"
         :icon="compact ? 'fa fa-sliders' : 'fa fa-filter'" :severity="count ? 'primary' : 'secondary'"
         :aria-describedby="count ? 'customer-list-filter-count' : undefined" :aria-expanded="open"
         :aria-controls="open ? 'customer-list-filters' : undefined" aria-haspopup="dialog" outlined class="min-h-11 min-w-11"
@@ -111,14 +128,14 @@ defineExpose({ focusSearch: () => document.getElementById(searchId)?.focus() });
     :is="compact ? Dialog : Popover" id="customer-list-filters" ref="popover"
     :close-on-escape="false"
     v-bind="compact ? {
-      visible: open, header: t('Filter and sort'), modal: true, position: 'bottom', draggable: false,
+      visible: open, header: settingsLabel, modal: true, position: 'bottom', draggable: false,
       style: sheetStyle, closeButtonProps,
     } : { 'aria-label': t('Filters'), style: { width: 'min(19rem, calc(100vw - 2rem))' } }"
     @update:visible="open = $event" @show="open = true" @hide="onHide" @after-hide="returnFocus"
     @keydown.escape.capture="onEscape"
   >
     <form class="flex flex-col gap-3" @submit.prevent="apply">
-      <div>
+      <div v-if="!archived">
         <label id="customer-list-status-label" for="customer-list-status" class="mb-1 block text-sm font-medium">{{ t('Status') }}</label>
         <Select
           v-model="draft.status" input-id="customer-list-status" aria-labelledby="customer-list-status-label"
@@ -130,7 +147,7 @@ defineExpose({ focusSearch: () => document.getElementById(searchId)?.focus() });
           <label id="customer-list-sort-label" for="customer-list-sort" class="mb-1 block text-sm font-medium">{{ t('Sort by') }}</label>
           <Select
             v-model="draft.order_by" input-id="customer-list-sort" aria-labelledby="customer-list-sort-label"
-            :options="sortOptions" option-label="label" option-value="value" append-to="self" fluid class="min-h-11"
+            :options="sortOptions" option-label="label" option-value="value" append-to="self" :pt="{ label: { autofocus: archived } }" fluid class="min-h-11"
           />
         </div>
         <div>
@@ -149,9 +166,9 @@ defineExpose({ focusSearch: () => document.getElementById(searchId)?.focus() });
         </div>
       </template>
       <div class="flex flex-wrap justify-end gap-2 border-t border-surface-300 pt-3 dark:border-surface-700">
-        <Button v-if="compact" :label="t('Reset')" severity="secondary" outlined class="min-h-11" @click="draft = { ...defaults }" />
+        <Button v-if="compact" :label="t('Reset')" severity="secondary" outlined class="min-h-11" @click="resetDraft" />
         <Button v-else :label="t('Clear')" :disabled="draft.status === 'all'" severity="secondary" outlined class="min-h-11" @click="draft.status = 'all'" />
-        <Button :label="t('Apply')" type="submit" class="min-h-11" />
+        <Button :label="t('Apply')" type="submit" class="min-h-11" :disabled="disabled" />
       </div>
     </form>
   </component>

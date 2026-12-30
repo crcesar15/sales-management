@@ -37,14 +37,14 @@ for (const { list, channel, width, taxPrefix } of [
     const record = `${term} A`;
     if (channel === 'Admin') {
       await expect(page.getByRole('row').filter({ hasText: record })).toBeVisible();
-      await expect(button(page, `Eliminar: ${record}`)).toBeVisible();
+      await expect(button(page, `Archivar cliente: ${record} · ${taxPrefix}1`)).toBeVisible();
     } else {
       const more = button(page, `Más acciones: ${record}`);
       await expect(page.getByRole('heading', { name: record, exact: true })).toBeVisible();
       await expect(page.getByRole('table')).toHaveCount(0);
       await more.click();
       const sheet = page.getByRole('dialog', { name: record, exact: true });
-      await expect(sheet.getByRole('button', { name: 'Eliminar', exact: true })).toBeVisible();
+      await expect(sheet.getByRole('button', { name: 'Archivar', exact: true })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(sheet).toBeHidden();
       await expect(more).toBeFocused();

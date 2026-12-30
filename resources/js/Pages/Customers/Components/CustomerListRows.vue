@@ -10,20 +10,24 @@ const props = defineProps<{
   compact: boolean;
   orderBy: string;
   direction: string;
-  deleting: boolean;
+  archived: boolean;
+  busy: boolean;
   columns: readonly { field: keyof CustomerResponse; label: string }[];
 }>();
 const emit = defineEmits<{
   sort: [field: string, direction: string];
   edit: [customer: CustomerResponse];
-  delete: [customer: CustomerResponse];
+  archive: [customer: CustomerResponse];
+  restore: [customer: CustomerResponse];
   focusResults: [];
 }>();
 const { t } = useI18n();
 const { can } = useAuth();
 const wrapper = useTemplateRef<HTMLElement>("wrapper");
-const canEdit = computed(() => can("customer.edit"));
-const canDelete = computed(() => can("customer.delete"));
+const canEdit = computed(() => !props.archived && can("customer.edit"));
+const canArchive = computed(() => !props.archived && can("customer.delete"));
+const canRestore = computed(() => props.archived && can("customer.edit"));
+const customerIdentity = (customer: CustomerResponse) => `${customer.tax_id_name} · ${customer.tax_id}`;
 const supportingFacts = computed(() => props.columns.filter(({ field }) => field !== "tax_id_name" && field !== "status"));
 const sheetCustomerId = shallowRef<number>();
 const sheetCustomer = computed(() => props.rows.find(row => row.id === sheetCustomerId.value));
@@ -43,7 +47,7 @@ function showActions(customer: CustomerResponse) {
   sheetOpen.value = true;
 }
 
-function chooseDelete() {
+function chooseArchive() {
   confirmAfterClose = true;
   sheetOpen.value = false;
 }
@@ -55,14 +59,21 @@ function dismissActions() {
   confirmAfterClose = false;
   sheetCustomerId.value = undefined;
   nextTick(() => {
-    const trigger = wrapper.value?.querySelector<HTMLButtonElement>(`#customer-list-${props.compact ? 'more' : 'delete'}-${id}`);
-    if (trigger) trigger.focus();
-    else emit("focusResults");
-    if (confirm && customer && canDelete.value) emit("delete", customer);
+    if (id === undefined || !focusAction(id)) emit("focusResults");
+    if (confirm && customer && canArchive.value && !props.busy) emit("archive", customer);
   });
 }
 
-watch([() => props.compact, sheetCustomer, canDelete], ([compact, customer, allowed]) => {
+function focusAction(id: number): boolean {
+  const action = props.archived ? "restore" : props.compact ? "more" : "archive";
+  const trigger = wrapper.value?.querySelector<HTMLButtonElement>(`#customer-list-${action}-${id}`);
+  if (!trigger || trigger.disabled) return false;
+  trigger.focus();
+  return true;
+}
+defineExpose({ focusAction });
+
+watch([() => props.compact, sheetCustomer, canArchive], ([compact, customer, allowed]) => {
   if (!compact || !customer || !allowed) {
     confirmAfterClose = false;
     sheetOpen.value = false;
@@ -90,19 +101,24 @@ watch([() => props.compact, sheetCustomer, canDelete], ([compact, customer, allo
       <Column :header="t('Sales Orders')" class="w-24" :pt="{ columnHeaderContent: 'justify-end text-right', columnTitle: 'min-w-0 whitespace-normal wrap-anywhere' }">
         <template #body="{ data }"><div class="text-right tabular-nums">{{ data.sales_orders_count ?? 0 }}</div></template>
       </Column>
-      <Column v-if="canEdit || canDelete" :header="t('Actions')" :class="canEdit && canDelete ? 'w-32' : 'w-24'">
+      <Column v-if="canEdit || canArchive || canRestore" :header="t('Actions')" :class="canEdit && canArchive ? 'w-32' : 'w-24'">
         <template #body="{ data }">
           <div class="flex items-center gap-1">
             <Button
-              v-can="'customer.edit'" v-tooltip.top="t('Edit')" :aria-label="t('Edit: {name}', { name: data.tax_id_name })"
+              v-if="canEdit" v-can="'customer.edit'" v-tooltip.top="t('Edit')" :aria-label="t('Edit: {name}', { name: data.tax_id_name })"
               icon="fa fa-edit" severity="secondary" text rounded size="large" class="min-h-11 min-w-11"
-              :disabled="deleting" @click="emit('edit', data)"
+              :disabled="busy" @click="emit('edit', data)"
             />
             <Button
-              v-can="'customer.delete'" v-tooltip.top="t('Delete')" :id="`customer-list-delete-${data.id}`"
-              :aria-label="t('Delete: {name}', { name: data.tax_id_name })" icon="fa fa-trash"
-              severity="danger" text rounded size="large" class="desktop-delete min-h-11 min-w-11"
-              :disabled="deleting" @click="emit('delete', data)"
+              v-if="canArchive" v-can="'customer.delete'" v-tooltip.top="t('Archive')" :id="`customer-list-archive-${data.id}`"
+              :aria-label="t('Archive customer: {name}', { name: customerIdentity(data) })" icon="fa fa-box-archive"
+              severity="danger" text rounded size="large" class="desktop-archive min-h-11 min-w-11"
+              :disabled="busy" @click="emit('archive', data)"
+            />
+            <Button
+              v-if="canRestore" v-can="'customer.edit'" :id="`customer-list-restore-${data.id}`" :label="t('Restore')"
+              :aria-label="t('Restore customer: {name}', { name: customerIdentity(data) })"
+              severity="secondary" text class="min-h-11 max-w-full wrap-anywhere" :disabled="busy" @click="emit('restore', data)"
             />
           </div>
         </template>
@@ -112,18 +128,23 @@ watch([() => props.compact, sheetCustomer, canDelete], ([compact, customer, allo
       <li v-for="customer in rows" :key="customer.id" class="grid gap-2 py-3">
         <div class="flex items-center justify-between gap-2">
           <h2 class="!m-0 min-w-0 flex-1 wrap-anywhere !text-base !font-semibold">{{ customer.tax_id_name }}</h2>
-          <div v-if="canEdit || canDelete" class="flex shrink-0 gap-1">
+          <div v-if="canEdit || canArchive || canRestore" class="flex shrink-0 gap-1">
             <Button
-              v-can="'customer.edit'" v-tooltip.top="t('Edit')" :aria-label="t('Edit: {name}', { name: customer.tax_id_name })"
+              v-if="canEdit" v-can="'customer.edit'" v-tooltip.top="t('Edit')" :aria-label="t('Edit: {name}', { name: customer.tax_id_name })"
               icon="fa fa-edit" severity="secondary" text rounded size="large" class="min-h-11 min-w-11"
-              :disabled="deleting" @click="emit('edit', customer)"
+              :disabled="busy" @click="emit('edit', customer)"
             />
             <Button
-              v-if="canDelete" v-can="'customer.delete'" v-tooltip.top="t('More actions')" :id="`customer-list-more-${customer.id}`"
+              v-if="canArchive" v-can="'customer.delete'" v-tooltip.top="t('More actions')" :id="`customer-list-more-${customer.id}`"
               :aria-label="t('More actions: {name}', { name: customer.tax_id_name })" :aria-expanded="sheetOpen && sheetCustomerId === customer.id"
               :aria-controls="sheetOpen && sheetCustomerId === customer.id ? 'customer-list-actions' : undefined"
               aria-haspopup="dialog" icon="fa fa-ellipsis" severity="secondary" text rounded size="large" class="min-h-11 min-w-11"
-              :disabled="deleting" @click="showActions(customer)"
+              :disabled="busy" @click="showActions(customer)"
+            />
+            <Button
+              v-if="canRestore" v-can="'customer.edit'" :id="`customer-list-restore-${customer.id}`" :label="t('Restore')"
+              :aria-label="t('Restore customer: {name}', { name: customerIdentity(customer) })"
+              severity="secondary" text class="min-h-11" :disabled="busy" @click="emit('restore', customer)"
             />
           </div>
         </div>
@@ -132,7 +153,7 @@ watch([() => props.compact, sheetCustomer, canDelete], ([compact, customer, allo
             <dt class="text-surface-600 dark:text-surface-300">{{ t(label) }}</dt>
             <dd class="m-0 text-right">{{ customer[field] || '—' }}</dd>
           </template>
-          <dt class="text-surface-600 dark:text-surface-300">{{ t('Status') }}</dt>
+          <dt class="text-surface-600 dark:text-surface-300">{{ t(archived ? 'Previous status' : 'Status') }}</dt>
           <dd class="m-0 text-right">
             <Tag :value="t(customer.status === 'active' ? 'Active' : 'Inactive')" :severity="customer.status === 'active' ? 'success' : 'warn'" />
           </dd>
@@ -147,10 +168,10 @@ watch([() => props.compact, sheetCustomer, canDelete], ([compact, customer, allo
       position="bottom" modal :draggable="false" @after-hide="dismissActions"
     >
       <p v-if="sheetCustomer" class="!m-0 wrap-anywhere">{{ t('Tax ID') }}: {{ sheetCustomer.tax_id }}</p>
-      <div v-if="sheetCustomer && canDelete" class="mt-4 flex flex-col gap-2 border-t border-surface-300 pt-4 dark:border-surface-700">
+      <div v-if="sheetCustomer && canArchive" class="mt-4 flex flex-col gap-2 border-t border-surface-300 pt-4 dark:border-surface-700">
         <Button
-          v-can="'customer.delete'" :label="t('Delete')" icon="fa fa-trash" severity="danger" outlined class="min-h-12 w-full"
-          @click="chooseDelete"
+          v-can="'customer.delete'" :label="t('Archive')" icon="fa fa-box-archive" severity="danger" outlined class="min-h-12 w-full"
+          :disabled="busy" @click="chooseArchive"
         />
       </div>
     </Dialog>
@@ -158,7 +179,7 @@ watch([() => props.compact, sheetCustomer, canDelete], ([compact, customer, allo
 </template>
 
 <style scoped>
-.desktop-delete:not(:hover, :focus-visible, :active) {
+.desktop-archive:not(:hover, :focus-visible, :active) {
   color: var(--p-button-text-secondary-color);
 }
 </style>

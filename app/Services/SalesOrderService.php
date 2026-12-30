@@ -13,6 +13,7 @@ use App\Enums\SalesOrderPaymentStatus;
 use App\Enums\SalesOrderStatus;
 use App\Models\Batch;
 use App\Models\CashRegisterShift;
+use App\Models\Customer;
 use App\Models\CustomerReceivableEntry;
 use App\Models\MeasurementUnit;
 use App\Models\ProductVariant;
@@ -1023,7 +1024,7 @@ final class SalesOrderService
             $totals = $this->totalsService->calculate($items, $discountType, $discountValue, $taxRate, $precision);
 
             $order = new SalesOrder([
-                'customer_id' => $data['customer_id'] ?? null,
+                'customer_id' => $this->resolveDraftCustomerId($data['customer_id'] ?? null),
                 'user_id' => $actor->id,
                 'store_id' => $data['store_id'],
                 'cash_register_shift_id' => $data['cash_register_shift_id'] ?? null,
@@ -1193,10 +1194,7 @@ final class SalesOrderService
             || ! $discountValue->isEqualTo($lockedOrder->discount_value ?? 0)
             || $this->commercialLines($items) !== $this->commercialLines($savedLines);
 
-        $changes = [
-            'customer_id' => array_key_exists('customer_id', $data) ? $data['customer_id'] : $lockedOrder->customer_id,
-            'notes' => $data['notes'] ?? $lockedOrder->notes,
-        ];
+        $changes = ['notes' => $data['notes'] ?? $lockedOrder->notes];
         if ($commercialChange) {
             $precision = (int) Setting::get('decimal_precision', 2);
             $this->assertFixedDiscountPrecision($items, $discountType, $discountValue, $precision, $lockedOrder, $matchedItems);
@@ -1214,6 +1212,9 @@ final class SalesOrderService
                 'total' => $totals['total'],
             ];
         }
+        if (array_key_exists('customer_id', $data)) {
+            $changes['customer_id'] = $this->resolveDraftCustomerId($data['customer_id'], $lockedOrder->customer_id);
+        }
         $lockedOrder->update($changes);
         if (isset($totals)) {
             $lockedOrder->items()->delete();
@@ -1224,6 +1225,29 @@ final class SalesOrderService
             ->performedOn($lockedOrder)
             ->causedBy($actor)
             ->log("Order {$lockedOrder->id} updated");
+    }
+
+    private function resolveDraftCustomerId(mixed $requestedId, ?int $savedId = null): ?int
+    {
+        if ($requestedId === null) {
+            return null;
+        }
+
+        $customerId = filter_var($requestedId, FILTER_VALIDATE_INT);
+        if ($customerId === false) {
+            throw new InvalidArgumentException(__('The selected customer is no longer available.'));
+        }
+        if ($customerId === $savedId) {
+            return $customerId;
+        }
+
+        // A new link locks the customer after any shift and order locks, serializing with archive/restore.
+        $customer = Customer::withTrashed()->lockForUpdate()->find($customerId);
+        if ($customer === null || $customer->trashed()) {
+            throw new InvalidArgumentException(__('The selected customer is no longer available.'));
+        }
+
+        return $customerId;
     }
 
     private function lineKey(int $variantId, ?int $unitId): string

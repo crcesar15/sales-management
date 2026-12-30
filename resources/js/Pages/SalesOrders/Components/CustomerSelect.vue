@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { Button, Dialog, InputText, Message, Popover, useToast } from "primevue";
 import { useI18n } from "vue-i18n";
-import { ref, computed, nextTick, useId, watch } from "vue";
+import { ref, shallowRef, computed, nextTick, onBeforeUnmount, useId, watch } from "vue";
 import { isAxiosError } from "axios";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/yup";
 import { object, string } from "yup";
 import { route } from "ziggy-js";
 import { router } from "@inertiajs/vue3";
+import { useAuth } from "@composables/useAuth";
 import { useCustomerClient } from "@composables/useCustomerClient";
 import type { CustomerOption } from "@/Types/sales-order-types";
 
@@ -30,17 +31,23 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const toast = useToast();
-const { loading, findByTaxIdApi, storeCustomerApi } = useCustomerClient();
+const { canAll } = useAuth();
+const { findByTaxIdApi, checkQuickCreateAvailability, storeCustomerApi } = useCustomerClient();
+const canQuickCreate = computed(() => canAll(["customer.view", "customer.create"]));
 
 const taxIdInput = ref("");
 const selectedCustomer = ref<CustomerOption | null>(null);
 const walkInSelected = ref(false);
 const searchError = ref("");
-const customerCreateVisible = ref(false);
+const pendingSearch = shallowRef<AbortController | null>(null);
+const loading = computed(() => pendingSearch.value !== null);
+const quickCreate = shallowRef<{ taxId: string } | null>(null);
+const customerCreateVisible = computed({
+  get: () => quickCreate.value !== null,
+  set: (visible) => { if (!visible) cancelCreate(); },
+});
 const taxIdNameInput = ref("");
 const creating = ref(false);
-const taxIdInputRef = ref<HTMLInputElement | null>(null);
-const taxIdNameInputRef = ref<HTMLInputElement | null>(null);
 const emailInputId = `customer-quick-email-${useId()}`;
 const emailErrorId = `${emailInputId}-error`;
 const customerInfoPopover = ref();
@@ -83,30 +90,47 @@ function syncSelection(): void {
   }
 }
 
-watch([() => props.initialCustomer, () => props.modelValue, () => props.isWalkIn], syncSelection, { immediate: true });
+function invalidateSearch() {
+  pendingSearch.value?.abort();
+  pendingSearch.value = null;
+  searchError.value = "";
+  cancelCreate();
+}
+
+watch(taxIdInput, invalidateSearch, { flush: "sync" });
+watch([() => props.initialCustomer, () => props.modelValue, () => props.isWalkIn], () => {
+  invalidateSearch();
+  syncSelection();
+}, { immediate: true });
+onBeforeUnmount(invalidateSearch);
 
 async function searchCustomer() {
-  if (!taxIdInput.value.trim()) {
-    return;
-  }
+  const taxId = taxIdInput.value.trim();
+  if (!taxId || loading.value || quickCreate.value || selectedCustomer.value || walkInSelected.value) return;
 
   searchError.value = "";
-  walkInSelected.value = false;
+  const search = new AbortController();
+  pendingSearch.value = search;
 
   try {
-    const response = await findByTaxIdApi<CustomerOption>(taxIdInput.value.trim());
+    const response = await findByTaxIdApi<CustomerOption>(taxId, search.signal);
+    if (search.signal.aborted) return;
 
     selectedCustomer.value = response.data;
     emit("update:modelValue", response.data.id);
     emit("select", response.data);
   } catch (err: unknown) {
-    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (search.signal.aborted) return;
 
-    if (status === 404) {
-      searchError.value = t("No customer found for this Tax ID. Create one to assign it to this order.");
-      taxIdNameInput.value = "";
-      customerCreateVisible.value = true;
-      nextTick(() => taxIdNameInputRef.value?.focus());
+    if (isAxiosError(err) && err.response?.status === 404) {
+      const available = canQuickCreate.value && (await checkQuickCreateAvailability(taxId, search.signal));
+      if (search.signal.aborted) return;
+
+      if (available && canQuickCreate.value) {
+        quickCreate.value = { taxId };
+      } else {
+        searchError.value = t("Quick create is unavailable for this Tax ID. Check the ID or try searching again.");
+      }
     } else {
       toast.add({
         severity: "error",
@@ -116,6 +140,8 @@ async function searchCustomer() {
         group: props.toastGroup,
       });
     }
+  } finally {
+    if (pendingSearch.value === search) pendingSearch.value = null;
   }
 }
 
@@ -125,30 +151,34 @@ function showEmailError() {
 }
 
 async function createCustomer() {
-  if (creating.value || !taxIdNameInput.value.trim()) {
-    return;
-  }
+  const checked = quickCreate.value;
+  if (creating.value || !checked || !canQuickCreate.value || !taxIdNameInput.value.trim()) return;
 
   creating.value = true;
 
   try {
-    if (props.quickCreateEmail && !(await validateField("email")).valid) {
-      showEmailError();
-      return;
+    if (props.quickCreateEmail) {
+      const { valid } = await validateField("email");
+      if (quickCreate.value !== checked || !canQuickCreate.value) return;
+      if (!valid) {
+        showEmailError();
+        return;
+      }
     }
 
     const response = await storeCustomerApi({
-      tax_id: taxIdInput.value.trim(),
+      tax_id: checked.taxId,
       tax_id_name: taxIdNameInput.value.trim(),
       status: "active",
       ...(props.quickCreateEmail ? { email: email.value?.trim() || null } : {}),
     });
+    // The request can finish after the cashier changed the sale or dismissed the dialog.
+    if (quickCreate.value !== checked) return;
 
+    cancelCreate();
     selectedCustomer.value = response.data;
     emit("update:modelValue", response.data.id);
     emit("select", response.data);
-    searchError.value = "";
-    customerCreateVisible.value = false;
 
     toast.add({
       severity: "success",
@@ -158,6 +188,7 @@ async function createCustomer() {
       group: props.toastGroup,
     });
   } catch (error: unknown) {
+    if (quickCreate.value !== checked) return;
     if (props.quickCreateEmail && isAxiosError<{ errors?: { email?: string[] } }>(error) && error.response?.status === 422) {
       const emailError = error.response.data.errors?.email?.[0];
       if (emailError) {
@@ -180,33 +211,31 @@ async function createCustomer() {
 }
 
 function cancelCreate() {
-  customerCreateVisible.value = false;
-}
-
-watch(customerCreateVisible, (visible) => {
-  if (visible) return;
-
-  searchError.value = "";
+  if (!quickCreate.value) return;
+  quickCreate.value = null;
   taxIdNameInput.value = "";
   if (props.quickCreateEmail) resetForm();
-  nextTick(() => taxIdInputRef.value?.focus());
-});
+}
+
+function returnToSearch() {
+  if (!quickCreate.value && document.activeElement === document.body) {
+    document.getElementById("customer-tax-id")?.focus();
+  }
+}
 
 function selectWalkIn() {
+  invalidateSearch();
   selectedCustomer.value = null;
   taxIdInput.value = "";
-  taxIdNameInput.value = "";
-  searchError.value = "";
   walkInSelected.value = true;
   emit("update:modelValue", null);
   emit("walkIn");
 }
 
 function clearCustomer() {
+  invalidateSearch();
   selectedCustomer.value = null;
   taxIdInput.value = "";
-  taxIdNameInput.value = "";
-  searchError.value = "";
   walkInSelected.value = false;
   emit("update:modelValue", null);
   emit("clear");
@@ -273,7 +302,6 @@ function goToCustomerEdit() {
     <div v-else class="flex gap-2">
       <InputText
         id="customer-tax-id"
-        ref="taxIdInputRef"
         size="large"
         v-model="taxIdInput"
         :placeholder="t('Enter tax ID')"
@@ -302,22 +330,26 @@ function goToCustomerEdit() {
       />
     </div>
 
-    <Dialog v-model:visible="customerCreateVisible" modal :header="t('Create and assign customer')" class="w-full max-w-xl">
+    <Message v-if="searchError" severity="warn" icon="fa fa-triangle-exclamation" :closable="false">
+      {{ searchError }}
+    </Message>
+
+    <Dialog v-model:visible="customerCreateVisible" modal :header="t('Create and assign customer')" class="w-full max-w-xl" @after-hide="returnToSearch">
       <div class="flex flex-col gap-4">
-        <Message v-if="searchError" severity="warn" icon="fa fa-triangle-exclamation" :closable="false">
-          {{ searchError }}
+        <Message severity="warn" icon="fa fa-triangle-exclamation" :closable="false">
+          {{ t("No customer found for this Tax ID. Create one to assign it to this order.") }}
         </Message>
 
         <div class="flex flex-col gap-1">
           <label for="customer-tax-id-inherited" class="text-sm font-medium">{{ t("Customer Tax ID") }}</label>
-          <InputText id="customer-tax-id-inherited" :model-value="taxIdInput" disabled class="w-full" />
+          <InputText id="customer-tax-id-inherited" :model-value="quickCreate?.taxId ?? ''" disabled class="w-full" />
         </div>
 
         <div class="flex flex-col gap-1">
           <label for="customer-tax-id-name" class="text-sm font-medium">{{ t("Tax ID Name") }}</label>
           <InputText
             id="customer-tax-id-name"
-            ref="taxIdNameInputRef"
+            autofocus
             autocomplete="off"
             v-model="taxIdNameInput"
             :placeholder="t('Enter tax ID name')"
@@ -355,7 +387,7 @@ function goToCustomerEdit() {
         <Button
           :label="t('Create and assign')"
           :loading="creating"
-          :disabled="creating || !taxIdNameInput.trim()"
+          :disabled="creating || !canQuickCreate || !taxIdNameInput.trim()"
           raised
           class="uppercase"
           @click="createCustomer"

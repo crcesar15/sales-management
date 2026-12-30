@@ -21,6 +21,7 @@ export const usePosStore = defineStore("pos", () => {
   const precision = ref(2);
   const historicalSale = ref<ReturnType<typeof savedSale> | null>(null);
   const draftId = ref<number | null>(null);
+  const originalDraftCustomerId = ref<number | null>(null);
 
   // ========== Getters ==========
   const isShiftOpen = computed(() => shift.value?.status === "open");
@@ -107,6 +108,11 @@ export const usePosStore = defineStore("pos", () => {
     isWalkIn.value = false;
   }
 
+  function clearArchivedCustomerSelection(customerId: number): void {
+    // A replacement selection on an existing draft is not its saved buyer.
+    if (customer.value?.id === customerId && originalDraftCustomerId.value !== customerId) clearCustomer();
+  }
+
   function updateCustomer(customerId: number, data: CustomerPayload): void {
     if (customer.value?.id !== customerId) return;
 
@@ -133,6 +139,7 @@ export const usePosStore = defineStore("pos", () => {
 
   function hydrateDraft(order: SalesOrderResponse): void {
     draftId.value = order.id;
+    originalDraftCustomerId.value = order.customer_id;
     customer.value = order.customer?.id
       ? {
           id: order.customer.id,
@@ -178,6 +185,7 @@ export const usePosStore = defineStore("pos", () => {
     discountValue.value = "0";
     historicalSale.value = null;
     draftId.value = null;
+    originalDraftCustomerId.value = null;
   }
 
   function clearSession(): void {
@@ -219,6 +227,7 @@ export const usePosStore = defineStore("pos", () => {
     selectCustomer,
     selectWalkIn,
     clearCustomer,
+    clearArchivedCustomerSelection,
     updateCustomer,
     setDiscount,
     setCommercialSettings,

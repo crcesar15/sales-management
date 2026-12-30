@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -18,6 +19,9 @@ final class Customer extends Model
     use HasFactory;
 
     use LogsActivity;
+    use SoftDeletes;
+
+    protected $hidden = ['deleted_at'];
 
     protected $fillable = [
         'first_name',
@@ -39,11 +43,6 @@ final class Customer extends Model
     public function receivableEntries(): HasMany
     {
         return $this->hasMany(CustomerReceivableEntry::class);
-    }
-
-    public function hasSalesOrders(): bool
-    {
-        return $this->salesOrders()->exists();
     }
 
     /**
