@@ -66,13 +66,18 @@ it('creates a customer from POS and returns to the POS customer list', function 
     $this->assertDatabaseHas('customers', ['tax_id' => '1234567890']);
 });
 
-it('validates customer creation from POS', function (): void {
+it('validates customer creation from POS', function (array $body, array $errors): void {
     $this->user->givePermissionTo(PermissionsEnum::CUSTOMERS_CREATE->value);
 
     $this->actingAs($this->user)
-        ->post(route('pos.customers.store'), [])
-        ->assertSessionHasErrors(['tax_id', 'tax_id_name', 'status']);
-});
+        ->post(route('pos.customers.store'), $body)
+        ->assertSessionHasErrors($errors)
+        ->assertOnlyInvalid($errors);
+})->with([
+    'omitted fields' => [[], ['tax_id', 'tax_id_name']],
+    'explicit null status' => [['status' => null], ['tax_id', 'tax_id_name', 'status']],
+    'explicit invalid status' => [['status' => 'unknown'], ['tax_id', 'tax_id_name', 'status']],
+]);
 
 it('updates a customer from POS', function (): void {
     $this->user->givePermissionTo(PermissionsEnum::CUSTOMERS_EDIT->value);
