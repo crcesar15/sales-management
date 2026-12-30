@@ -264,6 +264,7 @@ Keep sensitive confirmations centered. State the actual consequence, match sever
   ```
 - Translation keys are in `resources/lang/en.json` and `resources/lang/es.json`
 - Use plain English strings as keys (e.g., `t('Users')`, `t('Add User')`)
+- Follow the [product language rule](../../PRODUCT.md#brand-personality) for user-facing copy. For wording-only changes, edit the translated values without changing keys, interpolation placeholders, or plural forms.
 - Default locale is Spanish (`es`), fallback is also `es`
 - Yup locale is tied to vue-i18n via `configureYupLocale()` called in `app.ts`
 

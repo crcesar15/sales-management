@@ -32,7 +32,7 @@ Sales Management is a professional and approachable commercial management system
 
 Its identity comes from typography, proportion, spacing, color, and interaction consistency rather than decoration. The product should feel comfortable throughout a full working day without compromising operational precision.
 
-Use direct, familiar language. Tell operators what changed, what it means, and what they can do next.
+Use plain English and neutral Spanish in user-facing text. Avoid regional slang and voseo. Tell operators what changed, what it means, and what they can do next. Prefer familiar words, but keep business terms when they carry a specific meaning.
 
 ## Anti-references
 
