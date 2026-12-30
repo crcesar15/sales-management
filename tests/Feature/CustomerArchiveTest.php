@@ -23,11 +23,11 @@ it('archives an unused customer and exposes it only in the searchable administra
         ->where('filters.status', 'active')->has('customers.data', 1)->where('customers.data.0.id', $active->id));
     $this->get(route('customers', ['status' => 'all', 'filter' => 'Archive example']))
         ->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('customers.data', 1)->where('customers.data.0.id', $active->id));
+        ->has('customers.data', 1)->where('customers.data.0.id', $active->id));
     $this->get(route('customers', ['status' => 'archived', 'filter' => 'Archive example']))
         ->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('filters.status', 'archived')->where('filters.filter', 'Archive example')
-            ->has('customers.data', 1)->where('customers.data.0.id', $archived->id));
+        ->where('filters.status', 'archived')->where('filters.filter', 'Archive example')
+        ->has('customers.data', 1)->where('customers.data.0.id', $archived->id));
     $this->get(route('customers', ['status' => 'archived', 'filter' => 'Other example']))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->has('customers.data', 0));
 });
