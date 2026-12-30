@@ -46,7 +46,7 @@ function supplierHistoryLine(Catalog $offer, PurchaseOrderStatus $status): Purch
     ]);
 }
 
-/** @param TestResponse<\Illuminate\Http\Response> $response */
+/** @param TestResponse<Illuminate\Http\Response> $response */
 function assertSupplierApiHistoryRejection(TestResponse $response): void
 {
     // There is no existing API history-error representation. A server/constraint error is not a refusal.
@@ -70,7 +70,9 @@ it('deletes only suppliers without saved dependencies', function (string $surfac
         default => null,
     };
     $reception = $dependency === 'reception' ? ReceptionOrder::factory()->create([
-        'vendor_id' => $vendor->id, 'purchase_order_id' => $saved->id, 'status' => 'cancelled',
+        'vendor_id' => $vendor->id,
+        'purchase_order_id' => ($saved ?? throw new LogicException('The reception fixture requires a saved purchase.'))->id,
+        'status' => 'cancelled',
     ]) : null;
     $original = $vendor->refresh()->getAttributes();
     $dependencyBefore = $saved?->refresh()->getAttributes();
@@ -89,6 +91,7 @@ it('deletes only suppliers without saved dependencies', function (string $surfac
     if ($dependency === 'none') {
         $this->assertModelMissing($vendor);
     } else {
+        $saved ??= throw new LogicException('The dependency fixture was not created.');
         expect($vendor->fresh()?->getAttributes())->toBe($original)
             ->and($saved->fresh()?->getAttributes())->toBe($dependencyBefore)
             ->and($reception?->fresh()?->getAttributes())->toBe($receptionBefore);
@@ -116,6 +119,7 @@ it('allows deletion of an unused offer but protects a draft or cancelled purchas
     if ($status === null) {
         $this->assertModelMissing($offer);
     } else {
+        $line ??= throw new LogicException('The purchase history fixture requires a saved line.');
         expect($offer->fresh()?->getAttributes())->toBe($before)
             ->and($line->fresh()?->getAttributes())->toBe($lineBefore);
     }
@@ -132,7 +136,8 @@ it('keeps the original supplier, variant and purchase unit on used offers', func
     $candidate = match ($field) {
         'vendor_id' => Vendor::factory()->create()->id,
         'product_variant_id' => ProductVariant::factory()->for(Product::factory())->create()->id,
-        'unit_id' => supplierHistoryUnit($offer->productVariant)->id,
+        'unit_id' => supplierHistoryUnit($offer->productVariant()->firstOrFail())->id,
+        default => throw new LogicException("Unknown offer identity field: {$field}"),
     };
     $url = route('vendors.catalog.edit', [$offer->vendor_id, $offer]);
 

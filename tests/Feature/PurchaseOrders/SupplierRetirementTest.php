@@ -55,7 +55,7 @@ function supplierRetirementPurchasePayload(Catalog $offer): array
         'items' => [[
             'catalog_id' => $offer->id,
             'product_variant_id' => $offer->product_variant_id,
-            'unit_id' => $offer->unit_id,
+            'unit_id' => $offer->unit_id ?? throw new LogicException('The retirement fixture requires a purchase unit.'),
             'quantity' => 2,
             'price' => '75.25',
         ]],

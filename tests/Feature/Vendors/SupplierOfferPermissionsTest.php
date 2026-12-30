@@ -30,19 +30,23 @@ function supplierPermissionsOffer(ProductVariant $variant, ?Vendor $vendor = nul
 /** @return list<array<string, mixed>> */
 function supplierPermissionsRows(): array
 {
-    return Catalog::query()->orderBy('id')->get()->map(fn (Catalog $offer) => $offer->getAttributes())->all();
+    return array_values(Catalog::query()->orderBy('id')->get()->map(fn (Catalog $offer) => $offer->getAttributes())->all());
 }
 
 it('requires matching supplier mutation grants and keeps retired API methods unavailable', function (string $surface, string $action, bool $granted) {
     $vendor = Vendor::factory()->create(['fullname' => 'Original Supplier']);
     $before = $vendor->refresh()->getAttributes();
     $user = User::factory()->create();
-    $grant = match ($action) {'store' => Grant::VENDORS_CREATE, 'update' => Grant::VENDORS_EDIT, 'destroy' => Grant::VENDORS_DELETE};
+    [$grant, $method] = match ($action) {
+        'store' => [Grant::VENDORS_CREATE, 'POST'],
+        'update' => [Grant::VENDORS_EDIT, 'PUT'],
+        'destroy' => [Grant::VENDORS_DELETE, 'DELETE'],
+        default => throw new LogicException("Unknown supplier action: {$action}"),
+    };
     $user->givePermissionTo($granted ? $grant : Grant::VENDORS_VIEW);
     $this->actingAs($user);
     $api = $surface === 'api';
     $payload = ['fullname' => 'New Supplier Name', 'status' => 'active'];
-    $method = match ($action) {'store' => 'POST', 'update' => 'PUT', 'destroy' => 'DELETE'};
     if ($api && $action !== 'destroy') {
         $url = $action === 'store' ? '/api/v1/vendors' : '/api/v1/vendors/' . $vendor->id;
         $this->json($method, $url, $payload)->assertMethodNotAllowed();
@@ -78,16 +82,21 @@ it('requires matching supplier mutation grants and keeps retired API methods una
 })->with(['web', 'api'])->with(['store', 'update', 'destroy'])->with(['with grant' => [true], 'view only' => [false]]);
 
 it('requires the matching web offer mutation grant, independently of product editing', function (string $action, bool $granted) {
-    $offer = supplierPermissionsOffer(supplierPermissionsVariant());
-    $variant = $action === 'store' ? supplierPermissionsVariant() : $offer->productVariant;
+    $originalVariant = supplierPermissionsVariant();
+    $offer = supplierPermissionsOffer($originalVariant);
+    $variant = $action === 'store' ? supplierPermissionsVariant() : $originalVariant;
     $before = supplierPermissionsRows();
     $user = User::factory()->create();
-    $grant = match ($action) {'store' => Grant::CATALOG_CREATE, 'update' => Grant::CATALOG_EDIT, 'destroy' => Grant::CATALOG_DELETE};
+    [$grant, $method] = match ($action) {
+        'store' => [Grant::CATALOG_CREATE, 'POST'],
+        'update' => [Grant::CATALOG_EDIT, 'PUT'],
+        'destroy' => [Grant::CATALOG_DELETE, 'DELETE'],
+        default => throw new LogicException("Unknown offer action: {$action}"),
+    };
     $user->givePermissionTo($granted ? $grant : Grant::PRODUCTS_EDIT);
     $this->actingAs($user);
     $url = route('vendors.catalog.' . $action, $action === 'store' ? [$offer->vendor_id] : [$offer->vendor_id, $offer]);
     $data = ['vendor_id' => $offer->vendor_id, 'product_variant_id' => $variant->id, 'price' => '30.00', 'status' => 'active'];
-    $method = match ($action) {'store' => 'POST', 'update' => 'PUT', 'destroy' => 'DELETE'};
 
     if (! $granted) {
         $this->json($method, $url, $data)->assertForbidden();
@@ -119,6 +128,7 @@ it('requires the actual offer grant for create and edit through API upsert and s
         'upsert' => $this->postJson(route('api.v1.vendors.variants.store', [$vendor, $variant]), ['record' => $terms]),
         'bulk' => $this->putJson(route('api.v1.vendors.variants.update', $vendor), ['variants' => [['id' => $variant->id, ...$terms]]]),
         'sync' => $this->putJson(route('api.v1.variants.vendors.update', $variant), ['vendors' => [['id' => $vendor->id, ...$terms]]]),
+        default => throw new LogicException("Unknown offer route kind: {$routeKind}"),
     };
 
     if ($grant !== ($exists ? Grant::CATALOG_EDIT : Grant::CATALOG_CREATE)) {
@@ -134,6 +144,7 @@ it('requires the actual offer grant for create and edit through API upsert and s
     expect($saved->price)->toBe('30.00')->and($saved->vendor_id)->toBe($vendor->id)
         ->and($saved->product_variant_id)->toBe($variant->id);
     if ($exists) {
+        $offer ??= throw new LogicException('The existing-offer fixture was not created.');
         expect($saved->id)->toBe($offer->id);
     }
 })->with(['upsert', 'bulk', 'sync'])->with(['new' => [false], 'existing' => [true]])
@@ -171,12 +182,14 @@ it('applies mixed API offer changes atomically when a removed offer needs permis
     $removed = supplierPermissionsOffer($variant);
     $target = $routeKind === 'sync' ? $variant : supplierPermissionsVariant();
     $retained = $routeKind === 'sync' ? supplierPermissionsOffer($target) : null;
-    $newVendor = $routeKind === 'sync' ? Vendor::factory()->create(['status' => 'active']) : $removed->vendor;
+    $newVendorId = $routeKind === 'sync' ? Vendor::factory()->create(['status' => 'active'])->id : $removed->vendor_id;
     $user = User::factory()->create();
     $user->givePermissionTo([Grant::CATALOG_CREATE, Grant::CATALOG_EDIT]);
     if ($case !== 'missing delete') {
         $user->givePermissionTo(Grant::CATALOG_DELETE);
     }
+    $line = null;
+    $lineBefore = null;
     if ($case === 'used offer') {
         $order = PurchaseOrder::factory()->create(['vendor_id' => $removed->vendor_id, 'status' => PurchaseOrderStatus::CANCELLED]);
         $line = $order->lineItems()->create([
@@ -195,7 +208,8 @@ it('applies mixed API offer changes atomically when a removed offer needs permis
 
     $response = $routeKind === 'sync'
         ? $this->putJson(route('api.v1.variants.vendors.update', $variant), ['vendors' => [
-            ['id' => $retained->vendor_id, 'price' => '25.00'], ['id' => $newVendor->id, 'price' => '30.00'],
+            ['id' => ($retained ?? throw new LogicException('The sync fixture requires a retained offer.'))->vendor_id, 'price' => '25.00'],
+            ['id' => $newVendorId, 'price' => '30.00'],
         ]])
         : $this->postJson(route('api.v1.vendors.variants.store', [$removed->vendor_id, $target]), ['record' => [
             'previous_product_id' => $variant->id, 'price' => '30.00',
@@ -207,7 +221,7 @@ it('applies mixed API offer changes atomically when a removed offer needs permis
         if ($alsoOmitted !== null) {
             $this->assertModelMissing($alsoOmitted);
         }
-        $new = Catalog::query()->where('vendor_id', $newVendor->id)->where('product_variant_id', $target->id)->sole();
+        $new = Catalog::query()->where('vendor_id', $newVendorId)->where('product_variant_id', $target->id)->sole();
         expect($new->price)->toBe('30.00');
         if ($retained !== null) {
             expect($retained->refresh()->price)->toBe('25.00');
@@ -219,6 +233,7 @@ it('applies mixed API offer changes atomically when a removed offer needs permis
     if ($case === 'missing delete') {
         $response->assertForbidden();
     } else {
+        $line ??= throw new LogicException('The used-offer fixture requires a saved line.');
         expect($response->getStatusCode())->toBeGreaterThanOrEqual(400)->toBeLessThan(500)
             ->and($line->fresh()?->getAttributes())->toBe($lineBefore);
     }
