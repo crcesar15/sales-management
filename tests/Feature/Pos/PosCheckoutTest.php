@@ -108,6 +108,25 @@ it('persists a selected customer even when a stale walk-in flag is submitted', f
     expect(SalesOrder::query()->sole()->customer_id)->toBe($customer->id);
 });
 
+it('preserves an explicit POS walk-in change when customer ID is omitted', function (): void {
+    $buyer = Customer::factory()->create();
+    $payload = array_replace(($this->draftPayload)(), ['intent' => 'save', 'customer_id' => $buyer->id, 'is_walk_in' => false]);
+    $this->actingAs($this->cashier)->post(route('pos.sales.store'), $payload)
+        ->assertRedirect(route('pos'))->assertSessionHasNoErrors();
+    $draft = SalesOrder::query()->sole();
+    expect($draft->customer_id)->toBe($buyer->id);
+
+    unset($payload['customer_id']);
+    $payload['is_walk_in'] = true;
+    $edit = route('pos.sales.edit', $draft);
+    $this->from($edit)->put(route('pos.sales.update', $draft), $payload)
+        ->assertRedirect(route('pos'))->assertSessionHasNoErrors();
+    $this->assertDatabaseCount('sales_orders', 1);
+    $this->assertDatabaseCount('sales_order_payments', 0);
+    $this->assertDatabaseCount('customer_receivable_entries', 0);
+    expect($draft->refresh()->customer_id)->toBeNull();
+});
+
 it('rejects a direct POS draft request using an archived buyer from a stale selection', function (): void {
     $buyer = Customer::factory()->create(['status' => 'active']);
     $archiver = User::factory()->create()->givePermissionTo(PermissionsEnum::CUSTOMERS_DELETE);
