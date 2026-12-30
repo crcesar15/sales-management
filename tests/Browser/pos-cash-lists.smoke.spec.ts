@@ -14,7 +14,7 @@ const ownSession = {
     exact: { opening_balance: '1.123456', closing_balance: null, expected_closing: null, difference: null },
   },
 };
-const decimalError = 'Ingresá un importe no negativo con hasta seis decimales.';
+const decimalError = 'Ingresa un importe de 0 o más, con hasta seis decimales.';
 
 test('POS opening keeps six-decimal cash entry as a plain decimal string', async ({ page }) => {
   await login(page);

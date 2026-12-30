@@ -9,7 +9,7 @@ const mediaPath = '/products/media/pending';
 const writeValue = `POST ${valuePath}`;
 const readEdit = `GET ${editPath}`;
 const zeroWidthAzul = '\u200bAzul\u200b';
-const recoveryCopy = 'No pudimos confirmar el guardado de «Azul». Actualizá los valores para comprobar si se guardó correctamente.';
+const recoveryCopy = 'No pudimos confirmar el guardado de «Azul». Actualiza los valores para comprobar si se guardó correctamente.';
 const lengthError = 'El valor no puede tener más de 50 caracteres.';
 const removalError = 'No se pudo quitar Verde.';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

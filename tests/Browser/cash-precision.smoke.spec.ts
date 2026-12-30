@@ -7,7 +7,7 @@ import {
 const balancedAmounts = { closing_balance: '15.255', expected_closing: '15.255', difference: '0.000' };
 const microAmounts = { ...balancedAmounts, closing_balance: '15.255001', difference: '0.000001' };
 const staleMessage = 'The cash breakdown changed or has not been reviewed. Refresh it and confirm the close again.';
-const staleFeedback = 'El desglose de efectivo cambió o no se revisó. Actualizalo y confirmá el cierre de nuevo.';
+const staleFeedback = 'El desglose de efectivo cambió o no se revisó. Actualízalo y confirma el cierre de nuevo.';
 
 async function expectWebResult(closure: Locator, result: ReturnType<typeof webClosureResult>) {
   await expect(closure.locator('ol [aria-current="step"]')).toContainText('Resultado');
@@ -77,7 +77,7 @@ for (const surface of ['Web', 'POS'] as const) {
     await expect(page.getByText('Cierre Esperado', { exact: true })).toBeHidden();
     await page.getByRole('button', { name: trigger, exact: true }).click();
     const closure = page.getByRole(surface === 'Web' ? 'region' : 'dialog', {
-      name: /^(Cerrar turno|Confirmar cierre excepcional|Turno cerrado)$/i,
+      name: /^(Cerrar turno|Forzar cierre de turno|Confirmar cierre excepcional|Turno cerrado)$/i,
     });
     const countedCash = closure.getByRole('textbox', { name: /^Efectivo contado\b/i });
     const review = closure.getByRole('button', { name: 'Revisar cierre', exact: true });

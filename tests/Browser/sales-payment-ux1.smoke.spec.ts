@@ -38,8 +38,8 @@ async function openCollection(page: Page) {
   });
   await page.goto(showPath);
   const trigger = page.getByRole('button', { name: 'Registrar pago', exact: true });
-  const receipt = page.getByRole('listitem').filter({
-    has: page.getByRole('button', { name: new RegExp(`^Ver datos del recibo (?:#|n\\.º\\s+)${receiptId}$`, 'i') }),
+  const receipt = page.getByRole('list', { name: 'Pagos', exact: true }).getByRole('listitem').filter({
+    has: page.getByText(`Pago #${receiptId}`, { exact: true }),
   });
   await expect(receipt.getByText(/^Tarjeta de crédito$/i)).toBeVisible();
   await trigger.press('Enter');
@@ -171,7 +171,7 @@ test('Administration preserves cash and QR collection details and the sale conte
 test('Administration explains invalid raw precision at the amount without posting or changing history', async ({ page }) => {
   const { dialog, receipt, trigger, writes } = await openCollection(page);
   const amount = dialog.getByRole('textbox', { name: /^Importe a cobrar/ });
-  const precisionError = /Ingresá un importe positivo con hasta 2 decimales\./i;
+  const precisionError = /Ingresa un importe positivo con hasta 2 decimales\./i;
   const explanation = dialog.getByText(precisionError);
   const reference = dialog.getByRole('textbox', { name: referenceName });
   await amount.fill('1.251'); // Below the collection balance; only precision is invalid.

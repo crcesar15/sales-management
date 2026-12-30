@@ -149,7 +149,7 @@ for (const surface of ['Web', 'POS'] as const) {
     await signIn(page);
     const colleague = surface === 'Web';
     const reasonText = 'La cajera está ausente; revisé los borradores impagos.';
-    const stale = 'La lista de borradores revisados cambió. No se descartó ninguno. Revisá la lista actualizada antes de volver a confirmar.';
+    const stale = 'La lista de borradores revisados cambió. No se descartó ninguno. Revisa la lista actualizada antes de volver a confirmar.';
     const original = [63001, 63002];
     const updated = [63002, 63003];
     const { review: baseReview } = balancedPosClosure('');
