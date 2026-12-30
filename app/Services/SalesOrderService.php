@@ -1813,12 +1813,13 @@ final class SalesOrderService
         }
 
         return [
+            'customer_id' => $data['customer_id'] ?? null,
             'store_id' => $register->store_id,
             'cash_register_shift_id' => $shift->id,
             'discount_type' => $data['discount_type'],
             'discount_value' => $data['discount_value'],
             'items' => $data['items'],
-        ] + array_intersect_key($data, ['customer_id' => true]);
+        ];
     }
 
     /**
