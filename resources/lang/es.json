@@ -736,6 +736,8 @@
   "Receipt #{id}": "Recibo #{id}",
   "View receipt #{id} details": "Ver datos del recibo #{id}",
   "Hide receipt #{id} details": "Ocultar datos del recibo #{id}",
+  "View payment #{id} details": "Ver datos del pago #{id}",
+  "Hide payment #{id} details": "Ocultar datos del pago #{id}",
   "No additional receipt details": "Sin datos adicionales del recibo",
   "Receipt history": "Historial del recibo",
   "Collector": "Cobrado por",

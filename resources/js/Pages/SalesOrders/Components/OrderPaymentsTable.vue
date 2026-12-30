@@ -8,6 +8,7 @@ import { useAuth } from "@/Composables/useAuth";
 import { formatSaleAmount, saleDecimal, salePrecision } from "@/Utils/salesOrderTotals";
 import type { PaymentMethod } from "@/Types/purchase-order-types";
 import type { SalesOrderPayment, SalesReceipt } from "@/Types/sales-order-types";
+import OrderPaymentHistoryLegacyRow from "./OrderPaymentHistoryLegacyRow.vue";
 
 const props = defineProps<{
   payments: SalesOrderPayment[];
@@ -16,6 +17,7 @@ const props = defineProps<{
   outstandingBalance: string;
   saleId?: number;
   compactReceipts?: boolean;
+  unifiedHistory?: boolean;
   collapseRecordedReceiptsOnMobile?: boolean;
   plainPaymentLabels?: boolean;
   annulledPaymentIds?: number[];
@@ -87,7 +89,7 @@ const emptyMessage = computed(() => t(saleDecimal(props.appliedAmount).isZero() 
 const isIncomplete = (payment: SalesOrderPayment) => !payment.cash_register_shift_id || payment.exact?.received_amount == null;
 const isLegacyCashFallback = (payment: SalesOrderPayment) => payment.payment_method === "cash" && payment.exact?.received_amount == null;
 const legacyMoney = (payment: SalesOrderPayment, value?: string | null) => value == null ? "—" :
-  formatSaleAmount(value, currencyCode, props.compactReceipts ? payment.exact?.monetary_precision ?? precision.value : precision.value);
+  formatSaleAmount(value, currencyCode, (props.compactReceipts || props.unifiedHistory) ? payment.exact?.monetary_precision ?? precision.value : precision.value);
 const appliedReceiptAmount = (payment: SalesOrderPayment) => legacyMoney(payment, payment.exact?.amount ?? String(payment.amount));
 const isAnnulled = (payment?: SalesOrderPayment) => payment !== undefined
   && (payment.application_status === "annulled" || props.annulledPaymentIds?.includes(payment.id));
@@ -96,8 +98,7 @@ const annulledStatusLabel = (payment?: SalesOrderPayment) => t(payment && props.
 const paymentLabel = (id: number, payment?: SalesOrderPayment) => t(
   props.plainPaymentLabels && payment?.application_status !== "annulled" ? "Payment #{id}" : "Payment application #{id}", { id },
 );
-const disclosureLabel = (id: number) => t(expandedReceipts.has(id) ? "Hide receipt #{id} details" : "View receipt #{id} details", { id });
-const detailsId = (id: number) => `${receiptIdPrefix}-receipt-${id}`;
+const detailsId = (id: number) => `${receiptIdPrefix}-${props.unifiedHistory ? "payment" : "receipt"}-${id}`;
 const recordedDetailsId = (id: number) => `${receiptIdPrefix}-recorded-${id}`;
 const recordedDisclosureLabel = (id: number) => t(expandedRecordedReceipts.has(id)
   ? "Hide receipt #{id} details" : "View receipt #{id} details", { id });
@@ -161,16 +162,20 @@ const compactRows = computed(() => legacyPayments.value.map(payment => {
   if (payment.created_at) {
     facts.push({ label: "Registered at", value: formatDatetimeWithOffset(payment.created_at), datetime: payment.created_at });
   }
+  const change = payment.exact?.change_amount;
+  // A zero without tender evidence may be the legacy database default.
+  const hasChangeEvidence = payment.exact?.tendered_amount != null
+    || (props.unifiedHistory && change != null && !saleDecimal(change).isZero());
   for (const [label, amount] of [
     ["Amount received", payment.exact?.received_amount],
     ["Collection rounding", payment.exact?.settlement_rounding],
     ["Excess amount", payment.exact?.excess_amount],
     ["Cash tendered", payment.exact?.tendered_amount],
-    ["Change due", payment.exact?.tendered_amount != null ? payment.exact.change_amount : null],
+    ["Change due", hasChangeEvidence ? change : null],
   ] as const) {
     if (amount != null) facts.push({ label, value: legacyMoney(payment, amount) });
   }
-  if (isLegacyCashFallback(payment)) facts.push({ label: "Amount received (legacy fallback)", value: appliedReceiptAmount(payment) });
+  if (!props.unifiedHistory && isLegacyCashFallback(payment)) facts.push({ label: "Amount received (legacy fallback)", value: appliedReceiptAmount(payment) });
   return { payment, facts };
 }));
 
@@ -186,9 +191,9 @@ function paymentMethodLabel(method: PaymentMethod): string {
 </script>
 
 <template>
-  <div v-if="recordedRows.length" class="@container">
+  <div v-if="recordedRows.length || (unifiedHistory && legacyPayments.length)" class="@container">
     <ul role="list" :aria-label="t('Payments')" class="m-0 list-none divide-y divide-surface-200 rounded-md border border-surface-200 p-0 dark:divide-surface-700 dark:border-surface-700">
-      <li v-for="{ receipt, payment, paymentFirst, summary } in recordedRows" :key="receipt.id" class="flex min-w-0 flex-col gap-3 p-3">
+      <li v-for="{ receipt, payment, paymentFirst, summary } in recordedRows" :key="`receipt-${receipt.id}`" class="flex min-w-0 flex-col gap-3 p-3">
         <slot
           name="recorded-receipt" :receipt="receipt" :payment="payment"
           :annulled-label="isAnnulled(payment) ? annulledStatusLabel(payment) : undefined"
@@ -253,51 +258,34 @@ function paymentMethodLabel(method: PaymentMethod): string {
           </div>
         </slot>
       </li>
+      <template v-if="unifiedHistory">
+        <OrderPaymentHistoryLegacyRow
+          v-for="{ payment, facts } in compactRows" :key="`payment-${payment.id}`" payment-identity
+          :payment-id="payment.id" :method="paymentMethodLabel(payment.payment_method)" :applied-amount="appliedReceiptAmount(payment)"
+          :facts="facts" :incomplete="isIncomplete(payment)" :annulled-label="isAnnulled(payment) ? annulledStatusLabel(payment) : undefined"
+          :expanded="expandedReceipts.has(payment.id)" :details-id="detailsId(payment.id)" @toggle="toggleReceipt(payment.id)"
+        />
+      </template>
     </ul>
   </div>
-  <template v-if="compactReceipts && compact">
+  <template v-if="unifiedHistory">
+    <div v-if="!recordedRows.length && !legacyPayments.length" class="flex items-center justify-center gap-2 py-1 text-surface-600 dark:text-surface-300">
+      <i class="fa fa-credit-card text-3xl" aria-hidden="true"></i>
+      <span>{{ emptyMessage }}</span>
+    </div>
+  </template>
+  <template v-else-if="compactReceipts && compact">
     <ul
       v-if="legacyPayments.length" role="list" :aria-label="t('Payments')"
       class="m-0 list-none divide-y divide-surface-200 rounded-md border border-surface-200 p-0 dark:divide-surface-700 dark:border-surface-700"
       :class="{ 'mt-3': recordedRows.length }"
     >
-      <li v-for="{ payment, facts } in compactRows" :key="payment.id" class="min-w-0 px-3 py-2 wrap-anywhere">
-        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
-          <div class="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 py-1">
-            <div class="min-w-0">
-              <div class="font-semibold">{{ paymentMethodLabel(payment.payment_method) }}</div>
-              <div class="text-sm text-surface-600 dark:text-surface-300">{{ t("Receipt #{id}", { id: payment.id }) }}</div>
-            </div>
-            <div class="min-w-0 text-right">
-              <div class="text-sm text-surface-600 dark:text-surface-300">{{ t("Amount applied") }}</div>
-              <div class="font-semibold tabular-nums">{{ appliedReceiptAmount(payment) }}</div>
-            </div>
-          </div>
-          <Button
-            type="button" severity="secondary" text rounded
-            :icon="expandedReceipts.has(payment.id) ? 'fa fa-chevron-up' : 'fa fa-chevron-down'"
-            class="min-h-11 min-w-11 shrink-0"
-            :aria-label="disclosureLabel(payment.id)" :title="disclosureLabel(payment.id)"
-            :aria-expanded="expandedReceipts.has(payment.id)" :aria-controls="detailsId(payment.id)"
-            data-receipt-disclosure @click="toggleReceipt(payment.id)" />
-        </div>
-        <div v-if="isAnnulled(payment) || isIncomplete(payment)" class="mt-2 flex flex-wrap gap-2">
-          <Tag v-if="isAnnulled(payment)" severity="warn" :value="annulledStatusLabel(payment)" />
-          <Tag v-if="isIncomplete(payment)" severity="secondary" :value="t('Incomplete receipt evidence')" />
-        </div>
-        <div v-show="expandedReceipts.has(payment.id)" :id="detailsId(payment.id)" class="mt-2 border-t border-surface-200 pt-2 dark:border-surface-700">
-          <dl v-if="facts.length" class="m-0 grid gap-2">
-            <div v-for="fact in facts" :key="fact.label" class="flex flex-wrap items-baseline justify-between gap-x-3">
-              <dt class="text-sm text-surface-600 dark:text-surface-300">{{ t(fact.label) }}</dt>
-              <dd class="m-0 min-w-0 text-right tabular-nums">
-                <time v-if="fact.datetime" :datetime="fact.datetime">{{ fact.value }}</time>
-                <template v-else>{{ fact.value }}</template>
-              </dd>
-            </div>
-          </dl>
-          <p v-else class="m-0 text-sm text-surface-600 dark:text-surface-300">{{ t("No additional receipt details") }}</p>
-        </div>
-      </li>
+      <OrderPaymentHistoryLegacyRow
+        v-for="{ payment, facts } in compactRows" :key="`payment-${payment.id}`"
+        :payment-id="payment.id" :method="paymentMethodLabel(payment.payment_method)" :applied-amount="appliedReceiptAmount(payment)"
+        :facts="facts" :incomplete="isIncomplete(payment)" :annulled-label="isAnnulled(payment) ? annulledStatusLabel(payment) : undefined"
+        :expanded="expandedReceipts.has(payment.id)" :details-id="detailsId(payment.id)" @toggle="toggleReceipt(payment.id)"
+      />
     </ul>
     <div v-else-if="!recordedRows.length" class="flex items-center justify-center gap-2 py-1 text-surface-600 dark:text-surface-300">
       <i class="fa fa-credit-card text-3xl" aria-hidden="true"></i>

@@ -39,7 +39,7 @@ test('compact Show preserves original receipts and discloses their facts indepen
   await page.goto(showPath);
 
   const details = (id: number) => page.getByRole('button', {
-    name: new RegExp(`^(?:Ver|Ocultar) datos del recibo (?:#|n\\.º\\s+)${id}$`, 'i'),
+    name: new RegExp(`^(?:Ver|Ocultar) datos del pago (?:#|n\\.º\\s+)${id}$`, 'i'),
   });
   const cardDetails = details(cardId);
   const transferDetails = details(transferId);
@@ -55,7 +55,7 @@ test('compact Show preserves original receipts and discloses their facts indepen
     [transfer, transferId, /Transferencia/i, 'USD 10.375'],
   ] as const) {
     await expect(row.getByText(method)).toBeVisible();
-    await expect(row.getByText(new RegExp(`Recibo (?:#|n\\.º\\s+)${id}\\b`, 'i'))).toBeVisible();
+    await expect(row.getByText(new RegExp(`Pago (?:#|n\\.º\\s+)${id}\\b`, 'i'))).toBeVisible();
     await expect(row.getByText(amount, { exact: true })).toBeVisible();
     await expect.poll(() => row.evaluate(element => {
       const { left, right } = element.getBoundingClientRect();

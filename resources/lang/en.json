@@ -726,6 +726,8 @@
   "Receipt #{id}": "Receipt #{id}",
   "View receipt #{id} details": "View receipt #{id} details",
   "Hide receipt #{id} details": "Hide receipt #{id} details",
+  "View payment #{id} details": "View payment #{id} details",
+  "Hide payment #{id} details": "Hide payment #{id} details",
   "No additional receipt details": "No additional receipt details",
   "Receipt reassignments": "Receipt reassignments",
   "Reassign receipt": "Reassign receipt",

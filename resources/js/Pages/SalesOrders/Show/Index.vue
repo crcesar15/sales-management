@@ -116,7 +116,7 @@ const orderForSharedCards = computed(() => ({ ...props.order, receipt_correction
           <template #title><h2 class="m-0 text-inherit">{{ t("Payments") }}</h2></template>
           <template #content>
             <OrderPaymentsTable
-              compact-receipts :payments="paymentDisplay.payments" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
+              compact-receipts unified-history :payments="paymentDisplay.payments" :receipts="order.receipts" :outstanding-balance="order.exact.outstanding_balance"
               :applied-amount="order.exact.applied_amount" :sale-id="order.id"
               :annulled-payment-ids="annulmentPayments.filter(({ offer }) => offer.annulment).map(({ payment }) => payment.id)"
             >
