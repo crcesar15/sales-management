@@ -35,14 +35,3 @@ export interface VendorResponse extends Vendor {
   variants_count: number;
   purchase_orders_count: number;
 }
-
-export interface VendorPayload {
-  fullname: string;
-  email?: string | null;
-  phone?: string | null;
-  address?: string | null;
-  details?: string | null;
-  status: string;
-  additional_contacts?: AdditionalContact[] | null;
-  meta?: Record<string, unknown> | null;
-}
