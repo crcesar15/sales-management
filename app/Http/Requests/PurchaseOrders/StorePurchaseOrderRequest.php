@@ -9,6 +9,7 @@ use App\Http\Requests\PurchaseOrders\Concerns\ValidatesPurchaseDiscounts;
 use App\Http\Requests\PurchaseOrders\Concerns\ValidatesPurchaseOrderItems;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class StorePurchaseOrderRequest extends FormRequest
 {
@@ -26,7 +27,7 @@ final class StorePurchaseOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'vendor_id' => ['required', 'integer', 'exists:vendors,id'],
+            'vendor_id' => ['required', 'integer', Rule::exists('vendors', 'id')->where('status', 'active')],
             'order_date' => ['required', 'date'],
             'expected_arrival_date' => ['nullable', 'date'],
             'discount' => ['nullable', 'numeric', 'min:0'],
