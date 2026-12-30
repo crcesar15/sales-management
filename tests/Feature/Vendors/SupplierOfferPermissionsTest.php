@@ -33,7 +33,7 @@ function supplierPermissionsRows(): array
     return Catalog::query()->orderBy('id')->get()->map(fn (Catalog $offer) => $offer->getAttributes())->all();
 }
 
-it('requires the matching supplier mutation grant on each surface', function (string $surface, string $action, bool $granted) {
+it('requires matching supplier mutation grants and keeps retired API methods unavailable', function (string $surface, string $action, bool $granted) {
     $vendor = Vendor::factory()->create(['fullname' => 'Original Supplier']);
     $before = $vendor->refresh()->getAttributes();
     $user = User::factory()->create();
@@ -41,9 +41,17 @@ it('requires the matching supplier mutation grant on each surface', function (st
     $user->givePermissionTo($granted ? $grant : Grant::VENDORS_VIEW);
     $this->actingAs($user);
     $api = $surface === 'api';
-    $url = route(($api ? 'api.v1.' : '') . 'vendors.' . $action, $action === 'store' ? [] : [$vendor]);
     $payload = ['fullname' => 'New Supplier Name', 'status' => 'active'];
     $method = match ($action) {'store' => 'POST', 'update' => 'PUT', 'destroy' => 'DELETE'};
+    if ($api && $action !== 'destroy') {
+        $url = $action === 'store' ? '/api/v1/vendors' : '/api/v1/vendors/' . $vendor->id;
+        $this->json($method, $url, $payload)->assertMethodNotAllowed();
+        expect(Vendor::query()->sole()->getAttributes())->toBe($before);
+
+        return;
+    }
+
+    $url = route(($api ? 'api.v1.' : '') . 'vendors.' . $action, $action === 'store' ? [] : [$vendor]);
     $response = $api || ! $granted ? $this->json($method, $url, $payload) : $this->call($method, $url, $payload);
 
     if (! $granted) {
@@ -54,7 +62,7 @@ it('requires the matching supplier mutation grant on each surface', function (st
     }
 
     if ($api) {
-        $response->assertStatus(match ($action) {'store' => 201, 'update' => 200, 'destroy' => 204});
+        $response->assertNoContent();
     } else {
         $destination = $action === 'store'
             ? route('vendors.catalog', Vendor::query()->where('fullname', $payload['fullname'])->sole())

@@ -4,10 +4,8 @@
 
 | Method | Path                    | Description                          | Permission      |
 |--------|-------------------------|--------------------------------------|-----------------|
-| GET    | `/vendors`              | Paginated list (search + filter)     | vendors.manage  |
-| POST   | `/vendors`              | Create vendor                        | vendors.manage  |
-| GET    | `/vendors/{vendor}`     | Show single vendor                   | vendors.manage  |
-| PUT    | `/vendors/{vendor}`     | Update vendor                        | vendors.manage  |
+| GET    | `/vendors`              | Paginated list (search + filter)     | `vendor.view`   |
+| GET    | `/vendors/{vendor}`     | Show single vendor                   | `vendor.view`   |
 | DELETE | `/vendors/{vendor}`     | Hard delete when unused              | `vendor.delete` |
 
 ## Query Parameters — GET `/vendors`
@@ -18,7 +16,9 @@
 | status   | string | Filter by `active`, `inactive`, `archived` |
 | per_page | int    | Default 15                               |
 
-## Request Body — POST/PUT `/vendors`
+Supplier creation and updates use the Web workflow. The retired API `POST /vendors` and `PUT /vendors/{vendor}` endpoints return `405` without writing.
+
+## Request Body — Web supplier creation and updates
 
 ```json
 {
@@ -53,6 +53,6 @@
 
 | Status | Scenario                                          |
 |--------|---------------------------------------------------|
-| 422    | Validation failure (email uniqueness, required)   |
+| 405    | Retired supplier create or update API action     |
 | 422    | API deletion blocked — supplier has offers or saved operations, including drafts and cancellations |
-| 403    | Missing `vendors.manage` permission               |
+| 403    | Missing the required `vendor.view` or `vendor.delete` grant |
