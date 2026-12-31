@@ -225,7 +225,7 @@ function manage(action: "outdated" | "current" | "review") {
       </template>
       <p v-else class="m-0 text-sm">{{ t("Select a supplier and set a target margin to calculate a suggestion.") }}</p>
     </div>
-    <div v-if="canEdit && pricing.reference_id !== null" class="flex flex-wrap gap-2">
+    <div v-if="canEdit && pricing.reference_id !== null" v-can="'inventory.edit'" class="flex flex-wrap gap-2">
       <Button
         type="button"
         :label="t(pricing.outdated ? 'Mark reference current' : 'Mark reference outdated')"
