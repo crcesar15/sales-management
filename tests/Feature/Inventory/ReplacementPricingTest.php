@@ -281,3 +281,30 @@ it('keeps vendor-centric catalog mutations connected to replacement pricing', fu
     deleteJson(route('api.v1.vendors.variants.delete', [$vendor, $variant]))->assertSuccessful();
     expect($variant->refresh()->reference_outdated)->toBeTrue()->and($variant->pricing_catalog_id)->toBeNull();
 });
+
+it('denies supplier offer freshness changes to catalog-only managers', function (string $action) {
+    [$admin, $variant] = pricingFixture();
+    $offer = pricingTestOffer($variant);
+    DB::transaction(fn () => app(ReplacementCostService::class)->select($variant, $offer->id, $admin));
+    $endpoint = route('inventory.pricing-reference.update', $variant);
+    $referenceId = $variant->refresh()->replacement_cost_event_id;
+
+    if ($action === 'current') {
+        putJson($endpoint, ['action' => 'outdated', 'reference_id' => $referenceId])->assertRedirect();
+        expect($offer->refresh()->is_outdated)->toBeTrue();
+    }
+
+    $beforeOffer = $offer->refresh()->getRawOriginal();
+    $beforeVariant = $variant->refresh()->getRawOriginal();
+    $manager = User::factory()->create();
+    $manager->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
+
+    actingAs($manager);
+    $response = putJson($endpoint, ['action' => $action, 'reference_id' => $referenceId]);
+
+    expect([
+        'status' => $response->getStatusCode(),
+        'same_offer' => $offer->refresh()->getRawOriginal() === $beforeOffer,
+        'same_variant' => $variant->refresh()->getRawOriginal() === $beforeVariant,
+    ])->toBe(['status' => 403, 'same_offer' => true, 'same_variant' => true]);
+})->with(['outdated', 'current']);
