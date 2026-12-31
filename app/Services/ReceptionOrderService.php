@@ -14,6 +14,7 @@ use App\Models\ReceptionOrderProduct;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Support\SortDirectionNormalizer;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,7 @@ final class ReceptionOrderService
     public function __construct(
         private readonly InventoryCostService $inventoryCostService,
         private readonly ReceptionStoreScopeService $storeScope,
+        private readonly BusinessClock $businessClock,
     ) {}
 
     /**
@@ -122,10 +124,14 @@ final class ReceptionOrderService
     public function create(array $data, User $actor): ReceptionOrder
     {
         return DB::transaction(function () use ($data, $actor): ReceptionOrder {
-            $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit')->lockForUpdate()->whereKey($data['purchase_order_id'])->sole();
+            $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit', 'lineItems.productVariant:id,has_expiration')->lockForUpdate()->whereKey($data['purchase_order_id'])->sole();
             $this->storeScope->assertEligible($actor, (int) $data['store_id']);
             $this->guardPurchaseOrderStatus($purchaseOrder);
-            $items = $this->normalizeItems($data['items'], $purchaseOrder);
+            $businessDate = $this->businessClock->localNow()->toDateString();
+            $receptionDate = isset($data['reception_date'])
+                ? $this->validateReceptionDate((string) $data['reception_date'], $businessDate)
+                : $businessDate;
+            $items = $this->normalizeItems($data['items'], $purchaseOrder, $businessDate);
             $this->guardAgainstOverReceiving($items, $purchaseOrder);
 
             $receptionOrder = ReceptionOrder::create([
@@ -133,7 +139,7 @@ final class ReceptionOrderService
                 'user_id' => $actor->id,
                 'vendor_id' => $purchaseOrder->vendor_id,
                 'store_id' => $data['store_id'],
-                'reception_date' => $data['reception_date'] ?? now()->toDateString(),
+                'reception_date' => $receptionDate,
                 'notes' => $data['notes'] ?? null,
                 'status' => 'pending',
             ]);
@@ -151,7 +157,7 @@ final class ReceptionOrderService
     {
         return DB::transaction(function () use ($receptionOrder, $data, $actor): ReceptionOrder {
             $receptionOrder = ReceptionOrder::query()->lockForUpdate()->whereKey($receptionOrder->id)->sole();
-            $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit')->lockForUpdate()->whereKey($receptionOrder->purchase_order_id)->sole();
+            $purchaseOrder = PurchaseOrder::query()->with('lineItems.unit', 'lineItems.productVariant:id,has_expiration')->lockForUpdate()->whereKey($receptionOrder->purchase_order_id)->sole();
             $this->storeScope->assertAccess($actor, (int) $receptionOrder->store_id);
             if (array_key_exists('store_id', $data) && (int) $data['store_id'] !== (int) $receptionOrder->store_id) {
                 $this->storeScope->assertEligible($actor, (int) $data['store_id']);
@@ -161,8 +167,13 @@ final class ReceptionOrderService
                 throw new InvalidArgumentException('Only pending reception orders can be updated.');
             }
 
+            $businessDate = $this->businessClock->localNow()->toDateString();
+            $receptionDate = isset($data['reception_date'])
+                ? $this->validateReceptionDate((string) $data['reception_date'], $businessDate)
+                : $receptionOrder->reception_date;
+
             if (array_key_exists('items', $data)) {
-                $items = $this->normalizeItems($data['items'], $purchaseOrder);
+                $items = $this->normalizeItems($data['items'], $purchaseOrder, $businessDate);
                 $this->guardAgainstOverReceiving($items, $purchaseOrder, $receptionOrder->id);
                 $receptionOrder->lineItems()->delete();
                 $this->storeItems($receptionOrder, $items, $purchaseOrder);
@@ -170,7 +181,7 @@ final class ReceptionOrderService
 
             $receptionOrder->update([
                 'store_id' => $data['store_id'] ?? $receptionOrder->store_id,
-                'reception_date' => $data['reception_date'] ?? $receptionOrder->reception_date,
+                'reception_date' => $receptionDate,
                 'notes' => array_key_exists('notes', $data) ? $data['notes'] : $receptionOrder->notes,
             ]);
 
@@ -191,7 +202,15 @@ final class ReceptionOrderService
             $this->validateTransition($receptionOrder->status, 'completed');
 
             $this->guardPurchaseOrderStatus($purchaseOrder);
-            $receptionOrder->load('lineItems.batchAllocations');
+            $receptionOrder->load('lineItems.batchAllocations', 'lineItems.productVariant:id,has_expiration');
+            $businessDate = $this->businessClock->localNow()->toDateString();
+            foreach ($receptionOrder->lineItems as $lineItem) {
+                $requiresExpiry = $lineItem->productVariant->has_expiration ?? false;
+                foreach ($lineItem->batchAllocations as $allocation) {
+                    $this->guardExpiryDate($allocation->expiry_date?->toDateString(), $requiresExpiry, $businessDate);
+                }
+            }
+
             $stockChanges = [];
 
             foreach ($receptionOrder->lineItems as $lineItem) {
@@ -288,11 +307,31 @@ final class ReceptionOrderService
         }
     }
 
+    private function validateReceptionDate(string $date, string $businessDate): string
+    {
+        $date = CarbonImmutable::parse($date)->toDateString();
+        if ($date > $businessDate) {
+            throw new InvalidArgumentException('The reception date cannot be after the current business date.');
+        }
+
+        return $date;
+    }
+
+    private function guardExpiryDate(?string $date, bool $required, string $businessDate): void
+    {
+        if ($date === null && $required) {
+            throw new InvalidArgumentException('The expiry date is required for this product variant.');
+        }
+        if ($date !== null && $date <= $businessDate) {
+            throw new InvalidArgumentException('The expiry date must be after the current business date.');
+        }
+    }
+
     /**
      * @param  array<int, array<string, mixed>>  $items
      * @return array<int, array<string, mixed>>
      */
-    private function normalizeItems(array $items, PurchaseOrder $purchaseOrder): array
+    private function normalizeItems(array $items, PurchaseOrder $purchaseOrder, string $businessDate): array
     {
         $poLineItems = $purchaseOrder->lineItems->keyBy('id');
         $normalized = [];
@@ -305,7 +344,12 @@ final class ReceptionOrderService
             $unit = $poLineItem->unit;
             $conversionFactor = $unit === null ? 1 : $unit->conversion_factor;
             $baseQuantity = 0;
-            foreach ($item['batches'] ?? [] as $batch) {
+            $requiresExpiry = $poLineItem->productVariant->has_expiration ?? false;
+            $batches = $item['batches'] ?? [];
+            foreach ($batches as $batchIndex => $batch) {
+                $expiryDate = isset($batch['expiry_date']) ? CarbonImmutable::parse((string) $batch['expiry_date'])->toDateString() : null;
+                $this->guardExpiryDate($expiryDate, $requiresExpiry, $businessDate);
+                $batches[$batchIndex]['expiry_date'] = $expiryDate;
                 $purchaseUnits = (int) ($batch['purchase_unit_quantity'] ?? 0);
                 $looseUnits = (int) ($batch['loose_unit_quantity'] ?? 0);
                 if ($purchaseUnits < 0 || $looseUnits < 0 || $looseUnits >= $conversionFactor) {
@@ -321,7 +365,7 @@ final class ReceptionOrderService
                 'product_variant_id' => $poLineItem->product_variant_id,
                 'quantity' => $baseQuantity / $conversionFactor,
                 'conversion_factor' => $conversionFactor,
-                'batches' => $item['batches'],
+                'batches' => $batches,
             ];
         }
 

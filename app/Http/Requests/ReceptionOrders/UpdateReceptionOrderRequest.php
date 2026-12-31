@@ -53,7 +53,7 @@ final class UpdateReceptionOrderRequest extends FormRequest
 
                 return;
             }
-            $purchaseOrder = $receptionOrder->purchaseOrder()->with('lineItems.unit', 'lineItems.productVariant')->first();
+            $purchaseOrder = $receptionOrder->purchaseOrder()->with('lineItems.unit')->first();
             foreach ($this->array('items') as $itemIndex => $item) {
                 $poLineItem = $purchaseOrder?->lineItems->firstWhere('id', $item['purchase_order_item_id']);
                 if ($poLineItem === null) {
@@ -72,9 +72,6 @@ final class UpdateReceptionOrderRequest extends FormRequest
                     }
                     if ($purchaseUnits === 0 && $looseUnits === 0) {
                         $validator->errors()->add("items.{$itemIndex}.batches.{$batchIndex}.purchase_unit_quantity", 'A batch must contain a quantity.');
-                    }
-                    if ($poLineItem->productVariant !== null && $poLineItem->productVariant->has_expiration && empty($batch['expiry_date'])) {
-                        $validator->errors()->add("items.{$itemIndex}.batches.{$batchIndex}.expiry_date", 'The expiry date is required for this product variant.');
                     }
                     $baseQuantity += ($purchaseUnits * $conversionFactor) + $looseUnits;
                 }
