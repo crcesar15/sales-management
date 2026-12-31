@@ -191,8 +191,8 @@ it('validates required fields on create', function () {
 
     actingAs($admin)
         ->post(route('stores.store'), [], ['Accept' => 'application/json'])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors(['name', 'code', 'status']);
+        ->assertUnprocessable()
+        ->assertOnlyJsonValidationErrors(['name', 'code']);
 });
 
 it('validates email format on create', function () {

@@ -7,7 +7,6 @@ namespace App\Http\Requests\Store;
 use App\Enums\PermissionsEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 final class UpdateStoreRequest extends FormRequest
 {
@@ -23,12 +22,7 @@ final class UpdateStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'code' => [
-                'required',
-                'string',
-                'max:20',
-                Rule::unique('stores', 'code')->ignore($this->route('store')),
-            ],
+            'code' => ['required', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
             'state' => ['nullable', 'string', 'max:100'],

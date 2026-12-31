@@ -22,14 +22,14 @@ final class CreateStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'code' => ['required', 'string', 'max:20', 'unique:stores,code'],
+            'code' => ['required', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
             'state' => ['nullable', 'string', 'max:100'],
             'zip_code' => ['nullable', 'string', 'max:20'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:150'],
-            'status' => ['required', 'string', 'in:active,inactive'],
+            'status' => ['sometimes', 'required', 'string', 'in:active,inactive'],
         ];
     }
 }

@@ -6,7 +6,7 @@ import type { SalesOrderResponse } from "@/Types/sales-order-types";
 import OrderStatusBadge from "./OrderStatusBadge.vue";
 import PaymentStatusBadge from "./PaymentStatusBadge.vue";
 
-const props = defineProps<{ order: SalesOrderResponse; strongerSecondaryContrast?: boolean }>();
+const props = defineProps<{ order: SalesOrderResponse; strongerSecondaryContrast?: boolean; showStoreCode?: boolean }>();
 const { t } = useI18n();
 const { formatDatetime } = useDatetimeFormatter();
 
@@ -34,7 +34,9 @@ function customerName(): string {
         </div>
         <div>
           <dt class="text-sm text-surface-500">{{ t("Store") }}</dt>
-          <dd class="font-medium">{{ order.store?.name ?? "---" }}</dd>
+          <dd class="font-medium" :class="{ 'wrap-anywhere': showStoreCode }">
+            {{ order.store?.name ?? "---" }}<template v-if="showStoreCode && order.store?.code"> · {{ order.store.code }}</template>
+          </dd>
         </div>
         <div>
           <dt class="text-sm text-surface-500">{{ t("Cashier") }}</dt>
