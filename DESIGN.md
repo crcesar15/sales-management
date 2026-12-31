@@ -303,7 +303,9 @@ For all administrative lists, use the available workspace to select the layout:
 
 **Compact dedicated admin pages (progressive adoption).** Below 768 px, keep a sticky, safe-area-aware header with a 44 × 44 px left arrow named **Back** before a short 20 px task title. Keep the record number on edit and detail pages. Aim for one row; allow long titles and enlarged text to wrap rather than clipping them. If authorized, **View list** uses a distinct 44 × 44 px list icon on the right, never a back arrow. Retain full titles and labeled actions on larger screens. Apply this to new or updated dedicated pages, not lists.
 
-Reserve dedicated admin page headers for identification and navigation. Place business actions in the content. List headers may still offer Create.
+**Administrative list headers (progressive adoption).** Use `AdminPageHeader` for the visible module title and put authorized list actions, like **Add**, in its `actions` slot. Below 768 px, use the shared sticky header with 8 px vertical padding, extra top space when the safe area requires it, and a single 1 px semantic bottom border. Do not add list-specific title padding or duplicate the border.
+
+Reserve dedicated admin page headers for identification and navigation. Place business actions in the content.
 
 Keep the task title visible once. Offer **Back** only when there is a return destination. Preserve work when closing navigation. Keep profile, theme switching, and sign-out reachable.
 

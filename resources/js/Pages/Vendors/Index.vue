@@ -1,324 +1,301 @@
 <script setup lang="ts">
-import {
-  DataTable,
-  Card,
-  Column,
-  Button,
-  InputText,
-  IconField,
-  InputIcon,
-  ConfirmDialog,
-  Select,
-  Popover,
-  Badge,
-  Tag,
-  useToast,
-  useConfirm,
-  type DataTablePageEvent,
-  type DataTableSortEvent,
-} from "primevue";
-
-import AppLayout from "@layouts/admin.vue";
-import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
-
-import { computed, ref, watch } from "vue";
+import { Button, Card, ConfirmDialog, Paginator, Select, useConfirm, useToast, type PageState } from "primevue";
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from "vue";
 import { router, useForm } from "@inertiajs/vue3";
-import { route } from "ziggy-js";
-import type { VendorResponse } from "@/Types/vendor-types";
 import { useI18n } from "vue-i18n";
+import { route } from "ziggy-js";
+import AppLayout from "@layouts/admin.vue";
+import AdminPageHeader from "@layouts/Components/AdminPageHeader.vue";
+import { useAuth } from "@composables/useAuth";
+import type { VendorResponse } from "@/Types/vendor-types";
+import { visitVendorForm } from "./Components/vendorFormNavigation";
+import VendorListRows from "./List/VendorListRows.vue";
+import VendorListToolbar from "./List/VendorListToolbar.vue";
+import { vendorDefaults, vendorListMessages, vendorSortOptions, type VendorSettings } from "./List/settings";
 
 defineOptions({ layout: AppLayout });
 
 const props = defineProps<{
-  vendors: {
-    data: VendorResponse[];
-    meta: {
-      current_page: number;
-      last_page: number;
-      per_page: number;
-      total: number;
-    };
-  };
-  filters: {
-    filter?: string | null;
-    status?: string;
-    order_by?: string;
-    order_direction?: string;
-    per_page?: number;
-  };
+  vendors: { data: VendorResponse[]; meta: { current_page: number; last_page: number; per_page: number; total: number } };
+  filters: { filter?: string | null; status?: string; order_by?: string; order_direction?: string; per_page?: number };
 }>();
 
+type Query = VendorSettings & { filter: string; page: number };
+const { t } = useI18n({ useScope: "local", messages: vendorListMessages });
+const { can } = useAuth();
 const toast = useToast();
 const confirm = useConfirm();
-const { t } = useI18n();
-const { formatDatetime } = useDatetimeFormatter();
+const deletion = useForm({});
+const results = useTemplateRef<HTMLElement>("results");
+const toolbar = useTemplateRef<InstanceType<typeof VendorListToolbar>>("toolbar");
+const rowList = useTemplateRef<InstanceType<typeof VendorListRows>>("rowList");
+const resultsWidth = shallowRef(0);
+const compact = computed(() => resultsWidth.value < 960);
+const rows = computed(() => props.vendors.data);
+const meta = computed(() => props.vendors.meta);
+const applied = computed<Query>(() => {
+  const orderBy = props.filters.order_by ?? vendorDefaults.order_by;
+  return {
+    filter: props.filters.filter ?? "",
+    status: props.filters.status ?? vendorDefaults.status,
+    // An unrecognized key (including old phone-sort links) is sorted by created_at on the server.
+    order_by: vendorSortOptions.some(({ field }) => field === orderBy) ? orderBy : "created_at",
+    order_direction: props.filters.order_direction?.toLowerCase() === "desc" ? "desc" : "asc",
+    per_page: meta.value.per_page,
+    page: meta.value.current_page,
+  };
+});
+const search = shallowRef(applied.value.filter);
+const pending = shallowRef<Query>();
+const failed = shallowRef<Query>();
+const loading = computed(() => !!pending.value);
+const pageSizes = computed(() => [...new Set([10, vendorDefaults.per_page, 50, 100, meta.value.per_page])].sort((a, b) => a - b));
+const first = computed(() => (meta.value.current_page - 1) * meta.value.per_page);
+const range = computed(() => t("Showing {start}–{end} of {total}", {
+  start: first.value + 1,
+  end: first.value + rows.value.length,
+  total: meta.value.total,
+}));
+const unmatched = computed(() => !!applied.value.filter || applied.value.status !== vendorDefaults.status);
+const outOfRange = computed(() => meta.value.total > 0 && meta.value.current_page > meta.value.last_page);
+const pageButton = { class: "min-h-11 min-w-11" };
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
-const filter = ref(props.filters.filter ?? "");
-const status = ref(props.filters.status ?? "all");
-const sortField = ref(props.filters.order_by ?? "fullname");
-const sortOrder = ref(props.filters.order_direction === "desc" ? -1 : 1);
-const filterPopover = ref();
+watch(results, (element, _, onCleanup) => {
+  if (!element) return;
+  const observer = new ResizeObserver(([entry]) => { resultsWidth.value = entry.contentRect.width; });
+  observer.observe(element);
+  onCleanup(() => observer.disconnect());
+});
+onBeforeUnmount(() => clearTimeout(searchTimer));
 
-const statusOptions = computed(() => [
-  { label: t("All"), value: "all" },
-  { label: t("Active"), value: "active" },
-  { label: t("Inactive"), value: "inactive" },
-  { label: t("Archived"), value: "archived" },
-]);
-
-const hasActiveFilters = computed(() => status.value !== "all" || filter.value !== "");
-
-const activeFilterCount = computed(() => {
-  let count = 0;
-  if (status.value !== "all") count++;
-  if (filter.value !== "") count++;
-  return count;
+watch(() => props.filters, () => {
+  if (pending.value) return;
+  clearTimeout(searchTimer);
+  search.value = applied.value.filter;
+  failed.value = undefined;
 });
 
-const vendors = computed(() =>
-  props.vendors.data.map((item) => ({
-    ...item,
-    created_at: formatDatetime(item.created_at),
-    updated_at: formatDatetime(item.updated_at),
-  })),
-);
-
-function applyFilters(overrides: Record<string, unknown> = {}) {
+function visit(query: Query) {
+  if (deletion.processing) return;
+  pending.value = query;
+  failed.value = undefined;
+  const fail = () => {
+    if (pending.value === query) failed.value = query;
+    return false;
+  };
   router.visit(route("vendors"), {
-    data: {
-      filter: filter.value,
-      status: status.value === "all" ? null : status.value,
-      order_by: sortField.value,
-      order_direction: sortOrder.value === -1 ? "desc" : "asc",
-      ...overrides,
-    },
+    data: { ...query, status: query.status === vendorDefaults.status ? null : query.status },
     preserveState: true,
+    preserveScroll: true,
     replace: true,
+    onError: fail,
+    onHttpException: fail,
+    onNetworkError: fail,
+    onFinish: () => {
+      if (pending.value === query) pending.value = undefined;
+    },
   });
 }
 
-function resetFilters() {
-  status.value = "all";
-  filter.value = "";
-  applyFilters();
+function updateQuery(changes: Partial<Query>, current = applied.value) {
+  visit({ ...current, page: 1, ...changes });
 }
 
-let filterTimer: ReturnType<typeof setTimeout>;
-watch(filter, () => {
-  clearTimeout(filterTimer);
-  filterTimer = setTimeout(() => {
-    applyFilters();
-  }, 300);
-});
+function submitSearch() {
+  clearTimeout(searchTimer);
+  const current = pending.value ?? failed.value ?? applied.value;
+  const filter = search.value.trim();
+  if (failed.value || filter !== current.filter) updateQuery({ filter }, current);
+}
 
-watch(status, () => {
-  applyFilters();
-});
+function updateSearch(value: string) {
+  search.value = value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(submitSearch, 300);
+}
 
-const onPage = (event: DataTablePageEvent) => {
-  applyFilters({ page: event.page + 1, per_page: event.rows });
-};
+function applySettings(settings: Partial<VendorSettings>) {
+  clearTimeout(searchTimer);
+  const changes = { ...settings, filter: search.value.trim() };
+  const current = pending.value ?? applied.value;
+  if (failed.value || Object.entries(changes).some(([key, value]) => current[key as keyof Query] !== value)) updateQuery(changes, current);
+}
 
-const onSort = (event: DataTableSortEvent) => {
-  sortField.value = typeof event.sortField === "string" ? event.sortField : "fullname";
-  sortOrder.value = event.sortOrder ?? 1;
-  applyFilters();
-};
+function clearQuery() {
+  clearTimeout(searchTimer);
+  search.value = "";
+  updateQuery({ filter: "", status: vendorDefaults.status });
+  toolbar.value?.focusSearch();
+}
 
-const editVendor = (vendor: VendorResponse) => {
-  router.visit(route("vendors.edit", vendor.id));
-};
+function sortBy(order_by: string, order_direction: VendorSettings["order_direction"]) {
+  updateQuery({ order_by, order_direction }, pending.value ?? applied.value);
+}
 
-const showProducts = (vendor: VendorResponse) => {
-  router.visit(route("vendors.products", vendor.id));
-};
+function pageChanged({ page, rows: per_page }: PageState) {
+  updateQuery({ page: page + 1, per_page }, pending.value ?? applied.value);
+}
 
-const deleteVendor = (id: number) => {
+function firstPage() {
+  updateQuery({ page: 1 });
+  results.value?.focus();
+}
+
+function cancelSearch() {
+  clearTimeout(searchTimer);
+  search.value = applied.value.filter;
+}
+
+function openCreate() {
+  if (!can("vendor.create")) return;
+  cancelSearch();
+  visitVendorForm(route("vendors.create"));
+}
+
+function openVendor(vendor: VendorResponse, destination: "vendors.edit" | "vendors.products") {
+  if (loading.value || deletion.processing || !can("vendor.edit")) return;
+  cancelSearch();
+  const url = route(destination, vendor.id);
+  if (destination === "vendors.edit") visitVendorForm(url);
+  else router.visit(url);
+}
+
+let confirmationId: number | undefined;
+let confirmationClosed = false;
+function returnActionFocus() {
+  if (confirmationId === undefined || !confirmationClosed || deletion.processing) return;
+  const id = confirmationId;
+  confirmationId = undefined;
+  if (document.activeElement === document.body && !rowList.value?.focusAction(id)) results.value?.focus();
+}
+
+function afterConfirmation() {
+  confirmationClosed = true;
+  returnActionFocus();
+}
+
+function deleteVendor(vendor: VendorResponse) {
+  const allowed = () => !loading.value && !deletion.processing && can("vendor.delete")
+    && rows.value.some(({ id, status }) => id === vendor.id && status !== "archived");
+  if (!allowed() || confirmationId !== undefined) return;
+  confirmationId = vendor.id;
+  confirmationClosed = false;
   confirm.require({
-    message: t("Are you sure you want to delete this vendor?"),
-    header: t("Confirm"),
-    icon: "fas fa-exclamation-triangle",
+    header: t("Delete"),
+    message: t("deleteVendor", { name: vendor.fullname }),
+    defaultFocus: "reject",
     rejectLabel: t("Cancel"),
     acceptLabel: t("Delete"),
-    rejectClass: "p-button-secondary",
+    rejectProps: { severity: "secondary", outlined: true },
+    acceptProps: { severity: "danger" },
     accept: () => {
-      const form = useForm({});
-      form.delete(route("vendors.destroy", id), {
-        onSuccess: () => {
-          toast.add({
-            severity: "success",
-            summary: t("Success"),
-            detail: t("Vendor deleted successfully"),
-            life: 3000,
-          });
+      if (!allowed()) return;
+      cancelSearch();
+      const fail = () => {
+        toast.add({ severity: "error", summary: t("Error"), detail: t("Could not delete vendor"), life: 3000 });
+        return false;
+      };
+      deletion.delete(route("vendors.destroy", vendor.id), {
+        onSuccess: (page) => {
+          const updated = page.props.vendors as typeof props.vendors | undefined;
+          // The delete endpoint redirects back with the original row when a dependency prevents deletion.
+          if (updated?.data.some(({ id }) => id === vendor.id)) {
+            fail();
+            return;
+          }
+          toast.add({ severity: "success", summary: t("Success"), detail: t("Vendor deleted successfully"), life: 3000 });
         },
-        onError: () => {
-          toast.add({
-            severity: "error",
-            summary: t("Error"),
-            detail: t("Could not delete vendor"),
-            life: 3000,
-          });
-        },
+        onError: fail,
+        onHttpException: fail,
+        onNetworkError: fail,
+        onFinish: async () => { await nextTick(); returnActionFocus(); },
       });
     },
   });
-};
+}
 </script>
 
 <template>
-  <div>
-    <div class="flex flex-row justify-between mb-3">
-      <h2 class="text-2xl font-bold flex items-end m-0">
-        {{ t("Vendors") }}
-      </h2>
-      <Button
-        v-can="'vendor.create'"
-        :label="t('Add Vendor')"
-        icon="fa fa-add"
-        raised
-        class="ml-2 uppercase"
-        @click="$inertia.visit(route('vendors.create'))"
-      />
-    </div>
-    <ConfirmDialog />
-    <Card>
+  <div class="min-w-0">
+    <AdminPageHeader :title="t('Vendors')" title-id="vendor-list-title" class="mb-3">
+      <template #actions>
+        <Button
+          v-can="'vendor.create'" :label="t('Add')" :aria-label="t('Add Vendor')" icon="fa fa-plus"
+          class="min-h-11" @click="openCreate"
+        />
+      </template>
+    </AdminPageHeader>
+    <ConfirmDialog
+      :draggable="false"
+      :pt="{
+        root: { style: { width: 'min(30rem, calc(100% - 2rem))' }, 'aria-describedby': 'vendor-list-confirm-message' },
+        transition: { onAfterLeave: afterConfirmation },
+      }"
+    >
+      <template #message="{ message }">
+        <p id="vendor-list-confirm-message" class="m-0 min-w-0 wrap-anywhere">{{ message.message }}</p>
+      </template>
+    </ConfirmDialog>
+    <Card class="min-w-0">
       <template #content>
-        <DataTable
-          :value="vendors"
-          resizable-columns
-          lazy
-          :total-records="props.vendors.meta.total"
-          :rows="props.vendors.meta.per_page"
-          :first="(props.vendors.meta.current_page - 1) * props.vendors.meta.per_page"
-          paginator
-          sort-field="fullname"
-          :sort-order="1"
-          @page="onPage($event)"
-          @sort="onSort($event)"
-        >
-          <template #empty>
-            <div class="flex flex-col items-center py-8 text-surface-400">
-              <i class="fa fa-folder-open text-4xl mb-3"></i>
-              <span>{{ t("No vendors found") }}</span>
+        <section ref="results" aria-labelledby="vendor-list-title" tabindex="-1" class="min-w-0">
+          <VendorListToolbar
+            ref="toolbar" :search="search" :compact="compact" :applied="applied" :page-sizes="pageSizes" :locked="deletion.processing"
+            @update:search="updateSearch" @submit-search="submitSearch" @apply="applySettings"
+          />
+          <p role="status" :class="loading ? 'my-1 text-sm text-surface-600 dark:text-surface-300' : 'sr-only'">{{ loading ? t('Loading…') : '' }}</p>
+          <div :aria-busy="loading" :class="{ 'mt-3': !loading }">
+            <div v-if="failed" class="grid justify-items-center gap-3 py-8 text-center">
+              <p role="alert">{{ t('loadFailed') }}</p>
+              <Button :label="t('Retry')" severity="secondary" outlined class="min-h-11" @click="visit(failed)" />
             </div>
-          </template>
-          <template #header>
-            <div class="flex items-center gap-2">
+            <VendorListRows
+              v-else-if="rows.length" ref="rowList" :rows="rows" :compact="compact" :order-by="applied.order_by"
+              :direction="applied.order_direction" :busy="loading || deletion.processing" @sort="sortBy"
+              @edit="openVendor($event, 'vendors.edit')" @products="openVendor($event, 'vendors.products')" @delete="deleteVendor"
+              @focus-results="results?.focus()"
+            />
+            <div v-else-if="loading" aria-hidden="true" class="grid gap-2 py-2">
+              <div v-for="n in 3" :key="n" class="h-12 rounded border border-surface-200 bg-surface-50 dark:border-surface-700 dark:bg-surface-800" />
+            </div>
+            <div v-else-if="outOfRange" class="grid justify-items-center gap-3 py-8 text-center">
+              <p>{{ t('This page is no longer available') }}</p>
+              <Button :label="t('Back to first page')" severity="secondary" outlined class="min-h-11" @click="firstPage" />
+            </div>
+            <div v-else class="grid justify-items-center gap-3 py-8 text-center">
+              <i v-if="!unmatched" class="fa fa-folder-open text-xl text-surface-600 dark:text-surface-300" aria-hidden="true" />
+              <p>{{ t(unmatched ? 'No results found' : 'No vendors found') }}</p>
               <Button
-                type="button"
-                icon="fa fa-filter"
-                :label="t('Filters')"
-                :severity="hasActiveFilters ? 'primary' : 'secondary'"
-                outlined
-                :pt="{ label: { class: 'hidden sm:inline' } }"
-                @click="filterPopover.toggle($event)"
+                v-if="unmatched" :label="t(applied.status !== vendorDefaults.status ? 'Clear search and filters' : 'Clear search')"
+                severity="secondary" outlined class="min-h-11" @click="clearQuery"
               />
-              <Badge v-if="activeFilterCount > 0" :value="activeFilterCount" severity="primary" />
-              <IconField icon-position="left" class="flex-1 sm:flex-none sm:w-80 sm:ml-auto">
-                <InputIcon class="fa fa-search" />
-                <InputText v-model="filter" :placeholder="t('Search')" class="w-full" />
-              </IconField>
+              <Button
+                v-else-if="can('vendor.create')" v-can="'vendor.create'" :label="t('Add Vendor')" icon="fa fa-plus"
+                class="min-h-11" @click="openCreate"
+              />
             </div>
 
-            <Popover ref="filterPopover">
-              <div class="flex flex-col gap-4 p-4 min-w-72">
-                <div>
-                  <label class="text-sm font-medium mb-1 block">{{ t("Status") }}</label>
-                  <Select v-model="status" :options="statusOptions" option-label="label" option-value="value" class="w-full" />
-                </div>
-                <div class="flex justify-end pt-2 border-t border-surface-200 dark:border-surface-700">
-                  <Button
-                    type="button"
-                    :label="t('Clear')"
-                    icon="fa fa-times"
-                    severity="secondary"
-                    text
-                    size="small"
-                    :disabled="!hasActiveFilters"
-                    @click="resetFilters"
-                  />
-                </div>
-              </div>
-            </Popover>
-          </template>
-          <Column field="fullname" :header="t('Full Name')" sortable>
-            <template #body="{ data }">
-              <span :class="{ 'opacity-50': data.status === 'archived' }">
-                {{ data.fullname }}
-              </span>
-            </template>
-          </Column>
-          <Column field="email" :header="t('Email')" sortable>
-            <template #body="{ data }">
-              <span :class="{ 'opacity-50': data.status === 'archived' }">
-                {{ data.email ?? "—" }}
-              </span>
-            </template>
-          </Column>
-          <Column field="phone" :header="t('Phone')" sortable>
-            <template #body="{ data }">
-              <span :class="{ 'opacity-50': data.status === 'archived' }">
-                {{ data.phone ?? "—" }}
-              </span>
-            </template>
-          </Column>
-          <Column field="status" :header="t('Status')" sortable>
-            <template #body="{ data }">
-              <Tag v-if="data.status === 'active'" severity="success" :value="t('Active')" rounded />
-              <Tag v-else-if="data.status === 'inactive'" severity="warn" :value="t('Inactive')" rounded />
-              <Tag v-else-if="data.status === 'archived'" severity="secondary" :value="t('Archived')" rounded />
-            </template>
-          </Column>
-          <Column field="variants_count" :header="t('Catalog Items')" :pt="{ columnHeaderContent: 'justify-center' }">
-            <template #body="{ data }">
-              <div class="flex justify-center">
-                <Tag rounded severity="secondary" :value="data.variants_count ?? 0" />
-              </div>
-            </template>
-          </Column>
-          <Column field="purchase_orders_count" :header="t('Purchase Orders')" :pt="{ columnHeaderContent: 'justify-center' }">
-            <template #body="{ data }">
-              <div class="flex justify-center">
-                <Tag rounded severity="secondary" :value="data.purchase_orders_count ?? 0" />
-              </div>
-            </template>
-          </Column>
-          <Column field="actions" :header="t('Actions')" :pt="{ columnHeaderContent: 'justify-center' }">
-            <template #body="{ data }">
-              <div class="flex justify-center gap-2">
-                <Button
-                  v-can="'vendor.edit'"
-                  v-tooltip.top="t('Products')"
-                  icon="fa fa-table-list"
-                  text
-                  size="large"
-                  rounded
-                  @click="showProducts(data)"
-                />
-                <Button
-                  v-can="'vendor.edit'"
-                  v-tooltip.top="t('Edit')"
-                  icon="fa fa-edit"
-                  text
-                  size="large"
-                  rounded
-                  @click="editVendor(data)"
-                />
-                <Button
-                  v-if="data.status !== 'archived'"
-                  v-can="'vendor.delete'"
-                  v-tooltip.top="t('Delete')"
-                  icon="fa fa-trash"
-                  text
-                  size="large"
-                  rounded
-                  @click="deleteVendor(data.id)"
+            <nav
+              v-if="!failed && rows.length" :aria-label="t('Pagination')"
+              class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2" :class="compact ? 'flex-col text-center' : 'justify-between'"
+            >
+              <div class="flex flex-wrap items-center gap-2 text-sm text-surface-600 dark:text-surface-300">
+                <span class="tabular-nums">{{ range }}</span>
+                <Select
+                  v-if="!compact" :aria-label="t('Per page')" :model-value="meta.per_page" :options="pageSizes"
+                  :disabled="loading || deletion.processing" class="min-h-11" @update:model-value="updateQuery({ per_page: $event })"
                 />
               </div>
-            </template>
-          </Column>
-        </DataTable>
+              <Paginator
+                :first="first" :rows="meta.per_page" :total-records="meta.total" :page-link-size="resultsWidth >= 360 ? 3 : 1"
+                template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
+                :pt="{ root: { class: '!p-0 !gap-0' }, first: pageButton, prev: pageButton, next: pageButton, last: pageButton, page: pageButton }"
+                @page="pageChanged"
+              />
+            </nav>
+          </div>
+        </section>
       </template>
     </Card>
   </div>
