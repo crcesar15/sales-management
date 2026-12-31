@@ -42,7 +42,7 @@ it('audits role creation, editing, and deletion with actual permission and membe
     ]);
     $api ? $created->assertCreated() : $created->assertRedirectToRoute('roles');
     $role = Role::findByName('synthetic audit role', 'web');
-    expect($role->hasPermissionTo($added))->toBeTrue();
+    expect($role->hasPermissionTo($added, 'web'))->toBeTrue();
     accessAdministrationAudit($auditor, 'access_role_created')
         ->assertJsonCount(1, 'props.activityLogs.data')
         ->assertJsonPath('props.activityLogs.data.0.subject_id', $role->id)
@@ -58,8 +58,8 @@ it('audits role creation, editing, and deletion with actual permission and membe
     $api ? $updated->assertOk() : $updated->assertRedirectToRoute('roles');
     $role->refresh();
     expect($role->name)->toBe('synthetic audit role renamed');
-    expect($role->hasPermissionTo($replacement))->toBeTrue();
-    expect($role->hasPermissionTo($added))->toBeFalse();
+    expect($role->hasPermissionTo($replacement, 'web'))->toBeTrue();
+    expect($role->hasPermissionTo($added, 'web'))->toBeFalse();
     accessAdministrationAudit($auditor, 'access_role_updated')
         ->assertJsonCount(1, 'props.activityLogs.data')
         ->assertJsonPath('props.activityLogs.data.0.subject_id', $role->id)
