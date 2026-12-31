@@ -57,7 +57,7 @@ it('reports option eligibility on the edit page without modifying catalog record
     }
 
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = productEditEligibilitySnapshot();
 
     actingAs($actor)->get(route('products.edit', $product))

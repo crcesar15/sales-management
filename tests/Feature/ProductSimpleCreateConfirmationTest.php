@@ -44,8 +44,8 @@ function simpleConfirmationActor(array $permissions): User
     return $user;
 }
 
-it('opens the saved simple variant detail with view permission but not edit permission', function () {
-    $user = simpleConfirmationActor([PermissionsEnum::PRODUCTS_CREATE, PermissionsEnum::INVENTORY_VIEW]);
+it('opens the saved simple variant detail and allows configuration with the unified grant only', function () {
+    $user = simpleConfirmationActor([PermissionsEnum::PRODUCTS_MANAGE]);
     $payload = simpleConfirmationPayload();
     $response = $this->actingAs($user)->post(route('products.store'), $payload);
 
@@ -61,42 +61,27 @@ it('opens the saved simple variant detail with view permission but not edit perm
         ->assertInertia(fn ($page) => $page
             ->component('Inventory/Show/Index')
             ->where('variant.id', $variant->id));
-    $this->putJson(route('inventory.variant.update', $variant), [])->assertForbidden();
+    $this->putJson(route('inventory.variant.update', $variant), [])->assertUnprocessable();
 });
 
-it('returns restricted simple creators to Create with a one-time confirmation', function (array $extraPermissions) {
+it('keeps legacy partial grants from creating products', function (array $extraPermissions) {
     $user = simpleConfirmationActor([PermissionsEnum::PRODUCTS_CREATE, ...array_values($extraPermissions)]);
     $payload = simpleConfirmationPayload();
-    $response = $this->actingAs($user)->post(route('products.store'), $payload);
-
-    $product = Product::query()->where('name', $payload['name'])->firstOrFail();
-    expect(Product::query()->count())->toBe(1)
-        ->and($product->variants()->count())->toBe(1);
-    $variant = $product->variants()->firstOrFail();
-    expect($variant->identifier)->toBeNull()->and($variant->barcode)->toBeNull();
-
-    $response->assertSessionHasNoErrors()->assertRedirect(route('products.create'));
-    $this->get(route('products.create'), simpleConfirmationInertiaHeaders())
-        ->assertOk()
-        ->assertJsonPath('component', 'Products/Create/Index')
-        ->assertJsonPath('flash.catalogConfigurableProductSaved', true);
-    $this->get(route('products.create'), simpleConfirmationInertiaHeaders())
-        ->assertOk()
-        ->assertJsonMissingPath('flash.catalogConfigurableProductSaved');
-    $this->getJson(route('inventory.variants.show', $variant))->assertForbidden();
-    expect(Product::query()->count())->toBe(1)
-        ->and(ProductVariant::query()->count())->toBe(1);
+    $this->actingAs($user)->postJson(route('products.store'), $payload)->assertForbidden();
+    $this->getJson(route('products.create'))->assertForbidden();
+    expect(Product::query()->count())->toBe(0)
+        ->and(ProductVariant::query()->count())->toBe(0);
 })->with([
     'create only' => [[]],
-    'product edit is not inventory view' => [[PermissionsEnum::PRODUCTS_EDIT]],
-    'inventory edit is not inventory view' => [[PermissionsEnum::INVENTORY_EDIT]],
-    'both edit permissions are not inventory view' => [[PermissionsEnum::PRODUCTS_EDIT, PermissionsEnum::INVENTORY_EDIT]],
+    'with legacy product edit' => [[PermissionsEnum::PRODUCTS_EDIT]],
+    'with legacy inventory edit' => [[PermissionsEnum::INVENTORY_EDIT]],
+    'with both legacy edit grants' => [[PermissionsEnum::PRODUCTS_EDIT, PermissionsEnum::INVENTORY_EDIT]],
 ]);
 
 it('does not confirm or persist an invalid simple registration', function () {
     $payload = simpleConfirmationPayload();
     $payload['name'] = '';
-    $user = simpleConfirmationActor([PermissionsEnum::PRODUCTS_CREATE]);
+    $user = simpleConfirmationActor([PermissionsEnum::PRODUCTS_MANAGE]);
 
     $this->actingAs($user)->from(route('products.create'))
         ->post(route('products.store'), $payload)
@@ -115,7 +100,7 @@ it('preserves explicit valid codes on a simple Create HTTP write', function () {
     $payload['identifier'] = 'Sku-Mixed-01';
     $payload['barcode'] = 'Barcode-Mixed-01';
 
-    $this->actingAs(simpleConfirmationActor([PermissionsEnum::PRODUCTS_CREATE]))
+    $this->actingAs(simpleConfirmationActor([PermissionsEnum::PRODUCTS_MANAGE]))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -135,7 +120,7 @@ it('preserves explicit valid codes on selected configurable Create rows', functi
         ['option_values' => ['Size' => 'M'], 'identifier' => 'Sku-M', 'barcode' => 'Barcode-M'],
     ];
 
-    $this->actingAs(simpleConfirmationActor([PermissionsEnum::PRODUCTS_CREATE]))
+    $this->actingAs(simpleConfirmationActor([PermissionsEnum::PRODUCTS_MANAGE]))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 

@@ -30,7 +30,7 @@ it('rejects renaming a product to a deleted identity without changing categories
     ]);
     $candidate->categories()->attach($originalCategory);
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
 
     $editUrl = route('products.edit', $candidate);
     $this->actingAs($actor)

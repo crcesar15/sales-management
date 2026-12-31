@@ -54,7 +54,7 @@ it('rejects invalid product registration fields without partial creation', funct
     $payload = catalogIdentityPayload();
     $payload[$field] = $invalid;
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasErrors($error);
 
@@ -73,7 +73,7 @@ it('rejects invalid product registration fields without partial creation', funct
 it('rejects registration when the name is omitted', function () {
     $payload = catalogIdentityPayload();
     unset($payload['name']);
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasErrors('name');
     expect(Product::query()->count())->toBe(0)->and(ProductVariant::query()->count())->toBe(0);
@@ -88,7 +88,7 @@ it('rejects clearing required fields on a complete product without changing asso
     $payload[$field] = $invalid;
     $payload['description'] = 'must not persist';
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('products.update', $product), $payload)
         ->assertSessionHasErrors($error);
 
@@ -107,7 +107,7 @@ it('rejects clearing required fields on a complete product without changing asso
 
 it('creates a complete product without optional commercial codes', function () {
     $payload = catalogIdentityPayload();
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -127,7 +127,7 @@ it('rejects normalized product identity collisions including recoverably deleted
     }
     $payload['name'] = $name;
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasErrors('name');
 
@@ -150,7 +150,7 @@ it('allows a name under another brand and preserves its display spelling', funct
     $payload['brand_id'] = Brand::factory()->create()->id;
     $payload['name'] = 'IBUPROFENO 800mg';
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -163,7 +163,7 @@ it('allows a same-row normalized label correction and preserves the chosen spell
     $product = catalogIdentityProduct($payload);
     $payload['name'] = 'JARABE pediatrico';
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('products.update', $product), $payload)
         ->assertSessionHasNoErrors();
 
@@ -186,7 +186,7 @@ it('rejects product rename or brand changes that collide without partial categor
     $candidatePayload['brand_id'] = $payload['brand_id'];
     $candidatePayload['categories_ids'] = [Category::factory()->create()->id];
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('products.update', $candidate), $candidatePayload)
         ->assertSessionHasErrors('name');
 
@@ -244,7 +244,7 @@ it('rejects code conflicts in selected variants without saving a partial product
     ];
     $originalVariantCount = ProductVariant::query()->count();
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasErrors("variants.1.{$field}");
 
@@ -268,7 +268,7 @@ it('rejects case-only duplicate codes in selected variant rows atomically', func
         ['option_values' => ['Size' => 'M'], $field => 'abc123'],
     ];
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasErrors("variants.1.{$field}");
 
@@ -297,7 +297,7 @@ it('rejects case-only archived code conflicts in default and selected creation',
         $payload[$field] = 'abc123';
     }
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasErrors($selected ? "variants.1.{$field}" : $field);
 
@@ -325,7 +325,7 @@ it('permits case-only matches across different code fields', function (string $f
     $payload = catalogIdentityPayload();
     $payload[$field] = 'abc123';
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -347,7 +347,7 @@ it('keeps non-case code differences distinct and preserves submitted values', fu
     $payload = catalogIdentityPayload();
     $payload[$field] = $newCode;
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -370,7 +370,7 @@ it('rejects a default variant code reserved by a variant of a deleted product', 
     $payload = catalogIdentityPayload();
     $payload[$field] = 'RESERVED-CODE';
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasErrors($field);
 
@@ -382,7 +382,7 @@ it('rejects a default variant code reserved by a variant of a deleted product', 
 it('preserves pending media when a default barcode is rejected', function () {
     Storage::fake('public');
     config(['media-library.disk_name' => 'public']);
-    $actor = catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE);
+    $actor = catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE);
     $upload = actingAs($actor)->postJson(route('products.media.store'), [
         'file' => UploadedFile::fake()->image('catalog.jpg'),
     ])->assertCreated();
@@ -415,7 +415,7 @@ it('treats identifiers and barcodes as separate namespaces', function (string $f
     $payload = catalogIdentityPayload();
     $payload[$field] = 'CROSS-FIELD-CODE';
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -435,7 +435,7 @@ it('allows selected variants without codes', function () {
         ['option_values' => ['Size' => 'M']],
     ];
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_CREATE))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 
@@ -455,7 +455,7 @@ it('rejects a manual identifier held by an archived variant on another product',
     $option = ProductOption::factory()->create(['product_id' => $product->id]);
     $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id]);
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('variant.store', $product), [
             'identifier' => 'ARCHIVED-IDENTIFIER',
             'option_value_ids' => [$value->id],
@@ -471,7 +471,7 @@ it('manually creates distinct option combinations without codes', function () {
     $option = ProductOption::factory()->create(['product_id' => $product->id]);
     $first = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'value' => 'S']);
     $second = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'value' => 'M']);
-    $actor = catalogIdentityActor(PermissionsEnum::PRODUCTS_EDIT);
+    $actor = catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE);
     foreach ([$first, $second] as $value) {
         actingAs($actor)->post(route('variant.store', $product), ['option_value_ids' => [$value->id]])
             ->assertSessionHasNoErrors();
@@ -489,7 +489,7 @@ it('does not replicate variant codes with pricing or inventory policy', function
     $source = ProductVariant::factory()->for($product)->create(['identifier' => 'SOURCE-SKU', 'barcode' => 'SOURCE-BARCODE']);
     $sibling = ProductVariant::factory()->for($product)->create(['identifier' => 'SIBLING-SKU', 'barcode' => 'SIBLING-BARCODE']);
 
-    actingAs(catalogIdentityActor(PermissionsEnum::INVENTORY_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('inventory.variant.update', $source), [
             'identifier' => 'UPDATED-SKU', 'barcode' => 'UPDATED-BARCODE',
             'price' => 20, 'margin_type' => 'percent', 'margin_value' => 10,
@@ -513,7 +513,7 @@ it('generates uncoded variants while retaining the default variant codes', funct
         'barcode' => 'DEFAULT-BARCODE',
     ]);
 
-    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('variant.generate', $product), ['options' => [['name' => 'Size', 'values' => ['S', 'M']]]])
         ->assertSessionHasNoErrors();
 
@@ -531,7 +531,7 @@ it('retains its own variant codes when updating the overview', function () {
         'identifier' => 'OWN-SKU', 'barcode' => 'OWN-BARCODE',
     ]);
 
-    actingAs(catalogIdentityActor(PermissionsEnum::INVENTORY_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('inventory.variant.update', $variant), [
             'section' => 'overview', 'identifier' => 'OWN-SKU', 'barcode' => 'OWN-BARCODE',
             'status' => 'active', 'has_expiration' => false,
@@ -547,7 +547,7 @@ it('rejects an overview code held by an archived variant without changing the ed
     ]);
     $variant = ProductVariant::factory()->for(Product::factory())->create([$field => 'ORIGINAL-CODE']);
 
-    actingAs(catalogIdentityActor(PermissionsEnum::INVENTORY_EDIT))
+    actingAs(catalogIdentityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('inventory.variant.update', $variant), [
             'section' => 'overview', 'identifier' => $variant->identifier, 'barcode' => $variant->barcode,
             $field => $reserved->{$field},

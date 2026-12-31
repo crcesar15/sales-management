@@ -32,7 +32,7 @@ function productOptionWriteValidationSnapshot(): array
 it('rejects an invalid initial option value without persisting any part of the option', function () {
     $product = Product::factory()->create();
     $editor = User::factory()->create();
-    $editor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $editor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = productOptionWriteValidationSnapshot();
 
     actingAs($editor)->from(route('products.edit', $product))
@@ -53,7 +53,7 @@ it('rejects an invalid saved option value without changing the configured varian
     $variant = ProductVariant::factory()->for($product)->create();
     $variant->values()->attach($value);
     $editor = User::factory()->create();
-    $editor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $editor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = productOptionWriteValidationSnapshot();
 
     actingAs($editor)->from(route('products.edit', $product))

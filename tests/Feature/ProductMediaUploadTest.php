@@ -11,7 +11,7 @@ use function Pest\Laravel\actingAs;
 
 it('uploads an image for users who can create products', function () {
     $user = User::factory()->create();
-    $user->givePermissionTo(PermissionsEnum::PRODUCTS_CREATE->value);
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE->value);
 
     $response = actingAs($user)
         ->withHeader('Accept', 'application/json')
@@ -28,7 +28,7 @@ it('uploads an image for users who can create products', function () {
 
 it('uploads an image for users who can edit products', function () {
     $user = User::factory()->create();
-    $user->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT->value);
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE->value);
 
     actingAs($user)
         ->withHeader('Accept', 'application/json')
@@ -51,7 +51,7 @@ it('rejects unauthorised product media uploads', function () {
 
 it('requires a supported image no larger than ten megabytes', function () {
     $user = User::factory()->create();
-    $user->givePermissionTo(PermissionsEnum::PRODUCTS_CREATE->value);
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE->value);
 
     actingAs($user)
         ->withHeader('Accept', 'application/json')

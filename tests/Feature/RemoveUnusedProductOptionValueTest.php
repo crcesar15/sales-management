@@ -62,7 +62,7 @@ it('renders authoritative saved IDs and archived variant references in Edit with
     $variant->values()->attach($day);
     $before = optionValueRemovalSnapshot();
 
-    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->get(route('products.edit', $product))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -84,7 +84,7 @@ it('removes only the selected unused saved value and preserves the option, sibli
     $variant->values()->attach($night);
     $before = optionValueRemovalSnapshot();
 
-    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_EDIT, PermissionsEnum::PRODUCTS_DELETE))
+    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.edit', $product))
         ->delete(optionValueRemovalRoute($product, $option, $day), ['require_remaining_value' => true])
         ->assertRedirect(route('products.edit', $product))
@@ -106,7 +106,7 @@ it('keeps legacy omitted-precondition removal of an unused last value', function
     $night->delete();
     $before = optionValueRemovalSnapshot();
 
-    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_DELETE))
+    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->delete(optionValueRemovalRoute($product, $option, $day))
         ->assertRedirect(route('products.edit', $product))
         ->assertSessionHasNoErrors();
@@ -127,7 +127,7 @@ it('rejects a used value regardless of variant status or whether the preconditio
     $variant->values()->attach($day);
     $before = optionValueRemovalSnapshot();
 
-    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_DELETE))
+    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.edit', $product))
         ->delete(optionValueRemovalRoute($product, $option, $day), $input)
         ->assertRedirect(route('products.edit', $product))
@@ -143,7 +143,7 @@ it('rejects a used value regardless of variant status or whether the preconditio
 
 it('rejects a value referenced after Edit was loaded without changing the new association', function () {
     [$product, $option, $day] = optionValueRemovalFixture();
-    $actor = optionValueRemovalActor(PermissionsEnum::PRODUCTS_EDIT, PermissionsEnum::PRODUCTS_DELETE);
+    $actor = optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE);
     actingAs($actor)->get(route('products.edit', $product))->assertOk();
 
     $variant = ProductVariant::factory()->for($product)->create(['status' => 'archived', 'stock' => 0]);
@@ -161,7 +161,7 @@ it('rejects a value referenced after Edit was loaded without changing the new as
 
 it('rejects a stale Edit request when the selected value became the last saved sibling', function () {
     [$product, $option, $day, $night] = optionValueRemovalFixture();
-    $actor = optionValueRemovalActor(PermissionsEnum::PRODUCTS_EDIT, PermissionsEnum::PRODUCTS_DELETE);
+    $actor = optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE);
     actingAs($actor)->get(route('products.edit', $product))->assertOk();
     actingAs($actor)->from(route('products.edit', $product))
         ->delete(optionValueRemovalRoute($product, $option, $night), ['require_remaining_value' => true])
@@ -183,7 +183,7 @@ it('validates a malformed remaining-value precondition without deleting anything
     [$product, $option, $day] = optionValueRemovalFixture();
     $before = optionValueRemovalSnapshot();
 
-    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_DELETE))
+    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.edit', $product))
         ->delete(optionValueRemovalRoute($product, $option, $day), ['require_remaining_value' => 'invalid'])
         ->assertRedirect(route('products.edit', $product))
@@ -192,7 +192,7 @@ it('validates a malformed remaining-value precondition without deleting anything
     expect(optionValueRemovalSnapshot())->toBe($before);
 });
 
-it('requires the respective Edit and deletion grants without changing records', function () {
+it('requires the unified grant for Edit and deletion without changing records', function () {
     [$product, $option, $day] = optionValueRemovalFixture();
     $before = optionValueRemovalSnapshot();
 
@@ -224,7 +224,7 @@ it('rejects each mismatched nested ownership edge without changing either produc
         ? optionValueRemovalRoute($product, $otherOption, $otherDay)
         : optionValueRemovalRoute($product, $option, $otherDay);
 
-    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_DELETE))
+    actingAs(optionValueRemovalActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->delete($url, $input)
         ->assertNotFound();
 

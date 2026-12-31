@@ -33,7 +33,7 @@ it('rejects an incomplete manual variant without changing variants or their asso
     $existing = ProductVariant::factory()->for($product)->create();
     $existing->values()->attach([$blue->id, $small->id]);
     $editor = User::factory()->create();
-    $editor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $editor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = manualVariantIncompleteSnapshot();
 
     actingAs($editor)->from(route('products.edit', $product))

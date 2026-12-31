@@ -17,7 +17,7 @@ use function Pest\Laravel\actingAs;
 function variantQualificationEditor(): User
 {
     $user = User::factory()->create();
-    $user->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
 
     return $user;
 }

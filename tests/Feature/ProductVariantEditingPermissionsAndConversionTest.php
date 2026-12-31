@@ -66,7 +66,7 @@ it('allows an eligible simple product to save an option without configuring its 
     $product = Product::factory()->create();
     $variant = ProductVariant::factory()->for($product)->create();
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = variantConversionState();
 
     $response = actingAs($actor)->post(route('option.store', $product), [
@@ -121,7 +121,7 @@ it('rejects preparing a simple product option when the default variant has an is
     }
 
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = variantConversionState();
     expect($product->options()->count())->toBe(0)
         ->and($product->variants()->count())->toBe(1)

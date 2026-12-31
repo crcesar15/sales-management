@@ -31,7 +31,7 @@ it('removes previously trimmed invisible boundaries without removing adjacent co
         'barcode' => "\0 XY456 \0",
     ];
 
-    $this->actingAs(codeBoundaryActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(codeBoundaryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertRedirect()
         ->assertSessionHasNoErrors();
@@ -49,7 +49,7 @@ it('preserves manual variant code spaces on an encoded equivalent route', functi
     $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id]);
     $url = str_replace('/variants', '/%76ariants', route('variant.store', $product));
 
-    $this->actingAs(codeBoundaryActor(PermissionsEnum::PRODUCTS_EDIT))
+    $this->actingAs(codeBoundaryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post($url, [
             'identifier' => ' MANUAL-SKU ',
             'barcode' => ' MANUAL-BARCODE ',
@@ -68,7 +68,7 @@ it('preserves overview code spaces on an encoded equivalent route', function () 
     $variant = ProductVariant::factory()->for(Product::factory())->create();
     $url = str_replace('/inventory/', '/%69nventory/', route('inventory.variant.update', $variant));
 
-    $this->actingAs(codeBoundaryActor(PermissionsEnum::INVENTORY_EDIT))
+    $this->actingAs(codeBoundaryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put($url, [
             'section' => 'overview',
             'identifier' => ' OVERVIEW-SKU ',

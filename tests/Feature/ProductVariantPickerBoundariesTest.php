@@ -38,7 +38,7 @@ it('rejects an archived matching combination even when submitted in reverse orde
     $variant = ProductVariant::factory()->for($product)->create(['status' => 'archived']);
     $variant->values()->attach([$red->id, $small->id]);
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = variantPickerBoundarySnapshot();
 
     $response = actingAs($actor)->from(route('products.edit', $product))
@@ -58,7 +58,7 @@ it('rejects a sequentially stale selection after an unused value is removed', fu
     $variant = ProductVariant::factory()->for($product)->create();
     $variant->values()->attach([$red->id, $small->id]);
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $staleId = $medium->id;
     $medium->delete();
     $before = variantPickerBoundarySnapshot();

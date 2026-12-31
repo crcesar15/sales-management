@@ -56,7 +56,7 @@ function stagedVariantFixture(): array
 function stagedVariantActor(bool $inventory = false): User
 {
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     if ($inventory) {
         $actor->givePermissionTo(PermissionsEnum::INVENTORY_VIEW);
     }
@@ -292,7 +292,7 @@ it('denies a save when edit permission was revoked after the draft was opened', 
     [$product, $red, , , $medium] = stagedVariantFixture();
     $actor = stagedVariantActor();
     actingAs($actor)->get(route('products.edit', $product))->assertOk();
-    $actor->revokePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->revokePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $before = stagedVariantSnapshot();
 
     actingAs($actor)->putJson(route('products.update', $product), [

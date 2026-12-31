@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 function historicalKeyActor(): User
 {
     $user = User::factory()->create();
-    $user->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
 
     return $user;
 }

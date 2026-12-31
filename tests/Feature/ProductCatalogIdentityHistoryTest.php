@@ -86,7 +86,7 @@ it('protects a product brand and base unit when a sibling has a saved purchase',
     $originalUnit = $product->measurement_unit_id;
     $newValue = $field === 'brand_id' ? Brand::factory()->create()->id : MeasurementUnit::factory()->create()->id;
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.edit', $product))
         ->put(route('products.update', $product), [$field => $newValue])
         ->assertRedirect(route('products.edit', $product))
@@ -109,7 +109,7 @@ it('shows a corrected product name on the original saved purchase reference', fu
     $product = catalogHistoryProduct();
     $variant = ProductVariant::factory()->for($product)->create();
     [$order, $line] = catalogHistoryPurchase($variant, PurchaseOrderStatus::DRAFT);
-    $actor = catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT, PermissionsEnum::PURCHASE_ORDERS_VIEW);
+    $actor = catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE, PermissionsEnum::PURCHASE_ORDERS_VIEW);
 
     actingAs($actor)->put(route('products.update', $product), ['name' => 'Corrected catalog label'])
         ->assertSessionHasNoErrors();
@@ -140,7 +140,7 @@ it('allows pre-operation brand and base unit corrections without recalculating u
     $brand = Brand::factory()->create();
     $base = MeasurementUnit::factory()->create();
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('products.update', $product), ['brand_id' => $brand->id, 'measurement_unit_id' => $base->id])
         ->assertSessionHasNoErrors();
 
@@ -157,7 +157,7 @@ it('rejects generating variant combinations when the default has an additional p
         'conversion_factor' => 12, 'status' => 'active', 'sort_order' => 1,
     ]);
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.edit', $product))
         ->post(route('variant.generate', $product), ['options' => [['name' => 'Size', 'values' => ['S', 'M']]]])
         ->assertRedirect(route('products.edit', $product))
@@ -176,7 +176,7 @@ it('rejects a manual combination containing an option value from another product
     $otherOption = ProductOption::factory()->create(['product_id' => Product::factory()->create()->id]);
     $foreign = ProductOptionValue::factory()->create(['product_option_id' => $otherOption->id]);
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('variant.store', $product), ['option_value_ids' => [$foreign->id]])
         ->assertSessionHasErrors('option_value_ids');
 
@@ -223,7 +223,7 @@ it('preserves a saved purchase reference when an archived product is recoverably
     $product = catalogHistoryProduct();
     $variant = ProductVariant::factory()->for($product)->create(['status' => 'archived', 'barcode' => 'RETIRED-CODE']);
     [$order, $line] = catalogHistoryPurchase($variant, PurchaseOrderStatus::CANCELLED);
-    $actor = catalogHistoryActor(PermissionsEnum::PRODUCTS_DELETE, PermissionsEnum::PURCHASE_ORDERS_VIEW);
+    $actor = catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE, PermissionsEnum::PURCHASE_ORDERS_VIEW);
 
     actingAs($actor)->delete(route('products.destroy', $product))->assertRedirect();
     $this->assertSoftDeleted('products', ['id' => $product->id]);
@@ -255,7 +255,7 @@ it('preserves an existing image when a colliding product edit requests its remov
     $path = $media->getPathRelativeToRoot();
     Storage::disk('public')->assertExists($path);
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('products.update', $candidate), ['name' => $reserved->name, 'remove_media_ids' => [$media->id]])
         ->assertSessionHasErrors('name');
 
@@ -284,7 +284,7 @@ it('rejects a description-only edit when an existing required field remains miss
     $originalCategories = $product->categories()->pluck('categories.id')->all();
     $originalCatalog = $line->catalog_id;
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.edit', $product))
         ->put(route('products.update', $product), ['description' => 'Corrected description'])
         ->assertRedirect(route('products.edit', $product))
@@ -322,7 +322,7 @@ it('saves a category and description together on an otherwise complete product w
     $originalCatalog = $line->catalog_id;
     expect($product->categories()->count())->toBe(0);
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('products.update', $product), [
             'description' => 'Corrected description',
             'categories_ids' => [$category->id],
@@ -350,7 +350,7 @@ it('accepts a description-only edit on a complete product with a saved purchase'
     $variant = ProductVariant::factory()->for($product)->create();
     [$order, $line, $unit] = catalogHistoryPurchase($variant, PurchaseOrderStatus::DRAFT);
 
-    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_EDIT))
+    actingAs(catalogHistoryActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('products.update', $product), ['description' => 'Corrected description'])
         ->assertSessionHasNoErrors();
 

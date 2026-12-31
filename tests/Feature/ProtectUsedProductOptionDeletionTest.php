@@ -30,7 +30,7 @@ function protectedOptionSnapshot(): array
 function protectedOptionActor(bool $allowed): User
 {
     $actor = User::factory()->create();
-    $actor->givePermissionTo($allowed ? PermissionsEnum::PRODUCTS_DELETE : PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo($allowed ? PermissionsEnum::PRODUCTS_MANAGE : PermissionsEnum::PRODUCTS_EDIT);
 
     return $actor;
 }

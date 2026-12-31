@@ -435,7 +435,7 @@ it('non-admin cannot restore measurement units', function () {
 
 it('requires the independent unit create permission for both catalog and inline product creation', function () {
     $productEditor = User::factory()->create();
-    $productEditor->givePermissionTo(PermissionsEnum::PRODUCTS_CREATE->value, PermissionsEnum::PRODUCTS_EDIT->value, PermissionsEnum::MEASUREMENT_UNITS_VIEW->value);
+    $productEditor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE->value, PermissionsEnum::MEASUREMENT_UNITS_VIEW->value);
     $payload = ['name' => 'Inline litre', 'abbreviation' => 'IL'];
 
     actingAs($productEditor)

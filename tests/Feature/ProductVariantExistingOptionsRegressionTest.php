@@ -26,7 +26,7 @@ it('allows another option on an already optioned product with an unconfigured de
         'status' => 'active',
     ]);
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $originalProduct = $product->refresh()->getRawOriginal();
     $originalOption = $color->refresh()->getRawOriginal();
     $originalValue = $red->refresh()->getRawOriginal();

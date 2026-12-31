@@ -45,7 +45,7 @@ it('rejects retired registration references without creating any product data', 
             : [$retired->id];
     }
 
-    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.create'))
         ->post(route('products.store'), $payload)
         ->assertRedirect(route('products.create'))
@@ -65,7 +65,7 @@ it('rejects a registration name that normalizes to an empty identity', function 
     $payload = registrationValidityPayload();
     $payload['name'] = "\u{0301}";
 
-    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.create'))
         ->post(route('products.store'), $payload)
         ->assertRedirect(route('products.create'))
@@ -88,7 +88,7 @@ it('rejects an empty normalized rename without changing the product or its assoc
     $variant = ProductVariant::factory()->for($product)->create();
     $originalKey = $product->normalized_name;
 
-    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_EDIT))
+    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->from(route('products.edit', $product))
         ->put(route('products.update', $product), [
             'name' => "\u{0301}",
@@ -112,7 +112,7 @@ it('accepts live references and preserves a letter with a combining accent', fun
     $payload = registrationValidityPayload();
     $payload['name'] = "Cafe\u{0301}";
 
-    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(registrationValidityActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)
         ->assertSessionHasNoErrors();
 

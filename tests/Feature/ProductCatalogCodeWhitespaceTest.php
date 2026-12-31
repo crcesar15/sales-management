@@ -45,7 +45,7 @@ it('keeps blank simple codes unset while trimming ordinary text', function () {
     $payload['barcode'] = '';
     $payload['description'] = '  ordinary description  ';
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)->assertSessionHasNoErrors();
 
     $product = Product::query()->where('name', $payload['name'])->firstOrFail();
@@ -60,7 +60,7 @@ it('preserves padded simple codes alongside plain archived codes', function (str
     $payload = codeWhitespaceProductPayload();
     $payload[$field] = $padded;
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)->assertSessionHasNoErrors();
 
     $product = Product::query()->where('name', $payload['name'])->firstOrFail();
@@ -74,7 +74,7 @@ it('rejects case-only collisions with equally padded archived codes on simple cr
     $payload = codeWhitespaceProductPayload();
     $payload[$field] = $caseVariant;
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)->assertSessionHasErrors($field);
 
     expect(Product::query()->where('name', $payload['name'])->exists())->toBeFalse()
@@ -92,7 +92,7 @@ it('preserves plain and padded selected codes in the same configurable submissio
         ['option_values' => ['Size' => 'M'], $field => $padded],
     ];
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)->assertSessionHasNoErrors();
 
     $product = Product::query()->where('name', $payload['name'])->firstOrFail();
@@ -109,7 +109,7 @@ it('rejects equally padded case-only selected code conflicts atomically', functi
         ['option_values' => ['Size' => 'M'], $field => $caseVariant],
     ];
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_CREATE))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('products.store'), $payload)->assertSessionHasErrors("variants.1.{$field}");
 
     expect(Product::query()->count())->toBe(0)
@@ -126,7 +126,7 @@ it('preserves a padded manual variant code alongside a plain reserved code', fun
     $option = ProductOption::factory()->create(['product_id' => $product->id]);
     $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id]);
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_EDIT))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('variant.store', $product), [$field => $padded, 'option_value_ids' => [$value->id]])
         ->assertSessionHasNoErrors();
 
@@ -141,7 +141,7 @@ it('rejects equally padded case-only manual conflicts without a variant or assoc
     $option = ProductOption::factory()->create(['product_id' => $product->id]);
     $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id]);
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_EDIT))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->post(route('variant.store', $product), [$field => $caseVariant, 'option_value_ids' => [$value->id]])
         ->assertSessionHasErrors($field);
 
@@ -154,7 +154,7 @@ it('preserves a padded overview code alongside a plain reserved code', function 
     $reserved = ProductVariant::factory()->for(Product::factory())->create([$field => 'AB123', 'status' => 'archived']);
     $variant = ProductVariant::factory()->for(Product::factory())->create([$field => 'ORIGINAL']);
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::INVENTORY_EDIT))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('inventory.variant.update', $variant), [
             'section' => 'overview', $field => $padded, 'status' => 'active', 'has_expiration' => false,
         ])->assertSessionHasNoErrors();
@@ -167,7 +167,7 @@ it('rejects equally padded case-only overview conflicts without partial updates'
     $reserved = ProductVariant::factory()->for(Product::factory())->create([$field => $padded, 'status' => 'archived']);
     $variant = ProductVariant::factory()->for(Product::factory())->create([$field => 'ORIGINAL', 'status' => 'active']);
 
-    $this->actingAs(codeWhitespaceActor(PermissionsEnum::INVENTORY_EDIT))
+    $this->actingAs(codeWhitespaceActor(PermissionsEnum::PRODUCTS_MANAGE))
         ->put(route('inventory.variant.update', $variant), [
             'section' => 'overview', $field => $caseVariant, 'status' => 'inactive', 'has_expiration' => false,
         ])->assertSessionHasErrors($field);

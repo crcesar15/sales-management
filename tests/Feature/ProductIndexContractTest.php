@@ -19,7 +19,7 @@ beforeEach(function () {
 function productIndexViewer(): User
 {
     $user = User::factory()->create();
-    $user->givePermissionTo(PermissionsEnum::PRODUCTS_VIEW);
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
 
     return $user;
 }

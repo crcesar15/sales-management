@@ -192,7 +192,7 @@ it('rejects case-only overview collisions with archived codes and preserves thei
         'status' => 'active',
     ]);
     $actor = User::factory()->create();
-    $actor->givePermissionTo([PermissionsEnum::INVENTORY_EDIT->value, PermissionsEnum::INVENTORY_VIEW->value]);
+    $actor->givePermissionTo([PermissionsEnum::PRODUCTS_MANAGE->value, PermissionsEnum::INVENTORY_VIEW->value]);
 
     actingAs($actor)->get(route('inventory.variants.show', $reserved))
         ->assertOk()
@@ -232,7 +232,7 @@ it('rejects case-only manual creation conflicts with archived codes', function (
     $option = ProductOption::factory()->create(['product_id' => $product->id, 'name' => 'Size']);
     $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'value' => 'M']);
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
 
     actingAs($actor)->post(route('variant.store', $product), [
         'option_value_ids' => [$value->id],
@@ -249,7 +249,7 @@ it('rejects an overview barcode reserved by an archived variant located outside 
     $assignedStore = Store::factory()->create(['name' => 'Assigned store', 'status' => 'active']);
     $otherStore = Store::factory()->create(['name' => 'Private remote store', 'status' => 'active']);
     $actor = User::factory()->create();
-    $actor->givePermissionTo(PermissionsEnum::INVENTORY_EDIT);
+    $actor->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
     $actor->stores()->attach($assignedStore);
 
     $variant = ProductVariant::factory()->for(Product::factory())->create([
@@ -358,7 +358,7 @@ it('rejects manual creation using a barcode reserved by an archived variant on a
     $option = ProductOption::factory()->create(['product_id' => $product->id, 'name' => 'Size']);
     $value = ProductOptionValue::factory()->create(['product_option_id' => $option->id, 'value' => 'M']);
     $user = User::factory()->create();
-    $user->givePermissionTo(PermissionsEnum::PRODUCTS_EDIT);
+    $user->givePermissionTo(PermissionsEnum::PRODUCTS_MANAGE);
 
     $response = actingAs($user)
         ->from(route('products.edit', $product))
@@ -605,7 +605,7 @@ it('rolls back replicated unit updates when a sibling has the new name', functio
     expect($sourceUnit->sort_order)->toBe(1);
 });
 
-it('requires inventory edit permission to manage units and variant images', function () {
+it('requires catalog manage permission to manage units and variant images', function () {
     $variant = ProductVariant::factory()->for(Product::factory())->create();
     $salesman = User::factory()->create();
     $salesman->assignRole(RolesEnum::SALESMAN);
