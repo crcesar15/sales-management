@@ -23,6 +23,11 @@ const loading = shallowRef(false);
 const failed = shallowRef(false);
 const selectedActivity = shallowRef<ActivityLog | null>(null);
 const showChanges = shallowRef(false);
+const credentialSources = {
+  admin_replacement: "Administrative replacement",
+  own_change: "Account holder change",
+  email_recovery: "Email recovery",
+} as const;
 const contextFields = computed(() => {
   const properties = selectedActivity.value?.properties;
   if (!properties) return [];
@@ -42,6 +47,9 @@ const contextFields = computed(() => {
     { label: "Users removed", value: recordIds(access?.members_removed) },
     { label: "Roles added", value: recordIds(access?.roles_added) },
     { label: "Roles removed", value: recordIds(access?.roles_removed) },
+    { label: "Client IP address", value: access?.client_ip === null ? t("Unavailable") : access?.client_ip },
+    { label: "Attempted identifier (unverified)", value: access?.attempted_identifier },
+    { label: "Password change source", value: access?.source && t(credentialSources[access.source]) },
   ].filter(({ value }) => value != null);
 });
 function openChanges(activity: ActivityLog) {
@@ -160,26 +168,24 @@ function recordLabel(activity: ActivityLog) {
 }
 
 function actorLabel(activity: ActivityLog) {
+  if (activity.access_actor === "unverified_attempt") return t("Unauthenticated attempt");
+  if (activity.access_actor === "unavailable") return t("Actor unavailable");
   return activity.causer?.full_name ?? (activity.causer?.id != null
     ? `${t("User")} #${activity.causer.id}`
     : t(activity.access_context ? "Actor unavailable" : "System"));
 }
 
-function eventLabel(event: string | null) {
-  const labels: Record<string, string> = {
-    created: "Created", updated: "Updated", deleted: "Deleted", restored: "Restored",
-    access_role_created: "Role created", access_role_updated: "Role updated", access_role_deleted: "Role deleted",
-    access_user_roles_changed: "User role memberships changed",
-  };
-  return event ? t(labels[event] ?? event) : "—";
+function eventLabel(activity: ActivityLog) {
+  if (activity.access_context) return t(activity.description);
+  const labels: Record<string, string> = { created: "Created", updated: "Updated", deleted: "Deleted", restored: "Restored" };
+  return activity.event ? t(labels[activity.event] ?? activity.event) : "—";
 }
 
 function meaningfulDescription(activity: ActivityLog) {
   const description = activity.description?.trim();
-  if (!description) return "";
+  if (!description || activity.access_context) return "";
   const normalized = description.toLocaleLowerCase();
-  const redundant = [ "activity", t("Activity"), activity.event, eventLabel(activity.event) ];
-  if (activity.access_context) redundant.push(t(description));
+  const redundant = [ "activity", t("Activity"), activity.event, eventLabel(activity) ];
   return redundant.some((value) => value?.trim().toLocaleLowerCase() === normalized) ? "" : description;
 }
 
@@ -256,7 +262,7 @@ function displayValue(value: unknown) {
                 </template>
               </Column>
               <Column field="event" :header="t('Event')" class="w-36 wrap-anywhere" sortable>
-                <template #body="{ data }"><Tag :severity="eventSeverity(data.event)" :value="eventLabel(data.event)" /></template>
+                <template #body="{ data }"><Tag :severity="eventSeverity(data.event)" :value="eventLabel(data)" /></template>
               </Column>
               <Column field="causer" :header="t('Caused By')" class="wrap-anywhere">
                 <template #body="{ data }">{{ actorLabel(data) }}</template>
@@ -285,7 +291,7 @@ function displayValue(value: unknown) {
                 </div>
                 <p v-if="meaningfulDescription(activity)" class="wrap-anywhere">{{ meaningfulDescription(activity) }}</p>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
-                  <Tag :severity="eventSeverity(activity.event)" :value="eventLabel(activity.event)" />
+                  <Tag :severity="eventSeverity(activity.event)" :value="eventLabel(activity)" />
                   <span>{{ actorLabel(activity) }}</span>
                 </div>
                 <time v-if="activity.created_at" :datetime="activity.created_at" class="text-sm tabular-nums text-surface-600 dark:text-surface-300">

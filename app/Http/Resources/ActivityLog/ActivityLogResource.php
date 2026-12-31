@@ -37,13 +37,15 @@ final class ActivityLogResource extends JsonResource
 
         $event = is_string($this->event ?? null) ? $this->event : null;
         $description = is_string($this->description ?? null) ? $this->description : null;
-        $access = AccessAdministrationProjection::project($activity);
+        $authentication = AuthenticationAuditProjection::project($activity);
+        $access = $authentication ?? AccessAdministrationProjection::project($activity);
 
         return [
             'id' => $this->id ?? null,
             'log_name' => $this->log_name ?? null,
             'description' => $access['description'] ?? ActivityLogProjection::projectDescription($description, $event),
             ...($access === null ? [] : ['access_context' => $access['context']]),
+            ...($authentication === null ? [] : ['access_actor' => $authentication['actor']]),
             'event' => $event,
             'subject_type' => $subjectType,
             'subject_id' => $this->subject_id ?? null,

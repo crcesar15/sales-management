@@ -15,6 +15,9 @@ export interface ActivityLogCauser {
 }
 
 export interface AccessAuditContext {
+  client_ip?: string | null;
+  attempted_identifier?: string;
+  source?: "admin_replacement" | "own_change" | "email_recovery";
   permissions_added?: string[];
   permissions_removed?: string[];
   members_added?: number[];
@@ -32,6 +35,7 @@ export interface ActivityLog {
   subject_id: number | null;
   properties: ActivityLogProperties;
   access_context?: AccessAuditContext;
+  access_actor?: "verified" | "unverified_attempt" | "unavailable";
   text_change_fields: string[];
   causer: ActivityLogCauser | null;
   created_at: string | null;
