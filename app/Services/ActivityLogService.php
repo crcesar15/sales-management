@@ -115,7 +115,8 @@ final class ActivityLogService
                 if ($isMariaDb) {
                     $numericQuery->whereRaw('CAST(description AS BINARY) REGEXP ?', [$pattern]);
                 } else {
-                    $numericQuery->whereRaw('REGEXP_LIKE(description, ?, ?)', [$pattern, 'c']);
+                    // MySQL requires a literal match type; keep the description pattern bound.
+                    $numericQuery->whereRaw("REGEXP_LIKE(description, ?, 'c')", [$pattern]);
                 }
 
                 $numericQuery->where('description', 'like', $filterValue);
