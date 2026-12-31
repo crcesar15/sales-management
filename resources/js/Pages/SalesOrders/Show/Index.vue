@@ -107,7 +107,7 @@ const orderForSharedCards = computed(() => ({ ...props.order, receipt_correction
 
     <div class="@container grid min-w-0 grid-cols-12 items-start gap-4">
       <div class="col-span-12 flex min-w-0 flex-col gap-4 @min-[74rem]:col-span-8">
-        <SalesOrderSummaryCard stronger-secondary-contrast :order="orderForSharedCards" />
+        <SalesOrderSummaryCard stronger-secondary-contrast show-store-code :order="orderForSharedCards" />
         <Card>
           <template #title>{{ t("Items") }}</template>
           <template #content><OrderItemsTable stronger-secondary-contrast :items="order.items ?? []" /></template>

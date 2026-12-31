@@ -506,7 +506,7 @@ const resultState = "grid min-h-48 content-center justify-items-center gap-2 rou
                   <template #body="{ data }">
                     <strong v-if="column.field === 'id'" class="tabular-nums">#{{ data.id }}</strong>
                     <template v-else-if="column.field === 'customer'">{{ customerName(data) }}</template>
-                    <span v-else-if="column.field === 'store'" class="block whitespace-normal wrap-anywhere">{{ data.store?.name ?? "---" }}</span>
+                    <span v-else-if="column.field === 'store'" class="block whitespace-normal wrap-anywhere">{{ data.store?.name ?? "---" }}<template v-if="data.store?.code"> · {{ data.store.code }}</template></span>
                     <time v-else-if="column.field === 'created_at'" :datetime="data.created_at ?? undefined" class="block whitespace-normal wrap-anywhere">{{ formatDatetime(data.created_at) }}</time>
                     <OrderStatusBadge v-else-if="column.field === 'status'" :status="data.status" />
                     <PaymentStatusBadge v-else-if="column.field === 'payment_status'" :status="data.payment_status" />
@@ -539,7 +539,7 @@ const resultState = "grid min-h-48 content-center justify-items-center gap-2 rou
                       <span class="sr-only">{{ t("Payment") }}:</span><PaymentStatusBadge :status="order.payment_status" />
                     </div>
                     <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 wrap-anywhere text-sm text-surface-600 dark:text-surface-300 [&>dd]:text-right">
-                      <dt>{{ t("Store") }}</dt><dd>{{ order.store?.name ?? "---" }}</dd>
+                      <dt>{{ t("Store") }}</dt><dd>{{ order.store?.name ?? "---" }}<template v-if="order.store?.code"> · {{ order.store.code }}</template></dd>
                       <dt>{{ t("Date") }}</dt><dd><time :datetime="order.created_at ?? undefined">{{ formatDatetime(order.created_at) }}</time></dd>
                       <dt>{{ t("Items") }}</dt><dd class="tabular-nums">{{ order.items_count }}</dd>
                     </dl>
