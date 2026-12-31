@@ -37,7 +37,7 @@ final class AuthenticationAuditProjection
         if ($event === Audit::LOGIN_FAILED) {
             $actor = 'unverified_attempt';
             $identifier = $properties->get('attempted_identifier');
-            if (is_string($identifier) && Audit::isUsername($identifier)) {
+            if (is_string($identifier) && Audit::isAuditableIdentifier($identifier)) {
                 $context['attempted_identifier'] = $identifier;
             }
         } elseif ($activity->causer_type === User::class && $activity->causer_id !== null) {

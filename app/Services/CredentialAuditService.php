@@ -21,9 +21,10 @@ final class CredentialAuditService
 
     public const PASSWORD_CHANGED = 'password_changed';
 
-    public static function isUsername(string $value): bool
+    public static function isAuditableIdentifier(string $value): bool
     {
-        return preg_match('/\A[a-zA-Z0-9_.-]{1,50}\z/', $value) === 1;
+        // Existing API usernames allow Unicode text. Do not retain control characters.
+        return preg_match('/\A[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]{1,50}\z/u', $value) === 1;
     }
 
     public function record(User $subject, string $source, ?Authenticatable $actor): void
@@ -38,7 +39,7 @@ final class CredentialAuditService
 
     public function recordFailedLogin(string $identifier, string $submittedPassword): void
     {
-        $properties = self::isUsername($identifier) && $identifier !== mb_trim($submittedPassword)
+        $properties = self::isAuditableIdentifier($identifier) && $identifier !== mb_trim($submittedPassword)
             ? ['attempted_identifier' => $identifier]
             : [];
         $this->write(self::LOGIN_FAILED, 'Login failed', null, null, $properties);

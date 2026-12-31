@@ -22,10 +22,14 @@ final class AccessAdministrationAuditService
     /** @return array{name: string, permissions: list<string>, members: list<int>} */
     public function roleState(Role $role): array
     {
+        $members = $role->users();
+        $memberKey = $members->getRelatedPivotKeyName();
+
         return [
             'name' => $role->name,
             'permissions' => array_values($role->permissions()->orderBy('permissions.name')->pluck('permissions.name')->map(static fn (mixed $name): string => (string) $name)->all()),
-            'members' => array_values($role->users()->orderBy('users.id')->pluck('users.id')->map(static fn (mixed $id): int => (int) $id)->all()),
+            // The membership remains on the pivot after a user is archived.
+            'members' => array_values($members->newPivotQuery()->orderBy($memberKey)->pluck($memberKey)->map(static fn (mixed $id): int => (int) $id)->all()),
         ];
     }
 
