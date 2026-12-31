@@ -10,6 +10,7 @@ use App\Http\Requests\Api\Roles\ListRoleRequest;
 use App\Http\Requests\Api\Roles\StoreRoleRequest;
 use App\Http\Requests\Api\Roles\UpdateRoleRequest;
 use App\Http\Resources\ApiCollection;
+use App\Services\AccessAdministrationAuditService;
 use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,8 @@ use Spatie\Permission\Models\Role;
 
 final class RoleController extends Controller
 {
+    public function __construct(private readonly AccessAdministrationAuditService $accessAudit) {}
+
     public function index(ListRoleRequest $request): ApiCollection
     {
         $query = Role::query();
@@ -63,6 +66,8 @@ final class RoleController extends Controller
                 $role->syncPermissions($request->array('permissions'));
             }
 
+            $this->accessAudit->recordRole($role, null, $this->accessAudit->roleState($role));
+
             return $role;
         });
 
@@ -72,6 +77,7 @@ final class RoleController extends Controller
     public function update(UpdateRoleRequest $request, Role $role): JsonResponse
     {
         $updatedRole = DB::transaction(function () use ($request, $role): Role {
+            $before = $this->accessAudit->roleState($role);
             $role->update([
                 'name' => $request->input('name'),
             ]);
@@ -79,6 +85,8 @@ final class RoleController extends Controller
             if ($request->has('permissions')) {
                 $role->syncPermissions($request->array('permissions'));
             }
+
+            $this->accessAudit->recordRole($role, $before, $this->accessAudit->roleState($role));
 
             return $role;
         });
@@ -91,10 +99,12 @@ final class RoleController extends Controller
         $this->authorize(PermissionsEnum::ROLES_DELETE, auth()->user());
 
         DB::transaction(function () use ($role): void {
+            $before = $this->accessAudit->roleState($role);
             // remove role from users
             $role->users()->detach();
 
             $role->delete();
+            $this->accessAudit->recordRole($role, $before, null);
         });
 
         return new JsonResponse(null, 204);

@@ -46,7 +46,10 @@ final class UserService
         'updated_at' => 'updated_at',
     ];
 
-    public function __construct(private readonly CredentialAuditService $credentialAudit) {}
+    public function __construct(
+        private readonly CredentialAuditService $credentialAudit,
+        private readonly AccessAdministrationAuditService $accessAudit,
+    ) {}
 
     /**
      * Paginated, filtered and sorted list of users.
@@ -103,8 +106,10 @@ final class UserService
 
             if (isset($data['role'])) {
                 $user->assignRole($data['role']);
+                $this->accessAudit->recordUserRoles($user, []);
             } elseif (isset($data['roles'])) {
                 $user->syncRoles($data['roles']);
+                $this->accessAudit->recordUserRoles($user, []);
             }
 
             if (! empty($data['store_ids'])) {
@@ -159,9 +164,13 @@ final class UserService
             }
 
             if (isset($data['role'])) {
+                $before = $this->accessAudit->userRoles($user);
                 $user->syncRoles([$data['role']]);
+                $this->accessAudit->recordUserRoles($user, $before);
             } elseif (array_key_exists('roles', $data)) {
+                $before = $this->accessAudit->userRoles($user);
                 $user->syncRoles($data['roles']);
+                $this->accessAudit->recordUserRoles($user, $before);
             }
 
             if (array_key_exists('store_ids', $data)) {

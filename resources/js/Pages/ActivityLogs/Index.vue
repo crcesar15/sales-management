@@ -26,6 +26,9 @@ const showChanges = shallowRef(false);
 const contextFields = computed(() => {
   const properties = selectedActivity.value?.properties;
   if (!properties) return [];
+  const access = selectedActivity.value?.access_context;
+  const recordIds = (ids?: number[]) => ids?.length ? ids.map((id) => `#${id}`).join(", ") : undefined;
+  const names = (values?: string[]) => values?.length ? values.join(", ") : undefined;
   return [
     { label: "Previous timezone", value: properties.old_timezone },
     { label: "New timezone", value: properties.new_timezone },
@@ -33,6 +36,12 @@ const contextFields = computed(() => {
     { label: "Original receipt", value: properties.receipt_id },
     { label: "Original sale", value: properties.source_sales_order_id },
     { label: "Destination sale", value: properties.target_sales_order_id },
+    { label: "Permissions added", value: names(access?.permissions_added) },
+    { label: "Permissions removed", value: names(access?.permissions_removed) },
+    { label: "Users added", value: recordIds(access?.members_added) },
+    { label: "Users removed", value: recordIds(access?.members_removed) },
+    { label: "Roles added", value: recordIds(access?.roles_added) },
+    { label: "Roles removed", value: recordIds(access?.roles_removed) },
   ].filter(({ value }) => value != null);
 });
 function openChanges(activity: ActivityLog) {
@@ -151,11 +160,17 @@ function recordLabel(activity: ActivityLog) {
 }
 
 function actorLabel(activity: ActivityLog) {
-  return activity.causer?.full_name ?? (activity.causer?.id != null ? `${t("User")} #${activity.causer.id}` : t("System"));
+  return activity.causer?.full_name ?? (activity.causer?.id != null
+    ? `${t("User")} #${activity.causer.id}`
+    : t(activity.access_context ? "Actor unavailable" : "System"));
 }
 
 function eventLabel(event: string | null) {
-  const labels: Record<string, string> = { created: "Created", updated: "Updated", deleted: "Deleted", restored: "Restored" };
+  const labels: Record<string, string> = {
+    created: "Created", updated: "Updated", deleted: "Deleted", restored: "Restored",
+    access_role_created: "Role created", access_role_updated: "Role updated", access_role_deleted: "Role deleted",
+    access_user_roles_changed: "User role memberships changed",
+  };
   return event ? t(labels[event] ?? event) : "—";
 }
 
@@ -164,6 +179,7 @@ function meaningfulDescription(activity: ActivityLog) {
   if (!description) return "";
   const normalized = description.toLocaleLowerCase();
   const redundant = [ "activity", t("Activity"), activity.event, eventLabel(activity.event) ];
+  if (activity.access_context) redundant.push(t(description));
   return redundant.some((value) => value?.trim().toLocaleLowerCase() === normalized) ? "" : description;
 }
 

@@ -24,6 +24,8 @@ final class RoleService
         'updated_at' => 'updated_at',
     ];
 
+    public function __construct(private readonly AccessAdministrationAuditService $accessAudit) {}
+
     /**
      * Paginated, filtered and sorted list of roles.
      *
@@ -95,6 +97,7 @@ final class RoleService
                 $role->users()->sync($data['users']);
             }
 
+            $this->accessAudit->recordRole($role, null, $this->accessAudit->roleState($role));
             DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
 
             return $role;
@@ -109,6 +112,7 @@ final class RoleService
     public function update(Role $role, array $data): Role
     {
         return DB::transaction(function () use ($role, $data): Role {
+            $before = $this->accessAudit->roleState($role);
             $role->update(['name' => $data['name']]);
 
             if (isset($data['permissions'])) {
@@ -119,6 +123,7 @@ final class RoleService
                 $role->users()->sync($data['users']);
             }
 
+            $this->accessAudit->recordRole($role, $before, $this->accessAudit->roleState($role));
             DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
 
             return $role;
@@ -131,8 +136,10 @@ final class RoleService
     public function delete(Role $role): void
     {
         DB::transaction(function () use ($role): void {
+            $before = $this->accessAudit->roleState($role);
             $role->users()->detach();
             $role->delete();
+            $this->accessAudit->recordRole($role, $before, null);
             DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
         });
     }

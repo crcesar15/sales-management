@@ -14,6 +14,15 @@ export interface ActivityLogCauser {
   full_name: string | null;
 }
 
+export interface AccessAuditContext {
+  permissions_added?: string[];
+  permissions_removed?: string[];
+  members_added?: number[];
+  members_removed?: number[];
+  roles_added?: number[];
+  roles_removed?: number[];
+}
+
 export interface ActivityLog {
   id: number;
   log_name: string;
@@ -22,6 +31,7 @@ export interface ActivityLog {
   subject_type: string | null;
   subject_id: number | null;
   properties: ActivityLogProperties;
+  access_context?: AccessAuditContext;
   text_change_fields: string[];
   causer: ActivityLogCauser | null;
   created_at: string | null;
