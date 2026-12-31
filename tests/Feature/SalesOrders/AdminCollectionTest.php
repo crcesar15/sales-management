@@ -443,7 +443,9 @@ it('accepts a partial Admin QR and rounded settlement and replays that settlemen
         ->has('order.payments', 2)
         ->has('order.receipts', 2));
     $before = adminCollectionState($sale, $this->shift);
-    $receipt = collect($before['order']['receipts'])->firstWhere('received_amount', '5.13');
+    $receipts = $before['order']['receipts'];
+    \PHPUnit\Framework\assertIsArray($receipts);
+    $receipt = collect($receipts)->firstWhere('received_amount', '5.13');
     expect($receipt['settlement_rounding'])->toBe('0.005')
         ->and($receipt['excess_amount'])->toBe('0.00');
 

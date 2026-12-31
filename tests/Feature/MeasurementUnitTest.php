@@ -106,6 +106,8 @@ it('defaults to all measurement units with active and archived status data', fun
     $unit = MeasurementUnit::factory()->create(['name' => 'Deleted']);
     $unit->delete();
     MeasurementUnit::factory()->create(['name' => 'Active']);
+    $deletedAt = $unit->deleted_at;
+    \PHPUnit\Framework\assertNotNull($deletedAt);
 
     actingAs($admin)
         ->get(route('measurement-units'))
@@ -117,7 +119,7 @@ it('defaults to all measurement units with active and archived status data', fun
             ->where('measurementUnits.data.0.name', 'Active')
             ->where('measurementUnits.data.0.deleted_at', null)
             ->where('measurementUnits.data.1.name', 'Deleted')
-            ->where('measurementUnits.data.1.deleted_at', $unit->deleted_at->toISOString())
+            ->where('measurementUnits.data.1.deleted_at', $deletedAt->toISOString())
         );
 });
 

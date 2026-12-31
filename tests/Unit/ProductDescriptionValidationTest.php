@@ -8,8 +8,7 @@ use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
 use Illuminate\Validation\Factory;
 
-it('accepts long product descriptions', function (string $requestClass) {
-    $request = new $requestClass;
+it('accepts long product descriptions', function (StoreProductRequest|UpdateProductRequest $request) {
     $factory = new Factory(new Translator(new ArrayLoader, 'en'));
     $description = str_repeat('Descripción extensa. ', 100);
     $validator = $factory->make(
@@ -19,10 +18,9 @@ it('accepts long product descriptions', function (string $requestClass) {
 
     expect($validator->passes())->toBeTrue()
         ->and($validator->validated())->toBe(['description' => $description]);
-})->with([[StoreProductRequest::class], [UpdateProductRequest::class]]);
+})->with([[fn () => new StoreProductRequest], [fn () => new UpdateProductRequest]]);
 
-it('preserves nullable string validation for product descriptions', function (string $requestClass) {
-    $request = new $requestClass;
+it('preserves nullable string validation for product descriptions', function (StoreProductRequest|UpdateProductRequest $request) {
     $factory = new Factory(new Translator(new ArrayLoader, 'en'));
     $rules = ['description' => $request->rules()['description']];
 
@@ -35,4 +33,4 @@ it('preserves nullable string validation for product descriptions', function (st
     $validator = $factory->make(['description' => ['invalid']], $rules);
     expect($validator->fails())->toBeTrue()
         ->and($validator->failed())->toBe(['description' => ['String' => []]]);
-})->with([[StoreProductRequest::class], [UpdateProductRequest::class]]);
+})->with([[fn () => new StoreProductRequest], [fn () => new UpdateProductRequest]]);

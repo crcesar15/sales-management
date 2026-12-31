@@ -72,7 +72,9 @@ it('presents the original rounded receipt and same-customer sale without offerin
         $this->actingAs($reader);
         $source = $this->get(route('sales-orders.show', $this->source))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('SalesOrders/Show/Index')->where('order.exact.outstanding_balance', '0.00'));
-        $payment = collect($source->inertiaProps('order.payments'))->firstWhere('id', $this->settlementReceiptId);
+        $payments = $source->inertiaProps('order.payments');
+        \PHPUnit\Framework\assertIsArray($payments);
+        $payment = collect($payments)->firstWhere('id', $this->settlementReceiptId);
         expect($payment['exact'])->toMatchArray([
             'amount' => '10.125', 'received_amount' => '10.13', 'settlement_rounding' => '0.005', 'monetary_precision' => 2,
         ]);
@@ -87,8 +89,8 @@ it('does not disclose correction options without the correction grant or receipt
     $this->corrector->revokePermissionTo($withheld);
 
     $page = $this->actingAs($this->corrector)->get(route('sales-orders.show', $this->source))->assertOk()->assertInertia();
-    expect($page->inertiaProps('reassignable_receipt_ids') ?? [])->toBe([])
-        ->and($page->inertiaProps('receipt_reassignment_targets') ?? [])->toBe([]);
+    expect($page->inertiaProps('reassignable_receipt_ids') ?? [])->toBeArray()->toBeEmpty()
+        ->and($page->inertiaProps('receipt_reassignment_targets') ?? [])->toBeArray()->toBeEmpty();
 })->with([Grant::SALES_CORRECT_RECEIPT, Grant::SHIFTS_VIEW_ALL]);
 
 it('does not return sale or target options to an actor without source access', function (): void {

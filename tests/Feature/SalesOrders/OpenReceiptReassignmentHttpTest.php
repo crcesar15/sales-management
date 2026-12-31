@@ -326,8 +326,12 @@ it('keeps the predecessor and successor auditable in a legacy amount replacement
     $digest = openReassignmentDigest();
     $this->actingAs($this->corrector);
     $history = openReassignmentPublicState($this->source, $this->target, $this->shift);
-    $predecessor = collect($history['source']['payments'])->firstWhere('id', $payment->id);
-    $replacement = collect($history['source']['payments'])->firstWhere('id', $successor->id);
+    $payments = $history['source']['payments'];
+    $corrections = $history['source']['receipt_corrections'];
+    \PHPUnit\Framework\assertIsArray($payments);
+    \PHPUnit\Framework\assertIsArray($corrections);
+    $predecessor = collect($payments)->firstWhere('id', $payment->id);
+    $replacement = collect($payments)->firstWhere('id', $successor->id);
     expect($history['source']['exact']['outstanding_balance'])->toBe('110.00')
         ->and($history['target']['exact']['outstanding_balance'])->toBe('100.00')
         ->and($history['source']['receipts'])->toHaveCount(1)
@@ -337,7 +341,7 @@ it('keeps the predecessor and successor auditable in a legacy amount replacement
         ->and($predecessor['exact']['amount'])->toBe('60.00')
         ->and($replacement['application_status'])->toBe('active')
         ->and($replacement['exact']['amount'])->toBe('40.00')
-        ->and(collect($history['source']['receipt_corrections'])->firstWhere('operation_id', $link->operation_id))
+        ->and(collect($corrections)->firstWhere('operation_id', $link->operation_id))
         ->toMatchArray(['actor_id' => $this->corrector->id, 'payment_id' => $payment->id, 'replacement_payment_id' => $successor->id])
         ->and(openReassignmentDigest())->toBe($digest);
 });

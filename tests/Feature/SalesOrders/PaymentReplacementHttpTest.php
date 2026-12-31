@@ -422,6 +422,6 @@ it('preserves proof and amount for an unconfirmed legacy QR without adding it to
     expect($this->get(route('sales-orders.receipts.proof', [$this->sale, $receipt]))->assertOk()->streamedContent())->toBe($proof->get());
     $this->actingAs($this->collector);
     $review = reviewShiftCount($this->shift, '50.00');
-    expect($review->json('data.qr_receipts') ?? [])->toBe([])
+    expect($review->json('data.qr_receipts') ?? [])->toBeArray()->toBeEmpty()
         ->and(replacementFinancialState($this->sale))->toBe($before);
 });

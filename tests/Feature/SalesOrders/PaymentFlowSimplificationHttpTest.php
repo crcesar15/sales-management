@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\get;
@@ -58,6 +59,7 @@ function simplificationCollection(string $amount, string $method = 'cash'): arra
     ];
 }
 
+/** @return TestResponse<Response> */
 function simplificationAnnul(SalesOrder $sale, int $source, string $mode = 'open'): TestResponse
 {
     return post(route('sales-orders.payments.annulment.store', [$sale, $source]), [
@@ -68,6 +70,7 @@ function simplificationAnnul(SalesOrder $sale, int $source, string $mode = 'open
     ])->assertRedirect(route('sales-orders.show', $sale));
 }
 
+/** @return TestResponse<Response> */
 function simplificationSalePage(SalesOrder $sale): TestResponse
 {
     return get(route('sales-orders.show', $sale))->assertOk()->assertInertia();
@@ -159,8 +162,10 @@ it('lets the original cashier register forty in their open shift after an admini
     actingAs($this->collector);
     post($pay, simplificationCollection('40.00'))->assertRedirect($show)->assertSessionHasNoErrors();
     $order = simplificationOrder($this->sale);
-    $original = collect($order['payments'])->firstWhere('id', $source);
-    $new = collect($order['payments'])->firstWhere('id', '!=', $source);
+    $payments = $order['payments'];
+    \PHPUnit\Framework\assertIsArray($payments);
+    $original = collect($payments)->firstWhere('id', $source);
+    $new = collect($payments)->firstWhere('id', '!=', $source);
     expect($order['payments'])->toHaveCount(2)
         ->and($original['exact']['amount'])->toBe('60.00')
         ->and($new)->toMatchArray(['cash_register_shift_id' => $this->shift->id, 'user_id' => $this->collector->id])
@@ -279,7 +284,10 @@ it('keeps two distinct confirmed QR receipts of the same amount and does not rep
         ->and(simplificationSummary($this->shift))->toBe($beforeReview);
 });
 
-/** @param list<array{receipt_id: int, received_amount: string}> $receipts */
+/**
+ * @param  list<array{receipt_id: int, received_amount: string}>  $receipts
+ * @return array{receipts: array<int, list<string>>, total: string}
+ */
 function simplificationReviewedQr(array $receipts): array
 {
     $sum = BigDecimal::zero();
@@ -310,8 +318,10 @@ it('excludes only the regularly annulled QR from active review and counts the or
         ]);
     }
     $otherBefore = simplificationOrder($otherSale);
-    $linked = collect($otherBefore['receipts'])->firstWhere('received_amount', '20.00');
-    $unlinked = collect($otherBefore['receipts'])->firstWhere('received_amount', '25.00');
+    $otherReceipts = $otherBefore['receipts'];
+    \PHPUnit\Framework\assertIsArray($otherReceipts);
+    $linked = collect($otherReceipts)->firstWhere('received_amount', '20.00');
+    $unlinked = collect($otherReceipts)->firstWhere('received_amount', '25.00');
     expect($linked['sales_order_payment_id'])->toBeInt()
         ->and($linked['applied_amount'])->toBe('15.00')
         ->and($linked['excess_amount'])->toBe('5.00')
@@ -336,9 +346,11 @@ it('excludes only the regularly annulled QR from active review and counts the or
     post($pay, $replacement)->assertRedirect($show)->assertSessionHasNoErrors();
     post($pay, $replacement)->assertRedirect($show)->assertSessionHasNoErrors();
     $final = simplificationOrder($this->sale);
-    $newQr = collect($final['receipts'])->firstWhere('received_amount', '40.00');
+    $receipts = $final['receipts'];
+    \PHPUnit\Framework\assertIsArray($receipts);
+    $newQr = collect($receipts)->firstWhere('received_amount', '40.00');
     expect($final['receipts'])->toHaveCount(2)
-        ->and(collect($final['receipts'])->firstWhere('id', $original['id']))->toEqual($original)
+        ->and(collect($receipts)->firstWhere('id', $original['id']))->toEqual($original)
         ->and($newQr)->toMatchArray(['cash_register_shift_id' => $this->shift->id, 'user_id' => $this->collector->id])
         ->and($final['exact']['outstanding_balance'])->toBe('110.00')
         ->and(simplificationOrder($otherSale))->toBe($otherBefore);
@@ -384,8 +396,9 @@ it('rejects the pre-annulment QR review token through the close endpoint even wi
     expect(simplificationOrder($this->sale))->toBe($before)
         ->and($this->shift->refresh()->closing_snapshot)->toBeNull();
     $fresh = reviewShiftCount($this->shift, '50.00', pos: $pos)->assertJsonPath('data.exact.expected_closing', '50.00');
-    expect($fresh->json('data.qr_receipts') ?? [])->toBe([]);
+    expect($fresh->json('data.qr_receipts') ?? [])->toBeArray()->toBeEmpty();
     $closed = patchJson($close, array_replace($payload, ['review_token' => $fresh->json('data.review_token')]), $headers)->assertOk();
     $closed->assertJsonPath($pos ? 'shift.status' : 'data.status', 'closed');
-    expect($this->shift->refresh()->closing_snapshot['confirmed_qr_receipts'])->toBe([]);
+    $snapshot = $this->shift->refresh()->closing_snapshot;
+    expect(data_get($snapshot, 'confirmed_qr_receipts'))->toBeArray()->toBeEmpty();
 })->with(['Admin' => [false], 'POS' => [true]]);

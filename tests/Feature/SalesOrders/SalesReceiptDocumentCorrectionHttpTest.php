@@ -72,7 +72,7 @@ it('reads closed QR documentary correction history under the original scope and 
         'sales_receipt_id' => $receipt->id, 'cash_register_shift_id' => $shift->id,
         'actor_id' => $corrector->id, 'version' => 1, 'operation_id' => (string) Str::uuid(),
         'operation_fingerprint' => hash('sha256', 'legacy-qr-document'),
-        'proof_mime' => 'image/png', 'proof_data' => base64_encode($proof->get()),
+        'proof_mime' => 'image/png', 'proof_data' => base64_encode($proof->getContent()),
     ]);
     $page = $this->get($show)->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('order.receipts.0.id', $receipt->id)

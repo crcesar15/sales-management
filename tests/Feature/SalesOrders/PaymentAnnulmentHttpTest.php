@@ -350,7 +350,7 @@ it('retains the legacy documentary version when a closed QR annulment is denied'
         'reference' => 'Verified reference',
         'reason' => 'Correct the provider reference.',
         'proof_mime' => 'image/png',
-        'proof_data' => base64_encode($proof->get()),
+        'proof_data' => base64_encode($proof->getContent()),
     ]);
     $this->actingAs($this->corrector);
     $page = annulmentSalePage($this->sale);
