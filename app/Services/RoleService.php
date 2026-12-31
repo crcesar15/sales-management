@@ -24,7 +24,10 @@ final class RoleService
         'updated_at' => 'updated_at',
     ];
 
-    public function __construct(private readonly AccessAdministrationAuditService $accessAudit) {}
+    public function __construct(
+        private readonly AccessAdministrationAuditService $accessAudit,
+        private readonly AccessAdministrationWriteCoordinator $accessWrites,
+    ) {}
 
     /**
      * Paginated, filtered and sorted list of roles.
@@ -81,7 +84,7 @@ final class RoleService
      */
     public function create(array $data): Role
     {
-        return DB::transaction(function () use ($data): Role {
+        return $this->accessWrites->transaction(function () use ($data): Role {
             $role = new Role([
                 'name' => $data['name'],
                 'guard_name' => 'web',
@@ -111,7 +114,8 @@ final class RoleService
      */
     public function update(Role $role, array $data): Role
     {
-        return DB::transaction(function () use ($role, $data): Role {
+        return $this->accessWrites->transaction(function () use ($role, $data): Role {
+            $role->refresh();
             $before = $this->accessAudit->roleState($role);
             $role->update(['name' => $data['name']]);
 
@@ -135,7 +139,8 @@ final class RoleService
      */
     public function delete(Role $role): void
     {
-        DB::transaction(function () use ($role): void {
+        $this->accessWrites->transaction(function () use ($role): void {
+            $role->refresh();
             $before = $this->accessAudit->roleState($role);
             $role->users()->detach();
             $role->delete();

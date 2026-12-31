@@ -49,6 +49,7 @@ final class UserService
     public function __construct(
         private readonly CredentialAuditService $credentialAudit,
         private readonly AccessAdministrationAuditService $accessAudit,
+        private readonly AccessAdministrationWriteCoordinator $accessWrites,
     ) {}
 
     /**
@@ -90,7 +91,7 @@ final class UserService
      */
     public function create(array $data): User
     {
-        return DB::transaction(function () use ($data): User {
+        return $this->accessWrites->transaction(function () use ($data): User {
             $user = User::create([
                 'first_name' => $data['first_name'],
                 'last_name' => $data['last_name'],
@@ -123,7 +124,7 @@ final class UserService
                 ->log('created');
 
             return $user->load(['roles', 'stores']);
-        });
+        }, isset($data['role']) || isset($data['roles']));
     }
 
     /**
@@ -133,7 +134,7 @@ final class UserService
      */
     public function update(User $user, array $data): User
     {
-        return DB::transaction(function () use ($user, $data): User {
+        return $this->accessWrites->transaction(function () use ($user, $data): User {
             $user = User::withTrashed()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
 
             $user->update([
@@ -184,7 +185,7 @@ final class UserService
                 ->log('updated');
 
             return $user->load(['roles', 'stores']);
-        });
+        }, isset($data['role']) || array_key_exists('roles', $data));
     }
 
     public function changeRequiredPassword(User $actor, string $currentPassword, string $password): void

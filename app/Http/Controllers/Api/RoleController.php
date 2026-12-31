@@ -11,14 +11,17 @@ use App\Http\Requests\Api\Roles\StoreRoleRequest;
 use App\Http\Requests\Api\Roles\UpdateRoleRequest;
 use App\Http\Resources\ApiCollection;
 use App\Services\AccessAdministrationAuditService;
+use App\Services\AccessAdministrationWriteCoordinator;
 use App\Support\SortDirectionNormalizer;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 final class RoleController extends Controller
 {
-    public function __construct(private readonly AccessAdministrationAuditService $accessAudit) {}
+    public function __construct(
+        private readonly AccessAdministrationAuditService $accessAudit,
+        private readonly AccessAdministrationWriteCoordinator $accessWrites,
+    ) {}
 
     public function index(ListRoleRequest $request): ApiCollection
     {
@@ -53,7 +56,7 @@ final class RoleController extends Controller
 
     public function store(StoreRoleRequest $request): JsonResponse
     {
-        $role = DB::transaction(function () use ($request): Role {
+        $role = $this->accessWrites->transaction(function () use ($request): Role {
             $role = new Role([
                 'name' => $request->input('name'),
                 'guard_name' => 'web',
@@ -76,7 +79,8 @@ final class RoleController extends Controller
 
     public function update(UpdateRoleRequest $request, Role $role): JsonResponse
     {
-        $updatedRole = DB::transaction(function () use ($request, $role): Role {
+        $updatedRole = $this->accessWrites->transaction(function () use ($request, $role): Role {
+            $role->refresh();
             $before = $this->accessAudit->roleState($role);
             $role->update([
                 'name' => $request->input('name'),
@@ -98,7 +102,8 @@ final class RoleController extends Controller
     {
         $this->authorize(PermissionsEnum::ROLES_DELETE, auth()->user());
 
-        DB::transaction(function () use ($role): void {
+        $this->accessWrites->transaction(function () use ($role): void {
+            $role->refresh();
             $before = $this->accessAudit->roleState($role);
             // remove role from users
             $role->users()->detach();
