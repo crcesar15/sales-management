@@ -6,8 +6,11 @@ namespace App\Services;
 
 use App\Models\Store;
 use App\Models\User;
+use App\Support\StoreIdentityName;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use LogicException;
 
 final class StoreService
 {
@@ -62,7 +65,11 @@ final class StoreService
     public function create(array $data): Store
     {
         return DB::transaction(function () use ($data): Store {
+            $this->lockIdentityWrites();
+
             $data['code'] = mb_strtoupper($data['code']);
+            $data += ['status' => 'active'];
+            $this->validateIdentity($data['name'], $data['code']);
 
             $store = Store::create($data);
 
@@ -84,9 +91,12 @@ final class StoreService
     public function update(Store $store, array $data): Store
     {
         return DB::transaction(function () use ($store, $data): Store {
+            $this->lockIdentityWrites();
+
             if (isset($data['code'])) {
                 $data['code'] = mb_strtoupper($data['code']);
             }
+            $this->validateIdentity($data['name'] ?? null, $data['code'] ?? null, $store);
 
             $users = $data['users'] ?? null;
             unset($data['users']);
@@ -189,5 +199,44 @@ final class StoreService
             ->causedBy(auth()->user())
             ->withProperties(['user_id' => $user->id, 'user_name' => $user->full_name])
             ->log('user_removed');
+    }
+
+    private function lockIdentityWrites(): void
+    {
+        // A real write serializes identity changes on SQLite as well as InnoDB.
+        $updated = DB::table('store_identity_locks')->where('id', 1)
+            ->update(['token' => DB::raw('1 - token')]);
+
+        if ($updated !== 1) {
+            throw new LogicException('The store identity lock row is missing.');
+        }
+    }
+
+    private function validateIdentity(?string $name, ?string $code, ?Store $store = null): void
+    {
+        $others = Store::withTrashed();
+        if ($store !== null) {
+            $others->whereKeyNot($store->getKey());
+        }
+
+        $errors = [];
+        if ($name !== null) {
+            $key = StoreIdentityName::key($name);
+            foreach ((clone $others)->select(['id', 'name'])->lazyById() as $other) {
+                if (StoreIdentityName::key($other->name) === $key) {
+                    $errors['name'] = __('The name has already been taken.');
+                    break;
+                }
+            }
+        }
+
+        // Compare the stored form using the same column collation as the unique index.
+        if ($code !== null && $others->where('code', $code)->exists()) {
+            $errors['code'] = __('This code is already reserved.');
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 }
