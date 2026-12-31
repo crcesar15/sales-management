@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Enums\PermissionsEnum;
 use App\Http\Requests\Store\CreateStoreRequest;
 use App\Http\Requests\Store\UpdateStoreRequest;
+use App\Http\Requests\Store\UpdateStoreStatusRequest;
 use App\Http\Resources\Store\StoreCollection;
 use App\Models\Store;
 use App\Models\User;
@@ -14,6 +15,7 @@ use App\Services\StoreService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use InvalidArgumentException;
 
 final class StoreController extends Controller
 {
@@ -87,7 +89,14 @@ final class StoreController extends Controller
 
     public function update(UpdateStoreRequest $request, Store $store): RedirectResponse
     {
-        $this->storeService->update($store, $request->validated());
+        try {
+            $this->storeService->update($store, $request->validated());
+        } catch (InvalidArgumentException $e) {
+            $message = $e->getMessage();
+            $field = $message === StoreService::INACTIVATION_MEMBERSHIP_CONFLICT ? 'users' : 'status';
+
+            return redirect()->back()->withErrors([$field => $message])->withInput();
+        }
 
         return redirect()->route('stores');
     }
@@ -96,7 +105,11 @@ final class StoreController extends Controller
     {
         $this->authorize(PermissionsEnum::STORE_DELETE);
 
-        $this->storeService->delete($store);
+        try {
+            $this->storeService->delete($store);
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['store' => $e->getMessage()]);
+        }
 
         return redirect()->route('stores');
     }
@@ -110,13 +123,13 @@ final class StoreController extends Controller
         return redirect()->route('stores');
     }
 
-    public function updateStatus(Store $store): RedirectResponse
+    public function updateStatus(UpdateStoreStatusRequest $request, Store $store): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::STORE_EDIT);
-
-        $status = request()->string('status')->value();
-
-        $this->storeService->updateStatus($store, $status);
+        try {
+            $this->storeService->updateStatus($store, $request->string('status')->value());
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['status' => $e->getMessage()]);
+        }
 
         return redirect()->back();
     }

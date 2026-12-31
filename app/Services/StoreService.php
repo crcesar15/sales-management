@@ -8,9 +8,12 @@ use App\Models\Store;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 final class StoreService
 {
+    public const INACTIVATION_MEMBERSHIP_CONFLICT = 'Save employee assignment changes separately from inactivating the store.';
+
     /**
      * Whitelist of user-facing sort keys mapped to real DB columns.
      * Unknown keys fall back to a safe default column.
@@ -22,6 +25,13 @@ final class StoreService
         'created_at' => 'created_at',
         'updated_at' => 'updated_at',
     ];
+
+    private readonly StoreRetirementGuard $retirementGuard;
+
+    public function __construct(StoreRetirementGuard $retirementGuard)
+    {
+        $this->retirementGuard = $retirementGuard;
+    }
 
     /**
      * Paginated, filtered and sorted list of stores.
@@ -88,12 +98,22 @@ final class StoreService
                 $data['code'] = mb_strtoupper($data['code']);
             }
 
+            $inactivating = $this->guardStatusChange($store, $data['status'] ?? $store->status);
             $users = $data['users'] ?? null;
             unset($data['users']);
 
+            if ($inactivating && $users !== null) {
+                $currentIds = $store->users()->withTrashed()->pluck('users.id')->all();
+                $submittedIds = array_map(intval(...), $users);
+
+                if (array_diff($currentIds, $submittedIds) !== [] || array_diff($submittedIds, $currentIds) !== []) {
+                    throw new InvalidArgumentException(self::INACTIVATION_MEMBERSHIP_CONFLICT);
+                }
+            }
+
             $store->update($data);
 
-            if ($users !== null) {
+            if (! $inactivating && $users !== null) {
                 $store->users()->sync($users);
             }
 
@@ -113,6 +133,8 @@ final class StoreService
     public function delete(Store $store): void
     {
         DB::transaction(function () use ($store): void {
+            $this->retirementGuard->ensureCanRetire($store);
+
             $store->delete();
 
             activity('store')
@@ -128,13 +150,13 @@ final class StoreService
     public function restore(Store $store): void
     {
         DB::transaction(function () use ($store): void {
+            // Soft deletion preserves the status; restoration only clears the archive marker.
             $store->restore();
-            $store->update(['status' => 'active']);
 
             activity('store')
                 ->performedOn($store)
                 ->causedBy(auth()->user())
-                ->withProperties(['status' => 'active'])
+                ->withProperties(['status' => $store->status])
                 ->log('restored');
         });
     }
@@ -144,17 +166,20 @@ final class StoreService
      */
     public function updateStatus(Store $store, string $status): Store
     {
-        $oldStatus = $store->status;
+        return DB::transaction(function () use ($store, $status): Store {
+            $this->guardStatusChange($store, $status);
+            $oldStatus = $store->status;
 
-        $store->update(['status' => $status]);
+            $store->update(['status' => $status]);
 
-        activity('store')
-            ->performedOn($store)
-            ->causedBy(auth()->user())
-            ->withProperties(['old_status' => $oldStatus, 'status' => $status])
-            ->log('status_changed');
+            activity('store')
+                ->performedOn($store)
+                ->causedBy(auth()->user())
+                ->withProperties(['old_status' => $oldStatus, 'status' => $status])
+                ->log('status_changed');
 
-        return $store;
+            return $store;
+        });
     }
 
     /**
@@ -189,5 +214,25 @@ final class StoreService
             ->causedBy(auth()->user())
             ->withProperties(['user_id' => $user->id, 'user_name' => $user->full_name])
             ->log('user_removed');
+    }
+
+    /** Returns whether this status change is an inactivation. */
+    private function guardStatusChange(Store $store, string $status): bool
+    {
+        if ($store->status === $status) {
+            return false;
+        }
+
+        if ($store->trashed()) {
+            throw new InvalidArgumentException('Restore the store before changing its status.');
+        }
+
+        if ($status === 'inactive') {
+            $this->retirementGuard->ensureCanRetire($store);
+
+            return true;
+        }
+
+        return false;
     }
 }

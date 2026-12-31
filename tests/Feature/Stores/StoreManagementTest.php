@@ -2,14 +2,22 @@
 
 declare(strict_types=1);
 
+use App\Enums\PermissionsEnum as Grant;
 use App\Enums\RolesEnum;
+use App\Enums\SalesOrderStatus;
+use App\Models\SalesOrder;
 use App\Models\Store;
 use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\assertSoftDeleted;
+
+beforeEach(function (): void {
+    $this->withoutVite();
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -418,21 +426,42 @@ it('restored store appears in active listing', function () {
     expect(Store::query()->where('id', $store->id)->exists())->toBeTrue();
 });
 
-it('restored store status resets to active', function () {
-    $admin = User::factory()->create();
-    $admin->assignRole(RolesEnum::ADMIN);
-
-    $store = Store::factory()->create(['status' => 'inactive']);
-    $store->delete();
-
-    actingAs($admin)
-        ->put(route('stores.restore', $store));
-
-    assertDatabaseHas('stores', [
-        'id' => $store->id,
-        'status' => 'active',
+it('restores the prior :dataset state without changing assignments, accounts, or historical access', function (string $prior): void {
+    $manager = User::factory()->create()->givePermissionTo(Grant::STORE_DELETE, Grant::STORE_RESTORE);
+    $seller = User::factory()->create()->assignRole(RolesEnum::SALESMAN)->givePermissionTo(Grant::SALES_VIEW);
+    $inactive = User::factory()->create(['status' => 'inactive'])->assignRole(RolesEnum::SALESMAN);
+    $outsider = User::factory()->create()->givePermissionTo(Grant::SALES_VIEW, Grant::SALES_VIEW_ALL, Grant::STORE_EDIT);
+    $finalized = now()->subDay()->startOfSecond();
+    $store = Store::factory()->create(['status' => $prior, 'opening_inventory_finalized_at' => $finalized]);
+    $store->users()->attach([$seller->id, $inactive->id]);
+    $sellerRoles = $seller->getRoleNames()->all();
+    $inactiveRoles = $inactive->getRoleNames()->all();
+    $sale = SalesOrder::factory()->for($store)->for($seller)->create([
+        'status' => SalesOrderStatus::COMPLETED, 'fulfilled_at' => now()->subHour(), 'completed_at' => now()->subHour(),
     ]);
-});
+    $history = route('sales-orders.show', $sale);
+
+    actingAs($seller)->get($history)->assertOk();
+    actingAs($outsider)->getJson($history)->assertForbidden();
+    actingAs($manager)->delete(route('stores.destroy', $store))->assertRedirect(route('stores'))->assertSessionHasNoErrors();
+    assertSoftDeleted($store);
+    actingAs($manager)->put(route('stores.restore', $store))->assertRedirect(route('stores'))->assertSessionHasNoErrors();
+
+    actingAs($seller)->get($history)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('order.id', $sale->id)->where('order.store.id', $store->id)->where('order.store.name', $store->name));
+    actingAs($outsider)->getJson($history)->assertForbidden();
+    actingAs($manager)->getJson($history)->assertForbidden();
+
+    $store->refresh();
+    expect($store->trashed())->toBeFalse()
+        ->and($store->users()->pluck('users.id')->all())->toEqualCanonicalizing([$seller->id, $inactive->id])
+        ->and($seller->refresh()->status)->toBe('active')
+        ->and($seller->getRoleNames()->all())->toEqualCanonicalizing($sellerRoles)
+        ->and($inactive->refresh()->status)->toBe('inactive')
+        ->and($inactive->getRoleNames()->all())->toEqualCanonicalizing($inactiveRoles)
+        ->and($store->opening_inventory_finalized_at?->toDateTimeString())->toBe($finalized->toDateTimeString())
+        ->and($store->status)->toBe($prior);
+})->with(['active', 'inactive']);
 
 /*
 |--------------------------------------------------------------------------
