@@ -102,7 +102,7 @@ it('denies catalog actions to accounts without manage without changing products 
         $actor->givePermissionTo($legacy);
     }
     $variant = ProductVariant::factory()->for(Product::factory())->create(['minimum_stock_level' => 2]);
-    $product = $variant->product;
+    $product = $variant->product()->sole();
     $beforeProduct = $product->getRawOriginal();
     $beforeVariant = $variant->refresh()->getRawOriginal();
 
@@ -158,7 +158,7 @@ it('scopes API variant costs and supplier offers independently without breaking 
         ->assertJsonPath('data.0.id', $variant->id)
         ->assertJsonMissingPath('data.0.purchase_price')
         ->assertJsonMissingPath('data.0.pivot');
-    $this->getJson(route('api.v1.variants.search', ['filter' => $variant->product->name]))->assertOk()
+    $this->getJson(route('api.v1.variants.search', ['filter' => $variant->product()->sole()->name]))->assertOk()
         ->assertJsonPath('data.0.id', $variant->id)
         ->assertJsonMissingPath('data.0.purchase_price');
 });
