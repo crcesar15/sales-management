@@ -38,6 +38,7 @@ Use Organic Driven Development (ODD). For a small, clear, low-risk change, work 
 - Mark controller and service classes `final`.
 - Use Form Request classes for all validation; never inline validation in controllers.
 - Authorize via `PermissionsEnum` in controllers and form requests (Web controllers use `$this->authorize(...)`, API controllers use `$this->authorize(...->value, auth()->user())`).
+- When adding or changing a permission, update both `docs/permissions.en.md` and `docs/permissions.es.md` in the same change. Keep permission identifiers, capabilities, and access boundaries equivalent across both versions.
 - Put business logic in services, wrap critical operations in `DB::transaction()`.
 - Use `casts()` method on models, not the `$casts` property.
 - All models use the `LogsActivity` trait with standardized `getActivitylogOptions()`.
