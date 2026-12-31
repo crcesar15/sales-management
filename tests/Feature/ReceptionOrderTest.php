@@ -220,7 +220,7 @@ function receptionDateFixture(bool $requiresExpiry = false): array
     ]];
 }
 
-/** @return array<string, list<array<string, mixed>>> */
+/** @return array<string, array<int, array<string, mixed>>> */
 function receptionDateState(): array
 {
     $state = [];
@@ -244,8 +244,8 @@ it('defaults or accepts the effective reception date at the local business bound
     $response->assertSessionHasNoErrors();
     $receipt = ReceptionOrder::query()->sole();
     $response->assertRedirectToRoute('reception-orders.show', $receipt);
-    expect($receipt->reception_date->toDateString())->toBe($expected)
-        ->and($receipt->created_at->toDateTimeString())->toBe('2026-06-16 03:59:00');
+    expect($receipt->reception_date?->toDateString())->toBe($expected)
+        ->and($receipt->created_at?->toDateTimeString())->toBe('2026-06-16 03:59:00');
     $this->assertDatabaseHas('reception_order_batch_allocations', ['expiry_date' => null, 'batch_identifier' => null]);
 })->with([
     'omitted' => [null, '2026-06-15'],
@@ -266,7 +266,7 @@ it('preserves an omitted or accepts an explicit effective date on reception edit
     $this->put(route('reception-orders.update', $receipt), $payload)
         ->assertSessionHasNoErrors()->assertRedirectToRoute('reception-orders.show', $receipt);
 
-    expect($receipt->refresh()->reception_date->toDateString())->toBe($expected);
+    expect($receipt->refresh()->reception_date?->toDateString())->toBe($expected);
 })->with([
     'omitted' => [null, '2026-06-13'],
     'yesterday' => ['2026-06-14', '2026-06-14'],
@@ -345,7 +345,7 @@ it('completes a backdated reception with a valid future lot and an optional unda
         ->assertSessionHas('success', 'Reception order completed successfully.');
 
     expect($receipt->refresh()->status)->toBe('completed')
-        ->and($receipt->reception_date->toDateString())->toBe('2026-06-14')
+        ->and($receipt->reception_date?->toDateString())->toBe('2026-06-14')
         ->and($variant->refresh()->stock)->toBe(2)
         ->and($purchase->refresh()->status)->toBe(PurchaseOrderStatus::CLOSED);
     $this->assertDatabaseCount('batches', 2);
