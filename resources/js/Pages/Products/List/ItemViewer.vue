@@ -99,7 +99,7 @@ function statusSeverity(status: string) {
     </div>
     <template #footer>
       <Button :label="t('Close')" severity="secondary" outlined @click="showDialog = false" />
-      <Button v-if="product && !product.deleted_at" v-can="'product.edit'" :label="t('Edit')" @click="router.visit(route('products.edit', { product: product.id }))" />
+      <Button v-if="product && !product.deleted_at" v-can="'product.manage'" :label="t('Edit')" @click="router.visit(route('products.edit', { product: product.id }))" />
     </template>
   </Dialog>
 </template>

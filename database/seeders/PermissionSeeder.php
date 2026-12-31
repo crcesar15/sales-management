@@ -43,6 +43,7 @@ final class PermissionSeeder extends Seeder
                 PermissionsEnum::MEASUREMENT_UNITS_RESTORE->value,
             ],
             'products' => [
+                PermissionsEnum::PRODUCTS_MANAGE->value,
                 PermissionsEnum::PRODUCTS_VIEW->value,
                 PermissionsEnum::PRODUCTS_CREATE->value,
                 PermissionsEnum::PRODUCTS_EDIT->value,

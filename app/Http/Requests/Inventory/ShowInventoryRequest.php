@@ -15,7 +15,10 @@ final class ShowInventoryRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::INVENTORY_VIEW->value) ?? false;
+        return $this->user()?->canAny([
+            PermissionsEnum::INVENTORY_VIEW->value,
+            PermissionsEnum::PRODUCTS_MANAGE->value,
+        ]) ?? false;
     }
 
     /**

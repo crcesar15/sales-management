@@ -25,7 +25,7 @@ final class ProductVariantController extends Controller
 
     public function generate(GenerateVariantsRequest $request, Product $product): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
         try {
             $this->variantService->generateVariants($product, $request->validated()['options']);
         } catch (InvalidArgumentException $e) {
@@ -37,7 +37,7 @@ final class ProductVariantController extends Controller
 
     public function store(StoreVariantRequest $request, Product $product): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
         try {
             $variant = $this->variantService->storeManual($product, $request->validated());
         } catch (InvalidArgumentException $e) {
@@ -53,7 +53,7 @@ final class ProductVariantController extends Controller
 
     public function destroy(Product $product, ProductVariant $variant): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_DELETE);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         $this->variantService->destroy($variant);
 
@@ -62,6 +62,8 @@ final class ProductVariantController extends Controller
 
     public function syncImages(SyncVariantImagesRequest $request, Product $product, ProductVariant $variant): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
+
         $this->variantService->syncVariantImages($variant, $request->validated()['media_ids']);
 
         return redirect()->back();

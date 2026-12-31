@@ -26,8 +26,10 @@ final class VariantsController extends Controller
 {
     public function index(Request $request, VariantService $variantService): ProductVariantCollection
     {
-        $includes = $request->string('includes', '')->value();
-        $includes = explode(',', $includes);
+        $includes = explode(',', $request->string('includes', '')->value());
+        if (! ($request->user()?->can(PermissionsEnum::CATALOG_VIEW->value) ?? false)) {
+            $includes = array_values(array_diff($includes, ['vendors']));
+        }
 
         $page = $request->integer('page', 1);
         $per_page = $request->integer('per_page', 10);
@@ -90,6 +92,10 @@ final class VariantsController extends Controller
             $service->syncVariantVendors($actor, $variant, $vendors);
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        if (! $actor->can(PermissionsEnum::PRODUCTS_MANAGE->value)) {
+            $variant->makeHidden(['purchase_price', 'replacement_cost', 'replacement_cost_event_id']);
         }
 
         return response()->json(['data' => $variant], 200);

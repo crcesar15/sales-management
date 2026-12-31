@@ -25,6 +25,8 @@ final class OptionValueController extends Controller
 
     public function store(StoreOptionValueRequest $request, Product $product, ProductOption $option): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
+
         $this->variantService->storeOptionValue($option, $request->validated()['value']);
 
         return redirect()->route('products.edit', $product);
@@ -32,7 +34,7 @@ final class OptionValueController extends Controller
 
     public function destroy(DestroyOptionValueRequest $request, Product $product, ProductOption $option, ProductOptionValue $value): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_DELETE);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         try {
             $this->variantService->destroyOptionValue($product, $option, $value, (bool) ($request->validated()['require_remaining_value'] ?? false));

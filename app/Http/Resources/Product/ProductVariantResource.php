@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Product;
 
+use App\Enums\PermissionsEnum;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -15,13 +16,17 @@ final class ProductVariantResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $actor = $request->user();
+        $canManageCatalog = $actor?->can(PermissionsEnum::PRODUCTS_MANAGE->value) ?? false;
+        $canViewOffers = $actor?->can(PermissionsEnum::CATALOG_VIEW->value) ?? false;
+
         return [
             'id' => $this->id,
             'product_id' => $this->product_id,
             'identifier' => $this->identifier,
             'barcode' => $this->barcode,
             'price' => (float) $this->price,
-            'purchase_price' => (float) $this->purchase_price,
+            'purchase_price' => $this->when($canManageCatalog, fn () => $this->purchase_price === null ? null : (float) $this->purchase_price),
             'margin_type' => $this->margin_type->value,
             'margin_value' => (float) $this->margin_value,
             'stock' => $this->stock,
@@ -71,7 +76,7 @@ final class ProductVariantResource extends JsonResource
                 'conversion_factor' => $u->conversion_factor,
             ]) : [],
             'pivot' => $this->when(
-                $this->relationLoaded('vendors') && $this->vendors->isNotEmpty(),
+                $canViewOffers && $this->relationLoaded('vendors') && $this->vendors->isNotEmpty(),
                 function () {
                     $vendor = $this->vendors->first();
                     $vendorPivot = $vendor?->pivot;

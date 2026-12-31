@@ -2,7 +2,7 @@
 import { Button, Card, Select, Tab, TabList, TabPanel, TabPanels, Tabs } from "primevue";
 
 import { Head, router } from "@inertiajs/vue3";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
 import AppLayout from "@layouts/admin.vue";
@@ -15,6 +15,7 @@ import type { VariantLocationStore } from "@app-types/inventory-variant-types";
 import ImagesTab from "./Components/ImagesTab.vue";
 import OverviewTab from "./Components/OverviewTab.vue";
 import PricingTab from "./Components/PricingTab.vue";
+import PricingCostSummary from "./Components/PricingCostSummary.vue";
 import UnitsTab from "./Components/UnitsTab.vue";
 import VariantContextPanel from "./Components/VariantContextPanel.vue";
 import LocationsTab from "./Components/LocationsTab.vue";
@@ -38,18 +39,25 @@ const props = withDefaults(
 const { t } = useI18n();
 const { can } = useAuth();
 
-const activeTab = ref<ConfigurationTab>(props.initialTab === "images" && !props.product.has_variants ? "overview" : props.initialTab);
+const hasPricing = computed(() => props.variant.pricing !== null || props.variant.actual_costs !== null);
+const pricedVariant = computed(() => props.variant.pricing ? { ...props.variant, pricing: props.variant.pricing } : null);
+const initialTabUnavailable = (props.initialTab === "images" && !props.product.has_variants) || (props.initialTab === "pricing" && !hasPricing.value);
+const activeTab = ref<ConfigurationTab>(initialTabUnavailable ? "overview" : props.initialTab);
+watch(hasPricing, (available) => {
+  if (!available && activeTab.value === "pricing") activeTab.value = "overview";
+});
 const overviewDirty = ref(false);
 const pricingDirty = ref(false);
 const imagesDirty = ref(false);
 const locationsDirty = ref(false);
-const canEdit = computed(() => can("inventory.edit"));
-const canEditProduct = computed(() => can("product.edit"));
-const hasFormFooter = computed(() => canEdit.value && (
-  activeTab.value === "overview" || activeTab.value === "pricing"
-  || (activeTab.value === "locations" && props.locationStores.length > 0)
-  || (activeTab.value === "images" && props.product.has_variants && props.product.media.length > 0)
-));
+const canEditProduct = computed(() => can("product.manage"));
+const canEditLocations = computed(() => can("inventory.edit"));
+const hasFormFooter = computed(() => activeTab.value === "locations"
+  ? canEditLocations.value && props.locationStores.length > 0
+  : canEditProduct.value && (
+    activeTab.value === "overview" || (activeTab.value === "pricing" && pricedVariant.value !== null)
+    || (activeTab.value === "images" && props.product.has_variants && props.product.media.length > 0)
+  ));
 const isPageDirty = computed(() => overviewDirty.value || pricingDirty.value || imagesDirty.value || locationsDirty.value);
 const currentSiblingIndex = computed(() => props.siblings.findIndex((sibling) => sibling.id === props.variant.id));
 const previousSibling = computed(() => props.siblings[currentSiblingIndex.value - 1] ?? null);
@@ -126,7 +134,7 @@ onUnmounted(() => {
                     />
                   </span>
                 </Tab>
-                <Tab value="pricing" :aria-label="pricingDirty ? t('{tab} · Unsaved changes', { tab: t('Pricing') }) : undefined">
+                <Tab v-if="hasPricing" value="pricing" :aria-label="pricingDirty ? t('{tab} · Unsaved changes', { tab: t('Pricing') }) : undefined">
                   <span class="flex items-center gap-2">
                     {{ t("Pricing") }}
                     <i
@@ -172,19 +180,21 @@ onUnmounted(() => {
                   <OverviewTab
                     :active="activeTab === 'overview'"
                     :variant="variant"
-                    :can-edit="canEdit"
+                    :can-edit="canEditProduct"
                     :sibling-count="siblings.length - 1"
                     @update:dirty="overviewDirty = $event"
                   />
                 </TabPanel>
-                <TabPanel value="pricing">
+                <TabPanel v-if="hasPricing" value="pricing">
                   <PricingTab
+                    v-if="pricedVariant"
                     :active="activeTab === 'pricing'"
-                    :variant="variant"
-                    :can-edit="canEdit"
+                    :variant="pricedVariant"
+                    :can-edit="canEditProduct"
                     :sibling-count="siblings.length - 1"
                     @update:dirty="pricingDirty = $event"
                   />
+                  <PricingCostSummary v-else-if="variant.actual_costs" :costs="variant.actual_costs" :base-unit="product.measurement_unit?.name ?? t('Unit')" />
                 </TabPanel>
                 <TabPanel value="units">
                   <UnitsTab
@@ -199,7 +209,7 @@ onUnmounted(() => {
                     :active="activeTab === 'locations'"
                     :variant-id="variant.id"
                     :stores="locationStores"
-                    :can-edit="canEdit"
+                    :can-edit="canEditLocations"
                     :sibling-count="siblings.length - 1"
                     @update:dirty="locationsDirty = $event"
                   />
@@ -209,7 +219,7 @@ onUnmounted(() => {
                     :active="activeTab === 'images'"
                     :product="product"
                     :variant="variant"
-                    :can-edit="canEdit"
+                    :can-edit="canEditProduct"
                     :can-edit-product="canEditProduct"
                     @update:dirty="imagesDirty = $event"
                   />

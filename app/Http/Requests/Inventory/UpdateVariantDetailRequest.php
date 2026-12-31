@@ -14,7 +14,11 @@ final class UpdateVariantDetailRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::INVENTORY_EDIT->value) ?? false;
+        $actor = $this->user();
+
+        return $actor !== null
+            && $actor->can(PermissionsEnum::PRODUCTS_MANAGE->value)
+            && (! $this->filled('pricing_catalog_id') || $actor->can(PermissionsEnum::CATALOG_VIEW->value));
     }
 
     /**

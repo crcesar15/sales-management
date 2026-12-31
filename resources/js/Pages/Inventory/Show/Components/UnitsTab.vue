@@ -181,7 +181,7 @@ const {
 } = usePricingPreview(() =>
   !dialogVisible.value ||
   formType.value !== "sale" ||
-  props.variant.pricing.replacement_cost === null ||
+  props.variant.pricing?.replacement_cost == null ||
   !conversionField.value ||
   conversionField.value < 1
     ? []
@@ -254,7 +254,7 @@ function reportErrors(errors: Record<string, string | undefined>) {
 
 const onSubmit = handleSubmit((values) => {
   const payload = {
-    reference_id: props.variant.pricing.reference_id,
+    reference_id: props.variant.pricing?.reference_id,
     type: formType.value,
     name: values.name,
     conversion_factor: values.conversion_factor,
@@ -390,7 +390,7 @@ watch(formType, () => {
                   <template v-if="!unit.isBase">
                     <div class="flex gap-1">
                       <Button
-                        v-can="'inventory.edit'"
+                        v-can="'product.manage'"
                         icon="fa fa-pen"
                         text
                         rounded
@@ -399,7 +399,7 @@ watch(formType, () => {
                         @click="openEdit(unit as VariantUnitResource)"
                       />
                       <Button
-                        v-can="'inventory.edit'"
+                        v-can="'product.manage'"
                         icon="fa fa-trash"
                         text
                         rounded
@@ -442,7 +442,7 @@ watch(formType, () => {
                 </span>
                 <div v-if="!unit.isBase" class="flex gap-1">
                   <Button
-                    v-can="'inventory.edit'"
+                    v-can="'product.manage'"
                     icon="fa fa-pen"
                     text
                     rounded
@@ -450,7 +450,7 @@ watch(formType, () => {
                     @click="openEdit(unit as VariantUnitResource)"
                   />
                   <Button
-                    v-can="'inventory.edit'"
+                    v-can="'product.manage'"
                     icon="fa fa-trash"
                     text
                     rounded
@@ -464,7 +464,7 @@ watch(formType, () => {
             </div>
           </div>
           <div class="flex justify-end mt-3">
-            <Button v-can="'inventory.edit'" :label="t('Add Sale Unit')" icon="fa fa-plus" @click="openCreate" />
+            <Button v-can="'product.manage'" :label="t('Add Sale Unit')" icon="fa fa-plus" @click="openCreate" />
           </div>
         </TabPanel>
 
@@ -495,7 +495,7 @@ watch(formType, () => {
                   <template v-if="!unit.isBase">
                     <div class="flex gap-1">
                       <Button
-                        v-can="'inventory.edit'"
+                        v-can="'product.manage'"
                         icon="fa fa-pen"
                         text
                         rounded
@@ -504,7 +504,7 @@ watch(formType, () => {
                         @click="openEdit(unit as VariantUnitResource)"
                       />
                       <Button
-                        v-can="'inventory.edit'"
+                        v-can="'product.manage'"
                         icon="fa fa-trash"
                         text
                         rounded
@@ -543,7 +543,7 @@ watch(formType, () => {
               </div>
               <div v-if="!unit.isBase" class="mt-3 flex justify-end gap-1">
                 <Button
-                  v-can="'inventory.edit'"
+                  v-can="'product.manage'"
                   icon="fa fa-pen"
                   text
                   rounded
@@ -551,7 +551,7 @@ watch(formType, () => {
                   @click="openEdit(unit as VariantUnitResource)"
                 />
                 <Button
-                  v-can="'inventory.edit'"
+                  v-can="'product.manage'"
                   icon="fa fa-trash"
                   text
                   rounded
@@ -564,7 +564,7 @@ watch(formType, () => {
             </div>
           </div>
           <div class="flex justify-end mt-3">
-            <Button v-can="'inventory.edit'" :label="t('Add Purchase Unit')" icon="fa fa-plus" @click="openCreate" />
+            <Button v-can="'product.manage'" :label="t('Add Purchase Unit')" icon="fa fa-plus" @click="openCreate" />
           </div>
         </TabPanel>
       </TabPanels>
@@ -659,7 +659,7 @@ watch(formType, () => {
           <div v-if="suggestedPrice !== null" class="flex flex-wrap items-center gap-2">
             <small class="text-surface-600 dark:text-surface-300">{{ t("Suggested selling price") }}: {{ money(suggestedPrice) }}</small>
             <Button
-              v-can="'inventory.edit'"
+              v-can="'product.manage'"
               :label="t('Apply suggested price')"
               icon="fa fa-check"
               link

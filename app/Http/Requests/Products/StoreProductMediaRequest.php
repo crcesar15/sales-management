@@ -13,10 +13,7 @@ final class StoreProductMediaRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        $user = $this->user();
-
-        return $user?->can(PermissionsEnum::PRODUCTS_CREATE->value)
-            || $user?->can(PermissionsEnum::PRODUCTS_EDIT->value);
+        return $this->user()?->can(PermissionsEnum::PRODUCTS_MANAGE->value) ?? false;
     }
 
     /**

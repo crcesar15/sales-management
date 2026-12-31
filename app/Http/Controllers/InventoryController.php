@@ -72,7 +72,11 @@ final class InventoryController extends Controller
 
     public function show(ShowInventoryRequest $request, ProductVariant $variant): InertiaResponse
     {
-        $this->authorize(PermissionsEnum::INVENTORY_VIEW, auth()->user());
+        $actor = $request->user() ?? abort(401);
+        $canManageCatalog = $actor->can(PermissionsEnum::PRODUCTS_MANAGE->value);
+        if (! $canManageCatalog) {
+            $this->authorize(PermissionsEnum::INVENTORY_VIEW, $actor);
+        }
 
         $variant->load([
             'values.option',
@@ -81,9 +85,10 @@ final class InventoryController extends Controller
             'purchaseUnits',
         ]);
 
-        $storeIds = app(ReportingScopeService::class)->storeIds($request->user() ?? abort(401), $request->integer('store_id') ?: null);
+        $scope = app(ReportingScopeService::class);
+        $storeIds = $scope->storeIds($actor, $request->integer('store_id') ?: null);
         $breakdown = $this->stockService->getVariantStockBreakdown($variant, $storeIds);
-        $locationStoreIds = app(ReportingScopeService::class)->storeIds($request->user());
+        $locationStoreIds = $scope->storeIds($actor);
         $locations = $variant->storeLocations()->whereIn('store_id', $locationStoreIds)->pluck('location_code', 'store_id');
 
         $product = $variant->product()->firstOrFail();
@@ -93,6 +98,14 @@ final class InventoryController extends Controller
             ->with('values.option')
             ->orderBy('id')
             ->get();
+
+        $priceReview = app(PriceReviewService::class);
+        $pricing = $canManageCatalog ? $priceReview->summary($variant) : null;
+        if ($pricing !== null && ! $actor->can(PermissionsEnum::CATALOG_VIEW->value)) {
+            $pricing['offers'] = [];
+            $pricing['catalog_id'] = null;
+        }
+        $canViewStockCost = $canManageCatalog || $actor->can(PermissionsEnum::DASHBOARD_PROFIT_VIEW->value);
 
         return Inertia::render('Inventory/Show/Index', [
             'initialTab' => $request->string('tab', 'overview')->value(),
@@ -124,14 +137,14 @@ final class InventoryController extends Controller
                 'has_variants' => $product->options()->exists(),
             ],
             'variant' => [
-                'pricing' => app(PriceReviewService::class)->summary($variant),
-                'actual_costs' => $request->user()->can(PermissionsEnum::DASHBOARD_PROFIT_VIEW->value) ? app(PriceReviewService::class)->actualCosts($variant, $storeIds) : null,
+                'pricing' => $pricing,
+                'actual_costs' => $canViewStockCost ? $priceReview->actualCosts($variant, $storeIds) : null,
                 'id' => $variant->id,
                 'product_id' => $variant->product_id,
                 'identifier' => $variant->identifier,
                 'barcode' => $variant->barcode,
                 'price' => (float) $variant->price,
-                'purchase_price' => $variant->purchase_price !== null ? (float) $variant->purchase_price : null,
+                'purchase_price' => $canManageCatalog && $variant->purchase_price !== null ? (float) $variant->purchase_price : null,
                 'margin_type' => $variant->margin_type->value,
                 'margin_value' => $variant->margin_value !== null ? (float) $variant->margin_value : null,
                 'stock' => (int) $breakdown['total_quantity'],
@@ -188,7 +201,7 @@ final class InventoryController extends Controller
 
     public function update(UpdateVariantDetailRequest $request, ProductVariant $variant): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::INVENTORY_EDIT);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
         try {
             $this->variantService->update($variant, [
                 ...$request->validated(),

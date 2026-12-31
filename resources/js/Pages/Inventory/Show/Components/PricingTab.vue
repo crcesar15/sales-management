@@ -7,11 +7,11 @@ import { useForm } from "vee-validate";
 import { number, object, string } from "yup";
 import { useI18n } from "vue-i18n";
 import { route } from "ziggy-js";
-import type { InventoryVariantDetail, VariantPricingPayload, VariantPricingUpdatePayload } from "@app-types/inventory-variant-types";
+import type { PricedInventoryVariantDetail, VariantPricingPayload, VariantPricingUpdatePayload } from "@app-types/inventory-variant-types";
 import ReplacementPricing from "./ReplacementPricing.vue";
 import { retainVariantFieldErrors, useVariantValidationFeedback } from "./useVariantValidationFeedback";
 
-const props = defineProps<{ active: boolean; variant: InventoryVariantDetail; canEdit: boolean; siblingCount: number }>();
+const props = defineProps<{ active: boolean; variant: PricedInventoryVariantDetail; canEdit: boolean; siblingCount: number }>();
 const emit = defineEmits<{ "update:dirty": [value: boolean] }>();
 const { t } = useI18n();
 const toast = useToast();

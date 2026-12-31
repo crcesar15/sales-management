@@ -43,7 +43,7 @@ export interface InventoryFilters {
 }
 
 export interface InventoryVariantDetail {
-  pricing: ReplacementPricing;
+  pricing: ReplacementPricing | null;
   actual_costs: ActualStockCosts | null;
   id: number;
   product_id: number;
@@ -64,6 +64,10 @@ export interface InventoryVariantDetail {
   purchase_units: VariantUnitResource[];
   created_at: string;
   updated_at: string;
+}
+
+export interface PricedInventoryVariantDetail extends InventoryVariantDetail {
+  pricing: ReplacementPricing;
 }
 
 export interface InventoryProductDetail {

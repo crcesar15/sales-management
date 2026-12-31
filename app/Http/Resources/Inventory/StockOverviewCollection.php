@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Inventory;
 
+use App\Enums\PermissionsEnum;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
@@ -14,6 +15,8 @@ final class StockOverviewCollection extends ResourceCollection
      */
     public function toArray(Request $request): array
     {
+        $canManageCatalog = $request->user()?->can(PermissionsEnum::PRODUCTS_MANAGE->value) ?? false;
+
         return [
             'data' => $this->collection?->map(fn ($variant) => [
                 'id' => $variant->id,
@@ -24,7 +27,7 @@ final class StockOverviewCollection extends ResourceCollection
                 'identifier' => $variant->identifier,
                 'barcode' => $variant->barcode,
                 'price' => (float) $variant->price,
-                'purchase_price' => (float) $variant->purchase_price,
+                'purchase_price' => $canManageCatalog && $variant->purchase_price !== null ? (float) $variant->purchase_price : null,
                 'status' => $variant->status,
                 'total_stock' => (int) $variant->stock,
                 'minimum_stock_level' => $variant->minimum_stock_level,

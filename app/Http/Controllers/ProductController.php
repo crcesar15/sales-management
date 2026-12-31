@@ -30,7 +30,7 @@ final class ProductController extends Controller
 
     public function index(ListProductsRequest $request): InertiaResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_VIEW);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         $filters = $request->validated();
 
@@ -52,7 +52,7 @@ final class ProductController extends Controller
 
     public function create(): InertiaResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_CREATE);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         return Inertia::render('Products/Create/Index', [
             'brands' => Brand::orderBy('name')->get(),
@@ -63,19 +63,9 @@ final class ProductController extends Controller
 
     public function store(StoreProductRequest $request): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_CREATE);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
         $data = $request->validated();
         $product = $this->productService->create($data);
-
-        $destinationPermission = $product->variants->count() > 1
-            ? PermissionsEnum::PRODUCTS_EDIT
-            : PermissionsEnum::INVENTORY_VIEW;
-
-        if ($request->user()?->can($destinationPermission->value) !== true) {
-            Inertia::flash('catalogConfigurableProductSaved', true);
-
-            return redirect()->route('products.create');
-        }
 
         if ($product->variants->count() > 1) {
             return redirect()->route('products.edit', $product);
@@ -86,14 +76,14 @@ final class ProductController extends Controller
 
     public function edit(Product $product): InertiaResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         return Inertia::render('Products/Edit/Index', $this->productService->editProps($product));
     }
 
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_EDIT);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
         $data = $request->validated();
         $this->productService->update($product, $data);
 
@@ -106,7 +96,7 @@ final class ProductController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_DELETE);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         try {
             $this->productService->delete($product);
@@ -119,7 +109,7 @@ final class ProductController extends Controller
 
     public function restore(int $id): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::PRODUCTS_RESTORE);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         $this->productService->restore($id);
 

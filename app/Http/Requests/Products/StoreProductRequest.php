@@ -13,7 +13,7 @@ final class StoreProductRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::PRODUCTS_CREATE->value) ?? false;
+        return $this->user()?->can(PermissionsEnum::PRODUCTS_MANAGE->value) ?? false;
     }
 
     /**

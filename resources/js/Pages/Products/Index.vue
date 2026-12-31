@@ -173,7 +173,7 @@ function mutate(product: ProductListResponse, restore: boolean, opener: HTMLElem
   });
 }
 function canRun(product: ProductListResponse, action: SecondaryAction) {
-  return Boolean(product.deleted_at) === (action === "restore") && can(`product.${action}`);
+  return Boolean(product.deleted_at) === (action === "restore") && can("product.manage");
 }
 const secondaryActions = ["edit", "delete", "restore"] as const;
 function hasActions(product: ProductListResponse) {
@@ -248,7 +248,7 @@ function restoreConfirmationFocus() {
   <div>
     <AdminPageHeader :title="t('Products')" class="mb-3">
       <template #actions>
-        <Button v-can="'product.create'" :label="t('Add')" :aria-label="t('Add Product')" icon="fa fa-plus" @click="router.visit(route('products.create'))" />
+        <Button v-can="'product.manage'" :label="t('Add')" :aria-label="t('Add Product')" icon="fa fa-plus" @click="router.visit(route('products.create'))" />
       </template>
     </AdminPageHeader>
     <ConfirmDialog :draggable="false" :pt="{ transition: { onAfterLeave: restoreConfirmationFocus }, content: { class: 'whitespace-pre-line wrap-anywhere' } }" />
@@ -269,7 +269,7 @@ function restoreConfirmationFocus() {
               <div v-if="failed" role="alert" class="flex flex-col items-center gap-3 py-8"><span>{{ t("Could not load products") }}</span><Button :label="t('Retry')" @click="visit(lastQuery)" /></div>
               <div v-else-if="!loading && unavailablePage" class="flex flex-col items-center gap-3 py-8"><span>{{ t("This page is no longer available") }}</span><Button :label="t('Go to first page')" severity="secondary" outlined @click="goToFirstPage" /></div>
               <div v-else-if="!loading && hasQuery" class="flex flex-col items-center gap-3 py-8"><span>{{ t("No products match your filters") }}</span><Button :label="t('Clear search and filters')" outlined severity="secondary" @click="clearQuery" /></div>
-              <div v-else-if="!loading" class="flex flex-col items-center gap-3 py-8"><i class="fa fa-folder-open text-4xl" aria-hidden="true"></i><span>{{ t("No products found") }}</span><Button v-can="'product.create'" :label="t('Add Product')" @click="router.visit(route('products.create'))" /></div>
+              <div v-else-if="!loading" class="flex flex-col items-center gap-3 py-8"><i class="fa fa-folder-open text-4xl" aria-hidden="true"></i><span>{{ t("No products found") }}</span><Button v-can="'product.manage'" :label="t('Add Product')" @click="router.visit(route('products.create'))" /></div>
             </template>
             <Column field="name" :header="t('Product')" sortable><template #body="{ data }"><div class="flex min-w-0 items-center gap-2"><img v-if="data.media.length" :src="data.media[0].thumb_url" alt="" class="h-11 w-11 shrink-0 rounded object-cover" /><span v-else class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-surface-100 font-medium dark:bg-surface-800">{{ data.name.substring(0, 2).toUpperCase() }}</span><span class="min-w-0 whitespace-normal font-medium [overflow-wrap:anywhere]">{{ data.name }}</span></div></template></Column>
             <Column :header="t('Brand')" style="width: 11%"><template #body="{ data }"><span class="whitespace-normal [overflow-wrap:anywhere]">{{ data.brand?.name ?? "—" }}</span></template></Column>
@@ -280,10 +280,10 @@ function restoreConfirmationFocus() {
             <Column :header="t('Actions')" style="width: 10.5rem; padding-inline: 0.5rem">
               <template #body="{ data }">
                 <div class="flex items-center">
-                  <Button v-can="'product.view'" :id="`product-view-${data.id}`" v-tooltip.top="t('View product')" :aria-label="t('View product: {name}', { name: data.name })" icon="fa fa-eye" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="openViewer(data, $event)" />
-                  <Button v-if="!data.deleted_at" v-can="'product.edit'" v-tooltip.top="t('Edit')" :aria-label="`${t('Edit')}: ${data.name}`" icon="fa fa-edit" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="editProduct(data.id)" />
-                  <Button v-if="!data.deleted_at" v-can="'product.delete'" v-tooltip.top="t('Delete')" :aria-label="`${t('Delete')}: ${data.name}`" icon="fa fa-trash" text rounded size="large" severity="danger" class="desktop-delete !min-h-11 !min-w-11" @click="mutate(data, false, $event.currentTarget as HTMLElement)" />
-                  <Button v-if="data.deleted_at" v-can="'product.restore'" v-tooltip.top="t('Restore')" :aria-label="`${t('Restore')}: ${data.name}`" icon="fa fa-trash-arrow-up" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="mutate(data, true, $event.currentTarget as HTMLElement)" />
+                  <Button v-can="'product.manage'" :id="`product-view-${data.id}`" v-tooltip.top="t('View product')" :aria-label="t('View product: {name}', { name: data.name })" icon="fa fa-eye" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="openViewer(data, $event)" />
+                  <Button v-if="!data.deleted_at" v-can="'product.manage'" v-tooltip.top="t('Edit')" :aria-label="`${t('Edit')}: ${data.name}`" icon="fa fa-edit" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="editProduct(data.id)" />
+                  <Button v-if="!data.deleted_at" v-can="'product.manage'" v-tooltip.top="t('Delete')" :aria-label="`${t('Delete')}: ${data.name}`" icon="fa fa-trash" text rounded size="large" severity="danger" class="desktop-delete !min-h-11 !min-w-11" @click="mutate(data, false, $event.currentTarget as HTMLElement)" />
+                  <Button v-if="data.deleted_at" v-can="'product.manage'" v-tooltip.top="t('Restore')" :aria-label="`${t('Restore')}: ${data.name}`" icon="fa fa-trash-arrow-up" text rounded size="large" severity="secondary" class="!min-h-11 !min-w-11" @click="mutate(data, true, $event.currentTarget as HTMLElement)" />
                 </div>
               </template>
             </Column>
@@ -294,7 +294,7 @@ function restoreConfirmationFocus() {
             <div v-else-if="failed" role="alert" class="flex flex-col items-center gap-3 py-8"><span>{{ t("Could not load products") }}</span><Button :label="t('Retry')" @click="visit(lastQuery)" /></div>
             <div v-else-if="unavailablePage" class="flex flex-col items-center gap-3 py-8"><span>{{ t("This page is no longer available") }}</span><Button :label="t('Go to first page')" severity="secondary" outlined @click="goToFirstPage" /></div>
             <div v-else-if="!props.products.data.length && hasQuery" class="flex flex-col items-center gap-3 py-8"><span>{{ t("No products match your filters") }}</span><Button :label="t('Clear search and filters')" outlined severity="secondary" @click="clearQuery" /></div>
-            <div v-else-if="!props.products.data.length" class="flex flex-col items-center gap-3 py-8"><i class="fa fa-folder-open text-4xl" aria-hidden="true"></i><span>{{ t("No products found") }}</span><Button v-can="'product.create'" :label="t('Add Product')" @click="router.visit(route('products.create'))" /></div>
+            <div v-else-if="!props.products.data.length" class="flex flex-col items-center gap-3 py-8"><i class="fa fa-folder-open text-4xl" aria-hidden="true"></i><span>{{ t("No products found") }}</span><Button v-can="'product.manage'" :label="t('Add Product')" @click="router.visit(route('products.create'))" /></div>
             <ul v-else role="list" class="m-0 list-none divide-y divide-surface-300 border-y border-surface-300 p-0 dark:divide-surface-700 dark:border-surface-700">
               <li v-for="product in props.products.data" :key="product.id" class="flex flex-col gap-3 py-4">
                 <div class="flex min-w-0 items-center gap-2">
@@ -302,7 +302,7 @@ function restoreConfirmationFocus() {
                   <span v-else aria-hidden="true" class="flex size-11 shrink-0 items-center justify-center rounded bg-surface-100 font-medium dark:bg-surface-800">{{ product.name.substring(0, 2).toUpperCase() }}</span>
                   <h2 class="!m-0 min-w-0 flex-1 wrap-anywhere text-base font-semibold">{{ product.name }}</h2>
                   <div class="ml-auto flex shrink-0 items-center gap-1">
-                    <Button v-can="'product.view'" :id="`product-view-${product.id}`" v-tooltip.top="t('View product')" :aria-label="t('View product: {name}', { name: product.name })" icon="fa fa-eye" text rounded size="large" severity="secondary" class="!size-11 !p-0" @click="openViewer(product, $event)" />
+                    <Button v-can="'product.manage'" :id="`product-view-${product.id}`" v-tooltip.top="t('View product')" :aria-label="t('View product: {name}', { name: product.name })" icon="fa fa-eye" text rounded size="large" severity="secondary" class="!size-11 !p-0" @click="openViewer(product, $event)" />
                     <Button v-if="hasActions(product)" :id="`product-more-${product.id}`" v-tooltip.top="t('More actions: {name}', { name: product.name })" :aria-label="t('More actions: {name}', { name: product.name })" aria-haspopup="dialog" :aria-controls="rowSheetOpen && rowActions?.id === product.id ? 'product-row-actions' : undefined" :aria-expanded="rowSheetOpen && rowActions?.id === product.id" icon="fa fa-ellipsis" text rounded size="large" severity="secondary" class="!size-11 !p-0" @click="openRowActions(product, $event)" />
                   </div>
                 </div>
@@ -334,9 +334,9 @@ function restoreConfirmationFocus() {
       <template v-if="actionProduct">
         <p class="m-0 wrap-anywhere text-surface-600 dark:text-surface-300">{{ t("Brand") }}: {{ actionProduct.brand?.name ?? "—" }}</p>
         <div class="mt-4 flex flex-col gap-2 border-t border-surface-300 pt-4 dark:border-surface-700">
-          <Button v-if="canRun(actionProduct, 'edit')" v-can="'product.edit'" :label="t('Edit')" icon="fa fa-edit" severity="secondary" outlined class="!min-h-12 w-full" @click="selectRowAction('edit')" />
-          <Button v-if="canRun(actionProduct, 'delete')" v-can="'product.delete'" :label="t('Delete')" icon="fa fa-trash" severity="danger" outlined class="!min-h-12 w-full" @click="selectRowAction('delete')" />
-          <Button v-if="canRun(actionProduct, 'restore')" v-can="'product.restore'" :label="t('Restore')" icon="fa fa-trash-arrow-up" severity="secondary" outlined class="!min-h-12 w-full" @click="selectRowAction('restore')" />
+          <Button v-if="canRun(actionProduct, 'edit')" v-can="'product.manage'" :label="t('Edit')" icon="fa fa-edit" severity="secondary" outlined class="!min-h-12 w-full" @click="selectRowAction('edit')" />
+          <Button v-if="canRun(actionProduct, 'delete')" v-can="'product.manage'" :label="t('Delete')" icon="fa fa-trash" severity="danger" outlined class="!min-h-12 w-full" @click="selectRowAction('delete')" />
+          <Button v-if="canRun(actionProduct, 'restore')" v-can="'product.manage'" :label="t('Restore')" icon="fa fa-trash-arrow-up" severity="secondary" outlined class="!min-h-12 w-full" @click="selectRowAction('restore')" />
         </div>
       </template>
     </Dialog>

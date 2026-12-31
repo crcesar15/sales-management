@@ -16,7 +16,7 @@ final class SyncVariantImagesRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::INVENTORY_EDIT->value) ?? false;
+        return $this->user()?->can(PermissionsEnum::PRODUCTS_MANAGE->value) ?? false;
     }
 
     /**

@@ -326,7 +326,7 @@ const deleteOption = (option: DisplayOption, index: number) => {
 <template>
   <div>
     <div v-if="displayOptions.length === 0">
-      <Button v-can="'product.edit'" id="add-first-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add options like size or color')" :disabled="busy || !canAddOption" @click="addOption" />
+      <Button v-can="'product.manage'" id="add-first-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add options like size or color')" :disabled="busy || !canAddOption" @click="addOption" />
     </div>
     <div v-else>
       <div v-for="(option, index) in displayOptions" :id="`option-row-${option.key}`" :key="option.key" tabindex="-1" class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-surface-200 py-3 first:pt-0 dark:border-surface-700 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
@@ -340,11 +340,11 @@ const deleteOption = (option: DisplayOption, index: number) => {
         <div class="col-span-2 row-start-2 flex min-w-0 flex-wrap items-start gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
           <span v-for="(item, valueIndex) in option.values" :key="item.saved ? `saved-${item.id}` : `draft-${valueIndex}-${item.value}`" class="inline-flex min-h-11 min-w-0 max-w-full items-center gap-1 rounded-md bg-surface-100 pl-2 pr-1 text-sm ring-1 ring-inset ring-surface-300 dark:bg-surface-800 dark:ring-surface-600">
             <span class="min-w-0 [overflow-wrap:anywhere]">{{ item.value }}</span>
-            <span v-if="item.saved && !locked && !removable(option, item)" v-can="'product.delete'" class="min-w-0 text-surface-700 dark:text-surface-200 [overflow-wrap:anywhere]"><i v-if="usedValueIds.has(item.id)" class="fa fa-lock" role="img" :aria-label="t('In use')" /><template v-else>{{ t("Last value") }}</template></span>
+            <span v-if="item.saved && !locked && !removable(option, item)" v-can="'product.manage'" class="min-w-0 text-surface-700 dark:text-surface-200 [overflow-wrap:anywhere]"><i v-if="usedValueIds.has(item.id)" class="fa fa-lock" role="img" :aria-label="t('In use')" /><template v-else>{{ t("Last value") }}</template></span>
             <Button v-if="!item.saved && option.local && !locked" icon="fa fa-xmark" text rounded size="small" severity="danger" class="!min-h-11 !min-w-11 shrink-0 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300" :aria-label="t('Remove value {value}', { value: item.value })" :disabled="busy" @click="option.local.values.splice(valueIndex, 1)" />
-            <Button v-if="item.saved && !locked && removable(option, item)" v-can="'product.delete'" :id="`remove-value-${item.id}`" icon="fa fa-xmark" text rounded size="small" severity="danger" class="!min-h-11 !min-w-11 shrink-0 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300" :aria-label="t('Remove {value} from {option}', { value: item.value, option: option.name })" :disabled="busy" @click="confirmRemoveValue(option, item)" />
+            <Button v-if="item.saved && !locked && removable(option, item)" v-can="'product.manage'" :id="`remove-value-${item.id}`" icon="fa fa-xmark" text rounded size="small" severity="danger" class="!min-h-11 !min-w-11 shrink-0 [&:not(:hover,:focus-visible,:active)]:!text-[var(--p-button-text-secondary-color)] focus-visible:!outline-red-700 dark:focus-visible:!outline-red-300" :aria-label="t('Remove {value} from {option}', { value: item.value, option: option.name })" :disabled="busy" @click="confirmRemoveValue(option, item)" />
           </span>
-          <Button v-if="activeKey !== option.key && !locked" v-can="'product.edit'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
+          <Button v-if="activeKey !== option.key && !locked" v-can="'product.manage'" :id="`add-value-${option.key}`" :label="t('Value')" icon="fa fa-plus" outlined class="border-dashed !border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="!option.name.trim() || busy" :aria-label="t('Add value to {name}', { name: option.name || index + 1 })" @click="openValue(option)" />
           <div v-if="activeKey === option.key && !locked" class="flex max-w-full min-w-0 flex-wrap items-center gap-2">
             <label :for="`value-${option.key}`" class="sr-only">{{ t("Option Values") }}</label>
             <InputText :id="`value-${option.key}`" v-model="value" v-bind="valueAttrs" class="w-32 max-w-full min-w-0" :disabled="busy" :invalid="!!errors.value || !!valueErrors[option.key]" :aria-invalid="!!errors.value || !!valueErrors[option.key]" :aria-describedby="errors.value || valueErrors[option.key] ? `value-error-${option.key}` : undefined" @input="onValueInput(option, $event)" @keydown.enter.prevent="!$event.repeat && !isSubmitting && submitValue(option)" @keydown.esc.stop.prevent="cancelValue(option)" />
@@ -354,15 +354,15 @@ const deleteOption = (option: DisplayOption, index: number) => {
             <small v-if="valueFailure" role="alert" class="basis-full text-red-700 dark:text-red-300">{{ valueFailure }}</small>
             <small v-if="errors.value || valueErrors[option.key]" :id="`value-error-${option.key}`" class="basis-full text-red-700 dark:text-red-300" role="alert"><i class="fa fa-circle-exclamation mr-1" aria-hidden="true" />{{ errors.value || valueErrors[option.key] }}</small>
           </div>
-          <Button v-if="option.local && !locked" v-can="'product.edit'" :label="t('Save option')" outlined class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="busy || !canAddOption || activeKey === option.key || !option.name.trim() || !option.values.length || duplicateName(option)" @click="saveOption(option)" />
+          <Button v-if="option.local && !locked" v-can="'product.manage'" :label="t('Save option')" outlined class="!border-surface-500 !text-surface-700 dark:!border-surface-400 dark:!text-surface-200" :disabled="busy || !canAddOption || activeKey === option.key || !option.name.trim() || !option.values.length || duplicateName(option)" @click="saveOption(option)" />
           <small v-if="removalErrors[option.key]" class="basis-full text-red-700 dark:text-red-300" role="alert">{{ removalErrors[option.key] }}</small>
         </div>
       </div>
       <div v-if="!locked" class="flex">
-        <Button v-can="'product.edit'" id="add-another-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add another option')" :disabled="busy || !canAddOption" @click="addOption" />
+        <Button v-can="'product.manage'" id="add-another-option" icon="fa fa-plus" text class="!text-surface-700 dark:!text-surface-200" :label="t('Add another option')" :disabled="busy || !canAddOption" @click="addOption" />
       </div>
     </div>
-    <p v-if="!locked && hasUsedValue" v-can="'product.delete'" class="mt-2 text-sm text-surface-700 dark:text-surface-200"><i class="fa fa-lock" aria-hidden="true" /> {{ t("In use by a saved variant, including archived variants.") }}</p>
+    <p v-if="!locked && hasUsedValue" v-can="'product.manage'" class="mt-2 text-sm text-surface-700 dark:text-surface-200"><i class="fa fa-lock" aria-hidden="true" /> {{ t("In use by a saved variant, including archived variants.") }}</p>
     <p v-if="!canAddOption" class="mt-2 text-sm text-surface-700 dark:text-surface-200">{{ t("New options cannot be added after variants are configured.") }}</p>
     <div v-if="displayOptions.length > 0" class="mt-3 flex justify-end">
       <Button v-if="!locked" :label="t('Confirm Options')" icon="fa fa-lock" :disabled="!canLock || busy" @click="emit('update:locked', true)" />

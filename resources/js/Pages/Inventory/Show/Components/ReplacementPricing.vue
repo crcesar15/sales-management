@@ -8,11 +8,11 @@ import { route } from "ziggy-js";
 import { useInventoryAmount } from "@pages/Inventory/Components/useInventoryAmount";
 import { useDatetimeFormatter } from "@composables/useDatetimeFormatter";
 import { usePricingPreview } from "@composables/usePricingPreview";
-import type { InventoryVariantDetail } from "@app-types/inventory-variant-types";
+import type { PricedInventoryVariantDetail } from "@app-types/inventory-variant-types";
 import PricingCostSummary from "./PricingCostSummary.vue";
 
 const props = defineProps<{
-  variant: InventoryVariantDetail;
+  variant: PricedInventoryVariantDetail;
   canEdit: boolean;
   formDirty: boolean;
   targetError?: string;
@@ -93,7 +93,7 @@ function manage(action: "outdated" | "current" | "review") {
 <template>
   <div class="flex min-w-0 flex-col gap-5 wrap-anywhere">
     <PricingCostSummary v-if="variant.actual_costs" :costs="variant.actual_costs" :base-unit="pricing.base_unit" />
-    <div class="flex flex-col gap-2">
+    <div v-can="'catalog.view'" class="flex flex-col gap-2">
       <label :id="`pricing-supplier-label-${variant.id}`" :for="`pricing-supplier-${variant.id}`">{{ t("Pricing supplier and purchase unit") }}</label>
       <Select
         :input-id="`pricing-supplier-${variant.id}`"
@@ -276,6 +276,7 @@ function manage(action: "outdated" | "current" | "review") {
           <span class="font-semibold tabular-nums">{{ money(entry.cost) }} / {{ pricing.base_unit }}</span>
           <Link
             v-if="entry.purchase_order_id"
+            v-can="'purchase_order.view'"
             :href="route('purchase-orders.show', entry.purchase_order_id)"
             class="inline-flex min-h-11 items-center text-primary-700 underline dark:text-primary-200"
           >

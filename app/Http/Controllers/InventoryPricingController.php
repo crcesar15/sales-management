@@ -30,9 +30,12 @@ final class InventoryPricingController extends Controller
 
     public function update(ManagePricingReferenceRequest $request, ProductVariant $variant, ReplacementCostService $service): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::INVENTORY_EDIT);
+        $actor = $request->user() ?? abort(401);
+        if (! $actor->can(PermissionsEnum::PRODUCTS_MANAGE->value)) {
+            $this->authorize(PermissionsEnum::INVENTORY_EDIT, $actor);
+        }
         try {
-            $service->manage($variant, $request->integer('reference_id'), $request->string('action')->value(), $request->user() ?? abort(401));
+            $service->manage($variant, $request->integer('reference_id'), $request->string('action')->value(), $actor);
         } catch (InvalidArgumentException $exception) {
             return redirect()->back()->withErrors(['pricing' => $exception->getMessage()]);
         }

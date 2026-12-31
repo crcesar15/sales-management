@@ -15,9 +15,11 @@ final class PreviewPricingRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return ($this->user()?->can(PermissionsEnum::INVENTORY_VIEW->value) ?? false)
-            || ($this->user()?->can(PermissionsEnum::PURCHASE_ORDERS_CREATE->value) ?? false)
-            || ($this->user()?->can(PermissionsEnum::PURCHASE_ORDERS_EDIT->value) ?? false);
+        return $this->user()?->canAny([
+            PermissionsEnum::PRODUCTS_MANAGE->value,
+            PermissionsEnum::PURCHASE_ORDERS_CREATE->value,
+            PermissionsEnum::PURCHASE_ORDERS_EDIT->value,
+        ]) ?? false;
     }
 
     /**

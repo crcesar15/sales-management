@@ -12,7 +12,7 @@ import type { SalesOrderResponse, StoreOption } from "@app-types/sales-order-typ
 const users = { component: "Users/Index", name: "users", permission: "user.view" };
 const stores = { component: "Stores/Index", name: "stores", permission: "store.view" };
 const storePages = { create: "Stores/Create/Index", edit: "Stores/Edit/Index" };
-const products = { component: "Products/Index", name: "products", permission: "product.view" };
+const products = { component: "Products/Index", name: "products", permission: "product.manage" };
 const inventory = { component: "Inventory/Index", name: "inventory.variants", permission: "inventory.view" };
 const purchases = { component: "PurchaseOrders/Index", name: "purchase-orders", permission: "purchase_order.view" };
 const purchaseDetail = "PurchaseOrders/Show/Index";
@@ -45,7 +45,8 @@ const origins: Record<string, { permission?: string; destinations: string[] }> =
   "Dashboard/Index": { destinations: ["Inventory/Alerts/Index", "Inventory/Show/Index"] },
   [users.component]: { permission: users.permission, destinations: ["Users/Create/Index", "Users/Edit/Index"] },
   [stores.component]: { permission: stores.permission, destinations: [storePages.create, storePages.edit] },
-  [products.component]: { permission: products.permission, destinations: ["Products/Create/Index", "Products/Edit/Index"] },
+  [products.component]: { permission: products.permission, destinations: ["Products/Create/Index", "Products/Edit/Index", "Inventory/Show/Index"] },
+  "Products/Edit/Index": { permission: products.permission, destinations: ["Inventory/Show/Index"] },
   [inventory.component]: { permission: inventory.permission, destinations: ["Inventory/Show/Index"] },
   "Inventory/Alerts/Index": { permission: "stock_alert.view", destinations: ["Inventory/Show/Index"] },
   "Inventory/Show/Index": { permission: inventory.permission, destinations: ["Inventory/Show/Index", "Products/Edit/Index", "PurchaseOrders/Show/Index"] },
@@ -291,7 +292,7 @@ export function useAdminReturn() {
 
   const canGoBack = computed(() => origin.value !== undefined);
   const listUrl = computed(() => {
-    const list = listByPage[page.component];
+    const list = page.component === "Inventory/Show/Index" && !can(inventory.permission) ? products : listByPage[page.component];
     return list && user.value && can(list.permission) && list.component !== origin.value?.component ? route(list.name) : undefined;
   });
 

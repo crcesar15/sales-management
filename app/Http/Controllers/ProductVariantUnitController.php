@@ -22,6 +22,8 @@ final class ProductVariantUnitController extends Controller
 
     public function store(StoreProductVariantUnitRequest $request, Product $product, ProductVariant $variant): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
+
         try {
             $this->unitService->create(
                 $variant,
@@ -37,6 +39,8 @@ final class ProductVariantUnitController extends Controller
 
     public function update(UpdateProductVariantUnitRequest $request, Product $product, ProductVariant $variant, ProductVariantUnit $unit): RedirectResponse
     {
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
+
         try {
             $this->unitService->update(
                 $unit,
@@ -52,7 +56,7 @@ final class ProductVariantUnitController extends Controller
 
     public function destroy(Product $product, ProductVariant $variant, ProductVariantUnit $unit): RedirectResponse
     {
-        $this->authorize(PermissionsEnum::INVENTORY_EDIT);
+        $this->authorize(PermissionsEnum::PRODUCTS_MANAGE);
 
         $this->unitService->delete($unit);
 

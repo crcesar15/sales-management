@@ -12,7 +12,7 @@ final class ListProductsRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::PRODUCTS_VIEW->value) ?? false;
+        return $this->user()?->can(PermissionsEnum::PRODUCTS_MANAGE->value) ?? false;
     }
 
     /** @return array<string, array<mixed>> */

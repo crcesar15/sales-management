@@ -15,7 +15,10 @@ final class ManagePricingReferenceRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::INVENTORY_EDIT->value) ?? false;
+        return $this->user()?->canAny([
+            PermissionsEnum::PRODUCTS_MANAGE->value,
+            PermissionsEnum::INVENTORY_EDIT->value,
+        ]) ?? false;
     }
 
     /**

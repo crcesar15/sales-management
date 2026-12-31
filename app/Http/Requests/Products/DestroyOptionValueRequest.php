@@ -11,7 +11,7 @@ final class DestroyOptionValueRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can(PermissionsEnum::PRODUCTS_DELETE->value) ?? false;
+        return $this->user()?->can(PermissionsEnum::PRODUCTS_MANAGE->value) ?? false;
     }
 
     /** @return array<string, array<int, string>> */

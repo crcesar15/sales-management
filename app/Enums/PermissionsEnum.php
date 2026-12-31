@@ -26,6 +26,7 @@ enum PermissionsEnum: string
     case MEASUREMENT_UNITS_DELETE = 'measurement_unit.delete';
     case MEASUREMENT_UNITS_RESTORE = 'measurement_unit.restore';
 
+    case PRODUCTS_MANAGE = 'product.manage';
     case PRODUCTS_VIEW = 'product.view';
     case PRODUCTS_CREATE = 'product.create';
     case PRODUCTS_EDIT = 'product.edit';

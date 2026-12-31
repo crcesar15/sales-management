@@ -80,7 +80,7 @@ const configurationLabel = (variant: ProductVariantInline) => t("Configure saved
   name: variantActionName(variant),
 });
 const moreLabel = (variant: ProductVariantInline) => t("More actions: {name}", { name: variantActionName(variant) });
-const canDelete = (variant: ProductVariantInline) => !isDefaultVariant(variant) && can("product.delete");
+const canDelete = (variant: ProductVariantInline) => !isDefaultVariant(variant) && can("product.manage");
 
 const compactRows = useTemplateRef<HTMLElement>("compactRows");
 const rowSheetOpen = shallowRef(false);
@@ -220,7 +220,7 @@ function onDeleteVariant(variant: ProductVariantInline) {
         <div class="flex flex-wrap gap-2">
           <Button
             v-if="canGenerateVariants"
-            v-can="'product.edit'"
+            v-can="'product.manage'"
             :label="t('Generate Variants')"
             icon="fa fa-wand-magic-sparkles"
             size="small"
@@ -231,7 +231,7 @@ function onDeleteVariant(variant: ProductVariantInline) {
           />
           <Button
             v-if="options.length > 0"
-            v-can="'product.edit'"
+            v-can="'product.manage'"
             id="add-variant-opener"
             :label="t('Add Variant')"
             icon="fa fa-plus"
@@ -245,7 +245,7 @@ function onDeleteVariant(variant: ProductVariantInline) {
       </div>
     </template>
     <template #content>
-      <VariantCombinationPicker v-if="showPicker" id="edit-variant-picker" v-can="'product.edit'" :options="options" :variants="variants" :pending="pending" :disabled="disabled || mutationDisabled" @toggle="emit('toggle', $event)" @cancel="closePicker" />
+      <VariantCombinationPicker v-if="showPicker" id="edit-variant-picker" v-can="'product.manage'" :options="options" :variants="variants" :pending="pending" :disabled="disabled || mutationDisabled" @toggle="emit('toggle', $event)" @cancel="closePicker" />
       <div class="@container">
       <div ref="compactRows" class="flex flex-col @3xl:hidden">
         <ul v-if="rows.length" class="m-0 list-none divide-y divide-surface-200 p-0 dark:divide-surface-700">
@@ -254,7 +254,7 @@ function onDeleteVariant(variant: ProductVariantInline) {
               <h3 class="!m-0 min-w-0 wrap-anywhere text-base font-bold">{{ row.kind === 'pending' ? pendingIdentity(row.pending) : variantIdentity(row.variant) }}</h3>
               <div v-if="row.kind === 'saved'" class="flex shrink-0 items-center gap-1">
                 <Button
-                  v-can="'inventory.view'"
+                  v-can="'product.manage'"
                   :id="`variant-configure-compact-${row.variant.id}`"
                   v-tooltip.top="t('Configure')"
                   :as="configureDisabled ? 'BUTTON' : 'a'"
@@ -291,7 +291,7 @@ function onDeleteVariant(variant: ProductVariantInline) {
             </dl>
             <template v-if="row.kind === 'pending'">
               <small v-for="(error, index) in pendingErrors[row.pending.key] || []" :key="index" role="alert" class="text-red-700 wrap-anywhere dark:text-red-300">{{ error }}</small>
-              <Button v-can="'product.edit'" :label="t('Remove')" icon="fa fa-trash" text severity="danger" class="variant-delete !min-h-11 !min-w-11 self-end" :disabled="mutationDisabled" :aria-label="`${t('Remove from draft')}: ${pendingIdentity(row.pending)}`" @click="removePending(row.pending.key, $event)" />
+              <Button v-can="'product.manage'" :label="t('Remove')" icon="fa fa-trash" text severity="danger" class="variant-delete !min-h-11 !min-w-11 self-end" :disabled="mutationDisabled" :aria-label="`${t('Remove from draft')}: ${pendingIdentity(row.pending)}`" @click="removePending(row.pending.key, $event)" />
             </template>
           </li>
         </ul>
@@ -330,7 +330,7 @@ function onDeleteVariant(variant: ProductVariantInline) {
             <div class="flex items-center gap-1">
               <Button
                 v-if="data.kind === 'pending'"
-                v-can="'product.edit'"
+                v-can="'product.manage'"
                 v-tooltip.top="t('Remove from pending')"
                 icon="fa fa-trash"
                 text rounded size="large" severity="danger"
@@ -341,7 +341,7 @@ function onDeleteVariant(variant: ProductVariantInline) {
               />
               <template v-else>
                 <Button
-                  v-can="'inventory.view'"
+                  v-can="'product.manage'"
                   :id="`variant-configure-wide-${data.variant.id}`"
                   v-tooltip.top="t('Configure')"
                   :as="configureDisabled ? 'BUTTON' : 'a'"

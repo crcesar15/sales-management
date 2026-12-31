@@ -178,7 +178,7 @@ export function useMenuItems() {
           label: t("All Products"),
           icon: "fa fa-list",
           to: "products",
-          can: "product.view",
+          can: "product.manage",
           routeUrl: route("products"),
         },
         {
