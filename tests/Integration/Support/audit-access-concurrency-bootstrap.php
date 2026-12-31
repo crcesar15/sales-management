@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Database\Connection;
+use Illuminate\Foundation\Bootstrap\HandleExceptions;
 
 function auditConcurrencyDatabase(): Connection
 {
@@ -18,7 +19,22 @@ function auditConcurrencyDatabase(): Connection
         throw new RuntimeException('Expected the private, offline AUD-02 MySQL fixture.');
     }
     $app = require 'bootstrap/app.php';
-    $app->make(ConsoleKernel::class)->bootstrap();
+    $previousErrorHandler = get_error_handler();
+    $previousExceptionHandler = get_exception_handler();
+    try {
+        $app->make(ConsoleKernel::class)->bootstrap();
+    } finally {
+        $errorHandler = get_error_handler();
+        if ($errorHandler !== $previousErrorHandler && $errorHandler instanceof Closure
+            && (new ReflectionFunction($errorHandler))->getClosureThis() instanceof HandleExceptions) {
+            restore_error_handler();
+        }
+        $exceptionHandler = get_exception_handler();
+        if ($exceptionHandler !== $previousExceptionHandler && $exceptionHandler instanceof Closure
+            && (new ReflectionFunction($exceptionHandler))->getClosureThis() instanceof HandleExceptions) {
+            restore_exception_handler();
+        }
+    }
     $db = $app['db']->connection();
     if (! $app->environment('testing') || $db->getDriverName() !== 'mysql' || $db->getDatabaseName() !== 'aud02_disposable'
         || $db->getConfig('unix_socket') !== $socket || $db->getConfig('url') !== null) {
