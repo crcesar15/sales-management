@@ -25,7 +25,12 @@ final class StockAdjustmentService
     public function list(array $filters, int $perPage, User $user): LengthAwarePaginator
     {
         $query = StockAdjustment::query()
-            ->with(['productVariant.product.brand', 'store', 'user', 'batch']);
+            ->with([
+                'productVariant.product.brand',
+                'store' => fn ($store) => $store->withTrashed(),
+                'user',
+                'batch',
+            ]);
 
         if (! $user->hasRole(RolesEnum::ADMIN->value)) {
             $query->where('user_id', $user->id);
@@ -54,7 +59,7 @@ final class StockAdjustmentService
             $this->validateQuantityDirection($reason, $delta);
 
             if ($reason === AdjustmentReason::INITIAL_STOCK->value) {
-                $store = Store::query()->whereKey($storeId)->lockForUpdate()->firstOrFail();
+                $store = $this->lockActiveStore($storeId);
 
                 if ($store->opening_inventory_finalized_at !== null) {
                     throw new InvalidArgumentException('Opening inventory has already been finalized for this store.');
@@ -122,7 +127,7 @@ final class StockAdjustmentService
     public function finalizeOpeningInventory(Store $store, User $actor): Store
     {
         return DB::transaction(function () use ($store, $actor): Store {
-            $store = Store::query()->whereKey($store->id)->lockForUpdate()->firstOrFail();
+            $store = $this->lockActiveStore($store->id);
 
             if ($store->opening_inventory_finalized_at !== null) {
                 throw new InvalidArgumentException('Opening inventory has already been finalized for this store.');
@@ -150,6 +155,17 @@ final class StockAdjustmentService
             'user',
             'batch',
         ]);
+    }
+
+    private function lockActiveStore(int $storeId): Store
+    {
+        $store = Store::query()->whereKey($storeId)->lockForUpdate()->firstOrFail();
+
+        if ($store->status !== 'active') {
+            throw new InvalidArgumentException('The selected store must be active.');
+        }
+
+        return $store;
     }
 
     private function resolveBatch(
@@ -192,6 +208,7 @@ final class StockAdjustmentService
             ->where('id', $batchId)
             ->where('product_variant_id', $variantId)
             ->where('store_id', $storeId)
+            ->whereHas('store', fn ($store) => $store->where('status', 'active'))
             ->active()
             ->lockForUpdate()
             ->first();

@@ -82,6 +82,7 @@ final class StockAdjustmentController extends Controller
             $errorField = match (true) {
                 str_starts_with($e->getMessage(), 'Insufficient stock') => 'quantity_change',
                 str_starts_with($e->getMessage(), 'Opening inventory') => 'reason',
+                $e->getMessage() === 'The selected store must be active.' => 'store_id',
                 default => 'batch_id',
             };
 
@@ -112,7 +113,12 @@ final class StockAdjustmentController extends Controller
     {
         $this->authorize('view', $stockAdjustment);
 
-        $stockAdjustment->load(['productVariant.product.brand', 'store', 'user', 'batch']);
+        $stockAdjustment->load([
+            'productVariant.product.brand',
+            'store' => fn ($store) => $store->withTrashed(),
+            'user',
+            'batch',
+        ]);
 
         return Inertia::render('StockAdjustments/Show/Index', [
             'adjustment' => (new StockAdjustmentResource($stockAdjustment))->resolve(),

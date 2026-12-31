@@ -64,7 +64,7 @@ it('carries cost and lineage through repeated transfers', function () {
         'unit_cost' => '6.25', 'remaining_quantity' => 10, 'status' => 'active', 'expiry_date' => null]);
     $from = $this->store;
     foreach (range(1, 2) as $iteration) {
-        $to = Store::factory()->create();
+        $to = Store::factory()->create(['status' => 'active']);
         $transfer = StockTransfer::create(['from_store_id' => $from->id, 'to_store_id' => $to->id,
             'requested_by' => $this->admin->id, 'status' => 'received']);
         $transfer->items()->create(['product_variant_id' => $this->variant->id, 'quantity_requested' => 3,

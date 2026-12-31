@@ -23,7 +23,11 @@ final class BatchService
     public function list(array $filters = [], int $perPage = 25): LengthAwarePaginator
     {
         return Batch::query()
-            ->with(['productVariant.product.brand', 'store', 'receptionOrder'])
+            ->with([
+                'productVariant.product.brand',
+                'store' => fn ($store) => $store->withTrashed(),
+                'receptionOrder',
+            ])
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['store_id'] ?? null, fn ($q, $storeId) => $q->where('store_id', $storeId))
             ->when($filters['product_variant_id'] ?? null, fn ($q, $variantId) => $q->where('product_variant_id', $variantId))
@@ -47,7 +51,7 @@ final class BatchService
         return $batch->load([
             'productVariant.product.brand',
             'productVariant.values.option',
-            'store',
+            'store' => fn ($store) => $store->withTrashed(),
             'receptionOrder',
         ]);
     }
@@ -59,6 +63,8 @@ final class BatchService
         }
 
         DB::transaction(function () use ($batch, $notes, $actor): void {
+            $this->assertActiveStore($batch);
+
             $batch->update(['status' => 'closed']);
 
             $variant = ProductVariant::find($batch->product_variant_id);
@@ -87,6 +93,8 @@ final class BatchService
         }
 
         return DB::transaction(function () use ($batch, $data, $actor): Batch {
+            $this->assertActiveStore($batch);
+
             $batch->update($data);
 
             activity()
@@ -108,5 +116,12 @@ final class BatchService
     public function deductFIFOForTransfer(int $variantId, int $storeId, int $quantity): array
     {
         return $this->fifoStockDeductionService->deductForTransfer($variantId, $storeId, $quantity);
+    }
+
+    private function assertActiveStore(Batch $batch): void
+    {
+        if (! $batch->store()->where('status', 'active')->exists()) {
+            throw new InvalidArgumentException('The batch must belong to an active store.');
+        }
     }
 }

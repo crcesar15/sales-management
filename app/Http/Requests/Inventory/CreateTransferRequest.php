@@ -24,8 +24,8 @@ final class CreateTransferRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'from_store_id' => ['required', 'integer', Rule::exists('stores', 'id')->where('status', 'active'), 'different:to_store_id'],
-            'to_store_id' => ['required', 'integer', Rule::exists('stores', 'id')->where('status', 'active')],
+            'from_store_id' => ['required', 'integer', Rule::exists('stores', 'id')->where('status', 'active')->withoutTrashed(), 'different:to_store_id'],
+            'to_store_id' => ['required', 'integer', Rule::exists('stores', 'id')->where('status', 'active')->withoutTrashed()],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_variant_id' => ['required', 'integer', 'distinct:strict', 'exists:product_variants,id'],

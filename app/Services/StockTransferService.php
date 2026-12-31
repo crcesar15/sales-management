@@ -9,6 +9,7 @@ use App\Models\Batch;
 use App\Models\ProductVariant;
 use App\Models\StockTransfer;
 use App\Models\StockTransferItem;
+use App\Models\Store;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -37,10 +38,16 @@ final class StockTransferService
     public function list(array $filters, int $perPage, User $user): LengthAwarePaginator
     {
         $query = StockTransfer::query()
-            ->with(['fromStore', 'toStore', 'requestedBy', 'items.productVariant.product.measurementUnit']);
+            ->with([
+                'fromStore' => fn ($store) => $store->withTrashed(),
+                'toStore' => fn ($store) => $store->withTrashed(),
+                'requestedBy',
+                'items.productVariant.product.measurementUnit',
+            ]);
 
         if (! $user->hasRole(RolesEnum::ADMIN->value)) {
-            $storeIds = $user->stores()->pluck('stores.id');
+            // Archived endpoints still count for the list's existing assignment scope.
+            $storeIds = $user->stores()->withTrashed()->pluck('stores.id');
 
             $query->where(function ($q) use ($storeIds): void {
                 $q->whereIn('from_store_id', $storeIds)
@@ -62,6 +69,7 @@ final class StockTransferService
     public function createTransfer(array $data, User $actor): StockTransfer
     {
         return DB::transaction(function () use ($data, $actor): StockTransfer {
+            $this->assertActiveEndpoints($data['from_store_id'], $data['to_store_id']);
             $this->assertSourceAvailability($data['items'], $data['from_store_id']);
 
             $transfer = StockTransfer::create([
@@ -107,6 +115,8 @@ final class StockTransferService
         }
 
         DB::transaction(function () use ($transfer, $newStatus, $actor, $itemQuantities): void {
+            $this->assertActiveEndpoints($transfer->from_store_id, $transfer->to_store_id);
+
             if ($newStatus === 'picked' && $itemQuantities) {
                 $this->updateItemQuantities($transfer, $itemQuantities, 'quantity_sent');
             }
@@ -132,6 +142,8 @@ final class StockTransferService
         }
 
         DB::transaction(function () use ($transfer, $actor): void {
+            $this->assertActiveEndpoints($transfer->from_store_id, $transfer->to_store_id);
+
             app(BusinessClock::class)->lock();
             $transfer->load('items');
 
@@ -208,6 +220,15 @@ final class StockTransferService
                 ->withProperties(['reason' => $reason])
                 ->log('cancelled');
         });
+    }
+
+    private function assertActiveEndpoints(int $fromStoreId, int $toStoreId): void
+    {
+        $storeIds = array_unique([$fromStoreId, $toStoreId]);
+
+        if (Store::query()->whereKey($storeIds)->where('status', 'active')->count() !== count($storeIds)) {
+            throw new InvalidArgumentException('The source and destination stores must be active.');
+        }
     }
 
     private function validateTransition(string $from, string $to): void

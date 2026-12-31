@@ -84,7 +84,12 @@ final class StockTransferController extends Controller
     {
         $this->authorize(PermissionsEnum::STOCK_TRANSFERS_VIEW);
 
-        $stockTransfer->load(['fromStore', 'toStore', 'requestedBy', 'items.productVariant.product.measurementUnit']);
+        $stockTransfer->load([
+            'fromStore' => fn ($store) => $store->withTrashed(),
+            'toStore' => fn ($store) => $store->withTrashed(),
+            'requestedBy',
+            'items.productVariant.product.measurementUnit',
+        ]);
 
         return Inertia::render('StockTransfers/Show/Index', [
             'transfer' => (new StockTransferResource($stockTransfer))->resolve(),

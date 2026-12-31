@@ -17,6 +17,7 @@ use App\Models\StockTransfer;
 use App\Models\StockTransferItem;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\BusinessClock;
 use Spatie\Activitylog\Models\Activity;
 
 use function Pest\Laravel\actingAs;
@@ -244,7 +245,8 @@ it('rejects a transfer quantity above the source store availability', function (
 });
 
 it('excludes expired batches from source store availability', function () {
-    createAvailableBatch($this->variant, $this->storeA, 5, ['expiry_date' => today()->subDay()->toDateString()]);
+    $expiredDate = app(BusinessClock::class)->localNow()->subDay()->toDateString();
+    createAvailableBatch($this->variant, $this->storeA, 5, ['expiry_date' => $expiredDate]);
 
     actingAs($this->admin)
         ->post(route('stock-transfers.store'), [
@@ -448,7 +450,8 @@ it('completing a transfer deducts source batches and preserves batch metadata at
 });
 
 it('cannot complete a transfer with stock that has expired since it was requested', function () {
-    createAvailableBatch($this->variant, $this->storeA, 5, ['expiry_date' => today()->subDay()->toDateString()]);
+    $expiredDate = app(BusinessClock::class)->localNow()->subDay()->toDateString();
+    createAvailableBatch($this->variant, $this->storeA, 5, ['expiry_date' => $expiredDate]);
 
     $transfer = StockTransfer::create([
         'from_store_id' => $this->storeA->id,
