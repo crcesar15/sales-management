@@ -1,109 +1,94 @@
 <script setup lang="ts">
-import { Card, Checkbox, Badge, IconField, InputIcon, InputText } from "primevue";
+import { computed } from "vue";
+import { Card, Checkbox, IconField, InputIcon, InputText } from "primevue";
 import { useI18n } from "vue-i18n";
-import type { PermissionCategoryRow } from "@/Types/permission-types";
+import type { PermissionCategoryRow, PermissionItem } from "@app-types/permission-types";
 
-defineProps<{
+const props = defineProps<{
   matrix: PermissionCategoryRow[];
-  searchQuery: string;
-  totalPermissions: number;
-  totalEnabled: number;
-  isAllSelected: boolean | null;
-  isCategoryAllSelected: (category: string) => boolean | null;
-  getCategoryEnabledCount: (category: string) => number;
+  visibleRows: PermissionCategoryRow[];
+  disabled: boolean;
+  error?: string;
 }>();
-
-const emit = defineEmits<{
-  (e: "update:searchQuery", value: string): void;
-  (e: "toggle-permission", category: string, permissionName: string): void;
-  (e: "toggle-category-all", category: string, enabled: boolean): void;
-  (e: "toggle-all", enabled: boolean): void;
-}>();
-
+const emit = defineEmits<{ change: [names: string[], enabled: boolean] }>();
+const searchQuery = defineModel<string>("searchQuery", { required: true });
 const { t } = useI18n();
+
+const allItems = computed(() => props.matrix.flatMap(row => row.permissions));
+const visibleItems = computed(() => props.visibleRows.flatMap(row => row.permissions));
+const selectedCount = computed(() => allItems.value.filter(item => item.enabled).length);
+const filtering = computed(() => searchQuery.value.trim() !== "");
+const globalLabel = computed(() => t(filtering.value ? "All permissions (including hidden)" : "All permissions"));
+const bulkActions = computed(() => [
+  { id: "role-permissions-all", label: globalLabel.value, items: allItems.value },
+  ...(filtering.value ? [{ id: "role-permissions-visible", label: t("Select visible permissions"), items: visibleItems.value }] : []),
+]);
+
+const allSelected = (items: PermissionItem[]) => items.length > 0 && items.every(item => item.enabled);
+const partiallySelected = (items: PermissionItem[]) => !allSelected(items) && items.some(item => item.enabled);
+const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("change", items.map(item => item.name), enabled);
 </script>
 
 <template>
   <Card>
+    <template #title><h2 class="m-0 text-xl font-semibold">{{ t('Permissions') }}</h2></template>
     <template #content>
-      <!-- Toolbar -->
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div class="flex items-center gap-3">
-          <Checkbox
-            :model-value="isAllSelected === true"
-            :indeterminate="isAllSelected === null"
-            binary
-            input-id="global-select-all"
-            @update:model-value="emit('toggle-all', $event)"
-          />
-          <label for="global-select-all" class="font-semibold uppercase text-sm cursor-pointer">{{ t("Select All") }}</label>
-          <Badge
-            :value="`${totalEnabled} / ${totalPermissions}`"
-            :severity="totalEnabled === totalPermissions && totalPermissions > 0 ? 'primary' : 'secondary'"
-          />
+      <div class="grid min-w-0 gap-3">
+        <div class="grid gap-2">
+          <label for="role-permissions-filter" class="font-medium">{{ t('Filter permissions') }}</label>
+          <IconField>
+            <InputIcon class="fa fa-search" />
+            <InputText
+              id="role-permissions-filter" v-model="searchQuery" fluid :invalid="!!error" :aria-invalid="!!error"
+              :aria-describedby="error ? 'role-permissions-error' : undefined" class="min-w-0"
+            />
+          </IconField>
+          <p v-if="error" id="role-permissions-error" role="alert" class="m-0 flex items-baseline gap-2 text-sm text-red-700 dark:text-red-300">
+            <i class="fa fa-circle-exclamation" aria-hidden="true" />{{ error }}
+          </p>
         </div>
-        <IconField icon-position="left">
-          <InputIcon class="fa fa-search" />
-          <InputText
-            :model-value="searchQuery"
-            :placeholder="t('Filter...')"
-            @update:model-value="emit('update:searchQuery', $event ?? '')"
-          />
-        </IconField>
-      </div>
-
-      <!-- Permission Table -->
-      <div class="overflow-x-auto">
-        <table class="w-full">
-          <tbody>
-            <tr
-              v-for="row in matrix"
-              :key="row.category"
-              class="border-b border-surface-200 dark:border-surface-700 hover:bg-surface-50 dark:hover:bg-surface-800 transition-colors duration-150"
-            >
-              <!-- Category cell -->
-              <td class="py-3 pe-4 whitespace-nowrap align-center">
-                <div class="flex items-center gap-2">
+        <p class="m-0 text-sm text-surface-600 dark:text-surface-300" role="status">
+          {{ t('{selected} of {total} permissions selected', { selected: selectedCount, total: allItems.length }) }}
+        </p>
+        <div class="flex flex-wrap gap-x-5">
+          <label v-for="action in bulkActions" :key="action.id" :for="action.id" class="flex min-h-11 items-center gap-2">
+            <Checkbox
+              :input-id="action.id" binary :model-value="allSelected(action.items)" :indeterminate="partiallySelected(action.items)"
+              :disabled="disabled || !action.items.length" @update:model-value="changeSelection(action.items, $event)"
+            />
+            <span>{{ action.label }}</span>
+          </label>
+        </div>
+        <p v-if="!visibleRows.length" class="m-0 text-sm text-surface-600 dark:text-surface-300">
+          {{ t(filtering ? 'No permissions match the filter.' : 'No permissions available.') }}
+        </p>
+        <div v-else class="divide-y divide-surface-200 border-t border-surface-200 dark:divide-surface-700 dark:border-surface-700">
+          <section v-for="row in visibleRows" :key="row.category" class="min-w-0 py-3" :aria-labelledby="`role-category-${row.permissions[0].id}`">
+            <h3 :id="`role-category-${row.permissions[0].id}`" class="m-0 font-semibold first-letter:uppercase">{{ t(row.category) }}</h3>
+            <label :for="`role-bulk-${row.permissions[0].id}`" class="flex min-h-11 w-fit items-center gap-2">
+              <Checkbox
+                :input-id="`role-bulk-${row.permissions[0].id}`" binary :model-value="allSelected(row.permissions)"
+                :indeterminate="partiallySelected(row.permissions)" :disabled="disabled" @update:model-value="changeSelection(row.permissions, $event)"
+              />
+              {{ t(filtering ? 'Select visible permissions in {category}' : 'Select all in {category}', { category: t(row.category) }) }}
+            </label>
+            <div class="flex flex-wrap gap-x-5">
+              <div v-for="permission in row.permissions" :key="permission.id" :class="{ 'w-full': permission.name === 'product.manage' }">
+                <label :for="`perm-${permission.name}`" class="flex min-h-11 w-fit items-center gap-2">
                   <Checkbox
-                    :model-value="isCategoryAllSelected(row.category) === true"
-                    :indeterminate="isCategoryAllSelected(row.category) === null"
-                    binary
-                    :input-id="`cat-${row.category}`"
-                    @update:model-value="emit('toggle-category-all', row.category, $event)"
+                    :input-id="`perm-${permission.name}`" binary :model-value="permission.enabled" :disabled="disabled"
+                    :pt="permission.name === 'product.manage' ? { input: { 'aria-describedby': 'product-manage-description' } } : undefined"
+                    @update:model-value="emit('change', [permission.name], $event)"
                   />
-                  <label :for="`cat-${row.category}`" class="uppercase font-bold text-sm cursor-pointer">{{ t(row.category) }}</label>
-                  <Badge
-                    :value="getCategoryEnabledCount(row.category)"
-                    :severity="
-                      getCategoryEnabledCount(row.category) === row.permissions.length && row.permissions.length > 0
-                        ? 'primary'
-                        : 'secondary'
-                    "
-                  />
-                </div>
-              </td>
-              <!-- Permissions cell -->
-              <td class="py-3 ps-4">
-                <div class="flex flex-wrap gap-x-5 gap-y-2">
-                  <label
-                    v-for="perm in row.permissions"
-                    :key="perm.name"
-                    :for="`perm-${perm.name}`"
-                    class="flex items-center gap-2 cursor-pointer min-h-[44px]"
-                  >
-                    <Checkbox
-                      :model-value="perm.enabled"
-                      binary
-                      :input-id="`perm-${perm.name}`"
-                      @update:model-value="emit('toggle-permission', row.category, perm.name)"
-                    />
-                    <span class="text-sm first-letter:uppercase">{{ t(perm.displayName) }}</span>
-                  </label>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  <span class="wrap-anywhere">{{ permission.displayName }}</span>
+                </label>
+                <p v-if="permission.name === 'product.manage'" id="product-manage-description" class="mb-2 mt-0 text-sm text-surface-600 dark:text-surface-300">
+                  {{ t('Product management permission explanation') }}
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
     </template>
   </Card>

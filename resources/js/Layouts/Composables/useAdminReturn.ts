@@ -10,6 +10,8 @@ import type { VariantLocationStore } from "@app-types/inventory-variant-types";
 import type { SalesOrderResponse, StoreOption } from "@app-types/sales-order-types";
 
 const users = { component: "Users/Index", name: "users", permission: "user.view" };
+const roles = { component: "Roles/Index", name: "roles", permission: "role.view" };
+const rolePages = { create: "Roles/Create/Index", edit: "Roles/Edit/Index" };
 const stores = { component: "Stores/Index", name: "stores", permission: "store.view" };
 const storePages = { create: "Stores/Create/Index", edit: "Stores/Edit/Index" };
 const products = { component: "Products/Index", name: "products", permission: "product.manage" };
@@ -24,6 +26,8 @@ const salesPages = { create: "SalesOrders/Create/Index", edit: "SalesOrders/Edit
 const listByPage: Record<string, typeof products> = {
   "Users/Create/Index": users,
   "Users/Edit/Index": users,
+  [rolePages.create]: roles,
+  [rolePages.edit]: roles,
   [storePages.create]: stores,
   [storePages.edit]: stores,
   "Products/Create/Index": products,
@@ -44,6 +48,7 @@ const listByPage: Record<string, typeof products> = {
 const origins: Record<string, { permission?: string; destinations: string[] }> = {
   "Dashboard/Index": { destinations: ["Inventory/Alerts/Index", "Inventory/Show/Index"] },
   [users.component]: { permission: users.permission, destinations: ["Users/Create/Index", "Users/Edit/Index"] },
+  [roles.component]: { permission: roles.permission, destinations: [rolePages.create, rolePages.edit] },
   [stores.component]: { permission: stores.permission, destinations: [storePages.create, storePages.edit] },
   [products.component]: { permission: products.permission, destinations: ["Products/Create/Index", "Products/Edit/Index", "Inventory/Show/Index"] },
   "Products/Edit/Index": { permission: products.permission, destinations: ["Inventory/Show/Index"] },

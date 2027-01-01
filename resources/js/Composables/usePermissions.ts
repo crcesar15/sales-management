@@ -1,133 +1,46 @@
-import { computed, ref } from "vue";
-import type { RawPermission, PermissionItem, PermissionCategoryRow } from "@/Types/permission-types";
+import { computed, shallowRef } from "vue";
+import { useI18n } from "vue-i18n";
+import type { RawPermission, PermissionItem, PermissionCategoryRow } from "@app-types/permission-types";
 
 export function usePermissions(rawPermissions: RawPermission[], initiallyEnabled: string[] = []) {
-  const matrix = ref<PermissionCategoryRow[]>(buildMatrix(rawPermissions, initiallyEnabled));
+  const { t } = useI18n();
+  const searchQuery = shallowRef("");
+  const initial = new Set(initiallyEnabled);
+  const selected = shallowRef(initial);
 
-  // Search / filter
-  const searchQuery = ref("");
-
-  const filteredMatrix = computed(() => {
-    if (!searchQuery.value) return matrix.value;
-    const q = searchQuery.value.toLowerCase();
-    return matrix.value.filter(
-      (row) =>
-        row.category.toLowerCase().includes(q) ||
-        row.permissions.some((p) => p.displayName.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)),
-    );
-  });
-
-  // Enabled permission names (for form submission)
-  const enabledPermissionNames = computed(() => {
-    const names: string[] = [];
-    matrix.value.forEach((row) => {
-      row.permissions.forEach((perm) => {
-        if (perm.enabled) names.push(perm.name);
-      });
-    });
-    return names;
-  });
-
-  // Summary counts
-  const totalPermissions = computed(() => {
-    let count = 0;
-    matrix.value.forEach((row) => {
-      count += row.permissions.length;
-    });
-    return count;
-  });
-
-  const totalEnabled = computed(() => enabledPermissionNames.value.length);
-
-  // Toggle a single permission
-  function togglePermission(category: string, permissionName: string) {
-    const row = matrix.value.find((r) => r.category === category);
-    if (!row) return;
-    const perm = row.permissions.find((p) => p.name === permissionName);
-    if (perm) perm.enabled = !perm.enabled;
-  }
-
-  // Toggle all in a category row
-  function toggleCategoryAll(category: string, enabled: boolean) {
-    const row = matrix.value.find((r) => r.category === category);
-    if (!row) return;
-    row.permissions.forEach((perm) => {
-      perm.enabled = enabled;
-    });
-  }
-
-  // Get category selection state: true (all), false (none), null (mixed)
-  function isCategoryAllSelected(category: string): boolean | null {
-    const row = matrix.value.find((r) => r.category === category);
-    if (!row || row.permissions.length === 0) return false;
-    const enabledCount = row.permissions.filter((p) => p.enabled).length;
-    if (enabledCount === 0) return false;
-    if (enabledCount === row.permissions.length) return true;
-    return null;
-  }
-
-  // Count enabled permissions in a category
-  function getCategoryEnabledCount(category: string): number {
-    const row = matrix.value.find((r) => r.category === category);
-    if (!row) return 0;
-    return row.permissions.filter((p) => p.enabled).length;
-  }
-
-  // Toggle all globally
-  function toggleAll(enabled: boolean) {
-    matrix.value.forEach((row) => {
-      row.permissions.forEach((perm) => {
-        perm.enabled = enabled;
-      });
-    });
-  }
-
-  // Global selection state
-  const isAllSelected = computed<boolean | null>(() => {
-    const total = totalPermissions.value;
-    if (total === 0) return false;
-    const enabled = totalEnabled.value;
-    if (enabled === 0) return false;
-    if (enabled === total) return true;
-    return null;
-  });
-
-  return {
-    matrix,
-    filteredMatrix,
-    searchQuery,
-    enabledPermissionNames,
-    totalPermissions,
-    totalEnabled,
-    togglePermission,
-    toggleCategoryAll,
-    isCategoryAllSelected,
-    getCategoryEnabledCount,
-    toggleAll,
-    isAllSelected,
-  };
-}
-
-function buildMatrix(raw: RawPermission[], enabledNames: string[]): PermissionCategoryRow[] {
-  const grouped = new Map<string, PermissionItem[]>();
-
-  for (const p of raw) {
-    const action = p.name.includes(".") ? p.name.split(".").slice(1).join(".") : p.name;
-
-    if (!grouped.has(p.category)) {
-      grouped.set(p.category, []);
+  const matrix = computed(() => {
+    const grouped = new Map<string, PermissionItem[]>();
+    for (const permission of rawPermissions) {
+      const action = permission.name.split(".").slice(1).join(".") || permission.name;
+      const label = permission.name === "product.manage" ? "Manage product catalog" : action.charAt(0).toUpperCase() + action.slice(1);
+      const items = grouped.get(permission.category) ?? [];
+      items.push({ ...permission, displayName: t(label), enabled: selected.value.has(permission.name) });
+      grouped.set(permission.category, items);
     }
-
-    grouped.get(p.category)?.push({
-      id: p.id,
-      name: p.name,
-      displayName: action,
-      enabled: enabledNames.includes(p.name),
+    return Array.from(grouped, ([category, permissions]): PermissionCategoryRow => ({ category, permissions }));
+  });
+  const filteredMatrix = computed(() => {
+    const query = searchQuery.value.trim().toLocaleLowerCase();
+    if (!query) return matrix.value;
+    const matches = (value: string) => value.toLocaleLowerCase().includes(query);
+    return matrix.value.flatMap(row => {
+      if (matches(row.category) || matches(t(row.category))) return [row];
+      const permissions = row.permissions.filter(item => matches(item.name) || matches(item.displayName));
+      return permissions.length ? [{ ...row, permissions }] : [];
     });
+  });
+
+  const enabledPermissionNames = computed(() => rawPermissions.filter(item => selected.value.has(item.name)).map(item => item.name));
+  const changed = computed(() => selected.value.size !== initial.size || [...selected.value].some(name => !initial.has(name)));
+
+  function setPermissions(names: string[], enabled: boolean) {
+    const next = new Set(selected.value);
+    for (const name of names) {
+      if (enabled) next.add(name);
+      else next.delete(name);
+    }
+    selected.value = next;
   }
 
-  return Array.from(grouped.entries()).map(([category, permissions]) => ({
-    category,
-    permissions,
-  }));
+  return { searchQuery, matrix, filteredMatrix, enabledPermissionNames, changed, setPermissions };
 }
