@@ -66,3 +66,19 @@ it('projects protected and occupied rows separately from the shared Roles resour
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('protectedRole', false));
 });
+
+it('preserves zero as a literal Roles search term', function () {
+    $actor = User::factory()->create()->assignRole(RolesEnum::ADMIN);
+    $match = Role::create(['name' => 'Warehouse 0']);
+    Role::create(['name' => 'Warehouse 5']);
+
+    actingAs($actor)
+        ->get(route('roles', ['filter' => '0']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Roles/Index')
+            ->where('filters.filter', '0')
+            ->where('roles.meta.total', 1)
+            ->has('roles.data', 1)
+            ->where('roles.data.0.id', $match->id));
+});

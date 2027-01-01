@@ -2,11 +2,12 @@
 import { computed } from "vue";
 import { Card, Checkbox, IconField, InputIcon, InputText } from "primevue";
 import { useI18n } from "vue-i18n";
-import type { PermissionCategoryRow, PermissionItem } from "@app-types/permission-types";
+import type { PermissionItem } from "@app-types/permission-types";
+import type { RolePermissionCategoryRow } from "@composables/usePermissions";
 
 const props = defineProps<{
-  matrix: PermissionCategoryRow[];
-  visibleRows: PermissionCategoryRow[];
+  matrix: RolePermissionCategoryRow[];
+  visibleRows: RolePermissionCategoryRow[];
   disabled: boolean;
   error?: string;
   lockedPermissions: ReadonlySet<string>;
@@ -66,13 +67,13 @@ const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("cha
         </p>
         <div v-else class="divide-y divide-surface-200 border-t border-surface-200 dark:divide-surface-700 dark:border-surface-700">
           <section v-for="row in visibleRows" :key="row.category" class="min-w-0 py-3" :aria-labelledby="`role-category-${row.permissions[0].id}`">
-            <h3 :id="`role-category-${row.permissions[0].id}`" class="m-0 font-semibold first-letter:uppercase">{{ t(row.category) }}</h3>
+            <h3 :id="`role-category-${row.permissions[0].id}`" class="m-0 font-semibold first-letter:uppercase">{{ row.categoryLabel }}</h3>
             <label :for="`role-bulk-${row.permissions[0].id}`" class="flex min-h-11 w-fit items-center gap-2">
               <Checkbox
                 :input-id="`role-bulk-${row.permissions[0].id}`" binary :model-value="allSelected(row.permissions)"
                 :indeterminate="partiallySelected(row.permissions)" :disabled="disabled || !editable(row.permissions).length" @update:model-value="changeSelection(row.permissions, $event)"
               />
-              {{ t(filtering ? 'Select visible permissions in {category}' : 'Select all in {category}', { category: t(row.category) }) }}
+              {{ t(filtering ? 'Select visible permissions in {category}' : 'Select all in {category}', { category: row.categoryLabel }) }}
             </label>
             <div class="flex flex-wrap gap-x-5">
               <div v-for="permission in row.permissions" :key="permission.id" :class="{ 'w-full': permission.name === 'product.manage' }">

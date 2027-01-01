@@ -74,6 +74,30 @@ test('filtered permission actions affect only visible grants and product managem
   await expect(page.getByRole('cell', { name: 'Browser Catalog Role', exact: true })).toBeVisible();
 });
 
+test('Spanish matrix labels agree with localized and raw permission search', async ({ page }) => {
+  await openCreate(page);
+  const batches = page.getByRole('region', { name: 'Lotes', exact: true });
+  for (const term of ['batches', 'Lotes']) {
+    await filter(page).fill(term);
+    await expect(batches.getByRole('heading', { name: 'Lotes', exact: true })).toBeVisible();
+    await expect(batches.getByRole('checkbox', { name: 'Seleccionar permisos visibles de Lotes', exact: true })).toBeVisible();
+    await expect(batches.getByRole('checkbox', { name: 'Ajustar', exact: true })).not.toBeChecked();
+  }
+  for (const term of ['stock.adjust', 'Ajustar']) {
+    await filter(page).fill(term);
+    await expect(batches.getByRole('checkbox', { name: 'Ajustar', exact: true })).toBeVisible();
+  }
+  for (const [term, label] of [
+    ['role.create', 'Crear'],
+    ['dashboard.profit.view', 'Ver rentabilidad'],
+    ['sales.view_all', 'Ver todo'],
+    ['sales.correct_receipt', 'Corregir recibo'],
+  ] as const) {
+    await filter(page).fill(term);
+    await expect(page.getByRole('checkbox', { name: label, exact: true })).toBeVisible();
+  }
+});
+
 test('edit preserves the rejected draft and returns to the exact applied Roles query', async ({ page }) => {
   await signIn(page);
   await page.goto('/roles?filter=salesman');

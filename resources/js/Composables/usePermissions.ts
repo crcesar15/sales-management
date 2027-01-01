@@ -2,8 +2,14 @@ import { computed, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RawPermission, PermissionItem, PermissionCategoryRow } from "@app-types/permission-types";
 
+export type RolePermissionCategoryRow = PermissionCategoryRow & { categoryLabel: string };
+
 export function usePermissions(rawPermissions: RawPermission[], initiallyEnabled: string[] = []) {
-  const { t } = useI18n();
+  const { t, te } = useI18n();
+  const roleLabel = (kind: "category" | "action", value: string, fallback: string) => {
+    const key = `Role permission ${kind}: ${value}`;
+    return t(te(key) ? key : fallback);
+  };
   const searchQuery = shallowRef("");
   const initial = new Set(initiallyEnabled);
   const selected = shallowRef(initial);
@@ -12,19 +18,23 @@ export function usePermissions(rawPermissions: RawPermission[], initiallyEnabled
     const grouped = new Map<string, PermissionItem[]>();
     for (const permission of rawPermissions) {
       const action = permission.name.split(".").slice(1).join(".") || permission.name;
-      const label = permission.name === "product.manage" ? "Manage product catalog" : action.charAt(0).toUpperCase() + action.slice(1);
+      const displayName = permission.name === "product.manage"
+        ? t("Manage product catalog")
+        : roleLabel("action", action, action.charAt(0).toUpperCase() + action.slice(1));
       const items = grouped.get(permission.category) ?? [];
-      items.push({ ...permission, displayName: t(label), enabled: selected.value.has(permission.name) });
+      items.push({ ...permission, displayName, enabled: selected.value.has(permission.name) });
       grouped.set(permission.category, items);
     }
-    return Array.from(grouped, ([category, permissions]): PermissionCategoryRow => ({ category, permissions }));
+    return Array.from(grouped, ([category, permissions]): RolePermissionCategoryRow => ({
+      category, categoryLabel: roleLabel("category", category, category), permissions,
+    }));
   });
   const filteredMatrix = computed(() => {
     const query = searchQuery.value.trim().toLocaleLowerCase();
     if (!query) return matrix.value;
     const matches = (value: string) => value.toLocaleLowerCase().includes(query);
     return matrix.value.flatMap(row => {
-      if (matches(row.category) || matches(t(row.category))) return [row];
+      if (matches(row.category) || matches(row.categoryLabel)) return [row];
       const permissions = row.permissions.filter(item => matches(item.name) || matches(item.displayName));
       return permissions.length ? [{ ...row, permissions }] : [];
     });

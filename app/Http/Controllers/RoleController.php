@@ -29,11 +29,14 @@ final class RoleController extends Controller
     {
         $this->authorize(PermissionsEnum::ROLES_VIEW->value, auth()->user());
 
+        $filter = request()->string('filter')->value();
+        $filter = $filter === '' ? null : $filter;
+
         $roles = $this->roleService->list(
             orderBy: request()->string('order_by', 'name')->value(),
             orderDirection: request()->string('order_direction', 'asc')->value(),
             perPage: request()->integer('per_page', 10),
-            filter: request()->string('filter')->value() ?: null,
+            filter: $filter,
         );
 
         $roleStates = $this->roleService->listStates($roles);
@@ -42,7 +45,7 @@ final class RoleController extends Controller
             'roles' => new RoleCollection($roles),
             'roleStates' => (object) $roleStates,
             'filters' => [
-                'filter' => request()->string('filter')->value() ?: null,
+                'filter' => $filter,
                 'order_by' => request()->string('order_by', 'name')->value(),
                 'order_direction' => request()->string('order_direction', 'asc')->value(),
                 'per_page' => request()->integer('per_page', 10),
