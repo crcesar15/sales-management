@@ -8,7 +8,6 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Database\Connection;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
 
@@ -64,9 +63,8 @@ it('coordinates overlapping role and user writes and attributes the resulting me
     if (! Role::query()->exists()) {
         (new RoleSeeder)->run();
     }
-    if (! Permission::query()->exists()) {
-        (new PermissionSeeder)->run();
-    }
+    // Migrations can register individual permissions before this fixture is seeded.
+    (new PermissionSeeder)->run();
     $roleEditor = User::factory()->create();
     $roleEditor->givePermissionTo(PermissionsEnum::ROLES_EDIT);
     $userEditor = User::factory()->create();
