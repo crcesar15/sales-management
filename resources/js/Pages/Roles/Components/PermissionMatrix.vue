@@ -9,6 +9,7 @@ const props = defineProps<{
   visibleRows: PermissionCategoryRow[];
   disabled: boolean;
   error?: string;
+  lockedPermissions: ReadonlySet<string>;
 }>();
 const emit = defineEmits<{ change: [names: string[], enabled: boolean] }>();
 const searchQuery = defineModel<string>("searchQuery", { required: true });
@@ -24,9 +25,10 @@ const bulkActions = computed(() => [
   ...(filtering.value ? [{ id: "role-permissions-visible", label: t("Select visible permissions"), items: visibleItems.value }] : []),
 ]);
 
+const editable = (items: PermissionItem[]) => items.filter(item => !props.lockedPermissions.has(item.name));
 const allSelected = (items: PermissionItem[]) => items.length > 0 && items.every(item => item.enabled);
 const partiallySelected = (items: PermissionItem[]) => !allSelected(items) && items.some(item => item.enabled);
-const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("change", items.map(item => item.name), enabled);
+const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("change", editable(items).map(item => item.name), enabled);
 </script>
 
 <template>
@@ -54,7 +56,7 @@ const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("cha
           <label v-for="action in bulkActions" :key="action.id" :for="action.id" class="flex min-h-11 items-center gap-2">
             <Checkbox
               :input-id="action.id" binary :model-value="allSelected(action.items)" :indeterminate="partiallySelected(action.items)"
-              :disabled="disabled || !action.items.length" @update:model-value="changeSelection(action.items, $event)"
+              :disabled="disabled || !editable(action.items).length" @update:model-value="changeSelection(action.items, $event)"
             />
             <span>{{ action.label }}</span>
           </label>
@@ -68,7 +70,7 @@ const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("cha
             <label :for="`role-bulk-${row.permissions[0].id}`" class="flex min-h-11 w-fit items-center gap-2">
               <Checkbox
                 :input-id="`role-bulk-${row.permissions[0].id}`" binary :model-value="allSelected(row.permissions)"
-                :indeterminate="partiallySelected(row.permissions)" :disabled="disabled" @update:model-value="changeSelection(row.permissions, $event)"
+                :indeterminate="partiallySelected(row.permissions)" :disabled="disabled || !editable(row.permissions).length" @update:model-value="changeSelection(row.permissions, $event)"
               />
               {{ t(filtering ? 'Select visible permissions in {category}' : 'Select all in {category}', { category: t(row.category) }) }}
             </label>
@@ -76,11 +78,12 @@ const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("cha
               <div v-for="permission in row.permissions" :key="permission.id" :class="{ 'w-full': permission.name === 'product.manage' }">
                 <label :for="`perm-${permission.name}`" class="flex min-h-11 w-fit items-center gap-2">
                   <Checkbox
-                    :input-id="`perm-${permission.name}`" binary :model-value="permission.enabled" :disabled="disabled"
+                    :input-id="`perm-${permission.name}`" binary :model-value="permission.enabled" :disabled="disabled || lockedPermissions.has(permission.name)"
                     :pt="permission.name === 'product.manage' ? { input: { 'aria-describedby': 'product-manage-description' } } : undefined"
                     @update:model-value="emit('change', [permission.name], $event)"
                   />
                   <span class="wrap-anywhere">{{ permission.displayName }}</span>
+                  <i v-if="lockedPermissions.has(permission.name)" class="fa fa-lock" aria-hidden="true" />
                 </label>
                 <p v-if="permission.name === 'product.manage'" id="product-manage-description" class="mb-2 mt-0 text-sm text-surface-600 dark:text-surface-300">
                   {{ t('Product management permission explanation') }}

@@ -3,12 +3,13 @@ export interface RoleEditorUser {
   id: number;
   full_name: string;
   email: string;
+  status?: string;
 }
 </script>
 
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
-import { AutoComplete, Avatar, Badge, Button, Card, InputText, useToast } from "primevue";
+import { AutoComplete, Avatar, Badge, Button, Card, InputText, Tag, useToast } from "primevue";
 import { router } from "@inertiajs/vue3";
 import { useI18n } from "vue-i18n";
 import { useForm } from "vee-validate";
@@ -24,6 +25,7 @@ import PermissionMatrix from "./PermissionMatrix.vue";
 
 const props = defineProps<{
   role?: RoleResponse;
+  protectedRole?: boolean;
   permissions?: string[];
   availablePermissions: RawPermission[];
   availableUsers: RoleEditorUser[];
@@ -39,6 +41,7 @@ const { handleSubmit, errors, defineField, setErrors, meta, isSubmitting, submit
 });
 const [name, nameAttrs] = defineField("name");
 const { matrix, filteredMatrix, searchQuery, enabledPermissionNames, changed, setPermissions } = usePermissions(props.availablePermissions, props.permissions);
+const lockedPermissions = computed(() => new Set(props.protectedRole ? props.permissions : []));
 const assigned = shallowRef([...(props.assignedUsers ?? [])]);
 const originalIds = new Set(assigned.value.map(user => user.id));
 const membershipChanged = computed(() => assigned.value.length !== originalIds.size || assigned.value.some(user => !originalIds.has(user.id)));
@@ -98,7 +101,11 @@ watch([busy, focusId], ([pending, id]) => {
 
 const validateAndSubmit = handleSubmit(values => {
   saving.value = true;
-  const payload = { ...values, permissions: enabledPermissionNames.value, users: assigned.value.map(user => user.id) };
+  const payload = {
+    name: props.protectedRole && props.role ? props.role.name : values.name,
+    permissions: [...new Set([...lockedPermissions.value, ...enabledPermissionNames.value])],
+    users: assigned.value.map(user => user.id),
+  };
   const requestFailed = () => {
     formError.value = t("Could not save the role. Your changes are still here.");
     return false;
@@ -131,11 +138,14 @@ function submit() {
         <template #title><h2 class="m-0 text-xl font-semibold">{{ t('Role details') }}</h2></template>
         <template #content>
           <div class="grid gap-2">
-            <label for="role-name" class="font-medium">{{ t('Name') }} <span aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
+            <label for="role-name" class="font-medium">{{ t('Name') }} <span v-if="!protectedRole" aria-hidden="true" class="text-red-700 dark:text-red-300">*</span></label>
             <InputText
-              id="role-name" v-model="name" v-bind="nameAttrs" autocomplete="off" required :disabled="saving" :invalid="!!nameError"
-              :aria-invalid="!!nameError" :aria-describedby="nameError ? 'role-name-error' : undefined" fluid class="min-w-0"
+              id="role-name" v-model="name" v-bind="nameAttrs" autocomplete="off" :required="!protectedRole" :readonly="protectedRole" :disabled="saving" :invalid="!!nameError"
+              :aria-invalid="!!nameError" :aria-describedby="nameError ? 'role-name-error' : protectedRole ? 'protected-role-note' : undefined" fluid class="min-w-0"
             />
+            <p v-if="protectedRole" id="protected-role-note" class="m-0 flex items-baseline gap-2 text-sm text-surface-600 dark:text-surface-300">
+              <i class="fa fa-lock" aria-hidden="true" />{{ t('The name and existing permissions are locked. You can add permissions and manage members.') }}
+            </p>
             <p v-if="nameError" id="role-name-error" role="alert" class="m-0 flex items-baseline gap-2 text-sm text-red-700 dark:text-red-300">
               <i class="fa fa-circle-exclamation" aria-hidden="true" />{{ t(nameError) }}
             </p>
@@ -144,8 +154,8 @@ function submit() {
       </Card>
       <PermissionMatrix
         v-model:search-query="searchQuery" :matrix="matrix" :visible-rows="filteredMatrix" :disabled="busy"
-        :error="permissionsError ? t(permissionsError) : undefined"
-        @change="(names, enabled) => { setPermissions(names, enabled); permissionsError = undefined; }"
+        :error="permissionsError ? t(permissionsError) : undefined" :locked-permissions="lockedPermissions"
+        @change="(names, enabled) => { setPermissions(names.filter(name => !lockedPermissions.has(name)), enabled); permissionsError = undefined; }"
       />
       <Card>
         <template #title>
@@ -172,7 +182,10 @@ function submit() {
             <ul v-else class="m-0 list-none divide-y divide-surface-200 p-0 dark:divide-surface-700">
               <li v-for="user in assigned" :key="user.id" class="flex min-w-0 items-center gap-3 py-2">
                 <Avatar :label="user.full_name.charAt(0).toUpperCase()" aria-hidden="true" shape="circle" />
-                <span class="min-w-0 flex-1 wrap-anywhere">{{ user.full_name }}</span>
+                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span class="wrap-anywhere">{{ user.full_name }}</span>
+                  <Tag v-if="user.status === 'active' || user.status === 'inactive'" :value="t(user.status === 'active' ? 'Active' : 'Inactive')" severity="secondary" />
+                </div>
                 <Button
                   type="button" icon="fa fa-trash" :aria-label="t('Remove {user}', { user: user.full_name })" :disabled="busy"
                   class="min-h-11 min-w-11" text rounded severity="danger" @click="removeUser(user.id)"

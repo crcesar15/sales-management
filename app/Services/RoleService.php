@@ -8,6 +8,7 @@ use App\Enums\RolesEnum;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Spatie\Permission\Models\Permission;
@@ -53,13 +54,47 @@ final class RoleService
     }
 
     /**
+     * @param  LengthAwarePaginator<int, Role>  $roles
+     * @return array<int, array{protected: bool, occupied: bool}>
+     */
+    public function listStates(LengthAwarePaginator $roles): array
+    {
+        $keys = array_map(fn (Role $role) => $role->getKey(), $roles->items());
+        $roleKey = app(PermissionRegistrar::class)->pivotRole;
+        $occupied = $this->memberships()->whereIn($roleKey, $keys)->distinct()->pluck($roleKey)->flip();
+        $states = [];
+        foreach ($roles->items() as $role) {
+            $states[$role->getKey()] = [
+                'protected' => $this->isProtected($role),
+                'occupied' => $occupied->has($role->getKey()),
+            ];
+        }
+
+        return $states;
+    }
+
+    /**
+     * @return list<array{id: int, full_name: string, email: string, status: string}>
+     */
+    public function getAssignedUsers(Role $role): array
+    {
+        return $role->users()->get(['users.id', 'users.first_name', 'users.last_name', 'users.email', 'users.status'])
+            ->map(fn (User $user) => [
+                'id' => $user->id,
+                'full_name' => $user->full_name,
+                'email' => $user->email,
+                'status' => $user->status,
+            ])->all();
+    }
+
+    /**
      * Get all users available for role assignment.
      *
      * @return Collection<int, User>
      */
     public function getAvailableUsers(): Collection
     {
-        return User::select('id', 'first_name', 'last_name', 'email')
+        return User::select('id', 'first_name', 'last_name', 'email', 'status')
             ->selectRaw("CONCAT(first_name, ' ', last_name) as full_name")
             ->orderBy('first_name')
             ->get();
@@ -164,9 +199,7 @@ final class RoleService
                 throw new InvalidArgumentException(__('The superadministrator role cannot be deleted.'));
             }
 
-            // Check membership rows directly so soft deletes and guard/model scopes cannot hide them.
-            if (DB::table(config('permission.table_names.model_has_roles'))
-                ->where(app(PermissionRegistrar::class)->pivotRole, $role->getKey())->exists()) {
+            if ($this->memberships()->where(app(PermissionRegistrar::class)->pivotRole, $role->getKey())->exists()) {
                 throw new InvalidArgumentException(__('Remove all members before deleting this role, including inactive or archived members.'));
             }
 
@@ -175,6 +208,11 @@ final class RoleService
             $this->accessAudit->recordRole($role, $before, null);
             DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
         });
+    }
+
+    public function isProtected(Role $role): bool
+    {
+        return $role->guard_name === 'web' && $role->name === RolesEnum::ADMIN->value;
     }
 
     /**
@@ -210,9 +248,10 @@ final class RoleService
         return $role->newQuery()->lockForUpdate()->findOrFail($role->getKey());
     }
 
-    private function isProtected(Role $role): bool
+    private function memberships(): Builder
     {
-        return $role->guard_name === 'web' && $role->name === RolesEnum::ADMIN->value;
+        // Soft deletes and model/guard scopes must not hide memberships.
+        return DB::table(config('permission.table_names.model_has_roles'));
     }
 
     /**

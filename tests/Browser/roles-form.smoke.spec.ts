@@ -71,7 +71,7 @@ test('filtered permission actions affect only visible grants and product managem
   await name(page).fill('Browser Catalog Role');
   await save(page).click();
   await expect(page).toHaveURL(/\/roles$/);
-  await expect(page.getByRole('cell', { name: 'Browser Catalog Role' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Browser Catalog Role', exact: true })).toBeVisible();
 });
 
 test('edit preserves the rejected draft and returns to the exact applied Roles query', async ({ page }) => {
@@ -110,5 +110,5 @@ test('edit preserves the rejected draft and returns to the exact applied Roles q
   await name(page).fill('Browser Edited Salesman');
   await save(page).click();
   await expect(page).toHaveURL(/\/roles$/);
-  await expect(page.getByRole('cell', { name: 'Browser Edited Salesman' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Browser Edited Salesman', exact: true })).toBeVisible();
 });
