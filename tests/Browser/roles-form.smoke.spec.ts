@@ -43,7 +43,7 @@ test('filtered permission actions affect only visible grants and product managem
   await openCreate(page);
   await filter(page).fill('product.manage');
   const manage = page.getByRole('checkbox', { name: 'Gestionar catálogo de productos' });
-  await expect(manage).toHaveAccessibleDescription(/product\.manage.*permisos anteriores/i);
+  await expect(manage).toHaveAccessibleDescription(/Este permiso permite consultar.*permisos anteriores/i);
   const visible = page.getByRole('checkbox', { name: 'Seleccionar permisos visibles', exact: true });
   await visible.focus();
   await visible.press('Space');
@@ -72,6 +72,35 @@ test('filtered permission actions affect only visible grants and product managem
   await save(page).click();
   await expect(page).toHaveURL(/\/roles$/);
   await expect(page.getByRole('cell', { name: 'Browser Catalog Role', exact: true })).toBeVisible();
+});
+
+test('product management permission details open separately from the grant', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCreate(page);
+  await filter(page).fill('product.manage');
+
+  const permission = page.getByRole('checkbox', { name: 'Gestionar catálogo de productos' });
+  const details = page.getByRole('button', { name: 'Detalles del permiso de gestión de productos' });
+  const explanation = page.getByText(/Este permiso permite consultar/);
+  await expect(explanation).toBeHidden();
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  await expect(permission).not.toBeChecked();
+
+  await details.press('Enter');
+  const popover = page.getByRole('dialog', { name: 'Detalles del permiso de gestión de productos' });
+  await expect(explanation.filter({ visible: true })).toBeVisible();
+  await expect(popover).toContainText(/permisos anteriores de productos no conceden este acceso/i);
+  const close = popover.getByRole('button', { name: 'Cerrar', exact: true });
+  await expect(close).toBeFocused();
+  await expect(permission).not.toBeChecked();
+  await close.press('Escape');
+  await expect(popover).toBeHidden();
+  await expect(details).toBeFocused();
+
+  await details.click();
+  await close.click();
+  await expect(details).toBeFocused();
+  await expect(permission).not.toBeChecked();
 });
 
 test('Spanish matrix labels agree with localized and raw permission search', async ({ page }) => {

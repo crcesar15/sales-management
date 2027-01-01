@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { Card, Checkbox, IconField, InputIcon, InputText } from "primevue";
+import { computed, shallowRef, useTemplateRef } from "vue";
+import { Button, Card, Checkbox, IconField, InputIcon, InputText, Popover } from "primevue";
 import { useI18n } from "vue-i18n";
 import type { PermissionItem } from "@app-types/permission-types";
 import type { RolePermissionCategoryRow } from "@composables/usePermissions";
@@ -30,6 +30,20 @@ const editable = (items: PermissionItem[]) => items.filter(item => !props.locked
 const allSelected = (items: PermissionItem[]) => items.length > 0 && items.every(item => item.enabled);
 const partiallySelected = (items: PermissionItem[]) => !allSelected(items) && items.some(item => item.enabled);
 const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("change", editable(items).map(item => item.name), enabled);
+
+const productDetails = useTemplateRef<InstanceType<typeof Popover>>("productDetails");
+const productDetailsOpen = shallowRef(false);
+let productDetailsTrigger: HTMLElement | null = null;
+
+function toggleProductDetails(event: MouseEvent) {
+  productDetailsTrigger = event.currentTarget as HTMLElement;
+  productDetails.value?.toggle(event);
+}
+
+function closeProductDetails() {
+  productDetails.value?.hide();
+  productDetailsTrigger?.focus();
+}
 </script>
 
 <template>
@@ -77,23 +91,39 @@ const changeSelection = (items: PermissionItem[], enabled: boolean) => emit("cha
             </label>
             <div class="flex flex-wrap gap-x-5">
               <div v-for="permission in row.permissions" :key="permission.id" :class="{ 'w-full': permission.name === 'product.manage' }">
-                <label :for="`perm-${permission.name}`" class="flex min-h-11 w-fit items-center gap-2">
-                  <Checkbox
-                    :input-id="`perm-${permission.name}`" binary :model-value="permission.enabled" :disabled="disabled || lockedPermissions.has(permission.name)"
-                    :pt="permission.name === 'product.manage' ? { input: { 'aria-describedby': 'product-manage-description' } } : undefined"
-                    @update:model-value="emit('change', [permission.name], $event)"
-                  />
-                  <span class="wrap-anywhere">{{ permission.displayName }}</span>
-                  <i v-if="lockedPermissions.has(permission.name)" class="fa fa-lock" aria-hidden="true" />
-                </label>
-                <p v-if="permission.name === 'product.manage'" id="product-manage-description" class="mb-2 mt-0 text-sm text-surface-600 dark:text-surface-300">
-                  {{ t('Product management permission explanation') }}
-                </p>
+                <div class="flex min-w-0 items-center gap-1">
+                  <label :for="`perm-${permission.name}`" class="flex min-h-11 w-fit items-center gap-2">
+                    <Checkbox
+                      :input-id="`perm-${permission.name}`" binary :model-value="permission.enabled" :disabled="disabled || lockedPermissions.has(permission.name)"
+                      :pt="permission.name === 'product.manage' ? { input: { 'aria-describedby': 'product-manage-description' } } : undefined"
+                      @update:model-value="emit('change', [permission.name], $event)"
+                    />
+                    <span class="wrap-anywhere">{{ permission.displayName }}</span>
+                    <i v-if="lockedPermissions.has(permission.name)" class="fa fa-lock" aria-hidden="true" />
+                  </label>
+                  <template v-if="permission.name === 'product.manage'">
+                    <Button
+                      type="button" icon="fa fa-circle-info" text rounded severity="secondary" class="!size-11 shrink-0"
+                      :aria-label="t('Product management permission details')" aria-haspopup="dialog"
+                      :aria-expanded="productDetailsOpen" :aria-controls="productDetailsOpen ? 'product-manage-details' : undefined" @click="toggleProductDetails"
+                    />
+                    <span id="product-manage-description" hidden>{{ t('Product management permission explanation') }}</span>
+                  </template>
+                </div>
               </div>
             </div>
           </section>
         </div>
       </div>
+      <Popover
+        id="product-manage-details" ref="productDetails" :aria-label="t('Product management permission details')"
+        class="max-w-[min(24rem,calc(100vw-2rem))]" @show="productDetailsOpen = true" @hide="productDetailsOpen = false"
+      >
+        <div class="grid gap-3" @keydown.esc.stop="closeProductDetails">
+          <p class="m-0 text-sm text-surface-700 dark:text-surface-200">{{ t('Product management permission explanation') }}</p>
+          <Button type="button" :label="t('Close')" severity="secondary" text class="min-h-11 justify-self-end" autofocus @click="closeProductDetails" />
+        </div>
+      </Popover>
     </template>
   </Card>
 </template>

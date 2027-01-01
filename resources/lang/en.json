@@ -70,6 +70,7 @@
   "Role permission action: view_all": "View all",
   "Remove {user}": "Remove {user}",
   "Could not save the role. Your changes are still here.": "Could not save the role. Your changes are still here.",
+  "Product management permission details": "Product management permission details",
   "Product management permission explanation": "product.manage lets users view, create, configure, delete, and restore products and variants where supported, and see variant stock costs within their authorized stores. Legacy product permissions do not grant this access. Reference catalogs, supplier offers, inventory movements, profitability reports, and the activity log still require separate permissions.",
   "All Categories": "All Categories",
   "All Brands": "All Brands",
