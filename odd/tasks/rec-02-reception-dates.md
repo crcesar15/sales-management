@@ -19,8 +19,8 @@ Sources: [#23](https://github.com/crcesar15/sales-management/issues/23), `opensp
 - T1 [S1–S6] Done — Verified synthetic environment and sealed public-route regression tests with observed RED; parent; commits `a0f94df7`, `3d5e4de2`.
 - T2 [S1–S4, S6] Done — Implemented transactional date guards and observed GREEN with the test seal intact; parent; commit `d88a6657`. Risk: item 1 (completion controls irreversible inventory entry).
 - T3 [S1–S6] Done — Independent structural review and isolated Pest probe passed on `d88a6657`; parent checks recorded. Verification is complete for the reviewed implementation SHA.
-- T5 [S5–S7] In progress — Checkpoint the local ODD log, back up the feature branch, and rebase on `48db23cc`; verify the rebased candidate. Parent + read-only verification if application inputs changed.
-- T4 [S6] Blocked — Owner authorized local fast-forward to `development` after verification. Destination must be clean; it currently has unrelated untracked `odd/tasks/issue-66-audit-access.md`. Never move it or publish; parent.
+- T5 [S5–S7] Done — Rebased on `48db23cc` and verified candidate `239afc37` with focused checks and independent verification.
+- T4 [S6–S7] Done — Fast-forwarded local `development` to verified candidate `239afc37`. No push.
 
 ## Log
 
@@ -49,3 +49,7 @@ L8 — Owner, after recommendation for a local `--ff-only` following independent
 L9 — Independent verifier `myc7fpbt-4-c7h4` passed S5 on `d88a6657de8679cee8de83705e17d84cd23fb00d`: verified the non-symlinked private Composer directory, unchanged test blob `e559b633453d1b7bd54635f2c26acc97de568072`, actual SQLite in-memory and test drivers; Pest with Xdebug disabled exited 0 (22 cases flagged deprecated, 166 assertions, zero failures, 7.39 s). Earlier structural review evidence retained. Coordinator spot check: exact source SHA and test seal unchanged, committed diff check clean. Local `development` still has `?? odd/tasks/issue-66-audit-access.md`; authorized merge remains blocked. No changes made in the destination and no GitHub writes. Keep the ODD update local while integration is pending, preserving the exact reviewed source SHA.
 
 L10 — Owner requested «Development ya integro nuevos cambios, hagamos el rebase para poder hacer fast forward» and confirmed «Confirmar rebase local con respaldo». `development` advanced to `48db23cc122711ef5388148b66d74f2a6a692aa4`, with no overlapping paths from the old common base. The planned rebase is local to the REC-02 worktree/branch; the unrelated untracked document still prevents integration into `development`. No push or merge during this rebase.
+
+L11 — Verification of rebased candidate `239afc37` (implementation `0deb402d`): the focused run passed 61 cases and 1,490 assertions; independent verification passed 22 cases and 166 assertions. PHP syntax, scoped Pint and PHPStan passed. The broader suite was not rerun after the rebase; its earlier 29 failures were reproduced on the baseline (L7).
+
+L12 — After verification, local `development` was fast-forwarded to `239afc37`. The owner then authorized closure: GitHub issue #23 was closed as completed and Project #1 showed `Done`. The REC-02 worktree was removed and its branch retained. Nothing was pushed.
