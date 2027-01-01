@@ -14,6 +14,7 @@ use App\Services\RoleService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use InvalidArgumentException;
 use Spatie\Permission\Models\Role;
 
 final class RoleController extends Controller
@@ -59,7 +60,11 @@ final class RoleController extends Controller
 
     public function store(StoreRoleRequest $request): RedirectResponse
     {
-        $this->roleService->create($request->validated());
+        try {
+            $this->roleService->create($request->validated());
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['role' => $e->getMessage()])->withInput($request->validated());
+        }
 
         return redirect()->route('roles');
     }
@@ -90,7 +95,11 @@ final class RoleController extends Controller
 
     public function update(UpdateRoleRequest $request, Role $role): RedirectResponse
     {
-        $this->roleService->update($role, $request->validated());
+        try {
+            $this->roleService->update($role, $request->validated());
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['role' => $e->getMessage()])->withInput($request->validated());
+        }
 
         return redirect()->route('roles');
     }
@@ -99,7 +108,11 @@ final class RoleController extends Controller
     {
         $this->authorize(PermissionsEnum::ROLES_DELETE->value, auth()->user());
 
-        $this->roleService->delete($role);
+        try {
+            $this->roleService->delete($role);
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->withErrors(['role' => $e->getMessage()]);
+        }
 
         return redirect()->route('roles');
     }

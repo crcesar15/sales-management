@@ -68,7 +68,7 @@ it('audits role creation, editing, and deletion with actual permission and membe
         ->assertJsonPath('props.activityLogs.data.0.access_context.permissions_removed', [$added])
         ->assertJsonPath('props.activityLogs.data.0.access_context.members_removed', $api ? [] : [$member->id]);
 
-    $member->assignRole($role);
+    expect($role->users()->exists())->toBeFalse();
     $deleted = actingAs($actor)->deleteJson(route($prefix . '.destroy', $role));
     $api ? $deleted->assertNoContent() : $deleted->assertRedirectToRoute('roles');
     expect(Role::find($role->id))->toBeNull();
@@ -77,7 +77,7 @@ it('audits role creation, editing, and deletion with actual permission and membe
         ->assertJsonPath('props.activityLogs.data.0.subject_id', $role->id)
         ->assertJsonPath('props.activityLogs.data.0.causer.id', $actor->id)
         ->assertJsonPath('props.activityLogs.data.0.access_context.permissions_removed', [$replacement])
-        ->assertJsonPath('props.activityLogs.data.0.access_context.members_removed', [$member->id]);
+        ->assertJsonPath('props.activityLogs.data.0.access_context.members_removed', []);
 
     actingAs($auditor)->getJson(route('products'))->assertForbidden();
     actingAs($actor)->getJson(route('activity-logs'))->assertForbidden();

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PermissionsEnum;
 use App\Enums\RolesEnum;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
@@ -60,15 +61,20 @@ it('admin user can update roles', function () {
         ->get(route('roles.edit', $role->id))
         ->assertStatus(200);
 
+    $role->givePermissionTo(PermissionsEnum::BRANDS_VIEW);
+
     actingAs($user)
-        ->put(route('api.v1.roles.update', $role->id), [
-            'name' => 'testing',
-        ])
-        ->assertStatus(200);
+        ->putJson(route('api.v1.roles.update', $role), ['name' => 'testing'])
+        ->assertOk()->assertExactJson($role->fresh()->toArray());
 
-    $updatedRole = Role::findOrFail($role->id);
+    expect($role->fresh()->name)->toBe('testing')
+        ->and($role->fresh()->hasPermissionTo(PermissionsEnum::BRANDS_VIEW))->toBeTrue();
 
-    expect($updatedRole->name)->toBe('testing');
+    actingAs($user)
+        ->putJson(route('api.v1.roles.update', $role), ['name' => 'testing', 'permissions' => []])
+        ->assertOk()->assertExactJson($role->fresh()->toArray());
+
+    expect($role->fresh()->permissions()->exists())->toBeFalse();
 });
 
 it('admin user can delete roles', function () {
@@ -127,11 +133,11 @@ it('non-admin user cannot update roles', function () {
         ->get(route('roles.edit', $role->id))
         ->assertStatus(403);
 
-    actingAs($user)
-        ->put(route('api.v1.roles.update', $role->id), [
-            'name' => 'testing',
-        ])
-        ->assertStatus(403);
+    $payload = ['name' => 'testing'];
+    actingAs($user)->put(route('roles.update', $role), $payload)->assertForbidden();
+    actingAs($user)->putJson(route('api.v1.roles.update', $role), $payload)->assertForbidden();
+
+    expect($role->fresh()->name)->toBe($role->name);
 });
 
 it('non-admin user cannot delete roles', function () {
@@ -141,9 +147,10 @@ it('non-admin user cannot delete roles', function () {
     $role = new Role(['name' => fake()->word()]);
     $role->save();
 
-    actingAs($user)
-        ->delete(route('api.v1.roles.destroy', $role->id))
-        ->assertStatus(403);
+    actingAs($user)->delete(route('roles.destroy', $role))->assertForbidden();
+    actingAs($user)->deleteJson(route('api.v1.roles.destroy', $role))->assertForbidden();
+
+    $this->assertModelExists($role);
 });
 
 it('creating role fails with invalid data', function () {

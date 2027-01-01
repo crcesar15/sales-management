@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PermissionsEnum;
+use App\Enums\UserLocale;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
@@ -21,24 +22,34 @@ function reviewAccessAuditRows(User $auditor, string $event): TestResponse
     ])->assertOk();
 }
 
-it('includes archived users whose role memberships are actually removed', function (bool $api) {
-    $actor = User::factory()->create();
+it('rejects deleting a role with an archived member without mutating or auditing it', function (bool $api) {
+    $actor = User::factory()->create(['locale' => UserLocale::ENGLISH]);
     $actor->givePermissionTo(PermissionsEnum::ROLES_DELETE, PermissionsEnum::ACTIVITY_LOGS_VIEW);
     $role = Role::create(['name' => 'synthetic archived membership', 'guard_name' => 'web']);
+    $permission = PermissionsEnum::PRODUCTS_VIEW->value;
+    $role->givePermissionTo($permission);
     $member = User::factory()->create();
     $member->assignRole($role);
     $member->delete();
 
-    $response = actingAs($actor)->deleteJson(route($api ? 'api.v1.roles.destroy' : 'roles.destroy', $role));
-    $api ? $response->assertNoContent() : $response->assertRedirectToRoute('roles');
-    expect(Role::find($role->id))->toBeNull();
-    expect($member->roles()->whereKey($role->id)->exists())->toBeFalse();
+    $message = 'Remove all members before deleting this role, including inactive or archived members.';
+    if ($api) {
+        actingAs($actor)->deleteJson(route('api.v1.roles.destroy', $role))
+            ->assertUnprocessable()->assertExactJson(['message' => $message]);
+    } else {
+        $edit = route('roles.edit', $role);
+        actingAs($actor)->from($edit)->delete(route('roles.destroy', $role))
+            ->assertRedirect($edit)->assertSessionHasErrors(['role' => $message]);
+    }
 
-    reviewAccessAuditRows($actor, 'access_role_deleted')
-        ->assertJsonCount(1, 'props.activityLogs.data')
-        ->assertJsonPath('props.activityLogs.data.0.causer.id', $actor->id)
-        ->assertJsonPath('props.activityLogs.data.0.subject_id', $role->id)
-        ->assertJsonPath('props.activityLogs.data.0.access_context.members_removed', [$member->id]);
+    $role->refresh();
+    expect($role->name)->toBe('synthetic archived membership');
+    expect($role->permissions()->pluck('name')->all())->toBe([$permission]);
+    $member->refresh();
+    expect($member->trashed())->toBeTrue();
+    expect($member->roles()->whereKey($role->id)->exists())->toBeTrue();
+
+    reviewAccessAuditRows($actor, 'access_role_deleted')->assertJsonCount(0, 'props.activityLogs.data');
 })->with(['web' => false, 'existing role API' => true]);
 
 it('retains an API-accepted Unicode username as an unverified attempt', function () {

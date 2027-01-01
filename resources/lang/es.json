@@ -1,4 +1,10 @@
 {
+  "Select users from the role member list.": "Seleccione usuarios de la lista de miembros del rol.",
+  "Keep at least one active, non-archived superadministrator assigned.": "Mantenga asignado al menos un superadministrador activo y no archivado.",
+  "The superadministrator role cannot be deleted.": "No se puede eliminar el rol de superadministrador.",
+  "Remove all members before deleting this role, including inactive or archived members.": "Quite a todos los miembros antes de eliminar este rol, incluidos los inactivos o archivados.",
+  "Keep the existing name of the superadministrator role.": "Conserve el nombre actual del rol de superadministrador.",
+  "Keep every permission currently granted to the superadministrator role.": "Conserve todos los permisos que tiene asignados el rol de superadministrador.",
   "Add role": "Agregar rol",
   "Edit role": "Editar rol",
   "Role details": "Datos del rol",

@@ -1,4 +1,10 @@
 {
+  "Select users from the role member list.": "Select users from the role member list.",
+  "Keep at least one active, non-archived superadministrator assigned.": "Keep at least one active, non-archived superadministrator assigned.",
+  "The superadministrator role cannot be deleted.": "The superadministrator role cannot be deleted.",
+  "Remove all members before deleting this role, including inactive or archived members.": "Remove all members before deleting this role, including inactive or archived members.",
+  "Keep the existing name of the superadministrator role.": "Keep the existing name of the superadministrator role.",
+  "Keep every permission currently granted to the superadministrator role.": "Keep every permission currently granted to the superadministrator role.",
   "Add role": "Add role",
   "Edit role": "Edit role",
   "Role details": "Role details",
